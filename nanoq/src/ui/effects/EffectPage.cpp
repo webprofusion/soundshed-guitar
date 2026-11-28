@@ -346,6 +346,56 @@ class ArtworkPanel final : public el::element
     std::shared_ptr<artist::image> mStock;
 };
 
+/// The IR Cabinet card's cab (.ir-ab-slot-image): the slot's IR's own picture, read as it draws
+/// since it may still be downloading, else the stock cab, covering a short landscape box with
+/// rounded corners and a hairline edge in the card's border colour.
+class SlotPicture final : public el::element
+{
+  public:
+    SlotPicture(const Theme& theme, std::function<std::shared_ptr<artist::image>()> picture,
+                std::shared_ptr<artist::image> stock)
+        : mTheme(theme), mPicture(std::move(picture)), mStock(std::move(stock))
+    {
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        auto image = mPicture ? mPicture() : nullptr;
+
+        if (!image)
+        {
+            image = mStock;
+        }
+
+        // --radius-md, at most the card's own corners.
+        const auto& group = mTheme.Controls().group;
+        const float radius = std::min(8.0f, std::max(group.radius, 2.0f));
+        cnv.fill_style(mTheme.Bar());
+        cnv.fill_round_rect(b, radius);
+
+        if (image)
+        {
+            auto state = cnv.new_state();
+            cnv.begin_path();
+            cnv.add_round_rect(b, radius);
+            cnv.clip();
+            // object-position: center 40%.
+            DrawImageCovering(cnv, *image, b, 0.4f);
+        }
+
+        cnv.stroke_style(Theme::Argb(group.borderColour));
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius - 0.5f);
+    }
+
+  private:
+    const Theme& mTheme;
+    std::function<std::shared_ptr<artist::image>()> mPicture;
+    std::shared_ptr<artist::image> mStock;
+};
+
 /// A fixed-size box around `content`: a row of fixed children reports no maximum (Row()), so
 /// the size is given rather than measured.
 Ptr Sized(float w, float h, Ptr content)
@@ -1155,6 +1205,9 @@ Ptr Shell::BuildEffectPage()
     // The middle column's width, and the knobs' widths in a card.
     float abCentre = 0.0f;
     float abKnobWidths[4] = {};
+    // The stock cab each card shows where its IR has no picture of its own (irAbPanel.ts).
+    const std::shared_ptr<artist::image> abStockArt =
+        irAb ? mImages.Find(mPresentation.EquipmentImage(node->type, category)) : nullptr;
 
     if (irAb)
     {
@@ -1398,9 +1451,40 @@ Ptr Shell::BuildEffectPage()
                 knobs.push_back({knob.second ? abKnobWidths[i] : 0.0f, std::move(knob.second)});
             }
 
-            std::vector<Ptr> rows{FixedHeight(kAbHeadHeight, Row(head)), VGap(8), FixedHeight(slotHeight, picker),
-                                  VGap(10)};
-            h = kAbPadTop + kAbHeadHeight + 8.0f + slotHeight + 10.0f + kAbPadBottom;
+            std::vector<Ptr> rows;
+            h = 0.0f;
+
+            // The slot's cab over the header (.ir-ab-slot-image): its IR's own picture, else the
+            // stock cab, faded while the slot is empty. Shorter on the compact stage.
+            std::string url;
+
+            if (!empty && index < node->resources.size() && !node->resources[index].resourceId.empty())
+            {
+                if (const auto* r = mState.FindLibraryResource("ir", node->resources[index].resourceId))
+                {
+                    url = r->metadata.value("imageUrl", std::string());
+                }
+            }
+
+            if (abStockArt != nullptr || !url.empty())
+            {
+                const float pictureHeight = split ? 92.0f : 64.0f;
+                Ptr picture = std::make_shared<SlotPicture>(
+                    mTheme, [this, url] { return url.empty() ? nullptr : RemoteImage(url); }, abStockArt);
+
+                if (empty)
+                {
+                    picture = Fade(0.35f, std::move(picture));
+                }
+
+                rows.push_back(FixedHeight(pictureHeight, picture));
+                rows.push_back(VGap(10));
+                h += pictureHeight + 10.0f;
+            }
+
+            rows.insert(rows.end(),
+                        {FixedHeight(kAbHeadHeight, Row(head)), VGap(8), FixedHeight(slotHeight, picker), VGap(10)});
+            h += kAbPadTop + kAbHeadHeight + 8.0f + slotHeight + 10.0f + kAbPadBottom;
 
             // Level, Pan, a rule, Radial and Proximity, wrapping as the card's width leaves room
             // (.ir-ab-slot-controls: 8 px apart, 10 px between lines, spread around each line).
@@ -1683,7 +1767,8 @@ Ptr Shell::BuildEffectPage()
     std::string artUrl;
     const bool artColumn = split && stageWidth >= 860.0f;
 
-    if (split && !boundary && type != nullptr && layout == nullptr)
+    // The IR Cabinet's A/B cards each show their own cab instead, and take the column's width.
+    if (split && !boundary && type != nullptr && layout == nullptr && !irAb)
     {
         stockArt = mImages.Find(mPresentation.EquipmentImage(node->type, category));
 
@@ -1726,11 +1811,14 @@ Ptr Shell::BuildEffectPage()
     const float layoutWidth = layout != nullptr ? static_cast<float>(std::round(layout->dimensions.width)) : 0.0f;
     // The model slots take the stage when it is narrow (compact); split, half of it is room for
     // their stacked rows, so they size as any other panel.
+    // The IR Cabinet takes the stage up to a desktop's worth (ir-ab.css: min(100%, 1120px)), so
+    // its cards stand three abreast with the blend between them.
+    constexpr float kIrAbPanelWidth = 1120.0f;
     const float panelWidth =
-        ((hasSlots && !split) || hasPlugin || wideSection || layoutGrows)
-            ? maxPanel
-            : std::clamp(std::max(groupsWidth + artRoom, layoutWidth) + 2.0f * (kPanelPad + kSectionPad), minPanel,
-                         maxPanel);
+        ((hasSlots && !split) || hasPlugin || wideSection || layoutGrows) ? maxPanel
+        : irAb ? std::clamp(kIrAbPanelWidth, minPanel, maxPanel)
+               : std::clamp(std::max(groupsWidth + artRoom, layoutWidth) + 2.0f * (kPanelPad + kSectionPad), minPanel,
+                            maxPanel);
     const float sectionInner = panelWidth - 2.0f * (kPanelPad + kSectionPad) - artRoom;
 
     // ── Header ──

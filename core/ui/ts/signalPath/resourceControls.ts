@@ -41,7 +41,7 @@ export function buildResourceNavKey(
 /// the stock equipment image rather than leaving an empty panel.
 export function bindEquipmentImageFallback(): void {
   const images = nodeParamsPanelElement?.querySelectorAll<HTMLImageElement>(
-    ".default-effect-shell-equipment-image[data-fallback-src]",
+    ":is(.default-effect-shell-equipment-image, .ir-ab-slot-image-img)[data-fallback-src]",
   ) ?? [];
   images.forEach((image) => {
     image.addEventListener("error", () => {

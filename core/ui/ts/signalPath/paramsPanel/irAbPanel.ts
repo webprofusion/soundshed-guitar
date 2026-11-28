@@ -12,6 +12,10 @@
  * their shape: Pan and Blend under L/R Split, the mic knobs while Mic Emulation is off, and a
  * whole card while its slot is empty.
  *
+ * Each card has a picture of its cab at the top: the artwork the IR's author supplied, or the
+ * stock cab picture when the IR has none or the slot is empty. That takes the place of the
+ * equipment picture other effects show down the panel's left, which the cards need the room of.
+ *
  * Only for the standard controls: a custom layout places the cabinet's controls itself.
  */
 
@@ -19,6 +23,7 @@ import type { BlendParamDef } from "../../blendUtils.js";
 import type { GraphNode } from "../../types.js";
 import { escapeHtml } from "../../utils.js";
 import { nodeParamsPanelElement } from "../state.js";
+import { getEffectVisualizationStockImage, getNodeResourceSlotArtworkImage } from "../visualization.js";
 import { isIrCabNode } from "./irAlignmentPanel.js";
 
 /** Each slot's own parameters, in the order its card shows them. */
@@ -65,6 +70,52 @@ function shareText(node: GraphNode, index: number): string {
   }
   const blend = Math.min(1, Math.max(0, node.params?.irBlend ?? 0));
   return `${Math.round((index === 0 ? 1 - blend : blend) * 100)}%`;
+}
+
+/**
+ * The slot's picture: its IR's own artwork, else the stock cab picture. `fallback` is the stock
+ * picture when the artwork is remote and may fail to load, else "".
+ */
+function slotImage(node: GraphNode, index: number): { src: string; fallback: string } {
+  const stock = getEffectVisualizationStockImage(node);
+  const artwork = slotFilled(node, index) ? getNodeResourceSlotArtworkImage(node, "ir", index) : "";
+  return artwork
+    ? { src: artwork, fallback: stock !== artwork ? stock : "" }
+    : { src: stock, fallback: "" };
+}
+
+function slotImageHtml(node: GraphNode, index: number): string {
+  const { src, fallback } = slotImage(node, index);
+  if (!src) {
+    return "";
+  }
+  const fallbackAttr = fallback ? ` data-fallback-src="${escapeHtml(fallback)}"` : "";
+  return `
+        <div class="ir-ab-slot-image" aria-hidden="true">
+          <img class="ir-ab-slot-image-img" src="${escapeHtml(src)}" data-slot-src="${escapeHtml(src)}" alt="" decoding="async"${fallbackAttr} />
+        </div>`;
+}
+
+/** Points a card's picture at its slot's current IR, leaving it alone when that has not changed. */
+function syncSlotImage(img: HTMLImageElement, node: GraphNode, index: number): void {
+  const { src, fallback } = slotImage(node, index);
+  if (!src || img.dataset.slotSrc === src) {
+    return;
+  }
+  img.dataset.slotSrc = src;
+  if (fallback) {
+    img.dataset.fallbackSrc = fallback;
+    img.addEventListener("error", () => {
+      const stock = img.dataset.fallbackSrc;
+      if (stock && img.dataset.slotSrc === src) {
+        delete img.dataset.fallbackSrc;
+        img.src = stock;
+      }
+    }, { once: true });
+  } else {
+    delete img.dataset.fallbackSrc;
+  }
+  img.src = src;
 }
 
 export interface IrAbSlots {
@@ -115,7 +166,7 @@ export function buildIrAbSectionHtml(
         </label>`
       : "";
     return `
-      <div class="node-param-group-block ir-ab-slot ir-ab-slot-${letter}" data-slot="${index}">
+      <div class="node-param-group-block ir-ab-slot ir-ab-slot-${letter}" data-slot="${index}">${slotImageHtml(node, index)}
         <div class="ir-ab-slot-head">
           <span class="ir-ab-key ir-ab-key-${letter}">${slotName}</span>
           <span class="ir-ab-share" data-ir-ab-share="${index}">${escapeHtml(shareText(node, index))}</span>
@@ -160,7 +211,12 @@ export function updateIrAbVisualization(node: GraphNode): void {
     share.textContent = shareText(node, Number(share.dataset.irAbShare));
   });
   root.querySelectorAll<HTMLElement>(".ir-ab-slot").forEach((slot) => {
-    slot.classList.toggle("is-empty", !slotFilled(node, Number(slot.dataset.slot)));
+    const index = Number(slot.dataset.slot);
+    slot.classList.toggle("is-empty", !slotFilled(node, index));
+    const img = slot.querySelector<HTMLImageElement>(".ir-ab-slot-image-img");
+    if (img) {
+      syncSlotImage(img, node, index);
+    }
   });
   // Auto Align can flip IR B from the Alignment section.
   root.querySelectorAll<HTMLInputElement>(".ir-ab-invert input").forEach((toggle) => {

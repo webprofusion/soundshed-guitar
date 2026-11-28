@@ -4,6 +4,13 @@
    goes under them; narrowest, everything stacks. The cards are the panel's inset group boxes,
    so each theme's group look applies; A and B take the Alignment section's colours. */
 
+/* The panel is otherwise as wide as its content, at least half the stage, which squeezes the
+   cards into two columns with the blend under them. The IR Cabinet takes the stage's width up
+   to a desktop's worth, so its cards sit three abreast with the blend between them. */
+.effect-visualization .node-params-panel:has(.ir-ab) {
+  width: min(100%, 1120px);
+}
+
 .default-effect-shell .effect-inline-resource-selectors.ir-ab {
   display: block;
   container: ir-ab / inline-size;
@@ -55,6 +62,43 @@ html[data-density="compact"] .default-effect-shell .effect-inline-resource-selec
 .default-effect-shell .ir-ab .ir-ab-slot {
   min-width: 0;
   gap: 10px;
+}
+
+/* The slot's cab: its IR's own picture, else the stock one, across the top of the card. A
+   short landscape crop, so the card grows by little; faded while the slot is empty. */
+.ir-ab-slot-image {
+  position: relative;
+  height: 92px;
+  margin: -2px -2px 0;
+  border-radius: var(--radius-md, 8px);
+  overflow: hidden;
+  background: var(--bg-dark-primary, #0b0d12);
+}
+
+.ir-ab-slot-image-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+}
+
+.ir-ab-slot-image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--panel-inset-border, rgba(255, 255, 255, 0.08));
+}
+
+.ir-ab-slot.is-empty .ir-ab-slot-image-img {
+  opacity: 0.35;
+  filter: grayscale(0.6);
+}
+
+html[data-density="compact"] .ir-ab-slot-image {
+  height: 64px;
 }
 
 .ir-ab-slot-head {

@@ -485,7 +485,10 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
       </div>
     </section>
   ` : "";
-  const showEquipmentImage = Boolean(equipmentImage) && !hasCustomLayoutPresentation;
+  // The IR Cabinet's A/B cards each show their own cab's picture (irAbPanel.ts), so the
+  // panel's side picture goes and the cards get its width.
+  const irAbShowsSlotImages = !customLayoutHtml && placeCabIrResourcesInControls && Boolean(cabIrPickers);
+  const showEquipmentImage = Boolean(equipmentImage) && !hasCustomLayoutPresentation && !irAbShowsSlotImages;
   // Capture artwork is remote, so keep the stock image as a fallback for when it
   // cannot be fetched (offline, or the author removed it).
   const stockEquipmentImage = getEffectVisualizationStockImage(node);

@@ -76,24 +76,26 @@ export function getNodeResourceArtworkImage(node: GraphNode): string {
   }
 
   for (const candidate of candidates) {
-    if (candidate.resourceType !== "nam" && candidate.resourceType !== "ir") {
-      continue;
-    }
-    const current = getNodeResourceAtIndex(node, candidate.resourceIndex);
-    if (!current.id) {
-      continue;
-    }
-    const resource = getLibraryResource(
-      candidate.resourceType,
-      getCanonicalLibraryResourceId(candidate.resourceType, current.id),
-    );
-    const artwork = normalizeResourceArtworkUrl(resource?.metadata?.imageUrl);
+    const artwork = getNodeResourceSlotArtworkImage(node, candidate.resourceType, candidate.resourceIndex);
     if (artwork) {
       return artwork;
     }
   }
 
   return "";
+}
+
+/** The artwork the capture author supplied for the model or IR in one of a node's slots, or "". */
+export function getNodeResourceSlotArtworkImage(node: GraphNode, resourceType: string, resourceIndex: number): string {
+  if (resourceType !== "nam" && resourceType !== "ir") {
+    return "";
+  }
+  const current = getNodeResourceAtIndex(node, resourceIndex);
+  if (!current.id) {
+    return "";
+  }
+  const resource = getLibraryResource(resourceType, getCanonicalLibraryResourceId(resourceType, current.id));
+  return normalizeResourceArtworkUrl(resource?.metadata?.imageUrl);
 }
 
 export /** The stock artwork for this effect type/category, ignoring any loaded model. */

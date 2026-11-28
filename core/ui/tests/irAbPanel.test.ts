@@ -140,4 +140,43 @@ describe("the IR Cabinet's A/B section", () => {
     expect(shares()).toEqual(["Alone", "Empty"]);
     expect(inactive()).toEqual(expect.arrayContaining(["irBlend", "lrSplit"]));
   });
+
+  it("shows each slot's own cab picture in its card, the stock one where there is none, and no side picture", async () => {
+    const { uiState } = await import("../ts/state.js");
+    const LIBRARY_IR: ResourceRef = { resourceType: "ir", resourceId: "ir-v30" };
+    uiState.resourceLibrary = {
+      ir: [{ id: "ir-v30", name: "V30 4x12", type: "ir", filePath: "C:/irs/v30.wav", metadata: { imageUrl: "https://cdn.test/v30.jpg" } } as never],
+    };
+    try {
+      const node = cab("cab-art", [LIBRARY_IR, IR_B]);
+      showNodeParamsPanel(node, presetWith(node));
+      const picture = (slot: 0 | 1): HTMLImageElement | null => card(slot).querySelector<HTMLImageElement>(".ir-ab-slot-image-img");
+
+      // The side picture goes; the cards have them instead, at their top.
+      expect(panel().querySelector(".default-effect-shell-equipment-panel")).toBeNull();
+      expect(panel().querySelector(".default-effect-shell-content.has-equipment-image")).toBeNull();
+      expect(card(0).firstElementChild?.classList.contains("ir-ab-slot-image")).toBe(true);
+
+      // IR A has its author's picture, with the stock one to fall back on; IR B, a file, the stock one.
+      expect(picture(0)?.getAttribute("src")).toBe("https://cdn.test/v30.jpg");
+      const stock = picture(0)?.dataset.fallbackSrc ?? "";
+      expect(stock).toMatch(/images\/equipment\/cabs\//);
+      expect(picture(1)?.getAttribute("src")).toBe(stock);
+
+      // Emptied, the slot shows the stock picture, faded with the card.
+      node.resources = [LIBRARY_IR];
+      const { updateIrAbVisualization } = await import("../ts/signalPath/paramsPanel/irAbPanel.js");
+      updateIrAbVisualization(node);
+      expect(picture(1)?.getAttribute("src")).toBe(stock);
+      expect(card(1).classList.contains("is-empty")).toBe(true);
+
+      // A slot given an IR with a picture changes to it without a rebuild.
+      node.resources = [IR_A, LIBRARY_IR];
+      updateIrAbVisualization(node);
+      expect(picture(0)?.getAttribute("src")).toBe(stock);
+      expect(picture(1)?.getAttribute("src")).toBe("https://cdn.test/v30.jpg");
+    } finally {
+      uiState.resourceLibrary = {};
+    }
+  });
 });
