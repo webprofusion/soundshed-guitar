@@ -1,0 +1,515 @@
+/* ── Tone 3000 → a tone's page ────────────────────────────────────────────────
+ *
+ * One tone as a page of its own (ts/tone3000TonePage.ts), over the Discover or search list it
+ * was opened from. It reuses Discover's buttons, byline, stats and avatars
+ * (tone3000-discover*.css), and its banner reads the same light-on-dark tokens as the hero.
+ */
+
+.tone3000-tone-page {
+  --t3k-hero-ink: var(--t3k-hero-text, #fff);
+  --t3k-hero-ink-dim: var(--t3k-hero-text-dim, rgba(255, 255, 255, 0.78));
+  --t3k-hero-shade: var(--t3k-hero-shade-colour, rgba(8, 8, 12, 0.88));
+  --t3k-glow: color-mix(in srgb, var(--color-primary) 55%, transparent);
+
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 12px 0;
+}
+
+.t3k-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.t3k-page-bar {
+  display: flex;
+  align-items: center;
+}
+
+.t3k-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-pill);
+  background: var(--bg-browser-card);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.t3k-back:hover {
+  border-color: var(--border-browser-focus);
+  background: var(--bg-browser-hover);
+}
+
+/* The solid accent button: the page's main action. */
+.t3k-btn--solid {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--text-on-accent);
+  box-shadow: 0 6px 20px -8px var(--t3k-glow);
+}
+
+.t3k-btn--solid:hover:not(:disabled) {
+  background: var(--color-primary-hover, var(--color-primary));
+  box-shadow: 0 8px 26px -8px var(--t3k-glow);
+}
+
+.t3k-btn--link {
+  text-decoration: none;
+}
+
+/* ── Banner ── */
+
+.t3k-page-hero {
+  position: relative;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-2xl);
+  background: var(--t3k-hero-shade);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* The tone's picture, blown up and blurred behind the banner. */
+.t3k-page-backdrop {
+  position: absolute;
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  object-fit: cover;
+  filter: blur(28px) saturate(1.2);
+  opacity: 0.55;
+  z-index: -2;
+}
+
+.t3k-page-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--t3k-hero-shade) 0%, color-mix(in srgb, var(--t3k-hero-shade) 55%, transparent) 100%);
+}
+
+.t3k-page-hero-inner {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 26px;
+  align-items: center;
+  padding: 24px 28px;
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-page-cover,
+.t3k-poster-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  --wash-tint: var(--color-primary);
+  background: var(--card-wash);
+  color: var(--text-secondary);
+  font-weight: 800;
+}
+
+.t3k-page-cover {
+  aspect-ratio: 1;
+  border-radius: var(--radius-xl);
+  box-shadow: 0 18px 40px -16px var(--t3k-hero-shade);
+  font-size: 44px;
+}
+
+.t3k-page-cover img,
+.t3k-poster-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tone3000-tone-page img.is-broken {
+  display: none;
+}
+
+.t3k-page-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.t3k-page-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-page-hero .t3k-creator-link,
+.t3k-page-hero .t3k-verified {
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-page-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.t3k-fact {
+  padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--t3k-hero-ink) 22%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--t3k-hero-ink) 8%, transparent);
+  color: var(--t3k-hero-ink-dim);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.t3k-fact--link:hover {
+  color: var(--t3k-hero-ink);
+  border-color: color-mix(in srgb, var(--t3k-hero-ink) 45%, transparent);
+}
+
+.t3k-fact--hot {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 30%, transparent);
+  color: var(--t3k-hero-ink);
+  font-weight: 700;
+}
+
+.t3k-fact--library {
+  border-color: color-mix(in srgb, var(--color-success) 65%, transparent);
+  background: color-mix(in srgb, var(--color-success) 24%, transparent);
+  color: var(--t3k-hero-ink);
+  font-weight: 700;
+}
+
+.t3k-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.t3k-page-progress {
+  font-size: 12px;
+  color: var(--t3k-hero-ink-dim);
+}
+
+/* ── About and models ── */
+
+.t3k-page-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.t3k-page-about,
+.t3k-page-models {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-browser-card);
+}
+
+.t3k-page-about h3,
+.t3k-page-models h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.t3k-page-about h4 {
+  margin: 16px 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.t3k-page-description {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.t3k-page-description p {
+  margin: 0 0 10px;
+}
+
+.t3k-page-description a {
+  color: var(--color-primary);
+}
+
+.t3k-page-description.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.t3k-page-more {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.t3k-page-muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.t3k-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.t3k-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-pill);
+  background: var(--bg-browser-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.t3k-chip:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.t3k-page-models-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.t3k-page-models-head h3 span {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.t3k-page-models-select {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.t3k-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.t3k-model-row label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.t3k-model-row label:hover {
+  background: var(--bg-browser-hover);
+}
+
+.t3k-model-select {
+  accent-color: var(--color-primary);
+}
+
+.t3k-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3k-model-facts {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: capitalize;
+}
+
+.t3k-model-owned {
+  color: var(--color-success);
+  font-weight: 800;
+}
+
+/* ── More from, Similar ── */
+
+.t3k-page-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.t3k-page-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.t3k-page-row-title h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.t3k-page-row-sub {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3k-page-row .t3k-section-head .t3k-text-btn {
+  flex: none;
+  font-size: 12px;
+}
+
+/* Inline-size containment, as the creators strip: a full row must scroll, not widen the tab. */
+.t3k-poster-strip {
+  contain: inline-size;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 168px;
+  gap: 12px;
+  min-height: 60px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.t3k-poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 0 10px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-xl);
+  background: var(--bg-browser-card);
+  color: var(--text-primary);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.t3k-poster:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 22px -10px var(--t3k-glow);
+  transform: translateY(-2px);
+}
+
+.t3k-poster-art {
+  height: 110px;
+  margin-bottom: 4px;
+  font-size: 24px;
+}
+
+.t3k-poster-owned {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+  color: var(--text-on-accent);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.t3k-poster-title {
+  display: -webkit-box;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.t3k-poster-meta {
+  padding: 0 10px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* ── Narrower ── */
+
+@media (max-width: 980px) {
+  .t3k-page-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .t3k-page-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .t3k-page-cover {
+    width: 120px;
+    font-size: 32px;
+  }
+
+  .t3k-page-title {
+    font-size: 20px;
+  }
+}
+
+/* A Tones section scrolls as one in compact density (css/compact/panels.css). */
+html[data-density="compact"] .tone3000-tone-page {
+  flex: none;
+  overflow: visible;
+}

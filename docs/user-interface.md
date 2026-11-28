@@ -1271,6 +1271,33 @@ Advanced.
   A tab left open past the hour is not refreshed until it is shown again. The first search can
   run before the app settings say how to reach Tone3000 (a restored view); it then waits and
   `retryTone3000BrowserAccess` runs it when they arrive.
+- **The Tone 3000 tab opens on Discover** (`tone3000Discover.ts`, `tone3000DiscoverModel.ts`,
+  `css/tone3000-discover*.css`), with Search and Favourites beside it. Discover is a hero
+  carousel of this week's trending top 10 with the "Hot list" chart beside it, a "Something different" card
+  (trending tones of one other gear, rotating by day, not-yet-imported first, none from the top
+  10) and "Creators", the most downloaded creators. It is three requests (`tones/trending`, the same with
+  `gear=`, `users?sort=downloads`), kept together for an hour in memory and localStorage
+  (`guitarfx.tone3000Discover.v1`) and fetched again only when stale or on Refresh/Retry; an
+  answer with a failed part is shown but not kept. The carousel has no timer: a progress bar's
+  CSS animation runs per slide and its `animationend` advances, so hover or keyboard focus
+  pauses it and reduced motion stops it. A creator opens Search limited to them
+  (`creators=<username>`, categories hidden, a "Tones by" chip clears it); the creator is part of
+  the cached request's key. Typing a search on Discover moves to Search. The last search is
+  restored behind Discover, so Search shows it again from the cache.
+- **A tone opens as a page of its own** (`tone3000TonePage.ts`, `tone3000TonePageModel.ts`,
+  `css/tone3000-tone-page.css`), in place of the old Details dialog, from Discover's Details and
+  from a search card's Details. It covers the tab's list (Back, or Escape, returns to it and names
+  where it goes): a banner over the tone's blurred picture with the title, creator, facts (hot-list
+  rank, models, licence, published date, whether it is in the library), the stats and Import /
+  Import & create blend / Tone3000 ↗; the description (clamped, Show more), captured gear and
+  tags, each a search; the model list, with the models not yet in the library ticked; then "More
+  from <creator>" and "Similar tones" (the captured gear, else the first descriptive tag kept to
+  the tone's gear) as poster rows. A poster opens its tone's page over this one and Back steps
+  down the stack. Requests: the model list once per page (kept with it, so a slow list never lands
+  on another tone's page), and one search per row, sent when the row scrolls into view and kept in
+  memory for an hour, so a second tone by the same creator sends none for its first row.
+  `tone3000Markup.ts` (avatars, creator links) and `tone3000LibraryStatus.ts` (what is imported)
+  are shared by the cards, Discover and the page.
 - Each tab fills the panel and has one scrolling region (`css/tones.css`); at compact density a
   tab scrolls as one, as the Community sections do. The card grids set `grid-auto-rows:
   max-content`: their cards clip their corners, so with `auto` rows a grid of fixed height

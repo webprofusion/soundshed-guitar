@@ -544,6 +544,11 @@
   min-width: 0;
 }
 
+/* The field gives way first, so the row fits a phone instead of widening the tab. */
+.tones-tone3000-controls .tone3000-search input {
+  min-width: 0;
+}
+
 /* A flex row rather than settings.css's two-column grid: Favourites hides the categories,
    and the results then take the whole width instead of the categories' column. */
 .tones-tone3000 .tone3000-browser {

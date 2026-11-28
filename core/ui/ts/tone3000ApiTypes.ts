@@ -36,7 +36,8 @@ export interface Tone3000EmbeddedUser {
   avatar_url?: string | null;
   url?: string;
   name?: string;
-  display_name?: string;
+  display_name?: string | null;
+  is_verified?: boolean;
 }
 
 export interface Tone3000PublicUser extends Tone3000EmbeddedUser {
@@ -70,6 +71,9 @@ export interface Tone3000Tone {
   description?: string | null;
   gear?: Tone3000Gear | (string & {});
   platform?: Tone3000Platform | (string & {});
+  /** What the tone's files are: nam, ir or aida-x. Listings carry this rather than `platform`. */
+  format?: Tone3000Platform | (string & {});
+  published_at?: string;
   license?: Tone3000License;
   sizes?: Tone3000Size[];
   makes?: Tone3000Make[];

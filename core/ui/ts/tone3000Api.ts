@@ -1,4 +1,4 @@
-import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
+import type { Tone3000Architecture, Tone3000Model, Tone3000Tone, Tone3000UsersSort } from "./tone3000ApiTypes.js";
 import { uiState } from "./state.js";
 
 export const TONE3000_OFFICIAL_API_BASE = "https://www.tone3000.com/api/v1";
@@ -247,6 +247,20 @@ export function buildTone3000SearchUrl(params: URLSearchParams): string {
 
 export function buildTone3000FavoritesUrl(params: URLSearchParams): string {
   return buildTone3000ApiUrl("tones/favorited", params);
+}
+
+/** This week's ten most popular tones, optionally of one gear (`cab`, `pedal`, ...). */
+export function buildTone3000TrendingUrl(gear?: string): string {
+  const params = new URLSearchParams();
+  if (gear) {
+    params.set("gear", gear);
+  }
+  return buildTone3000ApiUrl("tones/trending", gear ? params : undefined);
+}
+
+/** Creators, most downloaded first by default. The API returns at most 10 per page. */
+export function buildTone3000UsersUrl(sort: Tone3000UsersSort = "downloads", pageSize = 10): string {
+  return buildTone3000ApiUrl("users", new URLSearchParams({ sort, page: "1", page_size: String(pageSize) }));
 }
 
 export function parseTone3000Pagination(

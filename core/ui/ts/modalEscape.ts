@@ -23,7 +23,6 @@ const SELF_HANDLED = new Set([
   "midi-modal",
   "resource-browser-modal",
   "update-modal",
-  "tone3000-details-modal",
   "layout-designer-modal",
   "user-input-calibration-modal",
   "riff-capture-modal",

@@ -50,7 +50,6 @@ Modals (all extracted to modals/):
 - custom-effect-designer-modal.html
 - riff-save-modal.html
 - riff-capture-modal.html
-- tone3000-details-modal.html
 - metronome-modal.html
 - user-input-calibration-modal.html
 - tuner-modal.html

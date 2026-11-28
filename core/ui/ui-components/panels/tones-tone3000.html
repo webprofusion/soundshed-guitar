@@ -5,7 +5,8 @@
               <p class="tones-tone3000-hint">Browse community NAM models and IRs from Tone3000. For fastest auditioning, use the resource selector directly on Neural FX and Neural Amp nodes in your signal chain.</p>
               <div class="tones-tone3000-controls">
                 <div class="tone3000-mode-tabs">
-                  <button id="tone3000-mode-search-tab" class="tone3000-mode-tab active" type="button" aria-pressed="true">Search</button>
+                  <button id="tone3000-mode-discover-tab" class="tone3000-mode-tab active" type="button" aria-pressed="true">Discover</button>
+                  <button id="tone3000-mode-search-tab" class="tone3000-mode-tab" type="button" aria-pressed="false">Search</button>
                   <button id="tone3000-mode-favorites-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="Favorites are available only when using your own Tone3000 API key">Favourites</button>
                 </div>
                 <div class="tone3000-search" id="tone3000-search-controls">
@@ -18,8 +19,14 @@
                   </select>
                   <button id="tone3000-search-button">Search</button>
                 </div>
+                <!-- "Tones by <creator> ×" while Search is limited to a creator picked in Discover. -->
+                <span class="tone3000-creator-chip" id="tone3000-creator-chip" hidden></span>
               </div>
-              <div class="tone3000-browser">
+              <!-- Discover: trending hero, top 10 chart, a suggestion and top creators (tone3000Discover.ts). -->
+              <div class="tone3000-discover" id="tone3000-discover"></div>
+              <!-- One tone as a page, opened from any card (tone3000TonePage.ts); Back returns to the list. -->
+              <div class="tone3000-tone-page" id="tone3000-tone-page" hidden></div>
+              <div class="tone3000-browser" id="tone3000-browser" hidden>
                 <div class="tone3000-categories" id="tone3000-category-list">
                   <!-- Category buttons rendered by JS -->
                 </div>

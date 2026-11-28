@@ -27,6 +27,10 @@ export interface Tone3000ResultsRequest {
   query: string;
   sort: string;
   page: number;
+  /** A creator's username the search is limited to (Discover's creators); the category is then ignored. */
+  creator?: string;
+  /** That creator's name as shown, for the "Tones by" chip when the view is restored. */
+  creatorLabel?: string;
 }
 
 export interface Tone3000CachedResults {
@@ -44,7 +48,9 @@ export function tone3000ResultsKey(request: Tone3000ResultsRequest): string {
   // Favourites ignore the category, the search and the sort.
   return request.mode === "favorites"
     ? JSON.stringify(["favorites", request.page])
-    : JSON.stringify(["search", request.categoryId, request.query.trim().toLowerCase(), request.sort, request.page]);
+    : request.creator
+      ? JSON.stringify(["creator", request.creator.toLowerCase(), request.query.trim().toLowerCase(), request.sort, request.page])
+      : JSON.stringify(["search", request.categoryId, request.query.trim().toLowerCase(), request.sort, request.page]);
 }
 
 export function isTone3000ResultsFresh(entry: Pick<Tone3000CachedResults, "fetchedAt">, now = Date.now()): boolean {
@@ -106,7 +112,9 @@ function isRequest(value: unknown): value is Tone3000ResultsRequest {
     && typeof request.categoryId === "string"
     && typeof request.query === "string"
     && typeof request.sort === "string"
-    && typeof request.page === "number" && Number.isFinite(request.page);
+    && typeof request.page === "number" && Number.isFinite(request.page)
+    && (request.creator === undefined || typeof request.creator === "string")
+    && (request.creatorLabel === undefined || typeof request.creatorLabel === "string");
 }
 
 /**

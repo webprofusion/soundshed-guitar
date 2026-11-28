@@ -1,0 +1,362 @@
+/* ── Tone 3000 → Discover ─────────────────────────────────────────────────────
+ *
+ * The Tone 3000 tab's landing view (ts/tone3000Discover.ts): a hero carousel of this
+ * week's trending top 10 with the chart beside it, a "Something different" card and a strip of
+ * the top creators. Colours come from the theme's tokens; the hero's text sits on a
+ * darkened photo, so it reads its own light tokens whatever the theme.
+ */
+
+.tone3000-discover {
+  --t3k-hero-ink: var(--t3k-hero-text, #fff);
+  --t3k-hero-ink-dim: var(--t3k-hero-text-dim, rgba(255, 255, 255, 0.78));
+  --t3k-hero-shade: var(--t3k-hero-shade-colour, rgba(8, 8, 12, 0.88));
+  --t3k-glow: color-mix(in srgb, var(--color-primary) 55%, transparent);
+
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px 8px 0;
+  transition: opacity 0.2s;
+}
+
+.tone3000-discover.is-loading {
+  opacity: 0.72;
+}
+
+.t3k-top {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1.85fr) minmax(250px, 1fr);
+  gap: 14px;
+}
+
+.t3k-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+
+.t3k-message {
+  padding: 18px 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.t3k-message--page {
+  padding: 32px 8px;
+}
+
+.t3k-text-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.t3k-text-btn:hover {
+  text-decoration: underline;
+}
+
+/* ── Buttons ── */
+
+.t3k-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 108px;
+  padding: 9px 20px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.t3k-btn:active {
+  transform: translateY(1px);
+}
+
+.t3k-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The primary action: a ring of the accent with a soft glow, as the inspiration's Open. */
+.t3k-btn--outline {
+  border: 1.5px solid var(--color-primary);
+  background: color-mix(in srgb, var(--bg-browser-card), transparent 10%);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 0 var(--t3k-glow);
+}
+
+.t3k-btn--outline:hover {
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  box-shadow: 0 0 18px -4px var(--t3k-glow);
+}
+
+/* On the hero's photo: frosted glass. */
+.t3k-btn--glass {
+  border: 1px solid color-mix(in srgb, var(--t3k-hero-ink) 35%, transparent);
+  background: color-mix(in srgb, var(--t3k-hero-ink) 16%, transparent);
+  color: var(--t3k-hero-ink);
+  backdrop-filter: blur(6px);
+}
+
+.t3k-btn--glass:hover {
+  background: color-mix(in srgb, var(--t3k-hero-ink) 26%, transparent);
+}
+
+.t3k-hero .t3k-btn--outline {
+  background: color-mix(in srgb, var(--t3k-hero-shade) 70%, transparent);
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-btn--ghost {
+  border: 1px solid var(--border-browser-strong, var(--border-browser));
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.t3k-btn--ghost:hover:not(:disabled) {
+  border-color: var(--border-browser-focus);
+  background: var(--bg-browser-hover);
+}
+
+/* ── Hero ── */
+
+/* The slides share one grid cell, so the hero is as tall as its tallest slide's text. */
+.t3k-hero {
+  position: relative;
+  display: grid;
+  min-height: 330px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-2xl);
+  background: var(--t3k-hero-shade);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.t3k-hero:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--color-primary));
+  outline-offset: 2px;
+}
+
+.t3k-hero-slide {
+  position: relative;
+  grid-area: 1 / 1;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease, visibility 0s linear 0.6s;
+}
+
+.t3k-hero-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.6s ease, visibility 0s;
+}
+
+.t3k-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+
+.t3k-hero-bg--empty {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8%;
+  --wash-tint: var(--color-primary);
+  background: var(--card-wash);
+  font-size: 120px;
+  font-weight: 800;
+  color: color-mix(in srgb, var(--t3k-hero-ink) 14%, transparent);
+}
+
+/* Darkens the photo from the left, where the text is, and along the bottom for the dots. */
+.t3k-hero-slide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--t3k-hero-shade) 0%, color-mix(in srgb, var(--t3k-hero-shade) 72%, transparent) 42%, transparent 78%),
+    linear-gradient(0deg, color-mix(in srgb, var(--t3k-hero-shade) 80%, transparent) 0%, transparent 38%);
+}
+
+.t3k-hero-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  max-width: min(560px, 82%);
+  padding: 26px 30px 44px;
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-hero-rank {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin: 4px 0 auto;
+  text-shadow: 0 4px 24px var(--t3k-glow);
+}
+
+.t3k-hero-title {
+  margin: 14px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--t3k-hero-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.t3k-hero-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--t3k-hero-ink-dim);
+}
+
+.t3k-hero-creator {
+  color: var(--t3k-hero-ink);
+  font-size: 13px;
+}
+
+.t3k-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--t3k-hero-ink-dim);
+}
+
+.t3k-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--t3k-hero-ink-dim);
+}
+
+.t3k-hero-stats strong {
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-hero-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.t3k-badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-success) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-success) 60%, transparent);
+  color: var(--t3k-hero-ink);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.t3k-hero-dots {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.t3k-hero-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--t3k-hero-ink) 42%, transparent);
+  cursor: pointer;
+  transition: width 0.3s, background 0.3s;
+}
+
+.t3k-hero-dot:hover {
+  background: color-mix(in srgb, var(--t3k-hero-ink) 70%, transparent);
+}
+
+.t3k-hero-dot.is-active {
+  width: 24px;
+  background: var(--t3k-hero-ink);
+}
+
+/* The carousel's clock: one run of this bar per slide, and its end moves to the next
+   (tone3000Discover.ts). Hover or keyboard focus pauses it; reduced motion has none. */
+.t3k-hero-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--t3k-hero-ink) 10%, transparent);
+}
+
+.t3k-hero-progress-fill {
+  height: 100%;
+  background: var(--color-primary);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.t3k-hero-progress-fill.is-running {
+  animation: t3k-hero-progress 8s linear forwards;
+}
+
+.t3k-hero:hover .t3k-hero-progress-fill,
+.t3k-hero:focus-visible .t3k-hero-progress-fill,
+.t3k-hero:has(:focus-visible) .t3k-hero-progress-fill {
+  animation-play-state: paused;
+}
+
+@keyframes t3k-hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t3k-hero-progress-fill.is-running {
+    animation: none;
+  }
+
+  .t3k-hero-slide,
+  .t3k-hero-slide.is-active {
+    transition: none;
+  }
+}

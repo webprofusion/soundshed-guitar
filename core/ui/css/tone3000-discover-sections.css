@@ -1,0 +1,488 @@
+/* ── Tone 3000 → Discover: the chart, the suggestion and the creators ─────────
+ *
+ * The rest of the Discover view (ts/tone3000Discover.ts); tone3000-discover.css has its
+ * container, buttons and hero, and the tokens these read (--t3k-glow).
+ */
+
+/* ── Hot list (the trending top 10) ── */
+
+.t3k-chart {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 10px 10px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-browser-card);
+}
+
+.t3k-chart-head {
+  padding: 0 6px 8px;
+}
+
+.t3k-chart-head h4,
+.t3k-section-head h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.t3k-chart-head span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.t3k-chart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.t3k-chart-row {
+  display: grid;
+  grid-template-columns: 22px 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.t3k-chart-row:hover {
+  background: var(--bg-browser-hover);
+}
+
+.t3k-chart-row.is-active {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.t3k-chart-rank {
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.t3k-chart-row.is-active .t3k-chart-rank,
+.t3k-chart-row.is-active .t3k-chart-downloads {
+  color: var(--color-primary);
+}
+
+.t3k-chart-thumb,
+.t3k-suggest-art,
+.t3k-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  --wash-tint: var(--color-primary);
+  background: var(--card-wash);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.t3k-chart-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  font-size: 9px;
+}
+
+.t3k-chart-thumb img,
+.t3k-suggest-art img,
+.t3k-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tone3000-discover img.is-broken {
+  display: none;
+}
+
+.t3k-chart-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.t3k-chart-title,
+.t3k-chart-creator {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3k-chart-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.t3k-chart-creator {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.t3k-chart-downloads {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.t3k-chart-more {
+  align-self: flex-start;
+  margin: auto 6px 0;
+  padding-top: 8px;
+  font-size: 11px;
+}
+
+/* ── Something different ── */
+
+.t3k-suggest {
+  display: grid;
+  flex: none;
+  grid-template-columns: 180px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-height: 130px;
+  padding: 14px 22px 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, var(--border-browser));
+  border-radius: var(--radius-2xl);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--color-primary) 30%, transparent) 0%, color-mix(in srgb, var(--color-primary) 10%, transparent) 55%, transparent 100%),
+    var(--bg-browser-card);
+}
+
+.t3k-suggest-art {
+  height: 108px;
+  border-radius: var(--radius-lg);
+  font-size: 28px;
+}
+
+.t3k-suggest-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.t3k-suggest-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.t3k-suggest-meta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.t3k-suggest-note {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.t3k-suggest-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.t3k-suggest-actions .t3k-btn {
+  min-width: 150px;
+}
+
+/* A creator's name that opens their tones. */
+.t3k-creator-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.t3k-creator-link:hover {
+  text-decoration: underline;
+}
+
+/* On the hero's darkened photo the name stays light in every theme. */
+.t3k-hero .t3k-creator-link {
+  color: var(--t3k-hero-ink);
+}
+
+.t3k-verified {
+  color: var(--color-primary);
+  font-size: 0.9em;
+  font-weight: 800;
+}
+
+.t3k-hero .t3k-verified {
+  color: var(--t3k-hero-ink);
+}
+
+/* ── Creators ── */
+
+.t3k-creators {
+  min-width: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.t3k-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.t3k-section-head p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.t3k-scroll-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.t3k-round-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-pill);
+  background: var(--bg-browser-card);
+  color: var(--text-primary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.t3k-round-btn:hover {
+  border-color: var(--border-browser-focus);
+  background: var(--bg-browser-hover);
+}
+
+/* Inline-size containment: ten cards side by side must scroll here, not widen the panel
+   (without it their total width became the Tones panel's minimum width). */
+.t3k-creator-strip {
+  contain: inline-size;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 150px;
+  gap: 12px;
+  padding-bottom: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.t3k-creator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 16px 10px 14px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-browser-card);
+  color: var(--text-primary);
+  text-align: center;
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+
+.t3k-creator:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 22px -10px var(--t3k-glow);
+  transform: translateY(-2px);
+}
+
+.t3k-avatar {
+  border-radius: var(--radius-pill);
+}
+
+.t3k-avatar--sm {
+  width: 20px;
+  height: 20px;
+  font-size: 8px;
+}
+
+.t3k-avatar--lg {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 8px;
+  font-size: 18px;
+  box-shadow: 0 0 0 2px var(--bg-browser-card), 0 0 0 3px color-mix(in srgb, var(--color-primary) 45%, transparent);
+}
+
+.t3k-creator-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3k-creator-stat {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+/* ── Loading ── */
+
+.t3k-skeleton {
+  min-height: 130px;
+  background: linear-gradient(100deg, var(--bg-browser-card) 30%, var(--bg-browser-hover) 50%, var(--bg-browser-card) 70%);
+  background-size: 300% 100%;
+  animation: t3k-shimmer 1.4s ease-in-out infinite;
+}
+
+.t3k-hero.t3k-skeleton {
+  min-height: 330px;
+}
+
+@keyframes t3k-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t3k-skeleton {
+    animation: none;
+  }
+}
+
+/* ── The search view's creator filter and Discover's row of age and Refresh ── */
+
+.tone3000-creator-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.tone3000-creator-chip-clear {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tone3000-creator-chip-clear:hover {
+  background: var(--bg-browser-hover);
+  color: var(--text-primary);
+}
+
+.tone3000-pagination--discover .tone3000-page-btn:not(.tone3000-refresh-btn),
+.tone3000-pagination--discover .tone3000-page-label {
+  display: none;
+}
+
+/* ── Narrower ── */
+
+@media (max-width: 980px) {
+  .t3k-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .t3k-chart-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .t3k-hero {
+    min-height: 300px;
+  }
+
+  .t3k-hero-body {
+    max-width: none;
+    padding: 18px 18px 40px;
+  }
+
+  .t3k-hero-rank {
+    font-size: 44px;
+  }
+
+  .t3k-hero-title {
+    font-size: 20px;
+  }
+
+  .t3k-chart-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .t3k-suggest {
+    grid-template-columns: 88px minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .t3k-suggest-art {
+    height: 88px;
+  }
+
+  .t3k-suggest-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+
+  .t3k-suggest-actions .t3k-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* A Tones section scrolls as one in compact density (css/compact/panels.css). */
+html[data-density="compact"] .tone3000-discover {
+  flex: none;
+  overflow: visible;
+}

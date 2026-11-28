@@ -1,4 +1,3 @@
-import { uiState } from "./state.js";
 import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
 import { postMessage } from "./bridge.js";
@@ -10,7 +9,6 @@ import {
 } from "./tone3000.js";
 import { escapeHtml } from "./utils.js";
 import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
-import { Tone3000DetailsView } from "./tone3000DetailsView.js";
 import {
   createTone3000BlendDefinition,
   backfillTone3000ResourceImages,
@@ -18,7 +16,7 @@ import {
   getTone3000ImageUrl,
   importTone3000Models,
 } from "./tone3000Shared.js";
-import type { Tone3000Gear, Tone3000Model, Tone3000Platform, Tone3000Tone } from "./tone3000ApiTypes.js";
+import type { Tone3000Gear, Tone3000Platform, Tone3000Tone } from "./tone3000ApiTypes.js";
 import {
   buildTone3000FavoritesUrl,
   buildTone3000SearchUrl,
@@ -34,6 +32,23 @@ import {
   storeTone3000Results,
 } from "./tone3000BrowserCache.js";
 import type { Tone3000CachedResults, Tone3000ResultsRequest } from "./tone3000BrowserCache.js";
+import {
+  getTone3000DiscoverFetchedAt,
+  initTone3000Discover,
+  isTone3000DiscoverWaitingForAccess,
+  loadTone3000Discover,
+  refreshTone3000DiscoverOnShow,
+  refreshTone3000DiscoverStatus,
+} from "./tone3000Discover.js";
+import { formatTone3000CompactCount, getTone3000Initials } from "./tone3000DiscoverModel.js";
+import { getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
+import {
+  closeTone3000TonePage,
+  initTone3000TonePage,
+  isTone3000TonePageOpen,
+  openTone3000TonePage,
+  refreshTone3000TonePageStatus,
+} from "./tone3000TonePage.js";
 
 const PAGE_SIZE = 25;
 
@@ -45,6 +60,11 @@ const sortSelectEl = document.getElementById("tone3000-sort-select") as HTMLSele
 const searchButtonEl = document.getElementById("tone3000-search-button");
 const searchModeTabEl = document.getElementById("tone3000-mode-search-tab") as HTMLButtonElement | null;
 const favoritesModeTabEl = document.getElementById("tone3000-mode-favorites-tab") as HTMLButtonElement | null;
+const discoverModeTabEl = document.getElementById("tone3000-mode-discover-tab") as HTMLButtonElement | null;
+const discoverEl = document.getElementById("tone3000-discover");
+const browserEl = document.getElementById("tone3000-browser");
+const creatorChipEl = document.getElementById("tone3000-creator-chip");
+const tonePageEl = document.getElementById("tone3000-tone-page");
 const paginationEl = document.getElementById("tone3000-pagination");
 const prevButtonEl = document.getElementById("tone3000-prev-btn") as HTMLButtonElement | null;
 const nextButtonEl = document.getElementById("tone3000-next-btn") as HTMLButtonElement | null;
@@ -73,8 +93,16 @@ let activeQuery = "";
 let currentTones: Tone3000Tone[] = [];
 let currentPage = 1;
 let totalPages = 1;
-let detailsView: Tone3000DetailsView | null = null;
-let favoritesMode = false;
+/**
+ * Discover (trending, a suggestion, top creators: tone3000Discover.ts), Search or Favourites.
+ * The tab opens on Discover; the last search is restored behind it, so Search shows it again.
+ */
+type BrowseMode = "discover" | "search" | "favorites";
+let mode: BrowseMode = "discover";
+/** The search page last shown, for coming back to Search from another mode. */
+let lastSearchPage = 1;
+/** A creator whose tones Search is limited to, picked in Discover; null for everyone's. */
+let activeCreator: { username: string; label: string } | null = null;
 /** The results on screen and when they were fetched; null while there are none (loading, an error). */
 let shownResults: Tone3000CachedResults | null = null;
 
@@ -83,6 +111,8 @@ function canUseFavoritesMode(): boolean {
 }
 
 function syncBrowseModeUi(): void {
+  const favoritesMode = mode === "favorites";
+  const discover = mode === "discover";
   const enabled = canUseFavoritesMode();
   if (favoritesModeTabEl) {
     favoritesModeTabEl.classList.toggle("active", favoritesMode);
@@ -93,16 +123,62 @@ function syncBrowseModeUi(): void {
   }
 
   if (searchModeTabEl) {
-    searchModeTabEl.classList.toggle("active", !favoritesMode);
-    searchModeTabEl.setAttribute("aria-pressed", !favoritesMode ? "true" : "false");
+    searchModeTabEl.classList.toggle("active", mode === "search");
+    searchModeTabEl.setAttribute("aria-pressed", mode === "search" ? "true" : "false");
+  }
+
+  if (discoverModeTabEl) {
+    discoverModeTabEl.classList.toggle("active", discover);
+    discoverModeTabEl.setAttribute("aria-pressed", discover ? "true" : "false");
   }
 
   if (searchControlsEl) {
     searchControlsEl.style.display = favoritesMode ? "none" : "";
   }
 
+  // A creator's tones are listed whatever their gear, so the categories go while one is picked.
   if (categoryListEl) {
-    categoryListEl.style.display = favoritesMode ? "none" : "";
+    categoryListEl.style.display = favoritesMode || activeCreator ? "none" : "";
+  }
+
+  if (creatorChipEl) {
+    creatorChipEl.toggleAttribute("hidden", !(mode === "search" && activeCreator));
+    if (activeCreator) {
+      creatorChipEl.innerHTML = `Tones by <strong>${escapeHtml(activeCreator.label)}</strong>
+        <button type="button" class="tone3000-creator-chip-clear" aria-label="Show every creator's tones" title="Show every creator's tones">×</button>`;
+    }
+  }
+
+  // A tone's page (tone3000TonePage.ts) covers the list it was opened from until Back.
+  const pageOpen = isTone3000TonePageOpen();
+  discoverEl?.toggleAttribute("hidden", !discover || pageOpen);
+  browserEl?.toggleAttribute("hidden", discover || pageOpen);
+  paginationEl?.toggleAttribute("hidden", pageOpen);
+  // Discover has no pages: the row keeps only its age and Refresh.
+  paginationEl?.classList.toggle("tone3000-pagination--discover", discover);
+}
+
+/** Closes a tone page that is open, without asking for a redraw: the caller is about to make one. */
+function leaveTonePage(): void {
+  closeTone3000TonePage(false);
+}
+
+/** Switches between Discover, Search and Favourites, and shows what the new one has. */
+function setBrowseMode(next: BrowseMode): void {
+  if (next === mode) {
+    if (isTone3000TonePageOpen()) {
+      leaveTonePage();
+      syncBrowseModeUi();
+    }
+    return;
+  }
+  leaveTonePage();
+  mode = next;
+  syncBrowseModeUi();
+  if (mode === "discover") {
+    void loadTone3000Discover();
+  } else {
+    void runSearch(mode === "search" ? lastSearchPage : 1);
   }
 }
 
@@ -110,80 +186,15 @@ function renderFavoritesPrompt(): string {
   return `<div class="tone3000-empty">To view your favourites, add your own Tone3000 API key under Settings.</div>`;
 }
 
-function getToneImportStatus(tone: Tone3000Tone): { status: "imported" | "partial" | "none"; importedCount: number } {
-  const toneId = String(tone.id);
-  const seen = new Set<string>();
-  const resourceTypes = ["nam", "ir"];
-
-  resourceTypes.forEach((type) => {
-    const resources = uiState.resourceLibrary[type] || [];
-    resources.forEach((resource) => {
-      if (resource.fileMissing) {
-        return;
-      }
-      const metadata = resource.metadata || {};
-      const resourceToneId = metadata.toneId || metadata.groupId;
-      if (resourceToneId && String(resourceToneId) === toneId) {
-        const modelKey = type === "ir"
-          ? metadata.entryName || metadata.modelId || resource.id
-          : metadata.modelId || resource.id;
-        if (modelKey) {
-          seen.add(String(modelKey));
-        }
-      }
-    });
-  });
-
-  const importedCount = seen.size;
-  const modelCount = tone.models_count ?? 0;
-  if (modelCount > 0 && importedCount >= modelCount) {
-    return { status: "imported", importedCount };
-  }
-  if (importedCount > 0) {
-    return { status: "partial", importedCount };
-  }
-  return { status: "none", importedCount };
-}
-
-function formatCompactCount(value: number | null | undefined): string {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return "0";
-  }
-
-  const whole = Math.floor(value);
-  if (whole >= 1_000_000) {
-    const scaled = whole / 1_000_000;
-    return `${(scaled >= 10 ? scaled.toFixed(0) : scaled.toFixed(1)).replace(/\.0$/, "")}M`;
-  }
-  if (whole >= 1_000) {
-    const scaled = whole / 1_000;
-    return `${(scaled >= 10 ? scaled.toFixed(0) : scaled.toFixed(1)).replace(/\.0$/, "")}K`;
-  }
-  return String(whole);
-}
-
-function getToneInitials(label: string): string {
-  const normalized = label.trim().replace(/\s+/g, " ");
-  if (!normalized) {
-    return "T3";
-  }
-  const parts = normalized.split(" ").filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  const compact = parts[0].replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase();
-  return compact || "T3";
-}
-
 /**
  * Navigate the tone3000 browser to a specific query and optional category,
  * called externally (e.g. from the AI Tone Search panel).
  */
 export function setTone3000Search(query: string, categoryId?: string): void {
-  if (favoritesMode) {
-    favoritesMode = false;
-    syncBrowseModeUi();
-  }
+  leaveTonePage();
+  mode = "search";
+  activeCreator = null;
+  syncBrowseModeUi();
 
   if (categoryId) {
     const next = CATEGORIES.find((cat) => cat.id === categoryId);
@@ -199,30 +210,25 @@ export function setTone3000Search(query: string, categoryId?: string): void {
 }
 
 /**
- * Puts the browser back on the results it showed last time, if they are under an hour old, so
- * that opening the tab draws them from the cache. Older than that, it opens on the default
- * search.
+ * Puts Search back on the results it showed last time, if they are under an hour old, so that
+ * picking Search draws them from the cache. The tab itself opens on Discover. (Loading them
+ * also puts them back in the cache, so favourites shown last come from it too.)
  */
 function restoreLastView(): void {
   const last = loadLastTone3000Results();
-  if (!last) {
+  if (!last || last.request.mode !== "search") {
     return;
   }
-  if (last.request.mode === "favorites") {
-    if (!canUseFavoritesMode()) {
-      return;
-    }
-    favoritesMode = true;
-  } else {
-    activeCategory = CATEGORIES.find((category) => category.id === last.request.categoryId) ?? activeCategory;
-    if (searchInputEl) {
-      searchInputEl.value = last.request.query;
-    }
-    if (sortSelectEl && Array.from(sortSelectEl.options).some((option) => option.value === last.request.sort)) {
-      sortSelectEl.value = last.request.sort;
-    }
+  activeCategory = CATEGORIES.find((category) => category.id === last.request.categoryId) ?? activeCategory;
+  if (searchInputEl) {
+    searchInputEl.value = last.request.query;
   }
+  if (sortSelectEl && Array.from(sortSelectEl.options).some((option) => option.value === last.request.sort)) {
+    sortSelectEl.value = last.request.sort;
+  }
+  activeCreator = last.request.creator ? { username: last.request.creator, label: last.request.creatorLabel || last.request.creator } : null;
   currentPage = last.request.page;
+  lastSearchPage = last.request.page;
 }
 
 /**
@@ -231,6 +237,13 @@ function restoreLastView(): void {
  * may be one now. Results still within the hour are left as they are.
  */
 export function refreshTone3000BrowserOnShow(): void {
+  if (isTone3000TonePageOpen()) {
+    return;
+  }
+  if (mode === "discover") {
+    refreshTone3000DiscoverOnShow();
+    return;
+  }
   if (waitingForAccess) {
     retryTone3000BrowserAccess(true);
     return;
@@ -244,21 +257,72 @@ export function refreshTone3000BrowserOnShow(): void {
 
 function renderResultsAge(): void {
   if (resultsAgeEl) {
-    resultsAgeEl.textContent = shownResults ? `Updated ${describeTone3000ResultsAge(shownResults.fetchedAt)}` : "";
+    const fetchedAt = mode === "discover" ? getTone3000DiscoverFetchedAt() : shownResults?.fetchedAt ?? null;
+    resultsAgeEl.textContent = fetchedAt !== null ? `Updated ${describeTone3000ResultsAge(fetchedAt)}` : "";
   }
 }
 
+/** Search limited to one creator's tones, from Discover. */
+function browseCreator(username: string, label: string): void {
+  leaveTonePage();
+  activeCreator = { username, label };
+  if (searchInputEl) {
+    searchInputEl.value = "";
+  }
+  mode = "search";
+  void runSearch(1);
+}
+
+/** Search sorted by trending, from Discover's chart. */
+function browseTrending(): void {
+  leaveTonePage();
+  activeCreator = null;
+  if (searchInputEl) {
+    searchInputEl.value = "";
+  }
+  if (sortSelectEl) {
+    sortSelectEl.value = "trending";
+  }
+  mode = "search";
+  void runSearch(1);
+}
+
+/** A search from a tone page's tag, gear or Similar row, kept to the tone's gear category. */
+function searchFor(query: string, gear?: string): void {
+  leaveTonePage();
+  const categoryGear = gear === "amp-cab" ? "full-rig" : gear;
+  const category = CATEGORIES.find((entry) => entry.gear === categoryGear);
+  if (category) {
+    activeCategory = category;
+    renderCategories();
+  }
+  activeCreator = null;
+  if (searchInputEl) {
+    searchInputEl.value = query;
+  }
+  mode = "search";
+  void runSearch(1);
+}
+
+function describeBackTarget(): string {
+  if (mode === "discover") return "Back to Discover";
+  if (mode === "favorites") return "Back to favourites";
+  return activeCreator ? `Back to ${activeCreator.label}` : "Back to results";
+}
+
 export function initTone3000Browser(): void {
-  if (!detailsView) {
-    detailsView = new Tone3000DetailsView({
+  if (tonePageEl) {
+    initTone3000TonePage(tonePageEl, {
       // Results shown from the cache have not started a session; the first thing that needs
       // Tone3000 does.
       fetchModels: async (tone) => {
         await ensureTone3000Session();
         return fetchTone3000Models(tone);
       },
-      onImport: async (tone, models, createBlend) => {
-        const imported = await importTone3000Models(tone, models);
+      importModels: async (tone, models, createBlend, onProgress) => {
+        const imported = await importTone3000Models(tone, models, onProgress);
+        refreshTone3000DiscoverStatus();
+        renderResults(currentTones);
         if (createBlend) {
           const blendIds = imported.importedNamIds.length ? Array.from(new Set(imported.importedNamIds)) : [];
           if (!blendIds.length) {
@@ -272,6 +336,13 @@ export function initTone3000Browser(): void {
           });
           openBlendEditorWithDefinition(blend);
         }
+      },
+      browseCreator,
+      searchFor,
+      backLabel: describeBackTarget,
+      onClose: () => {
+        syncBrowseModeUi();
+        refreshTone3000BrowserOnShow();
       },
     });
   }
@@ -289,10 +360,8 @@ export function initTone3000Browser(): void {
           showNotification("Details unavailable", "Tone not found");
           return;
         }
-        detailsView?.open(tone, {
-          allowMultipleSelection: true,
-          allowBlendCreation: true,
-        });
+        openTone3000TonePage(tone);
+        syncBrowseModeUi();
         return;
       }
       const button = target.closest(".tone3000-import-btn") as HTMLButtonElement | null;
@@ -309,30 +378,58 @@ export function initTone3000Browser(): void {
       void importToneModels(button, tone);
     });
   }
+  if (discoverEl) {
+    initTone3000Discover(discoverEl, {
+      openDetails: (tone) => {
+        openTone3000TonePage(tone);
+        syncBrowseModeUi();
+      },
+      importTone: (button, tone) => {
+        showNotification("Import started", tone.title ?? "Tone3000");
+        void importToneModels(button, tone);
+      },
+      importStatus: (tone) => getTone3000ImportStatus(tone).status,
+      browseCreator,
+      browseTrending,
+      onAgeChanged: () => renderResultsAge(),
+    });
+  }
+  creatorChipEl?.addEventListener("click", (event) => {
+    if ((event.target as HTMLElement | null)?.closest(".tone3000-creator-chip-clear")) {
+      activeCreator = null;
+      void runSearch(1);
+    }
+  });
+
   // Search, Enter in the field and Refresh ask Tone3000 again. Everything else (a category,
-  // the sort, a page, the mode) reuses results fetched within the hour.
-  searchButtonEl?.addEventListener("click", () => void runSearch(1, { refresh: true }));
-  refreshButtonEl?.addEventListener("click", () => void runSearch(currentPage, { refresh: true }));
-  searchModeTabEl?.addEventListener("click", () => {
-    if (favoritesMode) {
-      favoritesMode = false;
-      syncBrowseModeUi();
-      void runSearch(1);
+  // the sort, a page, the mode) reuses results fetched within the hour. Searching from
+  // Discover moves to Search.
+  const searchFromField = (): void => {
+    leaveTonePage();
+    mode = "search";
+    void runSearch(1, { refresh: true });
+  };
+  searchButtonEl?.addEventListener("click", searchFromField);
+  refreshButtonEl?.addEventListener("click", () => {
+    if (mode === "discover") {
+      void loadTone3000Discover({ refresh: true });
+    } else {
+      void runSearch(currentPage, { refresh: true });
     }
   });
-  favoritesModeTabEl?.addEventListener("click", () => {
-    if (!favoritesMode) {
-      favoritesMode = true;
-      syncBrowseModeUi();
-      void runSearch(1);
-    }
-  });
+  discoverModeTabEl?.addEventListener("click", () => setBrowseMode("discover"));
+  searchModeTabEl?.addEventListener("click", () => setBrowseMode("search"));
+  favoritesModeTabEl?.addEventListener("click", () => setBrowseMode("favorites"));
   searchInputEl?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
-      void runSearch(1, { refresh: true });
+      searchFromField();
     }
   });
-  sortSelectEl?.addEventListener("change", () => void runSearch());
+  sortSelectEl?.addEventListener("change", () => {
+    if (mode !== "discover") {
+      void runSearch();
+    }
+  });
 
   prevButtonEl?.addEventListener("click", () => {
     if (currentPage > 1) {
@@ -348,8 +445,13 @@ export function initTone3000Browser(): void {
 
   restoreLastView();
   renderCategories();
+  syncBrowseModeUi();
   renderResultsAge();
-  void runSearch(currentPage);
+  if (mode === "discover") {
+    void loadTone3000Discover();
+  } else {
+    void runSearch(currentPage);
+  }
 }
 
 function renderCategories(): void {
@@ -390,6 +492,12 @@ let waitingForAccess = false;
  * Tone3000: for when the tab is shown again, not for every settings refresh.
  */
 export function retryTone3000BrowserAccess(startSession = false): void {
+  if (mode === "discover") {
+    if (isTone3000DiscoverWaitingForAccess() && (isTone3000AuthReady() || (startSession && isTone3000ByokEnabled()))) {
+      void loadTone3000Discover();
+    }
+    return;
+  }
   if (waitingForAccess && (isTone3000AuthReady() || (startSession && isTone3000ByokEnabled()))) {
     void runSearch();
   }
@@ -399,6 +507,9 @@ export function retryTone3000BrowserAccess(startSession = false): void {
 function showResults(results: Tone3000CachedResults): void {
   shownResults = results;
   currentPage = results.page;
+  if (results.request.mode === "search") {
+    lastSearchPage = results.page;
+  }
   totalPages = results.totalPages;
   renderPagination(false);
   renderResults(results.tones);
@@ -423,7 +534,7 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
 
   syncBrowseModeUi();
 
-  const useFavoritesMode = favoritesMode;
+  const useFavoritesMode = mode === "favorites";
   if (useFavoritesMode && !canUseFavoritesMode()) {
     shownResults = null;
     resultsEl.innerHTML = renderFavoritesPrompt();
@@ -441,6 +552,7 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
     query: activeQuery,
     sort: sortSelectEl?.value ?? "popular",
     page,
+    ...(!useFavoritesMode && activeCreator ? { creator: activeCreator.username, creatorLabel: activeCreator.label } : {}),
   };
 
   // Before the session: in key mode starting one is a request to Tone3000 too.
@@ -479,7 +591,10 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
       if (activeQuery) {
         params.set("query", activeQuery);
       }
-      if (category.gear) {
+      if (request.creator) {
+        // Every one of the creator's tones, whatever the category.
+        params.set("creators", request.creator);
+      } else if (category.gear) {
         params.set("gear", category.gear);
       }
       const sortValue = request.sort;
@@ -513,7 +628,7 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
     const tones = extractTone3000Tones(data);
     backfillTone3000ResourceImages(tones);
 
-    const filtered = useFavoritesMode
+    const filtered = useFavoritesMode || request.creator
       ? tones
       : category.platform
       ? tones.filter((tone) => {
@@ -571,7 +686,7 @@ function renderResults(tones: Tone3000Tone[]): void {
   currentTones = tones;
 
   if (!tones.length) {
-    const emptyLabel = favoritesMode
+    const emptyLabel = mode === "favorites"
       ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
       : "No tones found in this category.";
     resultsEl.innerHTML = `<div class="tone3000-empty">${escapeHtml(emptyLabel)}</div>`;
@@ -582,8 +697,8 @@ function renderResults(tones: Tone3000Tone[]): void {
     .map((tone) => {
       const toneId = String(tone.id);
       const modelCount = tone.models_count ?? 0;
-      const equipmentImageUrl = getEquipmentImageUrl(tone);
-      const importStatus = getToneImportStatus(tone);
+      const equipmentImageUrl = getTone3000ImageUrl(tone);
+      const importStatus = getTone3000ImportStatus(tone);
       const statusLabel =
         importStatus.status === "imported"
           ? "Imported"
@@ -605,7 +720,7 @@ function renderResults(tones: Tone3000Tone[]): void {
         `
         : `
           <div class="tone3000-item-hero tone3000-item-hero--placeholder">
-            <span class="tone3000-item-hero-initials">${escapeHtml(getToneInitials(tone.title ?? "Tone"))}</span>
+            <span class="tone3000-item-hero-initials">${escapeHtml(getTone3000Initials(tone.title ?? "Tone"))}</span>
           </div>
         `;
 
@@ -623,8 +738,8 @@ function renderResults(tones: Tone3000Tone[]): void {
               <span class="tone3000-meta-chip">@${safeCreator}</span>
             </div>
             <div class="tone3000-item-stats">
-              <span><strong>${formatCompactCount(modelCount)}</strong> models</span>
-              <span><strong>${formatCompactCount(tone.downloads_count ?? 0)}</strong> downloads</span>
+              <span><strong>${formatTone3000CompactCount(modelCount)}</strong> models</span>
+              <span><strong>${formatTone3000CompactCount(tone.downloads_count ?? 0)}</strong> downloads</span>
             </div>
           </div>
           <div class="results-item-actions tone3000-item-actions">
@@ -636,14 +751,6 @@ function renderResults(tones: Tone3000Tone[]): void {
     })
     .join("");
 
-}
-
-function getEquipmentImageUrl(tone: Tone3000Tone): string | null {
-  return getTone3000ImageUrl(tone);
-}
-
-async function fetchToneModels(tone: Tone3000Tone): Promise<Tone3000Model[]> {
-  return fetchTone3000Models(tone);
 }
 
 async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): Promise<void> {
@@ -658,7 +765,7 @@ async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): 
   button.textContent = "Importing...";
 
   try {
-    const models = await fetchToneModels(tone);
+    const models = await fetchTone3000Models(tone);
     if (!models.length) {
       throw new Error("No models found for tone");
     }
@@ -676,5 +783,7 @@ async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): 
   } finally {
     button.disabled = false;
     renderResults(currentTones);
+    refreshTone3000DiscoverStatus();
+    refreshTone3000TonePageStatus();
   }
 }
