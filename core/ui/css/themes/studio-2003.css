@@ -163,6 +163,12 @@
   --add-trigger-ink: var(--studio-ink);
   --preset-name-ink-hover: var(--studio-lcd-ink);
   --preset-status-bg: rgba(20, 30, 10, 0.16);
+  /* Save with changes to keep: a latched key's lit legend and rim, on a key that stays up. */
+  --preset-unsaved-border: #6b2710;
+  --preset-unsaved-border-hover: #56200d;
+  --preset-unsaved-bg: linear-gradient(180deg, #f8ede0 0%, #ead7c3 48%, #d8c0a8 100%);
+  --preset-unsaved-bg-hover: linear-gradient(180deg, #fdf4ea 0%, #f0dfcc 48%, #e0c9b1 100%);
+  --preset-unsaved-ink: var(--color-accent-dark);
   --parallel-bg: rgba(44, 36, 20, 0.05);
   --parallel-border: rgba(48, 40, 24, 0.22);
   --effect-shell-value-ink: var(--text-secondary);

@@ -373,13 +373,11 @@ inline constexpr BackdropLayer kBackdrop_highGain_keyTool[] = {
     {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0xFF2B2C31, 0.0f, false}, {0xFF1C1D20, 1.0f, false}}},
 };
 inline constexpr BackdropLayer kBackdrop_highGain_nodePlain[] = {
-    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0x0FFFFFFF, 0.0f, false}, {0x00FFFFFF, 0.38f, false}}},
-    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0xFF24252A, 0.0f, false}, {0xFF18191C, 1.0f, false}}},
+    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0xFF232428, 0.0f, false}, {0xFF1C1D20, 1.0f, false}}},
 };
 inline constexpr BackdropLayer kBackdrop_highGain_nodeSelected[] = {
     {2, "", 0.5f, 0.0f, 1.1f, 0.0f, 0, 120.0f, 1, 90.0f, 1, false, false, 0.0f, false, 2, {{0x47FF3420, 0.0f, false}, {0x00FF3420, 0.7f, false}}},
-    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0x0FFFFFFF, 0.0f, false}, {0x00FFFFFF, 0.38f, false}}},
-    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0xFF26262A, 0.0f, false}, {0xFF19191C, 1.0f, false}}},
+    {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0xFF25252A, 0.0f, false}, {0xFF1D1D20, 1.0f, false}}},
 };
 inline constexpr BackdropLayer kBackdrop_highGain_presetDisplay[] = {
     {1, "", 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 2, 0.0f, 2, true, true, 180.0f, false, 2, {{0x0DFFFFFF, 0.0f, false}, {0x00FFFFFF, 0.45f, false}}},
@@ -785,11 +783,11 @@ inline constexpr ControlSkin kControlSkins[] = {
       {true, {0xFFF0323A, 0xFFC9161F, 1.0f, 0xFFA8121A, 3.0f, 0.0f, 0x00000000, 0x99000000, 1.0f, 2.0f, 0x40FFFFFF, 0x00000000}, 0.0f, 0x00000000, 0x00000000, 0.0f, 0xFFFFFFFF},
       {true, {0xFF2B2C31, 0xFF1C1D20, 0.0f, 0xFF000000, 3.0f, 0.0f, 0x00000000, 0x99000000, 1.0f, 2.0f, 0x1FFFFFFF, 0x00000000}, 0.0f, 0x00000000, 0x00000000, 0.0f, 0xFFF1F1F3},
       {true, {0x0DFFFFFF, 0x0DFFFFFF, 1.0f, 0x14FFFFFF, 3.0f, 0.0f, 0x00000000, 0x99000000, 1.0f, 2.0f, 0x1FFFFFFF, 0x00000000}, 0.0f, 0x00000000, 0x00000000, 0.0f, 0xFFD2D3D7}},
-     {{{true, {0xFF313237, 0xFF18191C, 1.0f, 0xFFB57D40, 3.0f, 0.0f, 0x00000000, 0x69000000, 8.0f, 12.0f, 0x29FFFFFF, 0x33000000}, 5.0f, 0xFF70747D, 0x99000000, 0.0f, 0xFFEDEDEF}, {0xFFECECEE, 10.0f, 600, 0.06f, true, "Oswald"}, 0xFF9FA0A7, {0x47F0A24C, 0x12F0A24C, 0.0f, 0xFFF0A24C, 999.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, false},
-      {{true, {0xFF6C3330, 0xFF19191C, 1.0f, 0xFFFF4A3D, 3.0f, 1.0f, 0x8CFF3420, 0x73FF3420, 0.0f, 18.0f, 0x29FFFFFF, 0x33000000}, 5.0f, 0xFF70747D, 0x99000000, 0.0f, 0xFFEDEDEF}, {0xFFFFFFFF, 10.0f, 600, 0.06f, true, "Oswald"}, 0xFF9FA0A7, {0x47F0A24C, 0x12F0A24C, 0.0f, 0xFFF0A24C, 999.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, true}},
+     {{{true, {0xFF232428, 0xFF1C1D20, 1.0f, 0xFFB57D40, 3.0f, 0.0f, 0x00000000, 0x8C000000, 4.0f, 10.0f, 0x12FFFFFF, 0x00000000}, 1.0f, 0xB3000000, 0xB3000000, 0.0f, 0xFFEDEDEF}, {0xFFECECEE, 10.0f, 600, 0.06f, true, "Oswald"}, 0xFF9FA0A7, {0x47F0A24C, 0x12F0A24C, 0.0f, 0xFFF0A24C, 999.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, false},
+      {{true, {0xFF622927, 0xFF1D1D20, 1.0f, 0xFFFF4A3D, 3.0f, 1.0f, 0x8CFF3420, 0x73FF3420, 0.0f, 18.0f, 0x12FFFFFF, 0x00000000}, 1.0f, 0xB3000000, 0xB3000000, 0.0f, 0xFFEDEDEF}, {0xFFFFFFFF, 10.0f, 600, 0.06f, true, "Oswald"}, 0xFF9FA0A7, {0x47F0A24C, 0x12F0A24C, 0.0f, 0xFFF0A24C, 999.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, true}},
      {{true, {0xFF231314, 0xFF070708, 1.0f, 0xFF000000, 3.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, 1.0f, 0x0FFFFFFF, 0x0FFFFFFF, 0.0f, 0xFFFF4A3D}, {0xFFFF4A3D, 11.0f, 700, 0.05f, false, "Oswald"}, 0x8CFF3420, 0.0f, 0.0f, 8.0f},
      {{true, {0xFF231314, 0xFF070708, 1.0f, 0xFF000000, 3.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, 1.0f, 0x0FFFFFFF, 0x0FFFFFFF, 0.0f, 0xFFFF4A3D}, {0xFFFF4A3D, 11.0f, 700, 0.02f, false, "Oswald"}, 0x8CFF3420, 0.0f, 0.0f, 8.0f},
-     {{0xFF141518, kBackdrop_highGain_header, 2}, {0xFF111214, kBackdrop_highGain_controlBar, 2}, {0xFF0D0E10, kBackdrop_highGain_chain, 2}, {0x00000000, nullptr, 0}, {0xFF080809, kBackdrop_highGain_stage, 3}, {0xFF141518, kBackdrop_highGain_footer, 2}, {0xF2111214, kBackdrop_highGain_shell, 1}, {0xFF17181B, nullptr, 0}, {0xFF1F2023, nullptr, 0}, {0x00000000, nullptr, 0}, {0x00000000, nullptr, 0}, {0x00000000, kBackdrop_highGain_keyPlain, 1}, {0x00000000, kBackdrop_highGain_keyOn, 1}, {0x00000000, kBackdrop_highGain_keyPrimary, 1}, {0x00000000, kBackdrop_highGain_keyTool, 1}, {0x0DFFFFFF, nullptr, 0}, {0x00000000, kBackdrop_highGain_nodePlain, 2}, {0x00000000, kBackdrop_highGain_nodeSelected, 3}, {0x00000000, kBackdrop_highGain_presetDisplay, 2}, {0x00000000, kBackdrop_highGain_tempo, 2}}},
+     {{0xFF141518, kBackdrop_highGain_header, 2}, {0xFF111214, kBackdrop_highGain_controlBar, 2}, {0xFF0D0E10, kBackdrop_highGain_chain, 2}, {0x00000000, nullptr, 0}, {0xFF080809, kBackdrop_highGain_stage, 3}, {0xFF141518, kBackdrop_highGain_footer, 2}, {0xF2111214, kBackdrop_highGain_shell, 1}, {0xFF17181B, nullptr, 0}, {0xFF1F2023, nullptr, 0}, {0x00000000, nullptr, 0}, {0x00000000, nullptr, 0}, {0x00000000, kBackdrop_highGain_keyPlain, 1}, {0x00000000, kBackdrop_highGain_keyOn, 1}, {0x00000000, kBackdrop_highGain_keyPrimary, 1}, {0x00000000, kBackdrop_highGain_keyTool, 1}, {0x0DFFFFFF, nullptr, 0}, {0x00000000, kBackdrop_highGain_nodePlain, 1}, {0x00000000, kBackdrop_highGain_nodeSelected, 2}, {0x00000000, kBackdrop_highGain_presetDisplay, 2}, {0x00000000, kBackdrop_highGain_tempo, 2}}},
     {"studio",
      {38.0f, -1.0f, {0x00000000, 0x00000000, 0.0f, 0xFF17181A, 0.0f, 0.0f, 0x00000000, 0x00000000, 0.0f, 0.0f, 0x00000000, 0x00000000}, "images/themes/studio/knob.png", 0.5f, 0.5f, 0x00000000, 0x00000000, 1.0f,
       {7.97f, 2.0f, 4.55f, 99.0f, 0xFF2A2C30, 0xFF2A2C30, 1.0f, 0x99FFFFFF, 0.0f},

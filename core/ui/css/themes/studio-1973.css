@@ -223,6 +223,17 @@
   --add-trigger-border: #0d0805;
   --preset-name-ink-hover: var(--s73-amber-hot);
   --preset-status-bg: rgb(255 150 40 / 0.14);
+  /* Save with changes to keep: the lamp behind the key lights it amber, as a latched key's. */
+  --preset-unsaved-border: var(--s73-amber-deep);
+  --preset-unsaved-border-hover: var(--s73-amber-deep);
+  --preset-unsaved-bg:
+    radial-gradient(120% 100% at 50% 40%, rgba(255, 236, 170, 0.75) 0%, rgba(255, 236, 170, 0) 70%),
+    linear-gradient(180deg, #ffc35a 0%, #f2952e 100%);
+  --preset-unsaved-bg-hover:
+    radial-gradient(120% 100% at 50% 40%, rgba(255, 240, 185, 0.85) 0%, rgba(255, 240, 185, 0) 70%),
+    linear-gradient(180deg, #ffcd6e 0%, #f7a03c 100%);
+  --preset-unsaved-ink: #2a1404;
+  --preset-unsaved-ink-hover: #1c0d02;
   --parallel-bg: rgba(255, 230, 190, 0.03);
   --parallel-border: #3e2b1d;
   --resource-key-bg: var(--bg-input);

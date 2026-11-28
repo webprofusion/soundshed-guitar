@@ -163,7 +163,8 @@
   --sb-thumb-hover: #46474c;
   --sb-thumb-hover-border: #56575c;
 
-  /* The chain's blocks (css/signal-path/nodes.css): black anodised, a bright top edge. */
+  /* The chain's blocks (css/signal-path/nodes.css): flat black plates, a hairline top edge
+     (high-gain-skin.css lays them flat). */
   --node-face: #1d1e22;
   --node-sheen: rgb(255 255 255 / 0.05);
   --node-edge-light: rgb(255 255 255 / 0.16);
@@ -198,6 +199,14 @@
   --add-trigger-border: #000000;
   --preset-name-ink-hover: var(--hg-red-hot);
   --preset-status-bg: rgb(255 52 32 / 0.14);
+  /* Save with changes to keep: its legend lights red, as a latched key's LED. */
+  --preset-unsaved-border: rgb(255 52 32 / 0.65);
+  --preset-unsaved-border-hover: var(--hg-red-hot);
+  --preset-unsaved-bg: linear-gradient(180deg, #2c1f22 0%, #1f1617 100%);
+  --preset-unsaved-bg-hover: linear-gradient(180deg, #372529 0%, #271b1d 100%);
+  --preset-unsaved-ink: var(--hg-red-hot);
+  --preset-unsaved-ink-hover: #ff6a5e;
+  --preset-unsaved-glow: 0 0 6px rgb(255 52 32 / 0.6);
   --parallel-bg: rgba(255, 255, 255, 0.02);
   --parallel-border: #2a2b2f;
   --resource-key-bg: var(--bg-input);

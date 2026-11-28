@@ -8,6 +8,7 @@
 #include "ui/widgets/Pressable.h"
 #include "ui/widgets/SwitchMotion.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -257,7 +258,12 @@ class IconButton final : public Pressable
         if (key != nullptr)
         {
             const auto& face = mLit && mLook != Look::Tempo ? skin.backdrops.keyOn : SkinnedFace(skin);
-            const auto at = DrawKey(cnv, mTheme, b, *key, face, mHover && mEnabled, mDown);
+            // Save with changes to keep (.preset-action-btn-unsaved): the theme's own key, edged
+            // and faintly washed in its unsaved colour, its legend lit.
+            const bool unsaved = mUnsaved && !mLit && mLook != Look::Tempo;
+            const el::color rim = mTheme.PresetUnsavedBorder();
+            const auto at = DrawKey(cnv, mTheme, b, *key, face, mHover && mEnabled, mDown,
+                                    unsaved ? Theme::ArgbOf(rim.opacity(1.0f)) : 0u);
             ink = Theme::Argb(mLook == Look::Tempo ? skin.tempo.text.colour : key->ink);
 
             // A chosen ink is for the theme's own surfaces (its secondary text on a dark bar,
@@ -266,6 +272,18 @@ class IconButton final : public Pressable
             if (mHasInk && !mLit && mLook != Look::Tempo && SameSide(mInk, ink))
             {
                 ink = mInk;
+            }
+
+            if (unsaved)
+            {
+                cnv.fill_style(rim.opacity(mHover && mEnabled ? 0.22f : 0.14f));
+                cnv.fill_round_rect(at, std::min(key->box.radius, std::min(at.width(), at.height()) * 0.5f));
+
+                // The web's unsaved legend is for its lit face; one that would read as the key's
+                // own legend on the plain face (Studio 1973's dark brown on cream) takes the rim's.
+                const el::color lit = mTheme.PresetUnsavedInk();
+                const float dr = lit.red - ink.red, dg = lit.green - ink.green, db = lit.blue - ink.blue;
+                ink = dr * dr + dg * dg + db * db < 0.0625f ? rim.opacity(1.0f) : lit;
             }
 
             DrawContent(cnv, at, mEnabled ? ink : ink.opacity(0.35f), mLook == Look::Tempo ? &skin.tempo : nullptr);
@@ -394,9 +412,15 @@ class IconButton final : public Pressable
 
         if (mUnsaved && !mLit)
         {
-            fill = mTheme.Error().opacity(mHover && mEnabled ? 0.28f : 0.18f);
-            line = mTheme.Error().opacity(0.38f);
-            ink = mTheme.Error();
+            // The theme's unsaved colours (the error red where it names none). Its legend is set
+            // for its own lit key; one too near the bar's shade (Studio 1973's dark brown on the
+            // wood) takes the rim's colour.
+            const el::color rim = mTheme.PresetUnsavedBorder().opacity(1.0f);
+            const el::color lit = mTheme.PresetUnsavedInk();
+            const auto luma = [](el::color c) { return 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue; };
+            fill = rim.opacity(mHover && mEnabled ? 0.28f : 0.18f);
+            line = rim.opacity(0.38f);
+            ink = std::abs(luma(lit) - luma(mTheme.Bar())) < 0.25f ? rim : lit;
         }
 
         if (!mEnabled)

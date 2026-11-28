@@ -240,6 +240,18 @@ class Theme
         return Argb(T().presetFavorite);
     }
 
+    /// Save with changes to keep, on a theme's own key (--preset-unsaved-ink and -border): the
+    /// legend and rim its web UI lights it in, the error red where the theme names none.
+    [[nodiscard]] el::color PresetUnsavedInk() const noexcept
+    {
+        return Argb(T().presetUnsavedInk);
+    }
+
+    [[nodiscard]] el::color PresetUnsavedBorder() const noexcept
+    {
+        return Argb(T().presetUnsavedBorder);
+    }
+
     /// How the theme draws the effect editor's controls: a knob's face, pointer and picture, a
     /// switch, the tabs, a group's box, a control's label and value (ControlSkin.h draws them).
     [[nodiscard]] const guitarfx::uiclient::theme::ControlSkin& Controls() const noexcept

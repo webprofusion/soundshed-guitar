@@ -171,6 +171,16 @@
   --add-trigger-ink: var(--studio-ink);
   --preset-name-ink-hover: var(--studio-lcd-ink);
   --preset-status-bg: rgba(20, 30, 10, 0.16);
+  /* Save with changes to keep: the key's lamp is lit, its legend and rim orange on a warm face. */
+  --preset-unsaved-border: rgba(164, 59, 16, 0.55);
+  --preset-unsaved-border-hover: rgba(164, 59, 16, 0.75);
+  --preset-unsaved-bg:
+    radial-gradient(140% 90% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #fdefe4 0%, #f5dcc9 100%);
+  --preset-unsaved-bg-hover:
+    radial-gradient(140% 90% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #fff4ec 0%, #f9e4d5 100%);
+  --preset-unsaved-ink: var(--color-accent-dark);
   --parallel-bg: rgba(28, 28, 24, 0.035);
   --parallel-border: rgba(28, 28, 24, 0.1);
   --effect-shell-value-ink: var(--text-secondary);

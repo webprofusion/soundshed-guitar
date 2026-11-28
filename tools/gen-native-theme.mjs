@@ -92,6 +92,9 @@ const TOKENS = [
   ['effectShellTitleInk', ['--effect-shell-title-ink']],
   ['effectShellValueInk', ['--effect-shell-value-ink']],
   ['presetFavorite', ['--color-preset-favorite']],
+  // Save with changes to keep (.preset-action-btn-unsaved): its legend and rim on a theme's own key.
+  ['presetUnsavedInk', ['--preset-unsaved-ink', '--color-error']],
+  ['presetUnsavedBorder', ['--preset-unsaved-border', '--color-error']],
   // The Scale Guide's fretboard and diagrams (core/ui/css/scale-guide.css).
   ['sgSurface', ['--sg-surface']],
   ['sgFret', ['--sg-fret']],

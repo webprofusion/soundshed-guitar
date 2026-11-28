@@ -190,6 +190,13 @@
   --add-trigger-bg: #2c2c2c;
   --preset-display-bg: #121212;
   --preset-name-ink-hover: #f4f4f4;
+  /* Save with changes to keep: an amber outline and legend, as a selected option. */
+  --preset-unsaved-border: var(--stage-amber);
+  --preset-unsaved-border-hover: var(--color-accent-hover);
+  --preset-unsaved-bg: color-mix(in srgb, var(--stage-amber) 12%, #262626);
+  --preset-unsaved-bg-hover: color-mix(in srgb, var(--stage-amber) 20%, #262626);
+  --preset-unsaved-ink: var(--stage-amber);
+  --preset-unsaved-ink-hover: var(--color-accent-hover);
   --parallel-bg: rgba(255, 255, 255, 0.02);
   --parallel-border: #2e2e2e;
   --effect-panel-bg: var(--stage-card);

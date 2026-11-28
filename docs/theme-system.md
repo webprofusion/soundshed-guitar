@@ -94,7 +94,7 @@ A theme that looks like the base sets nothing; a variant inherits its base palet
 | `navigation.css` | `--nav-tab-ink`, `--nav-tab-ink-hover`, `--nav-tab-active-ink`, `--nav-tab-active-line`, `--icon-bar-rule` |
 | `signal-path/params-panel.css` | `--effect-panel-bg`, `--effect-shell-title-ink`, `--effect-shell-subtitle-ink`, `--effect-shell-value-ink`, `--effect-shell-warning-bg`, `--effect-shell-warning-ink` |
 | `signal-path/resource-slots.css` | `--eq-visualizer-bg`, `--eq-visualizer-border`, `--eq-visualizer-header-ink`, `--eq-canvas-bg`, `--toolbar-btn-bg`, `--toolbar-btn-border`, `--param-group-title-ink` |
-| `preset-library/toolbar.css` | `--preset-display-bg`, `--preset-display-border`, `--preset-name-bg`, `--preset-name-bg-hover`, `--preset-name-ink-hover`, `--preset-favorite-bg`, `--preset-status-bg` |
+| `preset-library/toolbar.css` | `--preset-display-bg`, `--preset-display-border`, `--preset-name-bg`, `--preset-name-bg-hover`, `--preset-name-ink-hover`, `--preset-favorite-bg`, `--preset-status-bg`; Save with changes to keep: `--preset-unsaved-bg`, `--preset-unsaved-bg-hover`, `--preset-unsaved-border`, `--preset-unsaved-border-hover`, `--preset-unsaved-ink`, `--preset-unsaved-ink-hover`, `--preset-unsaved-glow` (its rule outranks a skin's own key rules with `!important`, so a theme that restyles `.preset-action-btn` sets these rather than adding a skin rule; Nano Q reads the ink and border) |
 | `fx-library.css` | `--fx-panel-bg`, `--fx-header-bg`, `--fx-header-rule` |
 | `signal-path/nodes.css` | `--add-trigger-bg`, `--add-trigger-border`, `--add-trigger-ink` |
 | `signal-path/parallel.css` | `--parallel-bg`, `--parallel-border` |

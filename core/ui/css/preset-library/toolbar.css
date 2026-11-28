@@ -278,21 +278,25 @@ html[data-density="compact"] .preset-toolbar .is-toolbar-overflow {
   border-color: color-mix(in srgb, var(--color-accent), transparent 18%);
 }
 
-.preset-action-btn-unsaved {
-  background: rgba(220, 53, 69, 0.18);
-  color: var(--color-error);
-  border-color: rgba(220, 53, 69, 0.38);
+/* Save with changes to keep (ts/presets/toolbar.ts). A theme lights it in its own colours
+   through the --preset-unsaved-* tokens. The selector and !important outrank every theme's
+   own key rules (css/themes/*-skin.css), which otherwise hid the state. The key keeps its
+   theme's shape and shadow: it is lit, not pressed. */
+.preset-toolbar .preset-action-btn.preset-action-btn-unsaved {
+  border-color: var(--preset-unsaved-border, rgba(220, 53, 69, 0.38)) !important;
+  background: var(--preset-unsaved-bg, rgba(220, 53, 69, 0.18)) !important;
+  color: var(--preset-unsaved-ink, var(--color-error)) !important;
+  text-shadow: var(--preset-unsaved-glow, none);
 }
 
-.preset-action-btn-unsaved:hover {
-  background: rgba(220, 53, 69, 0.28);
-  color: var(--color-error);
+.preset-toolbar .preset-action-btn.preset-action-btn-unsaved:hover {
+  border-color: var(--preset-unsaved-border-hover, rgba(220, 53, 69, 0.5)) !important;
+  background: var(--preset-unsaved-bg-hover, rgba(220, 53, 69, 0.28)) !important;
+  color: var(--preset-unsaved-ink-hover, var(--preset-unsaved-ink, var(--color-error))) !important;
 }
 
 .preset-action-btn-unsaved:disabled {
   opacity: 0.7;
-  background: rgba(220, 53, 69, 0.18);
-  color: var(--color-error);
 }
 
 .preset-selector {

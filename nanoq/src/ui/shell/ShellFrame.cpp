@@ -162,11 +162,8 @@ Ptr Shell::BuildTopBar()
     edit->Disabled(!canModify);
     auto save = ToolButton(mTheme, mIcons, "ui-save", [this] { SaveActivePreset(false); });
     save->Disabled(!canModify);
-
-    if (dirty)
-    {
-        save->Ink(mTheme.Accent());
-    }
+    // Lit in the theme's unsaved colours, as the wide header's and the web's.
+    save->Unsaved(dirty && canModify);
 
     auto random = ToolButton(mTheme, mIcons, "ui-random", [this] { LoadRandomPreset(); });
     // Share (#preset-publish at the compact size): publishing is Soundshed Guitar's, and this says so.
