@@ -61,7 +61,7 @@ Name: "aax"; Description: "AAX plugin for Pro Tools"; Types: full custom; Flags:
 ; remembers it for the next install over this one. Ticked, the WebView2 runtime is not installed:
 ; the native UI draws without a browser.
 [Tasks]
-Name: "nativeuionly"; Description: "Use only the native (Nano) UI (beta). WebView2 is not installed."; GroupDescription: "Advanced:"; Flags: unchecked
+Name: "nativeuionly"; Description: "Use only the beta version of the native (Nano) UI - not yet recommended for most users. WebView2 is not installed."; GroupDescription: "Advanced:"; Flags: unchecked
 
 [Setup]
 #if TargetArch == "Win32"
