@@ -49,6 +49,11 @@ class ToneService
         /// the UI asks for one (the web UI's "Tone3000 API Key Required"), then proceeds or
         /// cancels. Unset, the install goes on and its fetches fail.
         std::function<void(std::function<void()> proceed, std::function<void()> cancel)> needTone3000Key;
+        /// The preset playing uses Tone3000 models the library has lost: the UI asks `question`
+        /// under `title` (the web UI's "Missing Tone3000 models", Download / Not now) and calls
+        /// `download` on Download. Unset, they are only named in a toast.
+        std::function<void(const std::string& title, const std::string& question, std::function<void()> download)>
+            offerMissingModels;
     };
 
     using Response = tones::Response;
@@ -247,6 +252,12 @@ class ToneService
     void SyncFavorite(const std::string& presetId, bool favorite);
     void SyncRating(const std::string& presetId, int rating);
 
+    // A loaded preset's or project's lost models, as the web UI's
+    // presets/missingResources.ts. Each is raised once a session; the Tone3000 ones are offered
+    // for download under their old library ids, so the preset finds them as it was.
+    void CheckMissingModels();
+    void DownloadMissingModels(std::vector<tone3000::RemoteRef> refs);
+
     [[nodiscard]] std::string SessionId() const;
     void StoreSession(const std::string& session);
 
@@ -278,5 +289,10 @@ class ToneService
     bool mPreviewLoading = false;
     int mPreviewGeneration = 0; // a newer preview or a stop drops what an older one fetches
     Subscription mActivePresetSubscription;
+
+    // Lost models (CheckMissingModels).
+    std::set<std::string> mReportedMissing; // "type:id", raised already this session
+    std::string mMissingSignature;          // the preset's references and the library's size, last checked
+    bool mOfferingMissing = false;          // a download is under way
 };
 } // namespace guitarfx::uiclient

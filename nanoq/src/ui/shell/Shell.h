@@ -1187,7 +1187,7 @@ class Shell
     void SaveLooperWithPrompt();
 
     void OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
-                     std::function<void()> onYes);
+                     std::function<void()> onYes, const std::string& cancelLabel = "Cancel");
     /// Adds the chosen effect after `afterNodeId`, or, with `replaceNodeId`, puts it in that
     /// node's place.
     /// From a cable's + (`plus`), the small Add Effect flyout there, as the web UI's

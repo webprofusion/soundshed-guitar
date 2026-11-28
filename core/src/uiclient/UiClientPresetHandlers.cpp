@@ -615,6 +615,7 @@ void UiClient::RegisterPresetHandlers()
         if (m.contains("resourceLibrary") && m["resourceLibrary"].is_object())
         {
             mState.resources = parse::ResourceLibrary(m["resourceLibrary"]);
+            mState.resourcesKnown = true;
             Notify(Topic::Resources);
         }
     });

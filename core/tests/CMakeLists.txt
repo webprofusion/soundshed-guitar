@@ -182,6 +182,7 @@ set(TEST_SOURCES
     Tone3000ResourceWorkflowTests.cpp
     ResourceThumbnailTests.cpp
     ResourceThumbnailClientTests.cpp
+    MissingModelsClientTests.cpp
     UiBackgroundTests.cpp
     TonePreviewTests.cpp
     ToneSharingLinkTests.cpp
@@ -339,6 +340,8 @@ target_sources(MixerInstanceLockTests PRIVATE MixerInstanceLockSupport.cpp Mixer
 target_link_libraries(UiClientTests PRIVATE SoundshedUiClient)
 # The native UIs' half of the resource browser's thumbnails (uiclient/ResourceThumbnails.h).
 target_link_libraries(ResourceThumbnailClientTests PRIVATE SoundshedUiClient)
+# A loaded preset's lost Tone3000 models, found and fetched again (uiclient ToneService).
+target_link_libraries(MissingModelsClientTests PRIVATE SoundshedUiClient)
 # Custom effect layouts as the native UIs read them, checked against the web UI's own fixtures.
 target_link_libraries(UiClientLayoutTests PRIVATE SoundshedUiClient)
 target_compile_definitions(UiClientLayoutTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")

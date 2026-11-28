@@ -14,7 +14,8 @@ namespace guitarfx::uiclient
 {
 [[nodiscard]] std::string NodeDisplayName(const ClientState& state, const GraphNode& node);
 
-/// The loaded resource's name: the library entry's, or the file's name without extension.
+/// The loaded resource's name: the library entry's, or the file's name without extension; for a
+/// library id the library has lost, the name the preset saved with it, else the id.
 [[nodiscard]] std::string NodeResourceName(const ClientState& state, const GraphNode& node, std::size_t index = 0);
 
 /// "A2", "A1", "Custom", or empty: the NAM architecture of the node's model, from its

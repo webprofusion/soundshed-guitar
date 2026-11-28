@@ -100,6 +100,10 @@ class UiSession
     /// A shared preset needs Tone3000 models and no key is stored (relay off): the shell asks for
     /// one, then calls `proceed` or `cancel`. Unset, the install goes on.
     std::function<void(std::function<void()> proceed, std::function<void()> cancel)> onNeedTone3000Key;
+    /// The preset playing uses Tone3000 models the library has lost: the shell asks `question`
+    /// and calls `download` if the player says yes. Unset, the models are only named in a toast.
+    std::function<void(const std::string& title, const std::string& question, std::function<void()> download)>
+        onOfferMissingModels;
 
     /// The editor's zoom (1 = 100%), kept by the plugin with its state; the presenter sets both.
     std::function<float()> getZoom;

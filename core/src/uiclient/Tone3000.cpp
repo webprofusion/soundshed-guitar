@@ -649,4 +649,156 @@ nlohmann::json ImportPayloadForRef(const RemoteRef& ref, std::string base64Data)
             {"metadata", std::move(metadata)},
             {"data", std::move(base64Data)}};
 }
+
+// ── A loaded preset's lost models ───────────────────────────────────────────────
+
+namespace
+{
+std::string Trimmed(std::string value)
+{
+    const auto first = value.find_first_not_of(" \t\r\n");
+
+    if (first == std::string::npos)
+    {
+        return {};
+    }
+
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+std::string SourceText(const std::map<std::string, std::string>& source, const char* key)
+{
+    const auto it = source.find(key);
+    return it == source.end() ? std::string{} : Trimmed(it->second);
+}
+
+/// A library copy, with its file, that a saved source describes (the web UI's findBySource).
+bool LibraryHasSource(const ClientState& state, const std::string& type,
+                      const std::map<std::string, std::string>& source)
+{
+    const auto it = state.resources.find(type);
+
+    if (it == state.resources.end())
+    {
+        return false;
+    }
+
+    const auto provider = SourceText(source, "provider");
+    const auto providerKey = SourceText(source, "providerKey");
+    const auto hash = SourceText(source, "hash");
+    const auto contentHash = SourceText(source, "contentHash");
+
+    return std::any_of(it->second.begin(), it->second.end(), [&](const LibraryResource& resource) {
+        if (resource.fileMissing)
+        {
+            return false;
+        }
+
+        return (!provider.empty() && !providerKey.empty() && Trimmed(Meta(resource, "provider")) == provider &&
+                Trimmed(Meta(resource, "providerKey")) == providerKey) ||
+               (!hash.empty() && resource.hash == hash) ||
+               (!contentHash.empty() && Trimmed(Meta(resource, kContentHashMetadataKey)) == contentHash);
+    });
+}
+} // namespace
+
+std::vector<RemoteRef> MissingPresetRefs(const ClientState& state, const Preset& preset)
+{
+    std::vector<RemoteRef> missing;
+    std::set<std::pair<std::string, std::string>> seen;
+
+    const auto visit = [&](const SignalGraph& graph) {
+        for (const auto& node : graph.nodes)
+        {
+            for (const auto& reference : node.resources)
+            {
+                const auto& type = reference.resourceType;
+                const auto& id = reference.resourceId;
+
+                if ((type != "nam" && type != "ir") || id.empty() || !reference.filePath.empty())
+                {
+                    continue;
+                }
+
+                const auto* existing = state.FindLibraryResource(type, id);
+
+                if ((existing && !existing->fileMissing) || LibraryHasSource(state, type, reference.source) ||
+                    !seen.insert({type, id}).second)
+                {
+                    continue;
+                }
+
+                RemoteRef ref;
+                ref.raw = nlohmann::json::object();
+
+                for (const auto& [key, value] : reference.source)
+                {
+                    ref.raw[key] = Trimmed(value);
+                }
+
+                ref.id = id;
+                ref.type = type;
+                ref.name = SourceText(reference.source, "name");
+
+                if (ref.name.empty())
+                {
+                    ref.name = existing && !existing->name.empty() ? existing->name : id;
+                }
+
+                ref.category = SourceText(reference.source, "category");
+                ref.provider = SourceText(reference.source, "provider");
+                ref.toneId = SourceText(reference.source, "toneId");
+                ref.modelId = SourceText(reference.source, "modelId");
+                ref.providerKey = SourceText(reference.source, "providerKey");
+
+                if (ref.providerKey.empty())
+                {
+                    ref.providerKey = ref.modelId;
+                }
+
+                ref.hash = SourceText(reference.source, "hash");
+                const auto contentHash = SourceText(reference.source, "contentHash");
+                ref.contentHash = IsContentHash(contentHash) ? contentHash : std::string{};
+                missing.push_back(std::move(ref));
+            }
+        }
+    };
+
+    visit(preset.graph);
+
+    for (const auto& scene : preset.scenes)
+    {
+        visit(scene.graph);
+    }
+
+    return missing;
+}
+
+bool CanFetchAgain(const RemoteRef& ref)
+{
+    return ref.provider == "tone3000" && ((!ref.toneId.empty() && !ref.modelId.empty()) || !ref.contentHash.empty());
+}
+
+std::string MissingModelsQuestion(const std::vector<std::string>& names)
+{
+    const bool one = names.size() == 1;
+    std::string text = one ? "This tone uses a Tone3000 model that is no longer in your library:\n\n"
+                           : "This tone uses " + std::to_string(names.size()) +
+                                 " Tone3000 models that are no longer in your library:\n\n";
+    const std::size_t shown = std::min<std::size_t>(names.size(), 6);
+
+    for (std::size_t i = 0; i < shown; ++i)
+    {
+        text += "\xE2\x80\xA2 " + names[i] + "\n";
+    }
+
+    if (names.size() > shown)
+    {
+        text += "\xE2\x80\xA2 and " + std::to_string(names.size() - shown) + " more\n";
+    }
+
+    text += one ? "\nDownload it again from Tone3000?" : "\nDownload them again from Tone3000?";
+    return text;
+}
 } // namespace guitarfx::uiclient::tone3000

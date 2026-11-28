@@ -71,7 +71,22 @@ std::string NodeResourceName(const ClientState& state, const GraphNode& node, st
         return util::PathToUtf8(ref.filePath.stem());
     }
 
-    return ref.IsLibraryRef() ? ref.resourceId : std::string{};
+    if (!ref.IsLibraryRef())
+    {
+        return {};
+    }
+
+    // A model the library no longer has is named as it was when the preset was saved
+    // (ResourceRef.source), as the web UI's getNodeResourceDisplayName.
+    if (const auto saved = ref.source.find("name"); saved != ref.source.end())
+    {
+        if (auto name = Trim(saved->second); !name.empty())
+        {
+            return name;
+        }
+    }
+
+    return ref.resourceId;
 }
 
 std::string NodeDisplayName(const ClientState& state, const GraphNode& node)

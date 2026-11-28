@@ -1,6 +1,7 @@
 #include "uiclient/ToneService.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
+#include "uiclient/FeatureFlags.h"
 #include "util/Base64.h"
 
 #include <algorithm>
@@ -57,8 +58,14 @@ ToneService::ToneService(UiClient& client, UiCommands& commands, Host host,
       mWorkers(std::make_unique<net::HttpWorkers>(std::move(transport), 3))
 {
     mInstallSubscription = mClient.Subscribe(Topic::Tones, [this] { OnInstallsChanged(); });
-    mResourceSubscription = mClient.Subscribe(Topic::Resources, [this] { OnResourcesChanged(); });
-    mActivePresetSubscription = mClient.Subscribe(Topic::ActivePreset, [this] { OnActivePresetChanged(); });
+    mResourceSubscription = mClient.Subscribe(Topic::Resources, [this] {
+        OnResourcesChanged();
+        CheckMissingModels();
+    });
+    mActivePresetSubscription = mClient.Subscribe(Topic::ActivePreset, [this] {
+        OnActivePresetChanged();
+        CheckMissingModels();
+    });
     mCommands.onPresetFavoriteSet = [this](const std::string& presetId, bool favorite) {
         SyncFavorite(presetId, favorite);
     };
@@ -1222,6 +1229,228 @@ void ToneService::OnResourcesChanged()
                          ? (result.detail.empty() ? "the import failed" : result.detail)
                          : std::string());
         }
+    }
+}
+
+// ── A loaded preset's lost models ───────────────────────────────────────────────
+
+namespace
+{
+std::string JoinNames(const std::vector<std::string>& names)
+{
+    std::string joined;
+
+    for (const auto& name : names)
+    {
+        joined += (joined.empty() ? "" : ", ") + name;
+    }
+
+    return joined;
+}
+
+/// What the check depends on: the preset's model and IR references, and the library's size per
+/// type (it grows as an import lands). The ActivePreset topic fires on every parameter change, and
+/// this keeps those from walking the library.
+std::string MissingSignature(const ClientState& state)
+{
+    std::string signature;
+
+    for (const auto& [type, list] : state.resources)
+    {
+        signature += type + "=" + std::to_string(list.size()) + ";";
+    }
+
+    signature += "|" + state.activePresetId + "|";
+    const auto add = [&signature](const SignalGraph& graph) {
+        for (const auto& node : graph.nodes)
+        {
+            for (const auto& ref : node.resources)
+            {
+                signature += ref.resourceType + ":" + ref.resourceId + ",";
+            }
+        }
+    };
+
+    add(state.activePreset->graph);
+
+    for (const auto& scene : state.activePreset->scenes)
+    {
+        add(scene.graph);
+    }
+
+    return signature;
+}
+} // namespace
+
+void ToneService::CheckMissingModels()
+{
+    const auto& state = mClient.State();
+
+    // Before the library arrives every reference looks missing. While a download runs, its
+    // imports land one by one and would each look like a change.
+    if (mOfferingMissing || !state.resourcesKnown || !state.activePreset)
+    {
+        return;
+    }
+
+    auto signature = MissingSignature(state);
+
+    if (signature == mMissingSignature)
+    {
+        return;
+    }
+
+    mMissingSignature = std::move(signature);
+    std::vector<tone3000::RemoteRef> fetchable;
+    std::vector<std::string> unfetchable;
+    const bool tone3000On = IsFeatureEnabled(state, Feature::Tone3000);
+
+    for (auto& ref : tone3000::MissingPresetRefs(state, *state.activePreset))
+    {
+        if (!mReportedMissing.insert(ref.type + ":" + ref.id).second)
+        {
+            continue;
+        }
+
+        if (tone3000On && tone3000::CanFetchAgain(ref))
+        {
+            fetchable.push_back(std::move(ref));
+        }
+        else
+        {
+            unfetchable.push_back(ref.name);
+        }
+    }
+
+    if (!unfetchable.empty() && mHost.toast)
+    {
+        mHost.toast(unfetchable.size() == 1 ? "A model is missing"
+                                            : std::to_string(unfetchable.size()) + " models are missing",
+                    JoinNames(unfetchable), false);
+    }
+
+    if (fetchable.empty())
+    {
+        return;
+    }
+
+    std::vector<std::string> names;
+
+    for (const auto& ref : fetchable)
+    {
+        names.push_back(ref.name);
+    }
+
+    if (!mHost.offerMissingModels)
+    {
+        if (mHost.toast)
+        {
+            mHost.toast(names.size() == 1 ? "A model is missing" : std::to_string(names.size()) + " models are missing",
+                        JoinNames(names), false);
+        }
+
+        return;
+    }
+
+    // Asked once: what it names is reported, so the next check skips it whatever the answer.
+    mHost.offerMissingModels("Missing Tone3000 models", tone3000::MissingModelsQuestion(names),
+                             [this, fetchable] { DownloadMissingModels(fetchable); });
+}
+
+void ToneService::DownloadMissingModels(std::vector<tone3000::RemoteRef> refs)
+{
+    mOfferingMissing = true;
+
+    if (Tone3000NeedsKey() && mHost.needTone3000Key)
+    {
+        mHost.needTone3000Key(
+            [this, refs] {
+                // Asked again: the key may still be missing (the prompt was closed some other way).
+                if (Tone3000NeedsKey())
+                {
+                    mOfferingMissing = false;
+
+                    if (mHost.toast)
+                    {
+                        mHost.toast("Download failed", "A Tone3000 API key is needed for its models.", true);
+                    }
+
+                    return;
+                }
+
+                DownloadMissingModels(refs);
+            },
+            [this] { mOfferingMissing = false; });
+        return;
+    }
+
+    struct Pending
+    {
+        std::size_t remaining = 0;
+        std::vector<std::string> fetched, failed;
+    };
+
+    auto pending = std::make_shared<Pending>();
+    pending->remaining = refs.size();
+
+    const auto finishOne = [this, pending](const std::string& name, const std::string& error) {
+        (error.empty() ? pending->fetched : pending->failed).push_back(name);
+
+        if (--pending->remaining > 0)
+        {
+            return;
+        }
+
+        mOfferingMissing = false;
+
+        // Each import has been stored by now, so the rebuilt slots find them.
+        if (!pending->fetched.empty())
+        {
+            mClient.Send("reloadPresetResources");
+        }
+
+        if (mHost.toast)
+        {
+            if (pending->failed.empty())
+            {
+                mHost.toast("Models downloaded", JoinNames(pending->fetched), false);
+            }
+            else
+            {
+                mHost.toast("Some models could not be downloaded", JoinNames(pending->failed), true);
+            }
+        }
+    };
+
+    for (const auto& ref : refs)
+    {
+        FetchRemoteRef(ref, [this, ref, finishOne](const std::string& bytes, const std::string& error) {
+            if (!error.empty())
+            {
+                finishOne(ref.name, error);
+                return;
+            }
+
+            std::string file = bytes;
+
+            if (IsZip(bytes))
+            {
+                const auto entry = UnzipModel(bytes, ref.type);
+
+                if (!entry)
+                {
+                    finishOne(ref.name, "no model in the download");
+                    return;
+                }
+
+                file = entry->second;
+            }
+
+            ImportAndWait(tone3000::ImportPayloadForRef(ref, Base64(file)),
+                          [finishOne, name = ref.name](const std::string&, const std::string& importError) {
+                              finishOne(name, importError);
+                          });
+        });
     }
 }
 } // namespace guitarfx::uiclient

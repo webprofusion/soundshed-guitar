@@ -160,4 +160,22 @@ struct RemoteRef
 /// The importRemoteResource payload for a referenced Tone3000 model fetched for an install: under
 /// the reference's own id, so the archive's presets resolve to it.
 [[nodiscard]] nlohmann::json ImportPayloadForRef(const RemoteRef& ref, std::string base64Data);
+
+// ── A loaded preset's lost models ───────────────────────────────────────────────
+
+/// The model and IR references in the preset (its graph and every scene's) whose library entry,
+/// or its file, is gone and that no other library copy matches by the source the preset saved
+/// (provider and key, file hash, content hash), once each by type and id, as the web UI's
+/// findMissingPresetResources. A reference by file path alone is left out: the UI cannot tell
+/// whether the file is there. Each comes back as a RemoteRef read from that source (`raw`), named
+/// by the source, else the library entry, else its id.
+[[nodiscard]] std::vector<RemoteRef> MissingPresetRefs(const ClientState& state, const Preset& preset);
+
+/// Whether a lost reference can be downloaded again from Tone3000: it came from there and names
+/// its tone and model, or its content hash (remoteRefForMissingResource).
+[[nodiscard]] bool CanFetchAgain(const RemoteRef& ref);
+
+/// The question asked before downloading lost models again, as the web UI words it: up to six
+/// names as bullets, then "and N more".
+[[nodiscard]] std::string MissingModelsQuestion(const std::vector<std::string>& names);
 } // namespace guitarfx::uiclient::tone3000

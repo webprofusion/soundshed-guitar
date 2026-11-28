@@ -38,6 +38,13 @@ UiSession::UiSession(UiLink& link, cycfi::elements::view& view)
             proceed();
         }
     };
+    host.offerMissingModels = [this](const std::string& title, const std::string& question,
+                                     std::function<void()> download) {
+        if (onOfferMissingModels)
+        {
+            onOfferMissingModels(title, question, std::move(download));
+        }
+    };
     auto transport = mLink.MakeHttpTransport();
 
     if (!transport)
@@ -58,7 +65,25 @@ UiSession::UiSession(UiLink& link, cycfi::elements::view& view)
                 mCommands.SetSetting(key, value);
             }
         };
-        mDriver->onCommand = [this](const std::string& line) { RunDevCommand(mClient.State(), mCommands, line); };
+        mDriver->onCommand = [this](const std::string& line) {
+            // `send <json>`: any engine message as it is, for a test to set up what no control
+            // reaches (a preset loaded from JSON).
+            if (line.rfind("send ", 0) == 0)
+            {
+                auto message = nlohmann::json::parse(line.substr(5), nullptr, false);
+
+                if (message.is_object() && message.contains("type") && message["type"].is_string())
+                {
+                    const auto type = message["type"].get<std::string>();
+                    message.erase("type");
+                    mClient.Send(type, std::move(message));
+                }
+
+                return;
+            }
+
+            RunDevCommand(mClient.State(), mCommands, line);
+        };
     }
 
     mClient.Start();

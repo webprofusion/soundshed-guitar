@@ -52,6 +52,12 @@ Shell::Shell(UiSession& session)
     mSession.onNeedTone3000Key = [this](std::function<void()> proceed, std::function<void()> cancel) {
         OpenTone3000KeyDialog(true, std::move(proceed), std::move(cancel));
     };
+    // A preset or project whose Tone3000 models have left the library (ToneService's
+    // CheckMissingModels, the web UI's offerMissingPresetResources).
+    mSession.onOfferMissingModels = [this](const std::string& title, const std::string& question,
+                                           std::function<void()> download) {
+        OpenConfirm(title, question, "Download", std::move(download), "Not now");
+    };
 
     // The Practice Tool's session lives as long as the window: its track plays on while other
     // pages are shown (JamPage.cpp).
@@ -81,6 +87,7 @@ Shell::~Shell()
     mSession.Tones().RemoveListener(mToneListener);
     mSession.onToast = nullptr;
     mSession.onNeedTone3000Key = nullptr;
+    mSession.onOfferMissingModels = nullptr;
 
     // A dialog still open goes with the window, and so must what it asked of the engine: the
     // tuner left on with the window closed kept the output muted, with nothing left to turn it

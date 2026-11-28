@@ -914,6 +914,8 @@ struct ClientState
     std::map<std::string, std::vector<EffectPresetInfo>> factoryPackEffectPresets;
 
     std::map<std::string, std::vector<LibraryResource>> resources; // by resource type
+    /// The engine has sent the library at least once (an empty one has no types in `resources`).
+    bool resourcesKnown = false;
     std::vector<BlendSummary> blends;
     std::vector<CustomEffectEntry> customEffects; // the saved Custom Effects (Topic::Catalog)
 
