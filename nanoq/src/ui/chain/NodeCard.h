@@ -112,8 +112,8 @@ constexpr float kBranchPadY = 4.0f;
 // 1 px border, its padding and the branch's own.
 constexpr float kBranchReach = kBranchBoxMargin + 1.0f + kBranchBoxPadX + kBranchPadX;
 constexpr float kWireEndWidth = 14.0f; // where a line's cable turns down, or the next one's comes in
-// The cable back under a line: with each row's 10 px either side of its cards, wrapped rows sit
-// 28 apart as the web UI's (wrap.css row-gap).
+// The cable back under a line, at least: the lines' tallest boxes sit 28 apart as the web UI's
+// (wrap.css row-gap), the cable taking what the rows' own room leaves (ChainStrip.cpp).
 constexpr float kRouteHeight = 8.0f;
 constexpr float kSidePad = 12.0f;
 constexpr float kPowerSize = 16.0f;
@@ -995,6 +995,8 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         return corner.inset(-4.0f, -4.0f);
     }
 
+  public:
+    /// The card's own height in its row: a tile's, or a card's with or without artwork.
     [[nodiscard]] float CardHeight() const
     {
         if (mLook.iconOnly)
@@ -1004,6 +1006,8 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
 
         return mLook.thumbnail ? kThumbCardHeight : kPlainCardHeight;
     }
+
+  private:
 
     /// How far a tile's corner buttons stand out past the tile.
     static constexpr float kTileCornerProud = 5.0f;

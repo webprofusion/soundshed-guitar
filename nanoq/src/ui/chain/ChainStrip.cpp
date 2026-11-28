@@ -84,6 +84,7 @@ struct Segment
     std::vector<Ptr> parts;
     float width = 0.0f;
     float height = 0.0f; // past the row's own, for a parallel block
+    float cards = 0.0f;  // its tallest box (a card, or a parallel block's), which the lines space by
 };
 
 /// A node class's accent on the chain (css/signal-path/nodes.css, .signal-node.amp and the rest):
@@ -230,10 +231,12 @@ Ptr Shell::BuildChain()
         return std::find(mState.missingNodeResources.begin(), mState.missingNodeResources.end(), nodeId) !=
                mState.missingNodeResources.end();
     };
+    // Each card's height (with artwork it stands taller), for the space between wrapped lines.
+    std::map<std::string, float> cardHeights;
 
     // A card for a node of the graph; its width is returned too, for the wrap.
-    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, icons](const std::string& nodeId,
-                                                                           float& width) -> Ptr {
+    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights,
+                     icons](const std::string& nodeId, float& width) -> Ptr {
         NodeCard::Look look;
         const auto* node = graph.FindNode(nodeId);
         const bool input =
@@ -244,8 +247,9 @@ Ptr Shell::BuildChain()
         if (input || output)
         {
             look.name = input ? "Input" : "Output";
-            // amp.svg and speaker.svg, in --node-input and --node-output.
-            look.icon = input ? "amp" : "speaker";
+            // The web UI's (chainRow.ts renderBoundaryNode): guitar.svg, and for its speaker glyph
+            // output.svg (a cone and one wave), in --node-input and --node-output.
+            look.icon = input ? "guitar" : "output";
             look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
             look.width = kBoundaryWidth;
             look.canBypass = false;
@@ -317,6 +321,7 @@ Ptr Shell::BuildChain()
         }
 
         auto card = std::make_shared<NodeCard>(mTheme, mIcons, std::move(look));
+        cardHeights[nodeId] = card->CardHeight();
         card->Tooltip(std::move(tip));
         card->onSelect = [this, nodeId] {
             SelectNode(nodeId);
@@ -542,6 +547,7 @@ Ptr Shell::BuildChain()
     {
         Segment input;
         input.parts.push_back(makeCard(inputId, input.width));
+        input.cards = cardHeights[inputId];
         segments.push_back(std::move(input));
     }
 
@@ -574,6 +580,7 @@ Ptr Shell::BuildChain()
             float w = 0.0f;
             segment.parts.push_back(makeCard(item.nodeId, w));
             segment.width += w;
+            segment.cards = cardHeights[item.nodeId];
             previous = item.nodeId;
 
             // The mixer stays on the line of the block it joins (chainRow.ts's segments).
@@ -582,6 +589,7 @@ Ptr Shell::BuildChain()
                 auto& block = segments.back();
                 block.parts.insert(block.parts.end(), segment.parts.begin(), segment.parts.end());
                 block.width += segment.width;
+                block.cards = std::max(block.cards, segment.cards);
             }
             else
             {
@@ -597,6 +605,7 @@ Ptr Shell::BuildChain()
         segment.parts.insert(segment.parts.end(), block.parts.begin(), block.parts.end());
         segment.width += block.width;
         segment.height = block.height;
+        segment.cards = block.height;
         // The mixer that joins the branches follows as a node item of its own.
         segments.push_back(std::move(segment));
     }
@@ -607,6 +616,7 @@ Ptr Shell::BuildChain()
         float w = 0.0f;
         output.parts.push_back(makeCard(outputId, w));
         output.width = kConnectorWidth + w;
+        output.cards = cardHeights[outputId];
         segments.push_back(std::move(output));
     }
 
@@ -620,6 +630,7 @@ Ptr Shell::BuildChain()
         std::vector<const Segment*> segments;
         float width = 0.0f;
         float height = 0.0f;
+        float cards = 0.0f; // the tallest box on it
     };
 
     std::vector<Line> lines(1);
@@ -635,7 +646,19 @@ Ptr Shell::BuildChain()
         line.segments.push_back(&segment);
         line.width += segment.width;
         line.height = std::max({line.height, segment.height, rowHeight});
+        line.cards = std::max(line.cards, segment.cards);
     }
+
+    // Wrapped lines sit 28 px apart, 16 with the chain dragged short (wrap.css row-gap), from the
+    // foot of one line's tallest box to the top of the next's; a card's artwork stands over the
+    // gap as the web UI's does. Each card is centred in its row, so the rows' own room above and
+    // below their tallest boxes counts towards it. The cable crosses halfway between the boxes
+    // (chainRow.ts routePath's yGap).
+    const float lineGap = icons ? 16.0f : 28.0f;
+    const auto slack = [](const Line& line) { return std::max(0.0f, (line.height - line.cards) * 0.5f); };
+    const auto routeHeight = [&lines, &slack, lineGap](std::size_t i) {
+        return std::max(kRouteHeight, lineGap - slack(lines[i]) - slack(lines[i + 1]));
+    };
 
     // The lines are centred as one block, as the web UI centres the chain in its stage; each line
     // starts at the same place, with room for the cable in on the left.
@@ -680,8 +703,10 @@ Ptr Shell::BuildChain()
         {
             const float from = indent + kWireEndWidth + line.width + kWireEndWidth * 0.5f;
             const float to = indent + kWireEndWidth * 0.5f;
-            rows.push_back(std::make_shared<ReturnRoute>(mTheme, from, to));
-            total += kRouteHeight;
+            const float h = routeHeight(i);
+            const float cross = std::clamp(lineGap * 0.5f - slack(line), 0.0f, h);
+            rows.push_back(std::make_shared<ReturnRoute>(mTheme, from, to, h, cross));
+            total += h;
         }
     }
 

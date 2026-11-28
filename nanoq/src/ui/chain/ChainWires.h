@@ -542,25 +542,27 @@ class WireEnd final : public el::element
 class ReturnRoute final : public el::element
 {
   public:
-    ReturnRoute(const Theme& theme, float fromX, float toX) : mTheme(theme), mFrom(fromX), mTo(toX)
+    /// `cross`: how far down it the cable crosses (half way, unless given).
+    ReturnRoute(const Theme& theme, float fromX, float toX, float height = kRouteHeight, float cross = -1.0f)
+        : mTheme(theme), mFrom(fromX), mTo(toX), mHeight(height), mCross(cross < 0.0f ? height * 0.5f : cross)
     {
     }
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{0.0f, kRouteHeight}, {el::full_extent, kRouteHeight}};
+        return {{0.0f, mHeight}, {el::full_extent, mHeight}};
     }
 
     void draw(const el::context& ctx) override
     {
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
-        const float mid = b.top + b.height() * 0.5f;
+        const float mid = b.top + mCross;
         const float from = b.left + mFrom, to = b.left + mTo;
         cnv.stroke_style(CableColour(mTheme).opacity(0.55f));
         cnv.line_width(3.0f);
         cnv.begin_path();
-        const float bend = std::min(6.0f, b.height() * 0.5f);
+        const float bend = std::min({6.0f, mCross, b.height() - mCross});
         cnv.move_to(from, b.top);
         cnv.arc_to(el::point{from, mid}, el::point{to, mid}, bend);
         cnv.arc_to(el::point{to, mid}, el::point{to, b.bottom}, bend);
@@ -571,5 +573,7 @@ class ReturnRoute final : public el::element
   private:
     const Theme& mTheme;
     float mFrom, mTo;
+    float mHeight;
+    float mCross;
 };
 } // namespace nanoq::ui
