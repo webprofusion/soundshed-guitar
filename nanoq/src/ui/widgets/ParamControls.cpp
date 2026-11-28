@@ -306,10 +306,13 @@ constexpr float kKnobCellWidth = 60.0f;
 constexpr float kKnobNameHeight = 12.0f;
 constexpr float kKnobValueHeight = 13.0f;
 constexpr float kKnobDiameter = 34.0f;
-constexpr float kLargeCellWidth = 74.0f;
-constexpr float kLargeNameHeight = 13.0f;
-constexpr float kLargeValueHeight = 15.0f;
-constexpr float kLargeDiameter = 40.0f;
+// The effect editor's (.default-effect-shell .node-param-group): the label's line, 8, a 38 px
+// knob, 8, the value's line; 66 px at least.
+constexpr float kLargeCellWidth = 66.0f;
+constexpr float kLargeNameHeight = 11.0f;
+constexpr float kLargeValueHeight = 13.0f;
+constexpr float kLargeDiameter = 38.0f;
+constexpr float kLargeGap = 8.0f;
 // The control bar's (.control-bar .knob-control): 38 px, the value 12 px tall 4 px under it.
 constexpr float kBarDiameter = 38.0f;
 constexpr float kBarValueGap = 4.0f;
@@ -343,7 +346,7 @@ ParamKnob::Geometry ParamKnob::Layout() const
 
     if (mLarge)
     {
-        return {kLargeNameHeight, 2.0f, kLargeDiameter, 2.0f, kLargeValueHeight};
+        return {kLargeNameHeight, kLargeGap, kLargeDiameter, kLargeGap, kLargeValueHeight};
     }
 
     return {kKnobNameHeight, 2.0f, kKnobDiameter, 2.0f, kKnobValueHeight};
@@ -363,10 +366,10 @@ void ParamKnob::draw(const el::context& ctx)
 
     const auto b = ctx.bounds;
     // The web UI's .node-param-label and .node-param-value, in the theme's ink, case and spacing:
-    // the effect editor's a size up, the control bar's value a size down.
+    // the effect editor's at the web's sizes, the control bar's value a size down.
     const auto& skin = mTheme.Controls();
-    const float labelSize = metrics::Readable(skin.label.size + (mLarge ? 1.0f : 0.0f));
-    const float valueSize = skin.value.size + (mLarge ? 1.0f : -1.0f);
+    const float labelSize = metrics::Readable(skin.label.size);
+    const float valueSize = skin.value.size + (mLarge ? 0.0f : -1.0f);
     const auto valueFont = ControlFont(skin.value, valueSize);
     const auto g = Layout();
     const float nameHeight = g.name;

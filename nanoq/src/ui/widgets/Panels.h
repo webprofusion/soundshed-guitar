@@ -151,6 +151,13 @@ class InsetBox final : public el::element
     {
     }
 
+    /// Where the title's line sits: `top` under the box's top, `height` tall (6 and 14 unless set).
+    void TitleAt(float top, float height)
+    {
+        mTitleTop = top;
+        mTitleHeight = height;
+    }
+
     void draw(const el::context& ctx) override
     {
         auto& cnv = ctx.canvas;
@@ -161,14 +168,17 @@ class InsetBox final : public el::element
         if (!mTitle.empty())
         {
             DrawControlText(cnv, mTitle, skin.groupTitle,
-                            el::rect{ctx.bounds.left, ctx.bounds.top + 6.0f, ctx.bounds.right, ctx.bounds.top + 20.0f},
-                            HAlign::Centre, skin.groupTitle.size + 0.5f);
+                            el::rect{ctx.bounds.left, ctx.bounds.top + mTitleTop, ctx.bounds.right,
+                                     ctx.bounds.top + mTitleTop + mTitleHeight},
+                            HAlign::Centre, skin.groupTitle.size);
         }
     }
 
   private:
     const Theme& mTheme;
     std::string mTitle;
+    float mTitleTop = 6.0f;
+    float mTitleHeight = 14.0f;
 };
 
 /// A plain filled area with a soft radial highlight at its top, as the chain stage's

@@ -1040,7 +1040,9 @@ class ParamToggle final : public Pressable
 
     el::view_limits limits(const el::basic_context&) const override
     {
-        return {{60.0f, 63.0f}, {60.0f, 63.0f}};
+        const float h = kName + kGap + mTheme.Controls().switchOff.height + kGap + kValue;
+        // At least 60 wide, and as wide as its cell: the cell is sized to the label.
+        return {{60.0f, h}, {el::full_extent, h}};
     }
 
     void draw(const el::context& ctx) override
@@ -1048,17 +1050,19 @@ class ParamToggle final : public Pressable
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
-        // The web UI's .toggle-switch between the group's label and value, as the theme draws them
-        // (the same sizes as the effect editor's knobs beside it).
+        // The web UI's .toggle-switch between the group's label and value, 8 px from each, as the
+        // theme draws them (the same sizes as the effect editor's knobs beside it).
         const auto& skin = mTheme.Controls();
-        DrawControlText(cnv, mName, skin.label, el::rect{b.left, b.top, b.right, b.top + 12.0f}, HAlign::Centre,
-                        metrics::Readable(skin.label.size + 1.0f));
+        DrawControlText(cnv, mName, skin.label, el::rect{b.left, b.top, b.right, b.top + kName}, HAlign::Centre,
+                        metrics::Readable(skin.label.size));
         const float cx = (b.left + b.right) * 0.5f;
         const float w = skin.switchOff.width, h = skin.switchOff.height;
-        const el::rect track{cx - w * 0.5f, b.top + 31.0f - h * 0.5f, cx + w * 0.5f, b.top + 31.0f + h * 0.5f};
+        const float top = b.top + kName + kGap;
+        const el::rect track{cx - w * 0.5f, top, cx + w * 0.5f, top + h};
         DrawSwitch(cnv, track, skin, mMotion.Position(mOn, DrawnArea()), mHover);
-        DrawControlText(cnv, mOn ? "On" : "Off", skin.value, el::rect{b.left, b.bottom - 13.0f, b.right, b.bottom},
-                        HAlign::Centre, skin.value.size + 1.0f);
+        const float valueTop = track.bottom + kGap;
+        DrawControlText(cnv, mOn ? "On" : "Off", skin.value, el::rect{b.left, valueTop, b.right, valueTop + kValue},
+                        HAlign::Centre, skin.value.size);
     }
 
   private:
@@ -1066,6 +1070,12 @@ class ParamToggle final : public Pressable
     {
         mMotion.NoteToggled(DrawnArea());
     }
+
+    // The label's and the value's lines, as the effect editor's knobs have them, and the gap
+    // between the parts (.default-effect-shell .node-param-group).
+    static constexpr float kName = 11.0f;
+    static constexpr float kValue = 13.0f;
+    static constexpr float kGap = 8.0f;
 
     const Theme& mTheme;
     std::string mName;

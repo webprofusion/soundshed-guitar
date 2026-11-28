@@ -51,14 +51,22 @@ EffectParamInfo BoundaryTrim()
     return trim;
 }
 
-// The web UI's measurements: 60 px cells 13 apart in groups padded 13 at the sides, inside a
-// section padded 8, inside the panel padded 10; the panel at least 448 wide.
-constexpr float kCellWidth = 74.0f;
-constexpr float kCellHeight = 72.0f;
+// The web UI's measurements (.default-effect-shell): a control's cell at least 66 px wide and
+// 78 tall (its label, 8, the 38 px knob, 8, its value), cells 12 apart in groups padded 12 by
+// 14 and 12 apart, inside a section padded 14, inside the panel padded 10; the panel at least
+// 448 wide.
+constexpr float kCellWidth = 66.0f;
+constexpr float kCellHeight = 78.0f;
 constexpr float kPickerWidth = 200.0f; // the web's trigger: 180 to 280
-constexpr float kCellGap = 4.0f;
-constexpr float kGroupPadX = 11.0f;
-constexpr float kGroupGap = 13.0f;
+constexpr float kCellGap = 12.0f;
+constexpr float kGroupPadX = 14.0f;
+constexpr float kGroupPadY = 12.0f;
+// A group's title (.node-param-group-title): 12 px tall, 10 over the cells.
+constexpr float kGroupTitle = 12.0f;
+constexpr float kGroupTitleGap = 10.0f;
+constexpr float kGroupGap = 12.0f;
+// The IR A/B cards keep their own padding.
+constexpr float kAbPadX = 11.0f;
 constexpr float kSectionPad = 14.0f;
 constexpr float kPanelPad = 10.0f;
 constexpr float kPanelMinWidth = 448.0f;
@@ -183,40 +191,23 @@ bool WantsPicker(const EffectParamInfo& info)
 }
 
 /// The panel hanging from the preset bar (.default-effect-shell): a dark surface shading down
-/// from its top, its category's colour faint along the top, a deep shadow under it.
+/// from its top, a deep shadow under it. The web UI's shell has no wash in the effect's category
+/// colour; its faint warm top is the theme's own layer.
 class EffectPanel final : public el::element
 {
   public:
-    EffectPanel(const Theme& theme, el::color tint) : mTheme(theme), mTint(tint)
+    explicit EffectPanel(const Theme& theme) : mTheme(theme)
     {
     }
 
     void draw(const el::context& ctx) override
     {
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        // The web UI's .default-effect-shell as the theme draws it, washed at the top with the
-        // effect's colour on the dark themes.
         const auto& skin = mTheme.Controls();
-        DrawControlBox(cnv, mTheme, b, skin.shell, skin.backdrops.shell);
-
-        if (!mTheme.IsLight())
-        {
-            auto state = cnv.new_state();
-            artist::canvas::linear_gradient wash{b.top_left(), b.bottom_left()};
-            wash.add_color_stop(0.0f, mTint.opacity(0.12f));
-            wash.add_color_stop(std::min(1.0f, 60.0f / std::max(1.0f, b.height())), mTint.opacity(0.02f));
-            wash.add_color_stop(1.0f, mTint.opacity(0.0f));
-            cnv.fill_style(wash);
-            cnv.begin_path();
-            cnv.add_round_rect(b, mTheme.Controls().shell.radius);
-            cnv.fill();
-        }
+        DrawControlBox(ctx.canvas, mTheme, ctx.bounds, skin.shell, skin.backdrops.shell);
     }
 
   private:
     const Theme& mTheme;
-    el::color mTint;
 };
 
 /// A cheek beside the panel, outside it (Studio 1973's walnut: the web UI's ::before and ::after
@@ -636,7 +627,6 @@ Ptr Shell::BuildEffectPage()
     const bool boundary = IsBoundaryNode(*node);
     const auto* type = mState.FindEffectType(node->type);
     const auto category = NodeCategory(mState, *node);
-    const auto tint = Theme::Argb(mPresentation.CategoryColour(category));
     const bool hasPlugin = !boundary && type != nullptr && type->resourceType == "plugin";
     // A composite or Custom Effect names its slots (exposedResources), each with its own kind of
     // file; a plain effect has the one slot of its type's kind.
@@ -840,7 +830,7 @@ Ptr Shell::BuildEffectPage()
     const auto cellFor = [this](const std::string& name) {
         const auto& label = mTheme.Controls().label;
         return std::max(kCellWidth,
-                        std::ceil(MeasureControlText(name, label, metrics::Readable(label.size + 1.0f))) + 4.0f);
+                        std::ceil(MeasureControlText(name, label, metrics::Readable(label.size))) + 4.0f);
     };
 
     // A control's cell, its width and the cell, named `shown`: a list's chip, a switch, an A-B
@@ -1437,7 +1427,7 @@ Ptr Shell::BuildEffectPage()
                 }
             }
 
-            const float room = cardWidth - 2.0f * kGroupPadX;
+            const float room = cardWidth - 2.0f * kAbPadX;
             std::vector<std::vector<Item>> lines(1);
             float used = 0.0f;
 
@@ -1501,7 +1491,7 @@ Ptr Shell::BuildEffectPage()
             }
 
             rows.push_back(std::make_shared<el::element>());
-            return Over(Pad(kGroupPadX, kAbPadTop, kGroupPadX, kAbPadBottom, Col(rows)),
+            return Over(Pad(kAbPadX, kAbPadTop, kAbPadX, kAbPadBottom, Col(rows)),
                         std::make_shared<InsetBox>(mTheme));
         };
 
@@ -1636,11 +1626,10 @@ Ptr Shell::BuildEffectPage()
 
         return w;
     };
-    // A titled group: 6 above its title, the 14 px title, 4, the cells, 8. An untitled one: 8
-    // above the cells and 4 below.
-    auto groupHeight = [titled](const Group&) {
-        return !titled ? 8.0f + kCellHeight + 4.0f : 6.0f + 14.0f + 4.0f + kCellHeight + 8.0f;
-    };
+    // A group's box is padded 12 above and below; where any group has a title, every group keeps
+    // its line (12 px) and the 10 under it, so the knobs side by side stay in line.
+    const float groupTop = kGroupPadY + (titled ? kGroupTitle + kGroupTitleGap : 0.0f);
+    auto groupHeight = [groupTop](const Group&) { return groupTop + kCellHeight + kGroupPadY; };
     auto buildGroup = [&](const Group& g, bool stretch) -> Ptr {
         std::vector<Ptr> row;
 
@@ -1660,9 +1649,9 @@ Ptr Shell::BuildEffectPage()
         }
 
         row.push_back(Stretch());
-        const float top = !titled ? 8.0f : 6.0f + 14.0f + 4.0f;
-        return Over(Pad(kGroupPadX, top, kGroupPadX, !titled ? 4.0f : 8.0f, FixedHeight(kCellHeight, Row(row))),
-                    std::make_shared<InsetBox>(mTheme, g.title));
+        auto box = std::make_shared<InsetBox>(mTheme, g.title);
+        box->TitleAt(kGroupPadY, kGroupTitle);
+        return Over(Pad(kGroupPadX, groupTop, kGroupPadX, kGroupPadY, FixedHeight(kCellHeight, Row(row))), box);
     };
 
     // The panel's width: as wide as its groups (see panelWidth below).
@@ -2587,7 +2576,7 @@ Ptr Shell::BuildEffectPage()
 
     auto body = Col({FixedHeight(kHeaderHeight, Row(header)), VGap(10), FixedHeight(sectionBox, sectionElement)});
     auto panel =
-        Over(Pad(kPanelPad, kPanelPad, kPanelPad, kPanelPad, body), std::make_shared<EffectPanel>(mTheme, tint));
+        Over(Pad(kPanelPad, kPanelPad, kPanelPad, kPanelPad, body), std::make_shared<EffectPanel>(mTheme));
 
     Ptr unit = FixedWidth(panelWidth, FixedHeight(panelHeight, panel));
 
