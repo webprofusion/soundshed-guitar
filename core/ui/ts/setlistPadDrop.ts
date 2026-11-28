@@ -7,7 +7,7 @@
  * confirmation before it replaces a different preset.
  */
 
-import { assignSetlistSlot } from "./performancePads.js";
+import { assignSetlistSlot } from "./setlistPads/actions.js";
 import { registerPresetDropZone } from "./presets.js";
 
 export function initializeSetlistPadPresetDrop(): void {

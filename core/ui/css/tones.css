@@ -299,6 +299,215 @@
   }
 }
 
+/* ── Your Presets: the setlist builder (tonesPanel/setlistBuilder.ts) ────────────
+ *
+ * The Performance tab's bank strip and pads (css/performance-pads.css), sized for a column
+ * down the right of the cards: its tokens are that view's, smaller, and the pads two across.
+ */
+
+.tones-local-shell.has-setlist {
+  grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 340px);
+}
+
+.tones-local-setlist-toggle.active {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
+}
+
+.tones-setlist-builder {
+  --performance-surface-gap: 8px;
+  --performance-section-gap: 10px;
+  --performance-control-height: 34px;
+  --performance-header-control-height: 28px;
+  --performance-surface-radius: 14px;
+  --performance-label-size: 10px;
+  --performance-meta-size: 10px;
+  --performance-body-size: 11px;
+  --performance-display-size: 15px;
+  --performance-card-height: 84px;
+  --performance-bank-height: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 2px 4px 12px;
+  border-left: 1px solid var(--border-medium);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tones-setlist-builder[hidden] {
+  display: none;
+}
+
+.tones-setlist-header {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tones-setlist-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tones-setlist-title h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tones-setlist-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.tones-setlist-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tones-setlist-bank {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tones-setlist-controls .performance-pad-count {
+  flex: none;
+  margin-left: auto;
+}
+
+.tones-setlist-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--performance-surface-radius);
+}
+
+/* A card dragged over the panel but not over a pad lands on the first empty pad. */
+.tones-setlist-body.drag-over {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+.tones-setlist-builder .performance-pad-mode {
+  flex: none;
+}
+
+/* The steps either side shrink to their arrows; the bank's own card takes the rest. */
+.tones-setlist-builder .performance-bank-strip {
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+}
+
+.tones-setlist-builder .performance-bank-btn {
+  padding: 8px 4px;
+}
+
+.tones-setlist-builder .performance-bank-btn small {
+  display: none;
+}
+
+.tones-setlist-builder .performance-bank-current {
+  padding: 10px 12px;
+}
+
+.tones-setlist-builder .performance-bank-current strong {
+  padding-right: 34px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.tones-setlist-builder .performance-bank-editor-actions {
+  flex-wrap: wrap;
+}
+
+.tones-setlist-builder .performance-pad-grid-builder {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+}
+
+.tones-setlist-builder .performance-pad {
+  padding: 10px 12px;
+  touch-action: none;
+}
+
+.tones-setlist-builder .performance-pad-main {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tones-setlist-builder .performance-pad-number {
+  min-width: 28px;
+  padding: 3px 7px;
+}
+
+/* The clear button sits where the Performance tab's save button does, smaller. */
+.tones-setlist-builder .performance-pad-clear-btn {
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  width: 26px;
+  height: 26px;
+  border-color: var(--border-dark-light);
+  background: color-mix(in srgb, var(--bg-dark-primary) 80%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tones-setlist-builder .performance-setlist-pad-wrap:hover .performance-pad-clear-btn,
+.tones-setlist-builder .performance-pad-clear-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .tones-setlist-builder .performance-pad-clear-btn {
+    opacity: 1;
+  }
+}
+
+.tones-setlist-builder .performance-pad-clear-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.tones-setlist-builder .performance-pad-empty {
+  min-height: 140px;
+}
+
+/* Narrower: the side list and the builder give up some width. */
+@media (max-width: 1180px) {
+  .tones-local-shell.has-setlist {
+    grid-template-columns: 180px minmax(0, 1fr) 260px;
+  }
+}
+
+/* Stacked, as the rest of the shell: the builder under the grid, capped so the cards keep
+   most of the height. */
+@media (max-width: 860px) {
+  .tones-local-shell.has-setlist {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .tones-setlist-builder {
+    max-height: 45vh;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--border-medium);
+    border-left: 0;
+  }
+}
+
 /* ── Tone 3000 ──────────────────────────────────────────────────────────────── */
 
 .tones-tone3000 {
@@ -470,5 +679,18 @@ html[data-density="compact"] .tones-tone3000 .tone3000-browser {
 }
 
 html[data-density="compact"] .tones-tone3000 .tone3000-results {
+  overflow: visible;
+}
+
+html[data-density="compact"] .tones-local-shell.has-setlist {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+html[data-density="compact"] .tones-setlist-builder {
+  max-height: none;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border-medium);
+  border-left: 0;
   overflow: visible;
 }

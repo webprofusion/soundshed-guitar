@@ -290,7 +290,8 @@ void PluginController::Initialize()
         ReplaceAutomationSlots(automationData, nullptr);
     }
 
-    // Load setlist cursor/bankSize from setlists.json
+    // Load setlist cursor/bankSize from setlists.json, with a first bank for a profile that has none.
+    EnsureDefaultSetlist();
     const auto setlistsData = LoadUiStorageJson("setlists.json", nlohmann::json::object());
     mSetlistBankSize = setlistsData.value("bankSize", 8);
     mSetlistCursorIndex = setlistsData.value("cursorIndex", 0);

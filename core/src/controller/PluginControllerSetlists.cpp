@@ -109,6 +109,25 @@ nlohmann::json PluginController::LoadSetlistsDocument()
     return document;
 }
 
+void PluginController::EnsureDefaultSetlist()
+{
+    // Pads, the Tones tab's builder and MIDI bank steps all want a bank to work on, so a profile
+    // with none gets "Bank 1" (the name and number the UIs' Add bank gives the first) at start-up.
+    // Stored before any UI is attached; the UIs' getSetlists finds it.
+    auto document = LoadSetlistsDocument();
+
+    if (!document["setlists"].empty())
+    {
+        return;
+    }
+
+    const auto id = controller_detail::GenerateGuidV4String();
+    document["setlists"].push_back({{"id", id}, {"name", "Bank 1"}, {"bank", 1}, {"slots", nlohmann::json::array()}});
+    document["activeSetlistId"] = id;
+    document["cursorIndex"] = 0;
+    SaveUiStorageJson("setlists.json", document);
+}
+
 void PluginController::SaveSetlistsDocument(const nlohmann::json& document)
 {
     mSetlistCursorIndex = document.value("cursorIndex", 0);

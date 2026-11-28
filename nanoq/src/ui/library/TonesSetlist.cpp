@@ -1,0 +1,181 @@
+// Tones > Your Presets: the setlist builder down the right of the cards, as the web UI's
+// (tonesPanel/setlistBuilder.ts, css/tones.css). It is the Performance tab's banks and pads
+// (PadsView.cpp, PadWidgets.h), compact, with what building needs added:
+//
+// - a card dragged onto a pad goes on that pad (asking first when it replaces another), and one
+//   dropped elsewhere on the column goes on the first empty pad;
+// - a pad dragged onto a pad with a preset moves it there in the setlist's order, and onto an
+//   empty pad puts it there (MoveSetlistPad);
+// - every slot is on show, with an empty pad after the last, so a setlist can be longer than a
+//   bank of pads; a pad's × empties it; a tap plays it, as on the Performance tab;
+// - the banks: step, jump to any, add, rename and delete, and the pad count (shared with the
+//   Performance tab and the web UI).
+//
+// The toolbar's Setlist button shows and hides it (tones.local.setlistPanel, shared with the web).
+
+#include "ui/dialogs/DialogChrome.h"
+#include "ui/shell/Shell.h"
+
+#include "uiclient/PresetBrowse.h"
+
+#include <algorithm>
+
+namespace nanoq::ui
+{
+using namespace guitarfx::uiclient;
+
+namespace
+{
+constexpr const char* kSetlistPanelSetting = "tones.local.setlistPanel";
+} // namespace
+
+bool Shell::TonesSetlistShown() const
+{
+    const auto it = mState.appSettings.find(kSetlistPanelSetting);
+    return it == mState.appSettings.end() || !it->is_boolean() || it->get<bool>();
+}
+
+std::string Shell::TonesSetlistSignature() const
+{
+    if (!TonesSetlistShown())
+    {
+        return "-";
+    }
+
+    std::string s = mState.activeSetlistId + "|" + std::to_string(mState.setlistCursor) + "|" +
+                    std::to_string(PerformancePadCount(mState)) + "|" + mPadsEditingId + "|" +
+                    (mPadsEditAfterCreate ? "+" + *mPadsEditAfterCreate : std::string());
+
+    for (const auto& setlist : mState.setlists)
+    {
+        s += "|s" + setlist.id + ":" + setlist.name + ":" + (setlist.bank ? std::to_string(*setlist.bank) : "-");
+
+        for (const auto& id : setlist.presetIds)
+        {
+            s += "," + id;
+        }
+    }
+
+    return s;
+}
+
+void Shell::AddPresetToSetlistBank(const std::string& presetId)
+{
+    const Setlist* setlist = ActiveSetlist(mState);
+
+    if (setlist == nullptr || presetId.empty())
+    {
+        return;
+    }
+
+    const auto empty = std::find(setlist->presetIds.begin(), setlist->presetIds.end(), std::string());
+    AssignSetlistPad(static_cast<int>(empty - setlist->presetIds.begin()), presetId);
+}
+
+Ptr Shell::BuildTonesSetlist(float width)
+{
+    const Setlist* setlist = ActiveSetlist(mState);
+    const int padCount = PerformancePadCount(mState);
+
+    // ── The heading: SETLIST and Add bank; under it the bank to jump to and the pad count ──
+    auto title = std::make_shared<Text>(mTheme, "Setlist", 13.0f, Weight::SemiBold);
+    title->AccessHeading(2);
+    auto add = std::make_shared<Button>(mTheme, "Add bank", [this] { AddSetlistBank(); }, Button::Style::Plain);
+    add->TextSize(11.0f).MinWidth(76);
+
+    std::vector<Ptr> controls;
+
+    if (mState.setlists.size() > 1 && setlist != nullptr)
+    {
+        auto bank = std::make_shared<PickerField>(mTheme, mIcons);
+        bank->AccessName("Bank");
+        bank->Set(SetlistBankLabel(setlist) + " \xC2\xB7 " + setlist->name);
+        bank->onClick = [this, weak = std::weak_ptr<PickerField>(bank)] {
+            const auto field = weak.lock();
+            const auto* active = ActiveSetlist(mState);
+
+            if (!field)
+            {
+                return;
+            }
+
+            std::vector<MenuItem> items;
+
+            for (const auto& s : mState.setlists)
+            {
+                items.push_back({SetlistBankLabel(&s) + " \xC2\xB7 " + s.name, active != nullptr && s.id == active->id,
+                                 false, [this, id = s.id] {
+                                     mPadsEditingId.clear();
+                                     mPadsNameBox.reset();
+                                     mSession.Commands().SelectSetlist(id);
+                                 }});
+            }
+
+            OpenDropdown(field->Bounds(), std::move(items), std::max(200.0f, field->Bounds().width()));
+        };
+        controls.push_back(Stretch(bank));
+        controls.push_back(HGap(8));
+    }
+    else
+    {
+        controls.push_back(Stretch());
+    }
+
+    auto padsLabel = std::make_shared<Text>(mTheme, "PADS", 10.0f, Weight::SemiBold);
+    padsLabel->Colour(mTheme.TextSecondary());
+    controls.push_back(FixedWidth(30, Middle(padsLabel)));
+    controls.push_back(HGap(6));
+    auto count = std::make_shared<PickerField>(mTheme, mIcons);
+    count->AccessName("Pads per bank");
+    count->Set(std::to_string(padCount));
+    count->onClick = [this, padCount, weak = std::weak_ptr<PickerField>(count)] {
+        const auto field = weak.lock();
+
+        if (!field)
+        {
+            return;
+        }
+
+        std::vector<MenuItem> items;
+
+        for (const int n : {4, 6, 8})
+        {
+            items.push_back({std::to_string(n), n == padCount, false, [this, n] {
+                                 mSession.Commands().SetSetting(kPerformancePadCountSetting, n);
+                                 Mark(kPage);
+                             }});
+        }
+
+        OpenDropdown(field->Bounds(), std::move(items), std::max(80.0f, field->Bounds().width()));
+    };
+    controls.push_back(FixedWidth(56, count));
+
+    // ── The bank strip and the pads, two across ──
+    auto strip = BuildSetlistBankStrip(true);
+    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
+    auto pads = BuildSetlistPadGrid(true, 2);
+
+    // The help line (.tones-setlist-hint, the web's SETLIST_BUILDER_HINT).
+    auto hint = std::make_shared<Paragraph>(mTheme,
+                                            "Drag presets from the list onto the numbered pads to set the setlist's "
+                                            "order. Drag a pad onto another to move it; \xC3\x97 empties it.",
+                                            std::max(120.0f, width - 6.0f), 11.0f);
+    hint->Colour(mTheme.TextSecondary());
+
+    std::vector<Ptr> column{FixedHeight(30, Row({Middle(title), Stretch(), Middle(FixedHeight(28, add))})),
+                            VGap(8),
+                            FixedHeight(30, Row(controls)),
+                            VGap(8),
+                            hint,
+                            VGap(10),
+                            FixedHeight(editing ? 136.0f : 64.0f, strip),
+                            VGap(10),
+                            pads};
+
+    // A card dropped on the column but not on a pad goes on the first empty pad.
+    DropSpot spot;
+    spot.kind = DropSpot::Kind::PadBank;
+    spot.id = setlist != nullptr ? setlist->id : std::string();
+    return DropTarget(std::move(spot), VScroll(Pad(0, 0, 6, 16, Col(column))));
+}
+} // namespace nanoq::ui

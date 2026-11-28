@@ -7,8 +7,8 @@
 // the Setlist page.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/performance/PadWidgets.h"
 #include "ui/shell/Shell.h"
-#include "ui/widgets/ControlSkin.h"
 
 #include "uiclient/PresetBrowse.h"
 
@@ -17,387 +17,7 @@
 namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
-
-namespace
-{
-constexpr float kPadRadius = 19.0f;
-
-/// The green of the pad playing (.performance-setlist-pad.is-active) and its CURRENT.
-el::color CurrentInk(const Theme& theme)
-{
-    return theme.DarkOr(el::rgba(143, 196, 143, 240), theme.Success());
-}
-
-/// One pad (.performance-setlist-pad): its number in a chip at the top, the preset's name large
-/// at the foot with CURRENT, TAP TO LOAD or ASSIGN IN SETLIST under it, and the save button at
-/// the right. The one playing is green; an empty one is drawn dashed.
-class PerformancePad final : public Pressable
-{
-  public:
-    enum class State
-    {
-        Current,
-        Loadable,
-        Empty
-    };
-
-    PerformancePad(const Theme& theme, Icons& icons, int number, std::string name, State state)
-        : mTheme(theme), mIcons(icons), mNumber(number), mName(std::move(name)), mState(state)
-    {
-    }
-
-    /// The save button: put the preset playing on this pad.
-    std::function<void()> onAssign;
-
-    [[nodiscard]] AccessInfo Describe() const override
-    {
-        AccessInfo info = Pressable::Describe();
-        info.role = AccessRole::ListItem;
-        info.name = NameOr("Pad " + std::to_string(mNumber));
-        info.value = mState == State::Empty ? std::string("empty") : mName;
-        info.selected = mState == State::Current;
-        return info;
-    }
-
-    // S saves the preset playing to the pad, as its save button does.
-    bool key(const el::context& ctx, el::key_info k) override
-    {
-        if (onAssign && k.action == el::key_action::press && k.key == el::key_code::s &&
-            (k.modifiers & (el::mod_control | el::mod_alt | el::mod_super)) == 0)
-        {
-            onAssign();
-            return true;
-        }
-
-        return Pressable::key(ctx, k);
-    }
-
-    // Even an empty pad takes focus: S assigns it.
-    bool wants_focus() const override
-    {
-        return FocusWanted(mEnabled && (onClick != nullptr || onAssign != nullptr));
-    }
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{120.0f, 96.0f}, {el::full_extent, el::full_extent}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        const bool light = mTheme.IsLight();
-
-        if (mState == State::Empty)
-        {
-            cnv.fill_style(mTheme.Card().opacity(mHover ? 0.8f : 0.62f));
-            cnv.fill_round_rect(b, kPadRadius);
-            cnv.stroke_style(mTheme.TextMuted().opacity(mHover ? 1.0f : 0.85f));
-            cnv.line_width(2.5f);
-            StrokeDashedRoundRect(cnv, b.inset(1.5f, 1.5f), kPadRadius - 1.5f, 8.0f, 5.0f);
-        }
-        else
-        {
-            {
-                auto state = cnv.new_state();
-                cnv.shadow_style(el::point{0.0f, 4.0f}, 16.0f, el::rgba(0, 0, 0, light ? 40 : 150));
-                cnv.fill_style(mTheme.Card());
-                cnv.fill_round_rect(b, kPadRadius);
-            }
-
-            artist::canvas::linear_gradient face{b.top_left(), b.bottom_left()};
-
-            if (mState == State::Current)
-            {
-                face.add_color_stop(0.0f, mTheme.DarkOr(el::rgba(60, 88, 66, 255), mTheme.Success().opacity(0.3f)));
-                face.add_color_stop(1.0f, mTheme.DarkOr(el::rgba(37, 50, 42, 255), mTheme.Success().opacity(0.16f)));
-            }
-            else
-            {
-                face.add_color_stop(0.0f, mTheme.Elevated().opacity(mHover ? 1.0f : 0.8f));
-                face.add_color_stop(1.0f, mTheme.Card());
-            }
-
-            cnv.fill_style(face);
-            cnv.fill_round_rect(b, kPadRadius);
-            cnv.stroke_style(mState == State::Current ? CurrentInk(mTheme).opacity(0.55f)
-                                                      : mTheme.Text().opacity(mHover ? 0.16f : 0.06f));
-            cnv.line_width(1.0f);
-            cnv.stroke_round_rect(b.inset(0.5f, 0.5f), kPadRadius);
-        }
-
-        // The number, in its chip.
-        const auto numberFont = Font(Weight::SemiBold).size(12.0f);
-        const auto number = std::to_string(mNumber);
-        const float chipWidth = std::max(34.0f, MeasureTextWidth(number, numberFont) + 16.0f);
-        const el::rect chip{b.left + 16.0f, b.top + 16.0f, b.left + 16.0f + chipWidth, b.top + 43.0f};
-        cnv.fill_style(mTheme.Text().opacity(0.08f));
-        cnv.fill_round_rect(chip, chip.height() * 0.5f);
-        FillText(cnv, number, numberFont, mTheme.TextSecondary(), chip, HAlign::Centre);
-
-        // The name, large, and what a tap does under it.
-        const auto save = SaveRect(b);
-        const float textRight = save.left - 10.0f;
-        // As large as the pad's height allows, smaller (down to 15) before a long name is cut short.
-        const std::string name = mState == State::Empty ? std::string("Empty Path") : mName;
-        float nameSize = std::clamp(b.height() * 0.16f, 17.0f, 24.5f);
-
-        while (nameSize > 15.0f &&
-               MeasureTextWidth(name, Font(Weight::Medium).size(nameSize)) > textRight - b.left - 16.0f)
-        {
-            nameSize -= 1.0f;
-        }
-
-        const auto nameFont = Font(Weight::Medium).size(nameSize);
-        FillText(cnv, Ellipsize(cnv, name, nameFont, textRight - b.left - 16.0f), nameFont,
-                 mState == State::Empty ? mTheme.TextSecondary() : mTheme.Text(),
-                 el::rect{b.left + 16.0f, b.bottom - 34.0f - nameSize * 1.4f, textRight, b.bottom - 34.0f},
-                 HAlign::Left);
-        const char* sub = mState == State::Current    ? "CURRENT"
-                          : mState == State::Loadable ? "TAP TO LOAD"
-                                                      : "ASSIGN IN SETLIST";
-        FillText(cnv, sub, Font(Weight::SemiBold).size(11.0f),
-                 mState == State::Current ? CurrentInk(mTheme) : mTheme.TextSecondary(),
-                 el::rect{b.left + 16.0f, b.bottom - 32.0f, textRight, b.bottom - 15.0f}, HAlign::Left);
-
-        // The save button (.performance-pad-assign-btn).
-        {
-            auto state = cnv.new_state();
-            cnv.shadow_style(el::point{0.0f, 2.0f}, 8.0f, el::rgba(0, 0, 0, light ? 30 : 128));
-            cnv.fill_style(mTheme.DarkOr(el::rgba(69, 43, 36, 255), mTheme.AccentTint()));
-            cnv.fill_round_rect(save, save.height() * 0.5f);
-        }
-
-        cnv.stroke_style(mTheme.Accent().opacity(mSaveHover ? 1.0f : 0.62f));
-        cnv.line_width(1.0f);
-        cnv.stroke_round_rect(save.inset(0.5f, 0.5f), save.height() * 0.5f);
-        mIcons.Draw(cnv, "ui-pad-save", save.inset(10.0f, 10.0f), mTheme.Text());
-    }
-
-    bool click(const el::context& ctx, el::mouse_button btn) override
-    {
-        if (btn.state == el::mouse_button::left && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos))
-        {
-            if (!btn.down && onAssign)
-            {
-                onAssign();
-            }
-
-            return true;
-        }
-
-        return Pressable::click(ctx, btn);
-    }
-
-    bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
-    {
-        const bool saveHover = status != el::cursor_tracking::leaving && SaveRect(ctx.bounds).includes(p);
-
-        if (saveHover != mSaveHover)
-        {
-            mSaveHover = saveHover;
-            ctx.view.refresh(ctx);
-        }
-
-        return Pressable::cursor(ctx, p, status);
-    }
-
-  private:
-    static el::rect SaveRect(const el::rect& b)
-    {
-        return el::rect{b.right - 16.0f - 38.0f, b.bottom - 16.0f - 38.0f, b.right - 16.0f, b.bottom - 16.0f};
-    }
-
-    const Theme& mTheme;
-    Icons& mIcons;
-    int mNumber;
-    std::string mName;
-    State mState;
-    bool mSaveHover = false;
-};
-
-/// The bank before or after (.performance-bank-nav-btn): a triangle pointing down for the one
-/// before and up for the one after, over its name, or First / Last at the ends.
-class BankStep final : public Pressable
-{
-  public:
-    BankStep(const Theme& theme, bool up, std::string label) : mTheme(theme), mUp(up), mLabel(std::move(label))
-    {
-    }
-
-    [[nodiscard]] AccessInfo Describe() const override
-    {
-        AccessInfo info = Pressable::Describe();
-        info.name = NameOr(std::string(mUp ? "Next bank, " : "Previous bank, ") + mLabel);
-        return info;
-    }
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{72.0f, 60.0f}, {el::full_extent, el::full_extent}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        {
-            auto state = cnv.new_state();
-            cnv.shadow_style(el::point{0.0f, 2.0f}, 8.0f, el::rgba(0, 0, 0, mTheme.IsLight() ? 30 : 128));
-            cnv.fill_style(mHover && mEnabled ? mTheme.Elevated() : mTheme.Card());
-            cnv.fill_round_rect(b, kPadRadius);
-        }
-
-        const float fade = mEnabled ? 1.0f : 0.45f;
-        const float cx = b.left + b.width() * 0.5f;
-        const float cy = b.top + b.height() * 0.5f - 12.0f;
-        cnv.begin_path();
-
-        if (mUp)
-        {
-            cnv.move_to(cx, cy - 7.0f);
-            cnv.line_to(cx + 11.0f, cy + 7.0f);
-            cnv.line_to(cx - 11.0f, cy + 7.0f);
-        }
-        else
-        {
-            cnv.move_to(cx - 11.0f, cy - 7.0f);
-            cnv.line_to(cx + 11.0f, cy - 7.0f);
-            cnv.line_to(cx, cy + 7.0f);
-        }
-
-        cnv.close_path();
-        cnv.fill_style(mTheme.Accent().opacity(fade));
-        cnv.fill();
-        const auto font = Font(Weight::Regular).size(12.0f);
-        FillText(cnv, Ellipsize(cnv, mLabel, font, b.width() - 24.0f), font, mTheme.TextSecondary().opacity(fade),
-                 el::rect{b.left + 12.0f, cy + 16.0f, b.right - 12.0f, cy + 34.0f}, HAlign::Centre);
-    }
-
-  private:
-    const Theme& mTheme;
-    bool mUp;
-    std::string mLabel;
-};
-
-/// The bank playing (.performance-bank-current): its number in the accent, its name, how many of
-/// its paths the pads show, and Edit at the top right.
-class BankCurrent final : public el::element, public Drawn
-{
-  public:
-    BankCurrent(const Theme& theme, std::string bank, std::string name, std::string detail, bool editable)
-        : mTheme(theme), mBank(std::move(bank)), mName(std::move(name)), mDetail(std::move(detail)), mEditable(editable)
-    {
-    }
-
-    std::function<void()> onEdit;
-    /// A right click anywhere on it: the bank select MIDI Learn menu, at the click.
-    std::function<void(el::point)> onMenu;
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{160.0f, 60.0f}, {el::full_extent, el::full_extent}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        {
-            auto state = cnv.new_state();
-            cnv.shadow_style(el::point{0.0f, 2.0f}, 8.0f, el::rgba(0, 0, 0, mTheme.IsLight() ? 30 : 128));
-            cnv.fill_style(mTheme.Card());
-            cnv.fill_round_rect(b, kPadRadius);
-        }
-
-        const float cy = b.top + b.height() * 0.5f;
-        const el::rect line{b.left + 60.0f, 0.0f, b.right - 60.0f, 0.0f};
-        FillText(cnv, ToUpper(mBank), Font(Weight::SemiBold).size(12.0f), mTheme.Accent(),
-                 el::rect{line.left, cy - 31.0f, line.right, cy - 15.0f}, HAlign::Centre);
-        const auto nameFont = Font(Weight::SemiBold).size(20.0f);
-        FillText(cnv, Ellipsize(cnv, mName, nameFont, line.width()), nameFont, mTheme.Text(),
-                 el::rect{line.left, cy - 15.0f, line.right, cy + 9.0f}, HAlign::Centre);
-        FillText(cnv, mDetail, Font(Weight::Regular).size(12.0f), mTheme.TextSecondary(),
-                 el::rect{line.left, cy + 12.0f, line.right, cy + 30.0f}, HAlign::Centre);
-
-        if (mEditable)
-        {
-            const auto e = EditRect(b);
-            cnv.fill_style(mHover ? mTheme.Elevated() : mTheme.Bar());
-            cnv.fill_round_rect(e, e.height() * 0.5f);
-            cnv.stroke_style(mHover ? mTheme.Accent() : mTheme.BorderStrong());
-            cnv.line_width(1.0f);
-            cnv.stroke_round_rect(e.inset(0.5f, 0.5f), e.height() * 0.5f);
-            FillText(cnv, "Edit", Font(Weight::SemiBold).size(11.0f), mTheme.TextSecondary(), e, HAlign::Centre);
-        }
-    }
-
-    bool click(const el::context& ctx, el::mouse_button btn) override
-    {
-        if (btn.state == el::mouse_button::right && onMenu)
-        {
-            if (btn.down)
-            {
-                onMenu(btn.pos);
-            }
-
-            return true;
-        }
-
-        if (!mEditable || btn.state != el::mouse_button::left || !EditRect(ctx.bounds).includes(btn.pos))
-        {
-            return false;
-        }
-
-        if (!btn.down && onEdit)
-        {
-            onEdit();
-        }
-
-        return true;
-    }
-
-    bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
-    {
-        const bool hover = mEditable && status != el::cursor_tracking::leaving && EditRect(ctx.bounds).includes(p);
-
-        if (hover != mHover)
-        {
-            mHover = hover;
-            ctx.view.refresh(ctx);
-        }
-
-        return false;
-    }
-
-    bool wants_control() const override
-    {
-        return mEditable;
-    }
-
-  private:
-    static el::rect EditRect(const el::rect& b)
-    {
-        return el::rect{b.right - 52.0f, b.top + 10.0f, b.right - 10.0f, b.top + 36.0f};
-    }
-
-    static std::string ToUpper(std::string text)
-    {
-        std::transform(text.begin(), text.end(), text.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        return text;
-    }
-
-    const Theme& mTheme;
-    std::string mBank, mName, mDetail;
-    bool mEditable;
-    bool mHover = false;
-};
-} // namespace
+using namespace pad_widgets;
 
 Ptr Shell::BuildPadsView()
 {
@@ -415,30 +35,12 @@ Ptr Shell::BuildPadsView()
 
     const int setlistCount = static_cast<int>(mState.setlists.size());
 
-    // A bank just added opens in its editor once the engine has made it.
-    if (mPadsEditAfterCreate && setlist != nullptr && setlist->id != *mPadsEditAfterCreate)
-    {
-        mPadsEditAfterCreate.reset();
-        mPadsEditingId = setlist->id;
-        mPadsNameBox.reset();
-    }
-
-    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
-
     // ── The header (.performance-pad-header): Add bank at the left; the mode and PADS at the right ──
     std::vector<Ptr> header;
 
     if (activeIndex < 0 || activeIndex == setlistCount - 1)
     {
-        auto add = std::make_shared<Button>(
-            mTheme, "Add bank",
-            [this] {
-                const int bank = NextSetlistBank(mState.setlists);
-                const auto* current = ActiveSetlist(mState);
-                mPadsEditAfterCreate = current != nullptr ? current->id : std::string();
-                mSession.Commands().CreateSetlist("Bank " + std::to_string(bank), bank);
-            },
-            Button::Style::Plain);
+        auto add = std::make_shared<Button>(mTheme, "Add bank", [this] { AddSetlistBank(); }, Button::Style::Plain);
         add->TextSize(11.0f).MinWidth(80);
         header.push_back(FixedWidth(80, Middle(FixedHeight(30, add))));
     }
@@ -477,12 +79,71 @@ Ptr Shell::BuildPadsView()
     };
     header.push_back(FixedWidth(56, Middle(count)));
 
-    // ── The bank strip (.performance-bank-strip) ──
-    const auto step = [this, setlistCount](int to, bool up, const char* end) {
+    auto strip = BuildSetlistBankStrip(false);
+    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
+
+    // ── The pads (.performance-pad-grid): two rows of four, three or two; six or eight go two
+    // across in a window 920 wide or less and one across at 560 or less, as the web's media
+    // queries (on the window, the web view's viewport) ──
+    const float window = ViewSize().x;
+    const int columns = padCount == 4 ? 2 : window <= 560.0f ? 1 : window <= 920.0f ? 2 : padCount / 2;
+    auto pads = BuildSetlistPadGrid(false, columns);
+
+    // A short stage tightens the spacing and the bank strip, as the web UI's max-height: 760px
+    // (a 760 px window leaves the full layout's stage about 545).
+    const bool short_ = StageHeight() < 560.0f;
+    const float gap = short_ ? 10.0f : 14.0f;
+    const float edge = short_ ? 12.0f : 16.0f;
+    std::vector<Ptr> column{FixedHeight(32, Row(header)), VGap(gap)};
+
+    // The bank strip shows with no setlist too ("No bank", "No setlist selected"), as the web's.
+    column.push_back(FixedHeight(editing ? 136.0f : (short_ ? 72.0f : 95.0f), strip));
+    column.push_back(VGap(gap));
+
+    column.push_back(pads);
+    return Dressed(mTheme, mTheme.Background(), &Backdrops::main, Pad(18, edge, 18, edge, Col(column)));
+}
+
+void Shell::AddSetlistBank()
+{
+    // Bank N, the next free number; it opens in its editor once the engine has made it.
+    const int bank = NextSetlistBank(mState.setlists);
+    const auto* current = ActiveSetlist(mState);
+    mPadsEditAfterCreate = current != nullptr ? current->id : std::string();
+    mSession.Commands().CreateSetlist("Bank " + std::to_string(bank), bank);
+}
+
+Ptr Shell::BuildSetlistBankStrip(bool compact)
+{
+    const Setlist* setlist = ActiveSetlist(mState);
+
+    // A bank just added opens in its editor once the engine has made it.
+    if (mPadsEditAfterCreate && setlist != nullptr && setlist->id != *mPadsEditAfterCreate)
+    {
+        mPadsEditAfterCreate.reset();
+        mPadsEditingId = setlist->id;
+        mPadsNameBox.reset();
+    }
+
+    const int padCount = PerformancePadCount(mState);
+    const int setlistCount = static_cast<int>(mState.setlists.size());
+    int activeIndex = -1;
+
+    for (std::size_t i = 0; i < mState.setlists.size(); ++i)
+    {
+        if (setlist == &mState.setlists[i])
+        {
+            activeIndex = static_cast<int>(i);
+        }
+    }
+
+    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
+    const auto step = [this, setlistCount, compact](int to, bool up, const char* end) {
         const bool can = to >= 0 && to < setlistCount;
         auto b = std::make_shared<BankStep>(
             mTheme, up, can ? mState.setlists[static_cast<std::size_t>(to)].name : std::string(end));
         b->Enabled(can);
+        b->compact = compact;
         // Learnable at either end too: a footswitch steps whichever setlist is next.
         b->onMenu = [this, up](el::point at) {
             if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation,
@@ -500,7 +161,7 @@ Ptr Shell::BuildPadsView()
             };
         }
 
-        return Stretch(b, 0.62);
+        return compact ? FixedWidth(44, b) : Stretch(b, 0.62);
     };
 
     Ptr current;
@@ -571,7 +232,7 @@ Ptr Shell::BuildPadsView()
 
         for (auto* b : {saveEdit.get(), cancel.get(), remove.get()})
         {
-            b->TextSize(12.0f).MinWidth(64);
+            b->TextSize(compact ? 11.0f : 12.0f).MinWidth(compact ? 56 : 64);
         }
 
         auto label = std::make_shared<Text>(mTheme, "NAME", 11.0f, Weight::SemiBold);
@@ -586,11 +247,16 @@ Ptr Shell::BuildPadsView()
     else if (setlist != nullptr)
     {
         const int paths = static_cast<int>(setlist->presetIds.size());
-        auto panel = std::make_shared<BankCurrent>(mTheme, SetlistBankLabel(setlist), setlist->name,
-                                                   paths > 0 ? std::to_string(std::min(padCount, paths)) + " of " +
-                                                                   std::to_string(paths) + " paths visible"
-                                                             : std::string("No paths assigned"),
-                                                   true);
+        const auto filled = static_cast<int>(std::count_if(setlist->presetIds.begin(), setlist->presetIds.end(),
+                                                           [](const std::string& id) { return !id.empty(); }));
+        // The builder counts its presets; the Performance tab, the paths its pads show.
+        const std::string detail =
+            compact     ? (filled > 0 ? std::to_string(filled) + (filled == 1 ? " preset" : " presets")
+                                      : std::string("Drag presets onto the pads"))
+            : paths > 0 ? std::to_string(std::min(padCount, paths)) + " of " + std::to_string(paths) + " paths visible"
+                        : std::string("No paths assigned");
+        auto panel = std::make_shared<BankCurrent>(mTheme, SetlistBankLabel(setlist), setlist->name, detail, true);
+        panel->compact = compact;
         panel->onEdit = [this, id = setlist->id] {
             mPadsEditingId = id;
             mPadsNameBox.reset();
@@ -600,8 +266,10 @@ Ptr Shell::BuildPadsView()
     }
     else
     {
-        current = std::make_shared<BankCurrent>(mTheme, "No bank", "No setlist selected",
-                                                "Create a bank to start assigning paths.", false);
+        auto none = std::make_shared<BankCurrent>(mTheme, "No bank", "No setlist selected",
+                                                  "Create a bank to start assigning paths.", false);
+        none->compact = compact;
+        current = none;
     }
 
     // Bank select: a controller's value picks the setlist by number.
@@ -615,27 +283,54 @@ Ptr Shell::BuildPadsView()
         };
     }
 
-    auto strip = Row({step(activeIndex - 1, false, "First"), HGap(11), Stretch(current, 1.0), HGap(11),
-                      step(activeIndex < 0 ? -1 : activeIndex + 1, true, "Last")});
+    // The builder's editor takes the whole width: its buttons do not fit between the steps.
+    if (compact && editing)
+    {
+        return current;
+    }
 
-    // ── The pads (.performance-pad-grid): two rows of four, three or two; six or eight go two
-    // across in a window 920 wide or less and one across at 560 or less, as the web's media
-    // queries (on the window, the web view's viewport) ──
+    const float gap = compact ? 8.0f : 11.0f;
+    return Row({step(activeIndex - 1, false, "First"), HGap(gap), Stretch(current, 1.0), HGap(gap),
+                step(activeIndex < 0 ? -1 : activeIndex + 1, true, "Last")});
+}
+
+Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
+{
+    const Setlist* setlist = ActiveSetlist(mState);
+    const int padCount = PerformancePadCount(mState);
+    const float gap = builder ? 8.0f : 11.0f;
+    // The builder shows every slot, and one empty pad after the last with a preset, so a setlist
+    // can be longer than a bank of pads (setlistPads/model.ts's builderPadCount).
+    int total = padCount;
+
+    if (builder && setlist != nullptr)
+    {
+        int lastFilled = -1;
+
+        for (std::size_t i = 0; i < setlist->presetIds.size(); ++i)
+        {
+            if (!setlist->presetIds[i].empty())
+            {
+                lastFilled = static_cast<int>(i);
+            }
+        }
+
+        total = std::max(padCount, lastFilled + 2);
+    }
+
     Ptr pads;
 
     if (setlist != nullptr)
     {
-        const float window = ViewSize().x;
-        const int columns = padCount == 4 ? 2 : window <= 560.0f ? 1 : window <= 920.0f ? 2 : padCount / 2;
         const int cursor = mState.setlistCursor;
         const std::string id = setlist->id;
         std::vector<Ptr> rows;
 
-        for (int start = 0; start < padCount; start += columns)
+        for (int start = 0; start < total; start += columns)
         {
             std::vector<Ptr> cells;
 
-            for (int index = start; index < std::min(padCount, start + columns); ++index)
+            for (int index = start; index < std::min(total, start + columns); ++index)
             {
                 const std::string presetId = index < static_cast<int>(setlist->presetIds.size())
                                                  ? setlist->presetIds[static_cast<std::size_t>(index)]
@@ -644,15 +339,25 @@ Ptr Shell::BuildPadsView()
                 const auto state = presetId.empty()  ? PerformancePad::State::Empty
                                    : index == cursor ? PerformancePad::State::Current
                                                      : PerformancePad::State::Loadable;
-                auto pad = std::make_shared<PerformancePad>(mTheme, mIcons, index + 1,
-                                                            summary != nullptr ? summary->name : presetId, state);
+                const std::string name = summary != nullptr ? summary->name : presetId;
+                auto pad = std::make_shared<PerformancePad>(mTheme, mIcons, index + 1, name, state);
+                pad->compact = builder;
 
                 if (!presetId.empty())
                 {
                     pad->onClick = [this, index] { SelectSetlistSlot(index); };
                 }
 
-                pad->onAssign = [this, index] { AssignSetlistPad(index); };
+                if (builder)
+                {
+                    // The × asks nothing: it is a press on this one pad (setlistBuilder.ts).
+                    pad->onClear = [this, index] { ClearSetlistPad(index, false); };
+                }
+                else
+                {
+                    pad->onAssign = [this, index] { AssignSetlistPad(index); };
+                }
+
                 pad->onMenu = [this, id, index, presetId](el::point at) {
                     std::vector<MenuItem> items;
 
@@ -687,19 +392,33 @@ Ptr Shell::BuildPadsView()
 
                 if (!cells.empty())
                 {
-                    cells.push_back(HGap(11));
+                    cells.push_back(HGap(gap));
                 }
 
-                // A preset dragged here goes on this pad (setlistPadDrop.ts).
+                // A preset dragged here goes on this pad (setlistPadDrop.ts); in the builder a pad
+                // is dragged too, onto another to move it (moveSetlistPad).
                 DropSpot spot;
                 spot.kind = DropSpot::Kind::Pad;
+                spot.id = id;
                 spot.index = index;
-                cells.push_back(DropTarget(std::move(spot), pad));
+                Ptr cell = pad;
+
+                if (builder && !presetId.empty())
+                {
+                    LibraryDrag drag;
+                    drag.what = LibraryDrag::What::SetlistSlot;
+                    drag.id = id;
+                    drag.name = name;
+                    drag.index = index;
+                    cell = LibraryDragSource(std::move(drag), cell);
+                }
+
+                cells.push_back(DropTarget(std::move(spot), builder ? FixedHeight(88, cell) : cell));
             }
 
             if (!rows.empty())
             {
-                rows.push_back(VGap(11));
+                rows.push_back(VGap(gap));
             }
 
             rows.push_back(Row(cells));
@@ -709,23 +428,13 @@ Ptr Shell::BuildPadsView()
     }
     else
     {
-        pads = EmptyState("No setlist selected",
-                          "Create a setlist in the preset library, then return here for live path selection.");
+        pads =
+            EmptyState("No setlist selected",
+                       builder ? "Add a bank, then drag presets onto its pads."
+                               : "Create a setlist in the preset library, then return here for live path selection.");
     }
 
-    // A short stage tightens the spacing and the bank strip, as the web UI's max-height: 760px
-    // (a 760 px window leaves the full layout's stage about 545).
-    const bool short_ = StageHeight() < 560.0f;
-    const float gap = short_ ? 10.0f : 14.0f;
-    const float edge = short_ ? 12.0f : 16.0f;
-    std::vector<Ptr> column{FixedHeight(32, Row(header)), VGap(gap)};
-
-    // The bank strip shows with no setlist too ("No bank", "No setlist selected"), as the web's.
-    column.push_back(FixedHeight(editing ? 136.0f : (short_ ? 72.0f : 95.0f), strip));
-    column.push_back(VGap(gap));
-
-    column.push_back(pads);
-    return Dressed(mTheme, mTheme.Background(), &Backdrops::main, Pad(18, edge, 18, edge, Col(column)));
+    return pads;
 }
 
 void Shell::AssignSetlistPad(int index, const std::string& dropped)
@@ -770,7 +479,7 @@ void Shell::AssignSetlistPad(int index, const std::string& dropped)
                 assign);
 }
 
-void Shell::ClearSetlistPad(int index)
+void Shell::ClearSetlistPad(int index, bool confirm)
 {
     const Setlist* setlist = ActiveSetlist(mState);
 
@@ -780,10 +489,45 @@ void Shell::ClearSetlistPad(int index)
         return;
     }
 
+    if (!confirm)
+    {
+        mSession.Commands().SetSetlistSlot(setlist->id, index, {});
+        return;
+    }
+
     const auto* summary = mState.FindPresetSummary(setlist->presetIds[static_cast<std::size_t>(index)]);
     OpenConfirm("Clear pad assignment",
                 "Clear pad " + std::to_string(index + 1) + " assignment for \"" +
                     (summary != nullptr ? summary->name : setlist->presetIds[static_cast<std::size_t>(index)]) + "\"?",
                 "Clear", [this, id = setlist->id, index] { mSession.Commands().SetSetlistSlot(id, index, {}); });
+}
+
+void Shell::MoveSetlistPad(int from, int to)
+{
+    // Onto a pad with a preset: the setlist's order changes, as a slot dragged in the setlist
+    // editor. Onto an empty pad: it goes there and the pad it left is emptied (planPadMove).
+    const Setlist* setlist = ActiveSetlist(mState);
+    const auto at = [setlist](int index) {
+        return setlist != nullptr && index >= 0 && index < static_cast<int>(setlist->presetIds.size())
+                   ? setlist->presetIds[static_cast<std::size_t>(index)]
+                   : std::string();
+    };
+    const std::string presetId = at(from);
+
+    if (setlist == nullptr || from == to || to < 0 || presetId.empty())
+    {
+        return;
+    }
+
+    auto& commands = mSession.Commands();
+
+    if (!at(to).empty())
+    {
+        commands.MoveSetlistSlot(setlist->id, from, to);
+        return;
+    }
+
+    commands.SetSetlistSlot(setlist->id, to, presetId);
+    commands.SetSetlistSlot(setlist->id, from, {});
 }
 } // namespace nanoq::ui

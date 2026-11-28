@@ -602,6 +602,14 @@ void TestSetlistCommands()
     const auto cursor = [&host] { return Latest(host, "setlistCursorChanged")->value("cursorIndex", -1); };
     const auto slots = [&] { return lists().at(lists().size() - 1).at("slots"); };
 
+    // A profile with no setlists starts with Bank 1, active.
+    Send(controller, "getSetlists", nlohmann::json::object());
+    Expect(lists().size() == 1 && lists().at(0).at("name") == "Bank 1" && lists().at(0).at("bank") == 1 &&
+               activeId() == lists().at(0).at("id").get<std::string>(),
+           "a new profile starts with Bank 1");
+    Send(controller, "deleteSetlist", {{"setlistId", activeId()}});
+    Expect(lists().empty() && activeId().empty(), "the first bank can be deleted");
+
     Send(controller, "createSetlist", {{"name", "Gig"}, {"bank", 2}});
     const auto gig = lists().at(0).at("id").get<std::string>();
     Expect(lists().size() == 1 && activeId() == gig && lists().at(0).at("bank") == 2,

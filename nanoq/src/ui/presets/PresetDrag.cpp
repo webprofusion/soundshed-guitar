@@ -1,5 +1,6 @@
-// Dragging in the preset library (PresetDrag.h): a preset onto a folder, the setlist editor or a
-// setlist pad; a folder onto another folder; a setlist slot onto another slot. As the web UI's
+// Dragging in the preset library (PresetDrag.h): a preset onto a folder, the setlist editor, a
+// setlist pad or the setlist builder; a folder onto another folder; a setlist slot onto another
+// slot, and a builder's pad onto another pad. As the web UI's
 // presets/drag.ts, folderDrag.ts and setlists.ts: what is dragged reads by the pointer, the place
 // it would land is outlined, and it lands once it is let go (after the release, as the drop
 // rebuilds what it was dragged from). A preset dragged out of the chooser fades it once it has
@@ -31,7 +32,8 @@ bool Takes(const ClientState& state, const LibraryDrag& item, const DropSpot& sp
     {
     case What::Preset:
         return (spot.kind == Kind::Folder && spot.id != kPresetFolderRecents) ||
-               (spot.kind == Kind::SetlistPanel && !spot.id.empty()) || spot.kind == Kind::Pad;
+               (spot.kind == Kind::SetlistPanel && !spot.id.empty()) || spot.kind == Kind::Pad ||
+               (spot.kind == Kind::PadBank && !spot.id.empty());
 
     case What::Folder: {
         if (spot.kind != Kind::Folder || spot.id == item.id || spot.id == kPresetFolderRecents ||
@@ -46,7 +48,9 @@ bool Takes(const ClientState& state, const LibraryDrag& item, const DropSpot& sp
     }
 
     case What::SetlistSlot:
-        return spot.kind == Kind::SetlistSlot && spot.id == item.id && spot.index != item.index;
+        // A slot of the setlist editor onto another; a builder's pad onto another pad.
+        return (spot.kind == Kind::SetlistSlot || spot.kind == Kind::Pad) && spot.id == item.id &&
+               spot.index != item.index;
     }
 
     return false;
@@ -223,6 +227,10 @@ void Shell::DragLibraryItem(const LibraryDrag& item, el::point to, bool done)
             {
                 AssignSetlistPad(spot.index, item.id);
             }
+            else if (spot.kind == DropSpot::Kind::PadBank)
+            {
+                AddPresetToSetlistBank(item.id);
+            }
 
             break;
 
@@ -235,7 +243,16 @@ void Shell::DragLibraryItem(const LibraryDrag& item, el::point to, bool done)
         }
 
         case LibraryDrag::What::SetlistSlot:
-            commands.MoveSetlistSlot(item.id, item.index, spot.index);
+
+            if (spot.kind == DropSpot::Kind::Pad)
+            {
+                MoveSetlistPad(item.index, spot.index);
+            }
+            else
+            {
+                commands.MoveSetlistSlot(item.id, item.index, spot.index);
+            }
+
             break;
         }
     });

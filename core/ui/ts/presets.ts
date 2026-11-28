@@ -20,7 +20,7 @@ import { resetLibrary, setFilteredPresets } from "./presetLibraryStore.js";
 
 export { deleteCurrentPreset, deletePresetFromBackend, initializePresetActionButtons, openEditPresetModal, saveOverwriteCurrentPreset } from "./presets/actions.js";
 export { initializePresetControls, selectNextPreset, selectPreviousPreset } from "./presets/controls.js";
-export { registerPresetDropZone } from "./presets/drag.js";
+export { beginPresetDrag, registerPresetDropZone } from "./presets/drag.js";
 export { setFavoriteToggleState } from "./presets/favorites.js";
 export { applyPresetFoldersFromBackend } from "./presets/folderControls.js";
 export { filterPresets, populatePresetDropdown, refilterPresets, renderActivePreset, updatePresetDropdownSelection } from "./presets/filter.js";
@@ -30,7 +30,7 @@ export { openPresetChooserForSelection, syncPresetLibraryFeatureVisibility } fro
 export { applyPresetFavoritesFromBackend, applyPresetRatingsFromBackend, applyPresetRecentsFromAppSettings, applyPresetRecentsFromBackend } from "./presets/recents.js";
 export { isUserPreset, updatePresetActionButtons } from "./presets/toolbar.js";
 export { adoptCreatedPreset, closeSavePresetModal, createDefaultPreset, initializeSaveAsButton, initializeSavePresetModal, openSavePresetModal, refreshSavePresetModalPeakInfoIfOpen, saveCurrentPreset } from "./presets/saveModal.js";
-export { applySetlistCursorFromBackend, applySetlistsFromBackend, assignPresetToActiveSetlistSlot, clearActiveSetlistSlot, createSetlist, deleteActiveSetlist, isOnlyPlayingPreset, updateActiveSetlistDetails } from "./presets/setlists.js";
+export { applySetlistCursorFromBackend, applySetlistsFromBackend, assignPresetToActiveSetlistSlot, clearActiveSetlistSlot, createSetlist, deleteActiveSetlist, isOnlyPlayingPreset, moveSetlistSlot, setActiveSetlist, updateActiveSetlistDetails } from "./presets/setlists.js";
 
 export { handlePresetDataMessage, refreshPresetCacheEntryFromBackend, rejectPendingPresetRequest } from "./presets/fetch.js";
 export { cachePresetInMemory } from "./presets/cache.js";

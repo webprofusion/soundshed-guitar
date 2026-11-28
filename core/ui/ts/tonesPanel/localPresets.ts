@@ -6,6 +6,9 @@
  * the preset popover (presets/filter.ts), the same favourites and ratings, and a card loads
  * its preset the way a popover row does. What it keeps for itself is where it is looking —
  * its folder, search, tag and sort — so browsing here does not move the popover.
+ *
+ * A card can be dragged, as a popover row can: onto a folder of the popover, or onto the setlist
+ * builder down the right (setlistBuilder.ts).
  */
 
 import { createDeferredView } from "../deferredView.js";
@@ -14,6 +17,7 @@ import { getPresetRating, isPresetFavorite, setPresetRating, toggleFavoritePrese
 import { getFilteredPresets } from "../presets/filter.js";
 import { findFolderById, getPresetFolderPath, isVirtualPresetFolderId, sortPresetFoldersAlphabetically } from "../presets/folders.js";
 import { applyPresetFromLibrary } from "../presets/load.js";
+import { beginPresetDrag } from "../presets/drag.js";
 import { onPresetUIRendered } from "../presets/refresh.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
 import { uiState } from "../state.js";
@@ -21,6 +25,7 @@ import type { Preset } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
 import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, presetInitials, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
+import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
 
 const NO_TAGS: ReadonlySet<string> = new Set<string>();
 
@@ -263,11 +268,30 @@ export function initLocalPresetsBrowser(): void {
     });
 
     byId("tones-local-grid")?.addEventListener("click", handleGridClick);
+    // Delegated, as the cards are redrawn with every search. The heart, the stars and Load are
+    // buttons of their own.
+    byId("tones-local-grid")?.addEventListener("pointerdown", (event) => {
+      const pressed = event.target instanceof Element ? event.target : null;
+      if (!pressed || pressed.closest("button, input, select, textarea")) {
+        return;
+      }
+      const card = pressed.closest<HTMLElement>("article.tones-local-card");
+      const presetId = card?.dataset.presetId ?? "";
+      if (card && presetId) {
+        beginPresetDrag(event, card, "article.tones-local-card", presetId);
+      }
+    });
 
-    onPresetUIRendered(() => localPresetsView.request());
+    onPresetUIRendered(() => {
+      localPresetsView.request();
+      if (isLocalPresetsShown()) {
+        refreshSetlistBuilder();
+      }
+    });
     // Factory Preset Packs decides whether the factory presets are listed at all.
     document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => localPresetsView.request());
   }
 
   localPresetsView.request();
+  initSetlistBuilder();
 }

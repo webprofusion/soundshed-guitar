@@ -94,12 +94,19 @@
   background: var(--bg-browser-selected);
 }
 
-/* A group's models are not indented, so their pictures line up with every other row's; a bar
-   down their left edge says which group they are in. */
+/* A group's models are indented under its header, so it is plain which rows belong to it when
+   it is open, and a bar down their left edge carries on the grouping. The indent is
+   --rb-group-indent (24px unless a theme sets it); the Folder tab's members (virtual rows of their own)
+   take the same indent on their entry. */
 .resource-browser-pack-items {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-left: var(--rb-group-indent, 24px);
+}
+
+.resource-browser-folder-entry.is-group-member {
+  padding-left: var(--rb-group-indent, 24px);
 }
 
 .resource-browser-pack-items > * > .resource-browser-item-row,

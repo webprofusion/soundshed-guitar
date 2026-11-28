@@ -1,17 +1,6 @@
 import { updateAppSetting } from "./appSettingsStore.js";
-import { postMessage } from "./bridge.js";
 import { showNotification } from "./notifications.js";
-import { showConfirm } from "./dialogs.js";
-import {
-  assignPresetToActiveSetlistSlot,
-  clearActiveSetlistSlot,
-  createSetlist,
-  deleteActiveSetlist,
-  isOnlyPlayingPreset,
-  updateActiveSetlistDetails,
-} from "./presets.js";
 import { clonePreset, getActivePresetForRender, uiState } from "./state.js";
-import { setPresetLoadingId } from "./presetLibraryStore.js";
 import { EffectTypeRegistry } from "./presetV2.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
 import type { AppSettingValue, GraphNode, Preset, Setlist } from "./types.js";
@@ -22,6 +11,21 @@ import {
   isToggleableSignalPathNode,
   renderSignalPathBar,
 } from "./signalPath.js";
+import {
+  addSetlistBank,
+  assignSetlistSlot,
+  changeSetlistBank,
+  clearSetlistPad,
+  deleteActiveSetlistBankWithConfirm,
+  getActiveSetlist,
+  provideSetlistPadCount,
+  registerSetlistPadsView,
+  renameActiveSetlistBank,
+  renderSetlistPadsViews,
+  selectSetlistPad,
+  setSetlistPadCount,
+} from "./setlistPads/actions.js";
+import { renderSetlistBankView } from "./setlistPads/view.js";
 
 type PerformancePadMode = "setlist" | "effects";
 type PerformancePadCount = 4 | 6 | 8;
@@ -115,41 +119,8 @@ function persistAssignments(): void {
   writeSetting(SETTINGS.assignments, assignments as unknown as AppSettingValue);
 }
 
-function getActiveSetlist(): Setlist | null {
-  const activeId = uiState.activeSetlistId;
-  const setlists = uiState.setlists ?? [];
-  return setlists.find((setlist) => setlist.id === activeId) ?? setlists[0] ?? null;
-}
-
-function findPresetName(presetId: string): string {
-  return uiState.presetCache.get(presetId)?.name
-    ?? uiState.presets.find((preset) => preset.id === presetId)?.name
-    ?? presetId;
-}
-
-function getSetlistBankLabel(setlist: Setlist | null): string {
-  if (!setlist) {
-    return "No bank";
-  }
-  return typeof setlist.bank === "number" ? `Bank ${setlist.bank}` : "Unassigned bank";
-}
-
 function isEditingCurrentSetlist(setlist: Setlist | null): boolean {
   return Boolean(setlist && editingSetlistId === setlist.id);
-}
-
-function getNextSuggestedBank(setlists: Setlist[]): number {
-  const usedBanks = setlists
-    .map((setlist) => setlist.bank)
-    .filter((bank): bank is number => typeof bank === "number" && Number.isFinite(bank));
-  if (!usedBanks.length) {
-    return 1;
-  }
-  return Math.max(...usedBanks) + 1;
-}
-
-function buildDefaultSetlistName(bank: number): string {
-  return `Bank ${bank}`;
 }
 
 function areEffectsPerformancePadsEnabled(): boolean {
@@ -177,34 +148,6 @@ function setPadCount(nextCount: PerformancePadCount): void {
     draftPadIndex = 0;
   }
   persistPadCount();
-  renderPerformancePads();
-}
-
-function setActiveSetlist(setlist: Setlist): void {
-  uiState.activeSetlistId = setlist.id;
-  uiState.setlistCursorIndex = 0;
-  editingSetlistId = null;
-  // The engine stores the choice and answers with "setlistCursorChanged"; the setlists
-  // themselves are unchanged, so they are not re-sent.
-  postMessage({ type: "selectSetlist", setlistId: setlist.id });
-  renderPerformancePads();
-}
-
-function changeSetlistBank(delta: number): void {
-  const setlists = uiState.setlists ?? [];
-  if (!setlists.length) {
-    showNotification("No setlists", "Create a setlist before using bank controls.");
-    return;
-  }
-
-  const active = getActiveSetlist();
-  const currentIndex = Math.max(0, setlists.findIndex((setlist) => setlist.id === active?.id));
-  const nextIndex = Math.max(0, Math.min(setlists.length - 1, currentIndex + delta));
-  if (nextIndex === currentIndex) {
-    showNotification(delta > 0 ? "Last bank" : "First bank");
-    return;
-  }
-  setActiveSetlist(setlists[nextIndex]);
 }
 
 function startEditingSetlist(): void {
@@ -226,145 +169,36 @@ function cancelEditingSetlist(): void {
 }
 
 function saveEditedSetlist(): void {
-  if (!rootElement) {
-    return;
-  }
-  const nameInput = rootElement.querySelector<HTMLInputElement>("#performance-setlist-name");
-  const name = nameInput?.value ?? "";
-  // Bank number is auto-assigned; preserve the existing one when editing
-  const setlist = getActiveSetlist();
-  const existingBank = setlist?.bank ?? null;
-  const setlists = uiState.setlists ?? [];
-  const bank = existingBank !== null
-    ? existingBank
-    : getNextSuggestedBank(setlists.filter((s) => s.id !== setlist?.id));
-  if (!updateActiveSetlistDetails(name, bank)) {
-    return;
-  }
+  const name = rootElement?.querySelector<HTMLInputElement>("#performance-setlist-name")?.value ?? "";
   editingSetlistId = null;
-  renderPerformancePads();
+  if (!renameActiveSetlistBank(name)) {
+    // A blank name is refused and the editor stays open.
+    editingSetlistId = getActiveSetlist()?.id ?? null;
+    renderPerformancePads();
+  }
 }
 
 async function deleteCurrentSetlistWithConfirm(): Promise<void> {
-  const setlist = getActiveSetlist();
-  if (!setlist) {
-    showNotification("No setlist selected", "Create a setlist before deleting it.");
-    return;
+  if (await deleteActiveSetlistBankWithConfirm()) {
+    editingSetlistId = null;
+    renderPerformancePads();
   }
-  const confirmed = await showConfirm(`Delete "${setlist.name}"?`, "Delete setlist");
-  if (!confirmed) {
-    return;
-  }
-  if (!deleteActiveSetlist()) {
-    return;
-  }
-  editingSetlistId = null;
-  renderPerformancePads();
 }
 
 function addNewSetlist(): void {
-  const setlists = uiState.setlists ?? [];
-  const nextBank = getNextSuggestedBank(setlists);
-  const created = createSetlist(buildDefaultSetlistName(nextBank), nextBank);
-  if (!created) {
-    return;
+  editingSetlistId = null;
+  const created = addSetlistBank();
+  if (created) {
+    editingSetlistId = created.id;
+    renderPerformancePads();
   }
-  editingSetlistId = created.id;
-  renderPerformancePads();
-}
-
-function selectSetlistSlot(index: number): void {
-  const setlist = getActiveSetlist();
-  if (!setlist) {
-    showNotification("No setlist selected", "Create or select a setlist first.");
-    return;
-  }
-  // An index outside the setlist has no preset either.
-  const presetId = setlist.slots[index]?.presetId ?? "";
-  if (!presetId) {
-    showNotification("Empty path", "Assign a preset to this setlist slot first.");
-    return;
-  }
-
-  uiState.setlistCursorIndex = index;
-  // The backend switches the preset off this one message and reports it with "presetLoaded",
-  // which re-renders the pads. Loading it from here as well rebuilt the whole DSP graph a
-  // second time and doubled the switch time. A pad for the preset already playing loads nothing.
-  if (!isOnlyPlayingPreset(presetId)) {
-    setPresetLoadingId(presetId);
-  }
-  postMessage({ type: "setSetlistCursor", cursorIndex: index });
-  renderPerformancePads();
-}
-
-/** Assign a preset to a pad of the active setlist, asking first when it would replace a different one. */
-export async function assignSetlistSlot(index: number, presetId: string): Promise<void> {
-  const setlist = getActiveSetlist();
-  if (!setlist) {
-    showNotification("No setlist selected", "Create or select a setlist first.");
-    return;
-  }
-  if (!presetId) {
-    showNotification("No preset selected", "Choose a preset in the main preset chooser first.");
-    return;
-  }
-
-  const existingPresetId = setlist.slots[index]?.presetId?.trim() ?? "";
-  if (existingPresetId === presetId) {
-    showNotification("Path unchanged", `Pad ${index + 1} already uses ${findPresetName(presetId)}.`);
-    return;
-  }
-
-  if (existingPresetId) {
-    const confirmed = await showConfirm(
-      `Replace pad ${index + 1} from "${findPresetName(existingPresetId)}" to "${findPresetName(presetId)}"?`,
-      "Replace setlist path",
-    );
-    if (!confirmed) {
-      return;
-    }
-  }
-
-  const assigned = assignPresetToActiveSetlistSlot(index, presetId);
-  if (!assigned) {
-    showNotification("Assign failed", "Could not update the active setlist slot.");
-    return;
-  }
-
-  showNotification("Path saved", `Pad ${index + 1}: ${findPresetName(presetId)}`);
-  renderPerformancePads();
 }
 
 async function clearSelectedSetlistSlotWithConfirm(): Promise<void> {
   if (mode !== "setlist") {
     return;
   }
-  const setlist = getActiveSetlist();
-  if (!setlist) {
-    return;
-  }
-  const slotIndex = uiState.setlistCursorIndex ?? 0;
-  if (slotIndex < 0 || slotIndex >= setlist.slots.length) {
-    return;
-  }
-  const existingPresetId = setlist.slots[slotIndex]?.presetId?.trim() ?? "";
-  if (!existingPresetId) {
-    return;
-  }
-  const confirmed = await showConfirm(
-    `Clear pad ${slotIndex + 1} assignment for "${findPresetName(existingPresetId)}"?`,
-    "Clear pad assignment",
-  );
-  if (!confirmed) {
-    return;
-  }
-  const cleared = clearActiveSetlistSlot(slotIndex);
-  if (!cleared) {
-    showNotification("Clear failed", "Could not clear the selected pad assignment.");
-    return;
-  }
-  showNotification("Assignment cleared", `Pad ${slotIndex + 1} is now empty.`);
-  renderPerformancePads();
+  await clearSetlistPad(uiState.setlistCursorIndex ?? 0);
 }
 
 function getPresetAssignments(presetId: string): PerformancePadAssignment[] {
@@ -535,102 +369,12 @@ function renderHeader(): string {
 
 function renderSetlistMode(): string {
   const setlist = getActiveSetlist();
-  const setlists = uiState.setlists ?? [];
-  const activeIndex = setlist ? setlists.findIndex((candidate) => candidate.id === setlist.id) : -1;
-  const activeCursor = uiState.setlistCursorIndex ?? 0;
-  const slots = setlist?.slots ?? [];
-  const editing = isEditingCurrentSetlist(setlist);
-  const visibleSlots = Array.from({ length: padCount }, (_, padIndex) => {
-    const slot = slots[padIndex] ?? null;
-    const presetName = slot?.presetId ? findPresetName(slot.presetId) : "";
-    const active = padIndex === activeCursor;
-    const disabled = !slot?.presetId;
-    return `
-      <div class="performance-setlist-pad-wrap" data-slot-index="${padIndex}">
-        <button
-          class="performance-pad performance-setlist-pad${active ? " is-active" : ""}${disabled ? " is-empty" : ""}"
-          type="button"
-          data-performance-action="setlist-slot"
-          data-slot-index="${padIndex}"
-          aria-pressed="${active}"
-          ${disabled ? "aria-disabled=\"true\"" : ""}
-        >
-          <span class="performance-pad-number">${padIndex + 1}</span>
-          <span class="performance-pad-main">${disabled ? "Empty Path" : escapeHtml(presetName)}</span>
-          <span class="performance-pad-sub">${active ? "Current" : disabled ? "Assign in setlist" : "Tap to load"}</span>
-        </button>
-        <button
-          class="performance-pad-assign-btn"
-          type="button"
-          data-performance-action="assign-setlist-slot"
-          data-slot-index="${padIndex}"
-          aria-label="Save current preset to pad ${padIndex + 1}"
-          title="Save current preset"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M6 4h9l3 3v13H6zM9 4v5h6M9 16h6" />
-          </svg>
-        </button>
-      </div>
-    `;
-  }).join("");
-
-  const currentBankPanel = setlist ? (editing ? `
-      <div class="performance-bank-current performance-bank-editor">
-        <div class="performance-bank-editor-fields">
-          <label class="performance-bank-editor-field">
-            <span>Name</span>
-            <input id="performance-setlist-name" type="text" value="${escapeHtml(setlist.name)}" />
-          </label>
-        </div>
-        <div class="performance-bank-editor-actions">
-          <button class="performance-bank-inline-btn is-primary" type="button" data-performance-action="save-setlist-edit">Save</button>
-          <button class="performance-bank-inline-btn" type="button" data-performance-action="cancel-setlist-edit">Cancel</button>
-          <button class="performance-bank-inline-btn is-danger" type="button" data-performance-action="delete-setlist">Delete</button>
-        </div>
-      </div>
-    ` : `
-      <div class="performance-bank-current">
-        <button
-          class="performance-bank-inline-action"
-          type="button"
-          data-performance-action="edit-setlist"
-          aria-label="Edit current bank"
-          title="Edit bank"
-        >Edit</button>
-        <span>${escapeHtml(getSetlistBankLabel(setlist))}</span>
-        <strong>${escapeHtml(setlist.name)}</strong>
-        <small>${slots.length ? `${Math.min(padCount, slots.length)} of ${slots.length} paths visible` : "No paths assigned"}</small>
-      </div>
-    `) : `
-      <div class="performance-bank-current">
-        <span>No bank</span>
-        <strong>No setlist selected</strong>
-        <small>Create a bank to start assigning paths.</small>
-      </div>
-    `;
-
-  return `
-    <section class="performance-pad-mode performance-pad-mode-setlist" aria-label="Setlist performance pads">
-      <div class="performance-bank-strip">
-        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-down" aria-label="Previous bank" ${activeIndex <= 0 ? "disabled" : ""}>
-          <svg class="performance-bank-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="12,18 2,6 22,6"/></svg>
-          <small>${activeIndex > 0 ? escapeHtml(setlists[activeIndex - 1]?.name ?? "") : "First"}</small>
-        </button>
-        ${currentBankPanel}
-        <button class="performance-bank-btn performance-bank-nav-btn" type="button" data-performance-action="bank-up" aria-label="Next bank" ${activeIndex < 0 || activeIndex >= setlists.length - 1 ? "disabled" : ""}>
-          <svg class="performance-bank-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="12,6 22,18 2,18"/></svg>
-          <small>${activeIndex >= 0 && activeIndex < setlists.length - 1 ? escapeHtml(setlists[activeIndex + 1]?.name ?? "") : "Last"}</small>
-        </button>
-      </div>
-      ${setlist ? `<div class="performance-pad-grid performance-pad-grid-${padCount}">${visibleSlots}</div>` : `
-        <div class="performance-pad-empty">
-          <strong>No setlist selected</strong>
-          <span>Create a setlist in the preset library, then return here for live path selection.</span>
-        </div>
-      `}
-    </section>
-  `;
+  return renderSetlistBankView(setlist, {
+    variant: "performance",
+    padCount,
+    editing: isEditingCurrentSetlist(setlist),
+    nameInputId: "performance-setlist-name",
+  });
 }
 
 function ensureDraftSelection(preset: Preset | null): void {
@@ -796,7 +540,7 @@ function handleRootClick(event: MouseEvent): void {
     return;
   }
   if (action === "setlist-slot") {
-    selectSetlistSlot(Number.parseInt(target.dataset.slotIndex ?? "-1", 10));
+    selectSetlistPad(Number.parseInt(target.dataset.slotIndex ?? "-1", 10));
     return;
   }
   if (action === "effect-pad") {
@@ -819,7 +563,7 @@ function handleRootChange(event: Event): void {
   }
 
   if (target.id === "performance-pad-count-select") {
-    setPadCount(normalizePadCount(Number.parseInt(target.value, 10)));
+    setSetlistPadCount(normalizePadCount(Number.parseInt(target.value, 10)));
     return;
   }
   if (target.id === "performance-assign-pad") {
@@ -890,7 +634,7 @@ function handleAssignPointerUp(event: PointerEvent): void {
     const setlist = getActiveSetlist();
     const existingPresetId = setlist?.slots[slotIndex]?.presetId?.trim() ?? "";
     if (existingPresetId) {
-      selectSetlistSlot(slotIndex);
+      selectSetlistPad(slotIndex);
     }
     showNotification("Hold to assign", "Press and hold the save button to assign the current preset to this pad.");
   }
@@ -933,7 +677,8 @@ export function refreshPerformancePads(options: { signalPath?: boolean } = {}): 
   if (!rootElement) {
     return;
   }
-  renderPerformancePads();
+  // The setlist builder beside Your Presets shows the same banks, so it is redrawn too.
+  renderSetlistPadsViews();
   if (options.signalPath !== false) {
     renderSignalPathBar();
   }
@@ -946,6 +691,8 @@ export function initializePerformancePads(): void {
   }
 
   rootElement.dataset.bound = "true";
+  registerSetlistPadsView(renderPerformancePads);
+  provideSetlistPadCount(() => padCount, (count) => setPadCount(normalizePadCount(count)));
   rootElement.addEventListener("click", handleRootClick);
   rootElement.addEventListener("change", handleRootChange);
   rootElement.addEventListener("pointerdown", handleAssignPointerDown);

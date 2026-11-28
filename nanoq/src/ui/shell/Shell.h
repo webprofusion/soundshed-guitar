@@ -760,7 +760,19 @@ class Shell
     /// Puts a preset (`presetId`, else the one playing) on a pad of the active setlist, asking
     /// before it replaces another.
     void AssignSetlistPad(int index, const std::string& presetId = {});
-    void ClearSetlistPad(int index);
+    /// Empties a pad, asking first unless `confirm` is false (the setlist builder's ×).
+    void ClearSetlistPad(int index, bool confirm = true);
+    /// Pad `from` dragged onto pad `to` in the setlist builder: moved there in the setlist's order
+    /// onto a pad with a preset, put there (the one it left emptied) onto an empty one.
+    void MoveSetlistPad(int from, int to);
+    /// Add bank: the next setlist, opened in the bank editor once the engine has made it.
+    void AddSetlistBank();
+    /// The bank strip (the bank before, this one or its editor, the bank after); `compact` for the
+    /// setlist builder's column (TonesSetlist.cpp).
+    [[nodiscard]] Ptr BuildSetlistBankStrip(bool compact);
+    /// The active setlist's pads, `columns` across; the `builder`'s show every slot, take dragged
+    /// pads and clear with a × (TonesSetlist.cpp).
+    [[nodiscard]] Ptr BuildSetlistPadGrid(bool builder, int columns);
     void LeavePads(); // the pads give way to the editor: refill it, and unlight the footer's pads button
 
     // PresetsPage.cpp
@@ -826,6 +838,13 @@ class Shell
     // down the side (tonesPanel/localPresets.ts).
     Ptr BuildTonesLocal();
     [[nodiscard]] std::string TonesLocalSignature() const;
+    // TonesSetlist.cpp: the setlist builder down the right of Your Presets.
+    [[nodiscard]] bool TonesSetlistShown() const;
+    /// The Tones tab's setlist builder, the given width across (TonesSetlist.cpp).
+    [[nodiscard]] Ptr BuildTonesSetlist(float width);
+    [[nodiscard]] std::string TonesSetlistSignature() const;
+    /// A card dropped on the builder but not on a pad: onto the first empty pad.
+    void AddPresetToSetlistBank(const std::string& presetId);
     void RefillTonesLocalGrid();
     // TonesTone3000.cpp: the Tone 3000 browser (tone3000Browser.ts, tones-tone3000.html).
     Ptr BuildTonesTone3000();

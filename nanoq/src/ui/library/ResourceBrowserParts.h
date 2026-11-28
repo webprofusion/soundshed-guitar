@@ -266,7 +266,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
     std::string button; // a button at the right ("Select")
     bool selected = false;
     bool indent = false;      // a model under its tone (the Tone3000 tab's)
-    bool groupMember = false; // a model under its pack's row: not indented, a bar down its left edge
+    bool groupMember = false; // a model under its pack's row: indented, a bar down its left edge
     bool dimmed = false;      // listed but not for this slot (a folder's file of the other type)
     int star = -1;            // -1: none; 0 or 1: the favourite star, off or on
     std::function<void()> onClick, onDouble, onButton, onStar, onMenu;
@@ -339,6 +339,11 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
         {
             b.left += 16.0f;
         }
+        else if (groupMember)
+        {
+            // .resource-browser-pack-items' --rb-group-indent: plainly under its group's header.
+            b.left += kGroupIndent;
+        }
 
         const auto face = b.inset(0.0f, 2.0f);
         cnv.fill_style(selected ? mTheme.Accent().opacity(0.22f).level(0.8f)
@@ -355,7 +360,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
 
         if (groupMember)
         {
-            // .resource-browser-pack-items' inset bar: in the group, its picture still lined up.
+            // .resource-browser-pack-items' inset bar down the indented row's left edge.
             auto state = cnv.new_state();
             cnv.begin_path();
             cnv.add_round_rect(face, 6.0f);
@@ -582,7 +587,8 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
     }
 
   private:
-    static constexpr float kSlotSize = 36.0f; // .resource-browser-item-thumb
+    static constexpr float kSlotSize = 36.0f;    // .resource-browser-item-thumb
+    static constexpr float kGroupIndent = 24.0f; // --rb-group-indent
 
     const Theme& mTheme;
     Icons& mIcons;

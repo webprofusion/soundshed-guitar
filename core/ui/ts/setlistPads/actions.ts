@@ -1,0 +1,251 @@
+/**
+ * What the setlist banks and pads do, for every view that draws them: the Performance tab's pads
+ * (performancePads.ts) and the setlist builder beside Tones → Your Presets
+ * (tonesPanel/setlistBuilder.ts). Each edit is the preset library's (presets/setlists.ts), which
+ * asks the engine and changes the local copy at once; the views are then redrawn together, so a
+ * pad filled in one is filled in the other.
+ */
+
+import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
+import { postMessage } from "../bridge.js";
+import { showConfirm } from "../dialogs.js";
+import { showNotification } from "../notifications.js";
+import { setPresetLoadingId } from "../presetLibraryStore.js";
+import {
+  assignPresetToActiveSetlistSlot,
+  clearActiveSetlistSlot,
+  createSetlist,
+  deleteActiveSetlist,
+  isOnlyPlayingPreset,
+  moveSetlistSlot,
+  setActiveSetlist,
+  updateActiveSetlistDetails,
+} from "../presets.js";
+import { uiState } from "../state.js";
+import type { Setlist } from "../types.js";
+import { defaultSetlistName, firstEmptySlot, nextSetlistBank, pickActiveSetlist, planPadMove, slotPresetId } from "./model.js";
+
+const views = new Set<() => void>();
+
+/** A view of the pads registers its redraw once; every edit made here redraws them all. */
+export function registerSetlistPadsView(render: () => void): void {
+  views.add(render);
+}
+
+export function renderSetlistPadsViews(): void {
+  views.forEach((render) => render());
+}
+
+export const SETLIST_PAD_COUNTS = [4, 6, 8] as const;
+
+/**
+ * How many pads a bank has (performancePads.padCount, which Nano Q shares). The Performance tab
+ * owns the setting and supplies it here at start-up, so the builder's picker and the tab's are
+ * one setting; before that, the stored value is read.
+ */
+let padCountAccess: { get: () => number; set: (count: number) => void } = {
+  get: () => {
+    const stored = getAppSetting("performancePads.padCount");
+    return SETLIST_PAD_COUNTS.includes(stored as 4 | 6 | 8) ? stored as number : 8;
+  },
+  set: (count) => updateAppSetting("performancePads.padCount", count),
+};
+
+export function provideSetlistPadCount(get: () => number, set: (count: number) => void): void {
+  padCountAccess = { get, set };
+}
+
+export function getSetlistPadCount(): number {
+  return padCountAccess.get();
+}
+
+/** Sets the pad count, and redraws every view of the pads. */
+export function setSetlistPadCount(count: number): void {
+  if (SETLIST_PAD_COUNTS.includes(count as 4 | 6 | 8) && count !== padCountAccess.get()) {
+    padCountAccess.set(count);
+    renderSetlistPadsViews();
+  }
+}
+
+export function getActiveSetlist(): Setlist | null {
+  return pickActiveSetlist(uiState.setlists ?? [], uiState.activeSetlistId);
+}
+
+export function findPresetName(presetId: string): string {
+  return uiState.presetCache.get(presetId)?.name
+    ?? uiState.presets.find((preset) => preset.id === presetId)?.name
+    ?? presetId;
+}
+
+/** Makes `id` the bank on show, its first pad the cursor. */
+export function selectSetlistBank(id: string): void {
+  if (id && id !== uiState.activeSetlistId) {
+    setActiveSetlist(id);
+  }
+  renderSetlistPadsViews();
+}
+
+/** Steps to the bank before (-1) or after (1). */
+export function changeSetlistBank(delta: number): void {
+  const setlists = uiState.setlists ?? [];
+  if (!setlists.length) {
+    showNotification("No setlists", "Create a setlist before using bank controls.");
+    return;
+  }
+  const active = getActiveSetlist();
+  const currentIndex = Math.max(0, setlists.findIndex((setlist) => setlist.id === active?.id));
+  const nextIndex = Math.max(0, Math.min(setlists.length - 1, currentIndex + delta));
+  if (nextIndex === currentIndex) {
+    showNotification(delta > 0 ? "Last bank" : "First bank");
+    return;
+  }
+  selectSetlistBank(setlists[nextIndex].id);
+}
+
+/** Makes the next bank ("Bank N", the next free number) and shows it. */
+export function addSetlistBank(): Setlist | null {
+  const bank = nextSetlistBank(uiState.setlists ?? []);
+  const created = createSetlist(defaultSetlistName(bank), bank);
+  renderSetlistPadsViews();
+  return created;
+}
+
+/** Renames the bank on show. Its number stays; one without takes the next free one. */
+export function renameActiveSetlistBank(name: string): boolean {
+  const setlist = getActiveSetlist();
+  const bank = typeof setlist?.bank === "number"
+    ? setlist.bank
+    : nextSetlistBank((uiState.setlists ?? []).filter((candidate) => candidate.id !== setlist?.id));
+  if (!updateActiveSetlistDetails(name, bank)) {
+    return false;
+  }
+  renderSetlistPadsViews();
+  return true;
+}
+
+export async function deleteActiveSetlistBankWithConfirm(): Promise<boolean> {
+  const setlist = getActiveSetlist();
+  if (!setlist) {
+    showNotification("No setlist selected", "Create a setlist before deleting it.");
+    return false;
+  }
+  if (!(await showConfirm(`Delete "${setlist.name}"?`, "Delete setlist"))) {
+    return false;
+  }
+  if (!deleteActiveSetlist()) {
+    return false;
+  }
+  renderSetlistPadsViews();
+  return true;
+}
+
+/** Plays a pad's preset, as a footswitch would. */
+export function selectSetlistPad(index: number): void {
+  const setlist = getActiveSetlist();
+  const presetId = slotPresetId(setlist, index);
+  if (!setlist) {
+    showNotification("No setlist selected", "Create or select a setlist first.");
+    return;
+  }
+  if (!presetId) {
+    showNotification("Empty path", "Assign a preset to this setlist slot first.");
+    return;
+  }
+  uiState.setlistCursorIndex = index;
+  // The backend switches the preset off this one message and reports it with "presetLoaded",
+  // which re-renders the pads. Loading it from here as well rebuilt the whole DSP graph a
+  // second time and doubled the switch time. A pad for the preset already playing loads nothing.
+  if (!isOnlyPlayingPreset(presetId)) {
+    setPresetLoadingId(presetId);
+  }
+  postMessage({ type: "setSetlistCursor", cursorIndex: index });
+  renderSetlistPadsViews();
+}
+
+/** Assign a preset to a pad of the active setlist, asking first when it would replace a different one. */
+export async function assignSetlistSlot(index: number, presetId: string): Promise<void> {
+  const setlist = getActiveSetlist();
+  if (!setlist) {
+    showNotification("No setlist selected", "Create or select a setlist first.");
+    return;
+  }
+  if (!presetId) {
+    showNotification("No preset selected", "Choose a preset in the main preset chooser first.");
+    return;
+  }
+
+  const existingPresetId = slotPresetId(setlist, index);
+  if (existingPresetId === presetId) {
+    showNotification("Path unchanged", `Pad ${index + 1} already uses ${findPresetName(presetId)}.`);
+    return;
+  }
+
+  if (existingPresetId) {
+    const confirmed = await showConfirm(
+      `Replace pad ${index + 1} from "${findPresetName(existingPresetId)}" to "${findPresetName(presetId)}"?`,
+      "Replace setlist path",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
+
+  if (!assignPresetToActiveSetlistSlot(index, presetId)) {
+    showNotification("Assign failed", "Could not update the active setlist slot.");
+    return;
+  }
+
+  showNotification("Path saved", `Pad ${index + 1}: ${findPresetName(presetId)}`);
+  renderSetlistPadsViews();
+}
+
+/**
+ * A preset dropped on the bank rather than a pad: onto the first empty pad, a new bank made
+ * for it when there is none yet.
+ */
+export function addPresetToSetlistBank(presetId: string): void {
+  if (!presetId) {
+    return;
+  }
+  if (!getActiveSetlist() && !addSetlistBank()) {
+    return;
+  }
+  void assignSetlistSlot(firstEmptySlot(getActiveSetlist()), presetId);
+}
+
+/** Empties a pad. `confirm` asks first, as the Performance tab's Delete key does. */
+export async function clearSetlistPad(index: number, options: { confirm?: boolean } = {}): Promise<void> {
+  const presetId = slotPresetId(getActiveSetlist(), index);
+  if (!presetId) {
+    return;
+  }
+  if (options.confirm !== false) {
+    const confirmed = await showConfirm(
+      `Clear pad ${index + 1} assignment for "${findPresetName(presetId)}"?`,
+      "Clear pad assignment",
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
+  if (!clearActiveSetlistSlot(index)) {
+    showNotification("Clear failed", "Could not clear the selected pad assignment.");
+    return;
+  }
+  showNotification("Assignment cleared", `Pad ${index + 1} is now empty.`);
+  renderSetlistPadsViews();
+}
+
+/** Pad `from` dragged onto pad `to` (model.ts's planPadMove says what that does). */
+export function moveSetlistPad(from: number, to: number): void {
+  const plan = planPadMove(getActiveSetlist(), from, to);
+  if (plan.kind === "move") {
+    moveSetlistSlot(plan.from, plan.to);
+  } else if (plan.kind === "place") {
+    assignPresetToActiveSetlistSlot(plan.to, plan.presetId);
+    clearActiveSetlistSlot(plan.from);
+  } else {
+    return;
+  }
+  renderSetlistPadsViews();
+}

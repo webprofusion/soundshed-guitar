@@ -596,6 +596,8 @@ class PluginController
     [[nodiscard]] nlohmann::json LoadSetlistsDocument();
     /// Stores setlists.json and sends the setlists and the cursor to the UI.
     void SaveSetlistsDocument(const nlohmann::json& document);
+    /// At start-up: stores "Bank 1" as the active setlist when setlists.json holds none.
+    void EnsureDefaultSetlist();
     /// The setlist a command names (setlistId), else the active one; null if neither exists.
     [[nodiscard]] nlohmann::json* SetlistToEdit(nlohmann::json& document, const nlohmann::json& payload);
     void HandleGetPresetRecentsRequest();

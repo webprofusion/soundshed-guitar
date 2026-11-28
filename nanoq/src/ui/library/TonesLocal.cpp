@@ -6,7 +6,8 @@
 // looking (its folder, search, tag and sort), so browsing here does not move the chooser.
 //
 // A card loads its preset, anywhere on it but the heart and the stars; its Load button is the same
-// for the keyboard. The page stays where it is: loading is heard, not a trip to the chain.
+// for the keyboard. The page stays where it is: loading is heard, not a trip to the chain. A card
+// can be dragged too, onto the setlist builder down the right (TonesSetlist.cpp) or a folder.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
@@ -92,9 +93,9 @@ class LocalPresetCard final : public Pressable
         info.name = NameOr(mC.name.empty() ? std::string("Untitled preset") : mC.name);
         info.value = std::string(mC.loading ? "Loading" : (mC.active ? "Loaded" : "")) +
                      (mC.favourite ? std::string(mC.active || mC.loading ? ", " : "") + "Favourite" : std::string()) +
-                     (mC.rating > 0 ? (mC.active || mC.loading || mC.favourite ? ", " : "") +
-                                          std::to_string(mC.rating) + " stars"
-                                    : std::string());
+                     (mC.rating > 0
+                          ? (mC.active || mC.loading || mC.favourite ? ", " : "") + std::to_string(mC.rating) + " stars"
+                          : std::string());
         info.selected = mC.active;
         return info;
     }
@@ -164,18 +165,18 @@ class LocalPresetCard final : public Pressable
         const auto initials = PresetInitials(mC.name.empty() ? std::string("Untitled preset") : mC.name);
         const float initialsWidth = MeasureTextWidth(initials, initialsFont);
         const float bandBase = artBottom - (mCompact ? 6.0f : 10.0f);
-        FillText(cnv, initials, initialsFont, mTheme.Ink(),
-                 el::rect{b.right - 12.0f - initialsWidth, bandBase - (mCompact ? 20.0f : 28.0f), b.right - 12.0f,
-                          bandBase},
-                 HAlign::Right);
+        FillText(
+            cnv, initials, initialsFont, mTheme.Ink(),
+            el::rect{b.right - 12.0f - initialsWidth, bandBase - (mCompact ? 20.0f : 28.0f), b.right - 12.0f, bandBase},
+            HAlign::Right);
 
         if (!mC.category.empty())
         {
             const auto font = Font(Weight::SemiBold).size(10.0f);
             const float room = b.width() - 24.0f - initialsWidth - 10.0f;
-            FillTrackedText(cnv, Ellipsize(cnv, Upper(mC.category), font, std::max(0.0f, room)), font,
-                            mTheme.Ink().opacity(0.85f), el::rect{b.left + 12.0f, bandBase - 14.0f, b.left + 12.0f + room, bandBase},
-                            HAlign::Left, 0.08f);
+            FillTrackedText(
+                cnv, Ellipsize(cnv, Upper(mC.category), font, std::max(0.0f, room)), font, mTheme.Ink().opacity(0.85f),
+                el::rect{b.left + 12.0f, bandBase - 14.0f, b.left + 12.0f + room, bandBase}, HAlign::Left, 0.08f);
         }
 
         // The name (two lines at most) and the heart at its right.
@@ -184,8 +185,8 @@ class LocalPresetCard final : public Pressable
         const auto heart = HeartRect(b);
         const auto titleFont = TitleFont();
 
-        for (const auto& line : tone_cards::Wrap(cnv, mC.name.empty() ? std::string("Untitled preset") : mC.name,
-                                                 titleFont, w - 24.0f, 2))
+        for (const auto& line :
+             tone_cards::Wrap(cnv, mC.name.empty() ? std::string("Untitled preset") : mC.name, titleFont, w - 24.0f, 2))
         {
             FillText(cnv, line, titleFont, mTheme.Ink(), el::rect{x, y, x + w - 24.0f, y + 18.0f}, HAlign::Left);
             y += 18.0f;
@@ -209,8 +210,8 @@ class LocalPresetCard final : public Pressable
         {
             y += 6.0f;
             const auto font = Font(Weight::Regular).size(11.0f);
-            FillText(cnv, Ellipsize(cnv, mC.folder, font, w), font, mTheme.TextMuted(), el::rect{x, y, x + w, y + 14.0f},
-                     HAlign::Left);
+            FillText(cnv, Ellipsize(cnv, mC.folder, font, w), font, mTheme.TextMuted(),
+                     el::rect{x, y, x + w, y + 14.0f}, HAlign::Left);
             y += 14.0f;
         }
 
@@ -400,7 +401,8 @@ std::string Shell::TonesLocalSignature() const
     // The typed search is left out: it refills the grid alone (RefillTonesLocalGrid).
     std::string s = mLocalFolder + "|" + mLocalTag + "|" + (mLocalByRating ? "r" : "n") + "|" + mState.activePresetId +
                     "|" + mLoadingPresetId + "|" + (mWide ? "W" : "") +
-                    std::to_string(static_cast<int>(ViewSize().x / 32.0f)) + "|" + std::to_string(mState.presetList.size());
+                    std::to_string(static_cast<int>(ViewSize().x / 32.0f)) + "|" +
+                    std::to_string(mState.presetList.size());
 
     for (const auto& p : mState.presetList)
     {
@@ -413,6 +415,7 @@ std::string Shell::TonesLocalSignature() const
     }
 
     s += "|" + mState.presetRatings.dump();
+    s += "|" + TonesSetlistSignature();
 
     for (const auto& id : mState.presetRecents)
     {
@@ -572,7 +575,12 @@ void Shell::RefillTonesLocalGrid()
                 row.push_back(HGap(gap));
             }
 
-            row.push_back(card);
+            // Dragged onto the setlist builder's pads, or a folder (presets/drag.ts).
+            LibraryDrag drag;
+            drag.what = LibraryDrag::What::Preset;
+            drag.id = id;
+            drag.name = name.empty() ? std::string("Untitled preset") : name;
+            row.push_back(LibraryDragSource(std::move(drag), card));
         }
 
         row.push_back(Stretch());
@@ -719,16 +727,53 @@ Ptr Shell::BuildTonesLocal()
     toolbar.push_back(HGap(8));
     toolbar.push_back(FixedWidth(mWide ? 110.0f : 90.0f, mLocalSummarySlot));
 
-    // The grid's width: the stage less the side list, the margins and the scroll bar.
+    // The setlist builder's button (.tones-local-setlist-toggle): lit while it shows.
+    const bool setlistShown = TonesSetlistShown();
+    auto setlistToggle = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+    setlistToggle->Size(74, 30).Label("Setlist", 11.0f).Lit(setlistShown);
+    setlistToggle->AccessName("Setlist builder");
+    setlistToggle->onClick = [this, setlistShown] {
+        mSession.Commands().SetSetting("tones.local.setlistPanel", !setlistShown);
+        Mark(kPage);
+    };
+    toolbar.push_back(HGap(8));
+    toolbar.push_back(setlistToggle);
+
+    // The grid's width: the stage less the side list, the margins and the scroll bar, and the
+    // builder when it is beside the grid. Too narrow for that, it goes under the grid (the web's
+    // stacked layout at 860 px).
     const float stageWidth = StageWidth() - (mWide ? 245.0f : 0.0f);
     const float padLeft = mWide ? 14.0f : metrics::kPagePad;
-    mLocalGridWidth = stageWidth - padLeft - 14.0f - 14.0f;
+
+    // The toolbar cannot shrink below its buttons and the search's 140, so the builder takes what
+    // is left beside it: 300 at most (the web's 340 less its smaller pads), 240 at least.
+    const float toolbarMin = 140.0f + (tags.empty() ? 0.0f : 138.0f) + 128.0f + (mWide ? 118.0f : 98.0f) + 82.0f;
+    const float setlistRoom = stageWidth - padLeft - 14.0f - toolbarMin - 13.0f;
+    const float kSetlistWidth = std::min(300.0f, setlistRoom);
+    const bool setlistBeside = setlistShown && setlistRoom >= 240.0f;
+    mLocalGridWidth = stageWidth - padLeft - 14.0f - 14.0f - (setlistBeside ? kSetlistWidth + 14.0f : 0.0f);
     mLocalGridSlot = MakeSlot();
     RefillTonesLocalGrid();
 
     auto grid = VScroll(Pad(0, 1, 4, 16, mLocalGridSlot));
-    auto main = Pad(padLeft, mWide ? 12.0f : metrics::kPagePadTop, 14, 0,
-                    Col({FixedHeight(30, Row(toolbar)), VGap(10), grid}));
+    const float top = mWide ? 12.0f : metrics::kPagePadTop;
+    Ptr body = grid;
+
+    if (setlistShown && !setlistBeside)
+    {
+        body = Col({grid, VGap(10), FixedHeight(320, BuildTonesSetlist(mLocalGridWidth))});
+    }
+
+    Ptr main = Pad(padLeft, top, 14, 0, Col({FixedHeight(30, Row(toolbar)), VGap(10), body}));
+
+    if (setlistBeside)
+    {
+        // Down the right, a rule between it and the cards (.tones-setlist-builder's border).
+        auto rule = el::share(Surface(mTheme.Border(), mTheme.Border(), 0.0f));
+        main = Row({main, Pad(0, top, 0, 16, FixedWidth(1, rule)), HGap(12),
+                    FixedWidth(kSetlistWidth, Pad(0, top, 14, 0, BuildTonesSetlist(kSetlistWidth - 14.0f)))});
+    }
+
     return WithSectionNav(std::move(nav), main);
 }
 } // namespace nanoq::ui

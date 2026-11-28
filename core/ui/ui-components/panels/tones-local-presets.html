@@ -1,7 +1,8 @@
-          <!-- Your Presets: the presets on this machine as a full-size grid (tonesPanel/localPresets.ts).
+          <!-- Your Presets: the presets on this machine as a full-size grid (tonesPanel/localPresets.ts),
+               with the setlist builder down the right (tonesPanel/setlistBuilder.ts).
                It wears the Community shell's classes so the two tabs lay out alike, at every density. -->
           <div class="tones-tab-panel" id="tones-tab-local" role="tabpanel" aria-labelledby="tones-tab-btn-local">
-            <div class="tone-sharing-shell tones-local-shell">
+            <div class="tone-sharing-shell tones-local-shell" id="tones-local-shell">
               <aside class="tone-sharing-sidebar">
                 <div class="tone-sharing-browse-nav" id="tones-local-folders" role="navigation" aria-label="Preset folders">
                   <!-- Recents, Favourites, All Presets and the folders, rendered by JS -->
@@ -18,10 +19,14 @@
                     <option value="rating">Top rated</option>
                   </select>
                   <span class="tones-local-summary" id="tones-local-summary" aria-live="polite"></span>
+                  <button type="button" class="btn btn-secondary tones-local-setlist-toggle" id="tones-local-setlist-toggle" aria-pressed="true" aria-controls="tones-local-setlist" title="Show or hide the setlist builder">Setlist</button>
                 </div>
                 <div class="tones-local-grid" id="tones-local-grid">
                   <!-- Preset cards rendered by JS -->
                 </div>
               </div>
+              <aside class="tones-setlist-builder" id="tones-local-setlist" aria-label="Setlist builder">
+                <!-- The setlist's banks and pads, rendered by JS -->
+              </aside>
             </div>
           </div>

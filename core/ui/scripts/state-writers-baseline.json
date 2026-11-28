@@ -26,7 +26,6 @@
     "state.ts"
   ],
   "activeSetlistId": [
-    "performancePads.ts",
     "presets/setlists.ts"
   ],
   "appSettings": [
@@ -157,8 +156,8 @@
     "riffLibrary.ts"
   ],
   "setlistCursorIndex": [
-    "performancePads.ts",
-    "presets/setlists.ts"
+    "presets/setlists.ts",
+    "setlistPads/actions.ts"
   ],
   "setlists": [
     "presets/setlists.ts"
