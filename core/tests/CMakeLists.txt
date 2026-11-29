@@ -194,6 +194,8 @@ set(TEST_SOURCES
     ScaleGuideUiClientTests.cpp
     TunerIntonationTests.cpp
     FolderToneGroupTests.cpp
+    Tone3000EntryLookupTests.cpp
+    LibraryManagerTagTests.cpp
     TransposeBenchmark.cpp
     TransposeEffectTests.cpp
     WahEffectTests.cpp
@@ -361,6 +363,10 @@ target_link_libraries(ScaleGuideUiClientTests PRIVATE SoundshedUiClient)
 target_link_libraries(TunerIntonationTests PRIVATE SoundshedUiClient)
 # The Folder tab's tone groups (uiclient/FolderToneLookup.h), against folderGroups.ts.
 target_link_libraries(FolderToneGroupTests PRIVATE SoundshedUiClient)
+# A library entry's Find on Tone3000 and a tone's models of one architecture (FolderToneLookup.h, ToneService).
+target_link_libraries(Tone3000EntryLookupTests PRIVATE SoundshedUiClient)
+# Settings > Library's tag chips (uiclient/LibraryManager.h), against libraryData.ts.
+target_link_libraries(LibraryManagerTagTests PRIVATE SoundshedUiClient)
 # The save dialog's preset inspector (uiclient/PresetInspect.h), against the web UI's validate.ts.
 target_link_libraries(PresetInspectTests PRIVATE SoundshedUiClient)
 # The settings flyouts' parameter rows (uiclient/ParamFormat.h), against flyoutParamControls.ts.

@@ -121,6 +121,60 @@ Ptr Shell::BuildLibrarySection(float textWidth)
         column.push_back(FixedHeight(32, Row({Stretch(search, 1.0), HGap(8), Middle(type), HGap(8), Middle(creator)})));
     }
 
+    // The tags of what the type filter keeps, as chips (.equipment-library-tag-filter-bar): All
+    // Tags, each tag on or off, and Clear while any is on.
+    column.push_back(VGap(8));
+
+    if (const auto tags = lm::Tags(ofType); tags.empty())
+    {
+        column.push_back(FixedHeight(
+            24,
+            Row({Middle(text("No tags available for these resources.", 11.0f, mTheme.TextSecondary())), Stretch()})));
+    }
+    else
+    {
+        const auto chip = [this](const std::string& label, bool on, std::function<void()> act) {
+            auto c = std::make_shared<Button>(
+                mTheme, label,
+                [this, act] {
+                    act();
+                    mLibraryManager.shownRows = kRowsPerPage;
+                    Mark(kPage);
+                },
+                Button::Style::Flat);
+            c->Selected(on).TextSize(11.0f);
+            return c;
+        };
+        const auto& chosen = ui.filter.tags;
+        std::vector<Ptr> chips{chip("All Tags", chosen.empty(), [this] { mLibraryManager.filter.tags.clear(); })};
+
+        for (const auto& tag : tags)
+        {
+            const bool on = std::find(chosen.begin(), chosen.end(), tag) != chosen.end();
+            chips.push_back(HGap(2));
+            chips.push_back(chip(tag, on, [this, tag, on] {
+                auto& now = mLibraryManager.filter.tags;
+
+                if (on)
+                {
+                    std::erase(now, tag);
+                }
+                else
+                {
+                    now.push_back(tag);
+                }
+            }));
+        }
+
+        if (!chosen.empty())
+        {
+            chips.push_back(HGap(2));
+            chips.push_back(chip("Clear", false, [this] { mLibraryManager.filter.tags.clear(); }));
+        }
+
+        column.push_back(FixedHeight(28, HScroll(Row(chips))));
+    }
+
     column.push_back(VGap(8));
 
     // More filters and cleanup (a disclosure, as the web's <details>).

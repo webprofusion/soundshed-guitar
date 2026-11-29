@@ -265,13 +265,13 @@ std::vector<std::string> ResourceTags(const LibraryResource& resource)
         add(t);
     }
 
-    // splitTagValues: commas or semicolons.
+    // splitTagValues (and libraryData.ts's splitLibraryTags): commas, semicolons, slashes or bars.
     const auto meta = MetaString(resource, "tags");
     std::string part;
 
     for (const char c : meta)
     {
-        if (c == ',' || c == ';')
+        if (c == ',' || c == ';' || c == '/' || c == '|')
         {
             add(part);
             part.clear();

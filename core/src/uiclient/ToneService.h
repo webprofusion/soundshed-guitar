@@ -166,6 +166,9 @@ class ToneService
     /// Every model of a tone, both the default listing (A1 and custom) and the A2 twins, in the
     /// creator's order with A2 after.
     void Tone3000Models(const std::string& toneId, ModelsCallback callback);
+    /// A tone's models of one architecture ("1", "2", "custom"), as the resource browser's filter
+    /// asks; empty is the walk above.
+    void Tone3000Models(const std::string& toneId, const std::string& architecture, ModelsCallback callback);
     /// The player's favourite tones, a page at a time: only with their own key (the relay off).
     void Tone3000Favourites(int page, TonesCallback callback);
     /// Tone3000's models whose content hash is `contentHash` (reposts share one), oldest first.

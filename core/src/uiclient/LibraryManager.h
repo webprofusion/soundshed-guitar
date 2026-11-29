@@ -38,7 +38,8 @@ struct Filter
     std::string creator = "all";
     std::string source = "all"; // "all", "built-in", "local", "tone3000", "imported"
     std::string category = "all";
-    bool grouped = true; // Group by Tone (the web's default) or List View
+    std::vector<std::string> tags; // the tag chips on: an entry needs every one (none: any entry)
+    bool grouped = true;           // Group by Tone (the web's default) or List View
 };
 
 /// One library entry and its type.
@@ -55,8 +56,12 @@ struct Item
 /// The categories and creators among `items`, each once, sorted.
 [[nodiscard]] std::vector<std::string> Categories(const std::vector<Item>& items);
 [[nodiscard]] std::vector<std::string> Creators(const std::vector<Item>& items);
-/// What the filters keep: type, category, source, creator, then the search over name, id,
-/// category, description, path, creator and tags.
+/// The tags among `items` (their tags and metadata.tags, ResourceTags), each once, sorted: the
+/// tag chips.
+[[nodiscard]] std::vector<std::string> Tags(const std::vector<Item>& items);
+/// What the filters keep: type, category, source, creator, the tags (compared trimmed, spaces
+/// single and lower case), then the search over name, id, category, description, path, creator
+/// and tags.
 [[nodiscard]] std::vector<Item> Filtered(const ClientState& state, const Filter& filter);
 
 /// A Tone3000 tone or a pack its entries came from (groupLibraryItemsByTone): entries with no

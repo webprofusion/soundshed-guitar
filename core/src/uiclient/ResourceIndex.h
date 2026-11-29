@@ -40,7 +40,8 @@ struct ResourceDedup
 
 /// "A1", "A2", "Custom" or "" from a model's metadata.
 [[nodiscard]] std::string ResourceArchitecture(const LibraryResource& resource);
-/// Its tags and any in metadata.tags (a comma or semicolon separated string), each once.
+/// Its tags and any in metadata.tags (a string separated by commas, semicolons, slashes or bars),
+/// each once.
 [[nodiscard]] std::vector<std::string> ResourceTags(const LibraryResource& resource);
 /// Who made it: creatorName, authorUsername, modeledBy, creator or provider.
 [[nodiscard]] std::string ResourceCreator(const LibraryResource& resource);

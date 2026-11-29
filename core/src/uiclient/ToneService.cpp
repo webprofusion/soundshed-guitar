@@ -913,16 +913,23 @@ void ToneService::Tone3000Favourites(int page, TonesCallback callback)
 
 void ToneService::Tone3000Models(const std::string& toneId, ModelsCallback callback)
 {
-    // The default listing (A1 and custom, in the creator's order) page by page, then the A2 twins.
+    Tone3000Models(toneId, {}, std::move(callback));
+}
+
+void ToneService::Tone3000Models(const std::string& toneId, const std::string& architecture, ModelsCallback callback)
+{
+    // The default listing (A1 and custom, in the creator's order) page by page, then the A2 twins;
+    // with an architecture, only its listing.
     struct Walk
     {
         std::vector<tone3000::Model> models;
         std::set<std::string> ids;
-        std::string architecture;
+        std::string architecture; // empty while on the default listing
         int page = 1;
     };
 
     auto walk = std::make_shared<Walk>();
+    walk->architecture = architecture;
     auto next = std::make_shared<std::function<void()>>();
     *next = [this, walk, next, toneId, callback] {
         const auto url = tone3000::OfficialUrl(tone3000::ModelsPath(toneId, walk->page, walk->architecture));

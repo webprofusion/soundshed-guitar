@@ -61,9 +61,44 @@ struct ResourceBrowserMemory
     int stepFrom = 0;                                     // the Tab it was picked on
     std::vector<ResourceFolderListing::File> folderFiles; // the Folder list then shown
     std::map<std::string, std::vector<t3::Model>> t3ModelsByTone;
+    std::string t3ModelsArch;            // the architecture filter t3ModelsByTone was listed under
     std::optional<std::string> category; // the library category the browser last showed ("" all)
     bool stepping = false;               // a Tone3000 step fetching or importing
+
+    // A tone's models as `arch` lists them; those another architecture listed go.
+    void RememberModels(const std::string& toneId, const std::string& arch, std::vector<t3::Model> models)
+    {
+        if (t3ModelsArch != arch)
+        {
+            t3ModelsByTone.clear();
+            t3ModelsArch = arch;
+        }
+
+        t3ModelsByTone[toneId] = std::move(models);
+    }
+
+    [[nodiscard]] const std::vector<t3::Model>* ModelsOf(const std::string& toneId, const std::string& arch) const
+    {
+        const auto it = t3ModelsArch == arch ? t3ModelsByTone.find(toneId) : t3ModelsByTone.end();
+        return it != t3ModelsByTone.end() ? &it->second : nullptr;
+    }
 };
+
+namespace
+{
+// The architecture a tone's models are asked for: the filter's, for a model.
+std::string ListedArch(const std::string& resourceType, const std::string& arch)
+{
+    return resourceType == "nam" ? arch : std::string();
+}
+
+// The filter a library entry's own architecture opens Tone 3000 on (openSourceTone); any for
+// another.
+std::string SourceArch(const std::string& resourceType, const std::string& arch)
+{
+    return resourceType == "nam" && (arch == "1" || arch == "2" || arch == "custom") ? arch : std::string();
+}
+} // namespace
 
 void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
                                 std::function<void(const std::string& resourceId)> onPick, const std::string& title,
@@ -119,6 +154,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::optional<t3::Model> t3HearingModel;
         std::vector<t3::Model> t3Models;
         bool t3ModelsLoading = false;
+        int t3ModelsGeneration = 0;       // bumped by an architecture change: older model lists are dropped
         std::string t3ModelsError;        // why the open tone's models could not be listed
         bool t3Favourites = false;        // Search | Favourites
         std::string t3Section = "models"; // the open tone's Models | Details
@@ -252,12 +288,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             {
                 b->tab = Tab::Tone3000;
                 b->t3Query.clear();
-                b->t3Arch = resourceType == "nam" && (arch == "1" || arch == "2") ? arch : std::string();
+                b->t3Arch = SourceArch(resourceType, arch);
                 b->t3Page = b->t3Pages = 1;
 
-                // Already open from last time: nothing to ask.
+                // Already open from last time, under the same architecture: nothing to ask.
                 if (b->t3Open == sourceTone->id && !b->t3Models.empty() && b->t3Tones.size() == 1 &&
-                    b->t3Tones.front().id == sourceTone->id)
+                    b->t3Tones.front().id == sourceTone->id && memory->t3Arch == b->t3Arch)
                 {
                     sourceTone.reset();
                 }
@@ -444,7 +480,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         // The row and, while its (i) is on, its details under it.
         const float listWidth = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f - 10.0f;
         const bool tone3000On = !b->onPick && IsFeatureEnabled(mState, Feature::Tone3000);
-        const auto withDetails = [this, b, listWidth, tone3000On](Ptr row, const LibraryResource* r) -> Ptr {
+        const auto withDetails = [this, b, listWidth, tone3000On, refillList](Ptr row,
+                                                                              const LibraryResource* r) -> Ptr {
             if (b->expandedId != r->id)
             {
                 return row;
@@ -462,7 +499,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 };
             }
 
-            return Col({row, LibraryDetailsPanel(b->resourceType, r->id, listWidth, openTone)});
+            return Col({row, LibraryDetailsPanel(b->resourceType, r->id, listWidth, openTone, refillList)});
         };
 
         if (IsPackGroupingEnabled(mState))
@@ -1592,22 +1629,25 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 b->t3ModelsError.clear();
                 b->t3ModelsLoading = true;
                 refillList();
-                mSession.Tones().Tone3000Models(
-                    tone.id, [b, id = tone.id](const std::vector<t3::Model>& models, const std::string& error) {
-                        if (b->t3Open != id)
-                        {
-                            return;
-                        }
+                const auto arrived = [weak = b->self, id = tone.id, generation = b->t3ModelsGeneration](
+                                         const std::vector<t3::Model>& models, const std::string& error) {
+                    const auto st = weak.lock();
 
-                        b->t3Models = models;
-                        b->t3ModelsError = models.empty() ? error : std::string();
-                        b->t3ModelsLoading = false;
+                    if (!st || st->t3Open != id || st->t3ModelsGeneration != generation)
+                    {
+                        return;
+                    }
 
-                        if (b->fillList)
-                        {
-                            b->fillList();
-                        }
-                    });
+                    st->t3Models = models;
+                    st->t3ModelsError = models.empty() ? error : std::string();
+                    st->t3ModelsLoading = false;
+
+                    if (st->fillList)
+                    {
+                        st->fillList();
+                    }
+                };
+                mSession.Tones().Tone3000Models(tone.id, ListedArch(b->resourceType, b->t3Arch), arrived);
             };
             rows.push_back(row);
 
@@ -1902,6 +1942,17 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 for (const auto& [value, text] : options)
                 {
                     items.push_back({text, b->*field == value, false, [b, field, value = value, search] {
+                                         // Another architecture lists other models: the open
+                                         // tone's, and any still on their way, go.
+                                         if (field == &Browser::t3Arch && b->t3Arch != value)
+                                         {
+                                             b->t3Open.clear();
+                                             b->t3Models.clear();
+                                             b->t3ModelsError.clear();
+                                             b->t3ModelsLoading = false;
+                                             ++b->t3ModelsGeneration;
+                                         }
+
                                          b->*field = value;
                                          b->fillControls();
                                          search(1);
@@ -2420,7 +2471,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         st->tab = Tab::Tone3000;
         st->t3Query.clear();
-        st->t3Arch = st->resourceType == "nam" && (arch == "1" || arch == "2") ? arch : std::string();
+        st->t3Arch = SourceArch(st->resourceType, arch);
+        ++st->t3ModelsGeneration; // models still on their way for another tone or filter
+        st->t3ModelsError.clear();
         st->t3Page = st->t3Pages = 1;
         st->t3Loading = false;
         st->t3Error.clear();
@@ -2435,11 +2488,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             st->t3Box->set_text("");
         }
 
-        const auto cached = memory->t3ModelsByTone.find(tone.id);
-
-        if (cached != memory->t3ModelsByTone.end() && !cached->second.empty())
+        if (const auto* cached = memory->ModelsOf(tone.id, ListedArch(st->resourceType, st->t3Arch));
+            cached != nullptr && !cached->empty())
         {
-            st->t3Models = cached->second;
+            st->t3Models = *cached;
             st->t3ModelsLoading = false;
         }
 
@@ -2461,34 +2513,37 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return;
         }
 
-        mSession.Tones().Tone3000Models(tone.id, [fallBack, memory, weak, id = tone.id](
-                                                     const std::vector<t3::Model>& models, const std::string& error) {
-            const auto st = weak.lock();
+        const auto listed = ListedArch(st->resourceType, st->t3Arch);
+        mSession.Tones().Tone3000Models(
+            tone.id, listed,
+            [fallBack, memory, weak, id = tone.id, listed,
+             generation = st->t3ModelsGeneration](const std::vector<t3::Model>& models, const std::string& error) {
+                const auto st = weak.lock();
 
-            if (!st || st->t3Open != id)
-            {
-                return;
-            }
+                if (!st || st->t3Open != id || st->t3ModelsGeneration != generation)
+                {
+                    return;
+                }
 
-            st->t3Models = models;
-            st->t3ModelsLoading = false;
+                st->t3Models = models;
+                st->t3ModelsLoading = false;
 
-            if (!error.empty() || models.empty())
-            {
-                st->t3Open.clear();
-                fallBack(!error.empty() ? "Its models could not be loaded (" + error + ")."
-                                        : std::string("It has no models to show."));
-                return;
-            }
+                if (!error.empty() || models.empty())
+                {
+                    st->t3Open.clear();
+                    fallBack(!error.empty() ? "Its models could not be loaded (" + error + ")."
+                                            : std::string("It has no models to show."));
+                    return;
+                }
 
-            memory->t3ModelsByTone[id] = models;
+                memory->RememberModels(id, listed, models);
 
-            if (st->fillList)
-            {
-                st->fillList();
-                st->fillFooter();
-            }
-        });
+                if (st->fillList)
+                {
+                    st->fillList();
+                    st->fillFooter();
+                }
+            });
     };
 
     if (sourceTone)
@@ -2570,7 +2625,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (!memory->t3Open.empty() && !memory->t3Models.empty())
         {
-            memory->t3ModelsByTone[memory->t3Open] = memory->t3Models;
+            memory->RememberModels(memory->t3Open, ListedArch(state->resourceType, state->t3Arch), memory->t3Models);
         }
 
         // A choice kept: the slot's arrows walk the list it came from.
@@ -2678,10 +2733,9 @@ SlotStep NextInSlotList(const ClientState& state, const std::string& resourceTyp
             modelId = currentId.substr(9, currentId.find(':', 9) - 9);
         }
 
-        const auto modelsOf = [&memory](const std::string& id) -> const std::vector<t3::Model>* {
-            const auto it = memory.t3ModelsByTone.find(id);
-            return it != memory.t3ModelsByTone.end() ? &it->second : nullptr;
-        };
+        // The models the results' filter lists; another filter's are fetched again.
+        const auto arch = ListedArch(resourceType, memory.t3Arch);
+        const auto modelsOf = [&memory, &arch](const std::string& id) { return memory.ModelsOf(id, arch); };
         int toneAt = -1, modelAt = -1;
 
         for (int t = 0; t < static_cast<int>(memory.t3Tones.size()) && modelAt < 0; ++t)
@@ -2867,9 +2921,10 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
     if (!step.fetchToneId.empty())
     {
         memory->stepping = true;
+        const auto listed = ListedArch(resourceType, memory->t3Arch);
         mSession.Tones().Tone3000Models(
-            step.fetchToneId,
-            [this, alive, memory, nodeId, resourceType, resourceIndex, delta,
+            step.fetchToneId, listed,
+            [this, alive, memory, nodeId, resourceType, resourceIndex, delta, listed,
              toneId = step.fetchToneId](const std::vector<t3::Model>& models, const std::string& error) {
                 memory->stepping = false;
 
@@ -2884,7 +2939,7 @@ void Shell::StepSlotResource(const std::string& nodeId, const std::string& resou
                     return;
                 }
 
-                memory->t3ModelsByTone[toneId] = models;
+                memory->RememberModels(toneId, listed, models);
                 StepSlotResource(nodeId, resourceType, resourceIndex, delta);
             });
         return;

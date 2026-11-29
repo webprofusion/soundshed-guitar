@@ -13,8 +13,11 @@
  *   asked about again this session.
  * - GroupFolderFiles gathers files sharing a tone at the first one's place; a tone with one file
  *   here stays a plain row, and a file a later lookup matches joins the group already shown.
+ * - LookUpEntry is a library entry's "Find on Tone3000": the same lookup for one entry, by the
+ *   hash on its metadata, whatever it is called or its details already say.
  *
- * The web UI's equivalent is core/ui/ts/resourceBrowser/folderTone3000.ts and folderGroups.ts.
+ * The web UI's equivalent is core/ui/ts/resourceBrowser/folderTone3000.ts and folderGroups.ts,
+ * and tone3000ContentHash.ts for an entry.
  * UI thread only.
  */
 
@@ -80,6 +83,27 @@ struct FolderToneGroups
 /// Who made the tone, as its details name them (never the provider a bare entry falls back to).
 [[nodiscard]] std::string FolderGroupCreator(const nlohmann::json& metadata);
 
+/// What a library entry's "Find on Tone3000" came to.
+struct EntryLookupResult
+{
+    bool found = false;
+    std::string toneTitle;
+    std::string creator;    // the tone's creator's username, or empty
+    std::size_t others = 0; // other Tone3000 models with the same content (reposts of the file)
+    std::string error;      // set when a request failed
+};
+
+/// The notification for it, as the web UI's lookUpOnTone3000 words it: "Found on Tone3000",
+/// "Not on Tone3000" (naming the entry) or "Tone3000 lookup failed".
+struct EntryLookupNotice
+{
+    std::string title, body;
+    bool error = false;
+};
+
+[[nodiscard]] EntryLookupNotice NoticeFor(const EntryLookupResult& result, const std::string& resourceType,
+                                          const std::string& entryName);
+
 class FolderToneLookup
 {
   public:
@@ -131,11 +155,43 @@ class FolderToneLookup
     void Start(const std::vector<FolderFile>& files, std::function<void()> onChange,
                std::function<void(const Summary&)> onFinished);
 
+    /// Whether "Find on Tone3000" can look the entry up (canLookUpOnTone3000): a valid content hash
+    /// on its metadata, and a provider that a match may re-attribute (none, "local", "tone3000").
+    [[nodiscard]] static bool CanLookUpEntry(const LibraryResource& resource);
+
+    /// Whether the entry is being looked up.
+    [[nodiscard]] bool LookingUpEntry(const std::string& resourceType, const std::string& resourceId) const;
+
+    /// Looks the library entry up on Tone3000 by its content hash, a model in the tone it already
+    /// names first, and writes what is found onto it (updateLibraryResource). Unlike a batch it
+    /// asks whatever the entry's details say and whether or not it was looked up before. `done`
+    /// runs once, on the UI thread; nothing is asked while the entry is already being looked up.
+    void LookUpEntry(const std::string& resourceType, const std::string& resourceId,
+                     std::function<void(const EntryLookupResult&)> done);
+
   private:
+    using ToneCache = std::map<std::string, std::optional<tone3000::Tone>>; // tones read (null: hidden)
+
+    struct Match
+    {
+        tone3000::Tone tone;
+        tone3000::Model model;
+        std::size_t others = 0; // the other models sharing the hash
+    };
+
+    using MatchCallback = std::function<void(const std::optional<Match>& match, const std::string& error)>;
+
     void Next();
     void WithHash(const std::string& hash);
-    void TryModels(std::shared_ptr<std::vector<tone3000::Model>> models, std::size_t index);
-    void Matched(const tone3000::Tone& tone, const tone3000::Model& model, std::size_t others);
+    /// The first model with `hash` whose tone can be read: one in `preferredTone`, then one in a
+    /// tone `cache` (optional) holds, then Tone3000's order. None, with no error, when none can.
+    void Find(const std::string& hash, const std::string& preferredTone, ToneCache* cache, MatchCallback done);
+    void TryModels(std::shared_ptr<std::vector<tone3000::Model>> models, std::size_t index, ToneCache* cache,
+                   std::shared_ptr<MatchCallback> done);
+    /// The entry's metadata with the match's Tone3000 details over it, sent to the engine.
+    nlohmann::json ApplyToEntry(const std::string& resourceType, const LibraryResource& entry, const Match& match,
+                                const std::string& hash);
+    void Matched(const Match& match);
     void FileDone(bool found);
     void Fail(const std::string& error);
     void Finish();
@@ -151,11 +207,13 @@ class FolderToneLookup
     std::set<std::string> mLookedUp;                // path keys
 
     bool mRunning = false;
+    int mGeneration = 0; // bumped by each batch: an earlier one's answers are dropped
     std::vector<FolderFile> mBatch;
     std::size_t mDone = 0, mFound = 0, mRemaining = 0;
     std::string mWaitingForHash; // path key of the file whose hash the engine is working out
     std::string mCurrentHash;
-    std::map<std::string, std::optional<tone3000::Tone>> mToneCache; // a batch's tones read (null: hidden)
+    ToneCache mToneCache;                // a batch's tones read
+    std::set<std::string> mEntryLookups; // "<type>:<id>" of entries being looked up
     std::function<void()> mOnChange;
     std::function<void(const Summary&)> mOnFinished;
 };

@@ -35,6 +35,19 @@ std::string Trim(std::string text)
     return text;
 }
 
+// A tone a lookup read already, or null when it has not been asked for (or there is no cache).
+const std::optional<tone3000::Tone>* Cached(const std::map<std::string, std::optional<tone3000::Tone>>* cache,
+                                            const std::string& toneId)
+{
+    if (cache == nullptr)
+    {
+        return nullptr;
+    }
+
+    const auto it = cache->find(toneId);
+    return it != cache->end() ? &it->second : nullptr;
+}
+
 bool EndsWithWav(const std::string& name)
 {
     if (name.size() < 4)
@@ -273,6 +286,7 @@ void FolderToneLookup::Start(const std::vector<FolderFile>& files, std::function
     mDone = 0;
     mFound = 0;
     mToneCache.clear();
+    ++mGeneration;
 
     if (mBatch.empty())
     {
@@ -361,47 +375,73 @@ void FolderToneLookup::WithHash(const std::string& hash)
     }
 
     mCurrentHash = hash;
-    mTones.Tone3000ModelsByContentHash(
-        hash, [this, alive = mAlive](const std::vector<tone3000::Model>& models, const std::string& error) {
-            if (!*alive || !mRunning)
-            {
-                return;
-            }
+    // Preference: a model in the tone its library entry names, then one in a tone this batch
+    // already read (files uploaded together end up in one group), then Tone3000's order.
+    const auto* entry = LibraryEntry(mBatch[mDone]);
+    const auto preferredTone = entry != nullptr ? Trim(Str(entry->metadata, "toneId")) : std::string();
+    Find(hash, preferredTone, &mToneCache,
+         [this, generation = mGeneration](const std::optional<Match>& match, const std::string& error) {
+             if (generation != mGeneration || !mRunning)
+             {
+                 return;
+             }
 
-            if (!error.empty())
-            {
-                Fail(error);
-                return;
-            }
-
-            // Preference: a model in the tone its library entry names, then one in a tone this
-            // batch already read (files uploaded together end up in one group), then Tone3000's order.
-            auto ordered = std::make_shared<std::vector<tone3000::Model>>();
-            const auto* entry = LibraryEntry(mBatch[mDone]);
-            const auto preferredTone = entry != nullptr ? Trim(Str(entry->metadata, "toneId")) : std::string();
-            const auto take = [&](const auto& pick) {
-                for (const auto& model : models)
-                {
-                    const bool already = std::any_of(ordered->begin(), ordered->end(),
-                                                     [&](const tone3000::Model& m) { return m.id == model.id; });
-
-                    if (!already && pick(model))
-                    {
-                        ordered->push_back(model);
-                    }
-                }
-            };
-            take([&](const tone3000::Model& m) { return !preferredTone.empty() && m.toneId == preferredTone; });
-            take([&](const tone3000::Model& m) {
-                const auto it = mToneCache.find(m.toneId);
-                return it != mToneCache.end() && it->second.has_value();
-            });
-            take([](const tone3000::Model&) { return true; });
-            TryModels(ordered, 0);
-        });
+             if (!error.empty())
+             {
+                 Fail(error);
+             }
+             else if (match)
+             {
+                 Matched(*match);
+             }
+             else
+             {
+                 FileDone(false);
+             }
+         });
 }
 
-void FolderToneLookup::TryModels(std::shared_ptr<std::vector<tone3000::Model>> models, std::size_t index)
+void FolderToneLookup::Find(const std::string& hash, const std::string& preferredTone, ToneCache* cache,
+                            MatchCallback done)
+{
+    mTones.Tone3000ModelsByContentHash(hash, [this, alive = mAlive, preferredTone, cache, done = std::move(done)](
+                                                 const std::vector<tone3000::Model>& models, const std::string& error) {
+        if (!*alive)
+        {
+            return;
+        }
+
+        if (!error.empty())
+        {
+            done(std::nullopt, error);
+            return;
+        }
+
+        auto ordered = std::make_shared<std::vector<tone3000::Model>>();
+        const auto take = [&](const auto& pick) {
+            for (const auto& model : models)
+            {
+                const bool already = std::any_of(ordered->begin(), ordered->end(),
+                                                 [&](const tone3000::Model& m) { return m.id == model.id; });
+
+                if (!already && pick(model))
+                {
+                    ordered->push_back(model);
+                }
+            }
+        };
+        take([&](const tone3000::Model& m) { return !preferredTone.empty() && m.toneId == preferredTone; });
+        take([&](const tone3000::Model& m) {
+            const auto* known = Cached(cache, m.toneId);
+            return known != nullptr && known->has_value();
+        });
+        take([](const tone3000::Model&) { return true; });
+        TryModels(ordered, 0, cache, std::make_shared<MatchCallback>(done));
+    });
+}
+
+void FolderToneLookup::TryModels(std::shared_ptr<std::vector<tone3000::Model>> models, std::size_t index,
+                                 ToneCache* cache, std::shared_ptr<MatchCallback> done)
 {
     // Each model in turn until one's tone can be read (a repost's tone may be private).
     while (index < models->size() && (*models)[index].toneId.empty())
@@ -411,61 +451,66 @@ void FolderToneLookup::TryModels(std::shared_ptr<std::vector<tone3000::Model>> m
 
     if (index >= models->size())
     {
-        FileDone(false);
+        (*done)(std::nullopt, {});
         return;
     }
 
     const auto model = (*models)[index];
+    const auto others = models->size() - 1;
 
-    if (const auto it = mToneCache.find(model.toneId); it != mToneCache.end())
+    if (const auto* known = Cached(cache, model.toneId))
     {
-        if (it->second)
+        if (known->has_value())
         {
-            Matched(*it->second, model, models->size() - 1);
+            (*done)(Match{**known, model, others}, {});
         }
         else
         {
-            TryModels(models, index + 1);
+            TryModels(models, index + 1, cache, done);
         }
 
         return;
     }
 
-    mTones.Tone3000Tone(model.toneId, [this, alive = mAlive, models, index,
-                                       model](const std::optional<tone3000::Tone>& tone, const std::string& error) {
-        if (!*alive || !mRunning)
+    mTones.Tone3000Tone(model.toneId, [this, alive = mAlive, models, index, model, others, cache,
+                                       done](const std::optional<tone3000::Tone>& tone, const std::string& error) {
+        if (!*alive)
         {
             return;
         }
 
         if (!error.empty())
         {
-            Fail(error);
+            (*done)(std::nullopt, error);
             return;
         }
 
-        mToneCache[model.toneId] = tone;
+        if (cache != nullptr)
+        {
+            (*cache)[model.toneId] = tone;
+        }
 
         if (tone)
         {
-            Matched(*tone, model, models->size() - 1);
+            (*done)(Match{*tone, model, others}, {});
         }
         else
         {
-            TryModels(models, index + 1);
+            TryModels(models, index + 1, cache, done);
         }
     });
 }
 
-void FolderToneLookup::Matched(const tone3000::Tone& tone, const tone3000::Model& model, std::size_t /*others*/)
+namespace
 {
-    const auto& file = mBatch[mDone];
-    // Tone3000's attribution, licence and ids, as an import from that tone records them; what the
-    // engine read from the file itself stays: its content hash and architecture version.
-    auto found =
-        tone3000::ImportPayload(tone, model, file.resourceType, {}, {}).value("metadata", nlohmann::json::object());
+// Tone3000's attribution, licence and ids, as an import from that tone records them; what the
+// engine read from the file itself stays: its content hash and architecture version.
+nlohmann::json MatchMetadata(const tone3000::Tone& tone, const tone3000::Model& model, const std::string& resourceType,
+                             const std::string& hash)
+{
+    auto found = tone3000::ImportPayload(tone, model, resourceType, {}, {}).value("metadata", nlohmann::json::object());
     found.erase("architectureVersion");
-    found[kContentHashMetadataKey] = mCurrentHash;
+    found[kContentHashMetadataKey] = hash;
     found["tone3000MatchedBy"] = "contentHash";
 
     for (auto it = found.begin(); it != found.end();)
@@ -473,25 +518,123 @@ void FolderToneLookup::Matched(const tone3000::Tone& tone, const tone3000::Model
         it = it->is_string() && it->get<std::string>().empty() ? found.erase(it) : std::next(it);
     }
 
+    return found;
+}
+} // namespace
+
+nlohmann::json FolderToneLookup::ApplyToEntry(const std::string& resourceType, const LibraryResource& entry,
+                                              const Match& match, const std::string& hash)
+{
+    auto metadata = entry.metadata.is_object() ? entry.metadata : nlohmann::json::object();
+    const auto found = MatchMetadata(match.tone, match.model, resourceType, hash); // outlives the loop
+
+    for (const auto& [field, value] : found.items())
+    {
+        metadata[field] = value;
+    }
+
+    mClient.Send("updateLibraryResource",
+                 {{"resourceType", resourceType}, {"resourceId", entry.id}, {"metadata", metadata}});
+    return metadata;
+}
+
+void FolderToneLookup::Matched(const Match& match)
+{
+    const auto& file = mBatch[mDone];
+
     if (const auto* entry = LibraryEntry(file))
     {
-        auto metadata = entry->metadata.is_object() ? entry->metadata : nlohmann::json::object();
-
-        for (const auto& [field, value] : found.items())
-        {
-            metadata[field] = value;
-        }
-
-        mMatches[FolderPathKey(file.path)] = metadata;
-        mClient.Send("updateLibraryResource",
-                     {{"resourceType", file.resourceType}, {"resourceId", entry->id}, {"metadata", metadata}});
+        mMatches[FolderPathKey(file.path)] = ApplyToEntry(file.resourceType, *entry, match, mCurrentHash);
     }
     else
     {
-        mMatches[FolderPathKey(file.path)] = std::move(found);
+        mMatches[FolderPathKey(file.path)] = MatchMetadata(match.tone, match.model, file.resourceType, mCurrentHash);
     }
 
     FileDone(true);
+}
+
+// ── One library entry ───────────────────────────────────────────────────────────
+
+bool FolderToneLookup::CanLookUpEntry(const LibraryResource& resource)
+{
+    const auto provider = Trim(Str(resource.metadata, "provider"));
+    return IsContentHash(Str(resource.metadata, kContentHashMetadataKey)) &&
+           (provider.empty() || provider == "local" || provider == "tone3000");
+}
+
+bool FolderToneLookup::LookingUpEntry(const std::string& resourceType, const std::string& resourceId) const
+{
+    return mEntryLookups.count(resourceType + ":" + resourceId) != 0;
+}
+
+void FolderToneLookup::LookUpEntry(const std::string& resourceType, const std::string& resourceId,
+                                   std::function<void(const EntryLookupResult&)> done)
+{
+    const auto* entry = mClient.State().FindLibraryResource(resourceType, resourceId);
+    const auto key = resourceType + ":" + resourceId;
+
+    if (entry == nullptr || !CanLookUpEntry(*entry) || !mEntryLookups.insert(key).second)
+    {
+        return;
+    }
+
+    const auto hash = Str(entry->metadata, kContentHashMetadataKey);
+    Find(hash, Trim(Str(entry->metadata, "toneId")), nullptr,
+         [this, key, resourceType, resourceId, hash, done = std::move(done)](const std::optional<Match>& match,
+                                                                             const std::string& error) {
+             mEntryLookups.erase(key);
+             EntryLookupResult result;
+             result.error = error;
+
+             // Written onto the entry as it is now (renamed or retagged while Tone3000 answered).
+             const auto* now = mClient.State().FindLibraryResource(resourceType, resourceId);
+
+             if (match && now != nullptr)
+             {
+                 ApplyToEntry(resourceType, *now, *match, hash);
+                 result.found = true;
+                 result.toneTitle = match->tone.title;
+                 result.creator = match->tone.creatorUsername;
+                 result.others = match->others;
+             }
+
+             if (done)
+             {
+                 done(result);
+             }
+         });
+}
+
+EntryLookupNotice NoticeFor(const EntryLookupResult& result, const std::string& resourceType,
+                            const std::string& entryName)
+{
+    if (!result.error.empty())
+    {
+        return {"Tone3000 lookup failed", result.error, true};
+    }
+
+    if (!result.found)
+    {
+        return {"Not on Tone3000",
+                "no Tone3000 model has the same " + std::string(resourceType == "ir" ? "samples" : "weights") +
+                    " as \"" + entryName + "\"",
+                false};
+    }
+
+    auto body = "\"" + result.toneTitle + "\"";
+
+    if (!result.creator.empty())
+    {
+        body += " by " + result.creator;
+    }
+
+    if (result.others > 0)
+    {
+        body += " (" + std::to_string(result.others) + " other upload" + (result.others == 1 ? "" : "s") + " share it)";
+    }
+
+    return {"Found on Tone3000", body, false};
 }
 
 void FolderToneLookup::FileDone(bool found)

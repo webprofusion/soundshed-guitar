@@ -187,6 +187,13 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
         return *this;
     }
 
+    /// What it says under a resting pointer, as the web's title= (Tooltip.h).
+    Button& Tooltip(std::string text)
+    {
+        mTooltip = std::move(text);
+        return *this;
+    }
+
     [[nodiscard]] bool IsOn() const
     {
         return mOn;
@@ -195,6 +202,7 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
   private:
     const Theme& mTheme;
     std::string mText;
+    std::string mTooltip;
     std::function<void()> mOnClick;
     Style mStyle;
     bool mOn = false;

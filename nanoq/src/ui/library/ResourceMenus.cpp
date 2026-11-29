@@ -4,6 +4,8 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "uiclient/FeatureFlags.h"
+#include "uiclient/FolderToneLookup.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/Tone3000.h"
@@ -323,7 +325,7 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
 }
 
 Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
-                               std::function<void()> onOpenTone)
+                               std::function<void()> onOpenTone, std::function<void()> redraw)
 {
     const auto* r = mState.FindLibraryResource(resourceType, resourceId);
 
@@ -357,6 +359,47 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
             open->TextSize(11.0f);
             column.push_back(Pad(0, 0, 0, 8, Row({open, Stretch()})));
         }
+    }
+
+    // Find on Tone3000: the model with the same content, whatever this file is called, and its
+    // tone's details written onto the entry (tone3000ContentHash.ts's lookUpOnTone3000).
+    auto& lookup = mSession.FolderLookup();
+
+    if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
+    {
+        const bool busy = lookup.LookingUpEntry(resourceType, resourceId);
+        const auto what = text("contentHash").rfind("ir-", 0) == 0 ? "samples" : "weights";
+        auto find = std::make_shared<Button>(
+            mTheme, busy ? "Looking on Tone3000\xE2\x80\xA6" : "Find on Tone3000",
+            [this, resourceType, resourceId, redraw, alive = std::weak_ptr<bool>(mAlive)] {
+                const auto* entry = mState.FindLibraryResource(resourceType, resourceId);
+                const auto name = entry != nullptr ? entry->name : resourceId;
+                mSession.FolderLookup().LookUpEntry(
+                    resourceType, resourceId,
+                    [this, alive, resourceType, name, redraw](const EntryLookupResult& result) {
+                        if (!alive.lock())
+                        {
+                            return;
+                        }
+
+                        const auto notice = NoticeFor(result, resourceType, name);
+                        ShowToast(notice.title, notice.body, notice.error);
+
+                        if (redraw)
+                        {
+                            redraw();
+                        }
+                    });
+
+                if (redraw)
+                {
+                    redraw();
+                }
+            });
+        find->TextSize(11.0f).Enabled(!busy);
+        find->Tooltip(std::string("Look for a Tone3000 model with the same ") + what +
+                      ", whatever this file is called, and take its tone's details");
+        column.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }
 
     if (auto description = r->description; description.find_first_not_of(" \t\r\n") != std::string::npos)

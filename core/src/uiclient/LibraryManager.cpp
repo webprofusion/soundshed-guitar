@@ -56,6 +56,26 @@ void AddSorted(std::vector<std::string>& out, std::set<std::string> values)
     out.assign(values.begin(), values.end());
     std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) { return Lower(a) < Lower(b); });
 }
+
+/// normalizeLibraryFilterValue: trimmed, each run of spaces one space, lower case.
+std::string Normalised(const std::string& value)
+{
+    std::string out;
+
+    for (const char c : Trim(value))
+    {
+        const bool space = std::isspace(static_cast<unsigned char>(c)) != 0;
+
+        if (space && !out.empty() && out.back() == ' ')
+        {
+            continue;
+        }
+
+        out += space ? ' ' : c;
+    }
+
+    return Lower(out);
+}
 } // namespace
 
 std::string Origin(const LibraryResource& resource)
@@ -214,10 +234,34 @@ std::vector<std::string> Creators(const std::vector<Item>& items)
     return out;
 }
 
+std::vector<std::string> Tags(const std::vector<Item>& items)
+{
+    std::set<std::string> values;
+
+    for (const auto& item : items)
+    {
+        for (auto& tag : ResourceTags(*item.resource))
+        {
+            values.insert(std::move(tag));
+        }
+    }
+
+    std::vector<std::string> out;
+    AddSorted(out, std::move(values));
+    return out;
+}
+
 std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
 {
     const auto query = Lower(Trim(filter.query));
     const auto creator = Lower(Trim(filter.creator));
+    std::vector<std::string> wantedTags;
+
+    for (const auto& tag : filter.tags)
+    {
+        wantedTags.push_back(Normalised(tag));
+    }
+
     std::vector<Item> kept;
 
     for (const auto& item : OfType(AllItems(state), filter.type))
@@ -237,6 +281,23 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         if (filter.creator != "all" && Lower(ResourceCreator(r)) != creator)
         {
             continue;
+        }
+
+        if (!wantedTags.empty())
+        {
+            std::vector<std::string> tags;
+
+            for (const auto& tag : ResourceTags(r))
+            {
+                tags.push_back(Normalised(tag));
+            }
+
+            if (!std::all_of(wantedTags.begin(), wantedTags.end(), [&tags](const std::string& wanted) {
+                    return std::find(tags.begin(), tags.end(), wanted) != tags.end();
+                }))
+            {
+                continue;
+            }
         }
 
         if (!query.empty())
