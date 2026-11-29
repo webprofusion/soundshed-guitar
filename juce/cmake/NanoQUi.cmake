@@ -19,9 +19,10 @@ set(_nanoq_dir "${CMAKE_CURRENT_SOURCE_DIR}/../nanoq")
 # Elements at Nano Q's pin, with Nano Q's desktop patches, in its order (nanoq/CMakeLists.txt):
 # fewer whole-window redraws, macOS's 10 ms view tick, X11 drawing in this process, and Skia
 # keeping each image it draws instead of copying and uploading it on every draw, and shadows
-# under simple shapes blurred by a mask filter instead of an image filter, and Artist accepting a
-# universal macOS build (arm64;x86_64, which build_macos.sh makes by default). Each
-# binary compiles Elements' host layer itself (ELEMENTS_HOST_IN_CONSUMER), as QPlug does, so its
+# under simple shapes blurred by a mask filter instead of an image filter, a text box's caret
+# timer that no longer outlives the box, masked text boxes (the Tone3000 API key, which
+# nanoq/src/ui/input/Focus.cpp needs), and Artist accepting a universal macOS build
+# (arm64;x86_64, which build_macos.sh makes by default). Each binary compiles Elements' host layer itself (ELEMENTS_HOST_IN_CONSUMER), as QPlug does, so its
 # window class carries this product's name.
 set(_nanoq_apply_patch -P ${_nanoq_dir}/ios/cmake/ApplyPatch.cmake)
 FetchContent_Declare(cycfi_elements
@@ -36,6 +37,8 @@ FetchContent_Declare(cycfi_elements
         COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-x11-skia.patch ${_nanoq_apply_patch}
         COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-skia-image-cache.patch ${_nanoq_apply_patch}
         COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-skia-fast-shadows.patch ${_nanoq_apply_patch}
+        COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-text-box-caret-lifetime.patch ${_nanoq_apply_patch}
+        COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-text-box-mask.patch ${_nanoq_apply_patch}
         COMMAND ${CMAKE_COMMAND} -DPATCH=${_nanoq_dir}/patches/elements-artist-macos-universal.patch ${_nanoq_apply_patch})
 FetchContent_MakeAvailable(cycfi_elements)
 
