@@ -29,6 +29,7 @@ struct Shell::DevicePage
     std::string error;     // the last request's failure, kept until the next request
     bool dirty = false;    // a new snapshot arrived
     bool watching = false; // the page is showing: the level lease is held
+    bool dropouts = false; // the section was built with the dropout line (there have been some)
 };
 
 namespace
@@ -682,6 +683,21 @@ Ptr Shell::BuildDeviceContent(bool midi)
         }
     }
 
+    // ── Dropouts, from the level feed: the line comes once there are any (SyncDevicePage
+    // rebuilds for it), and the count moves without a rebuild ──
+    page.dropouts = device.xruns > 0;
+
+    if (page.dropouts)
+    {
+        auto text = std::make_shared<Text>(mTheme, "", 11.5f);
+        text->Colour(mTheme.TextSecondary());
+        mLive.Bind(
+            text, [this] { return mState.device.xruns; },
+            [](Text& t, int xruns) { t.Set("Dropouts since the device opened: " + std::to_string(xruns) + "."); });
+        rows.push_back(Row({HGap(labelWidth), Middle(text), Stretch()}));
+        rows.push_back(VGap(8));
+    }
+
     // ── The mute ──
     if (Flag(s, "canMuteInput"))
     {
@@ -748,6 +764,14 @@ void Shell::SyncDevicePage()
     if (!page.slot)
     {
         // Settings was built before the engine said this app has device controls.
+        Mark(kPage);
+        return;
+    }
+
+    // The dropout line comes and goes with the count (0 again once a device reopens).
+    if ((mState.device.xruns > 0) != page.dropouts)
+    {
+        page.dropouts = mState.device.xruns > 0;
         Mark(kPage);
         return;
     }

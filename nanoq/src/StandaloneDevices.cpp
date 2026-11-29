@@ -31,6 +31,12 @@ constexpr double kToneFadeSeconds = 0.01;
 
 // Kept in clap-wrapper's settings file, beside its own keys (it carries keys it does not know).
 constexpr const char* kInputMutedKey = "soundshedInputMuted";
+// The MIDI output port, by name: RtMidi has no stable id, and the inputs are saved by name too.
+constexpr const char* kMidiOutputKey = "soundshedMidiOutput";
+
+// A wanted MIDI output that is not open (unplugged, or held by another app) is tried again this
+// often.
+constexpr double kMidiOutputRetrySeconds = 2.0;
 
 std::atomic<DeviceBackend*> gBackend{nullptr};
 
@@ -162,6 +168,8 @@ void StandaloneDevices::Pump()
         // The host has loaded its settings file by the time a view is up.
         mStarted = true;
         mInputMuted.store(mBackend->ReadSetting(kInputMutedKey) == "true");
+        // Opened below, as one that went away is.
+        mWantedMidiOutput = mBackend->ReadSetting(kMidiOutputKey);
     }
 
     std::vector<std::string> requests;
@@ -175,7 +183,28 @@ void StandaloneDevices::Pump()
         Handle(request);
     }
 
+    // After the requests, so a device change shows in the latency the same pump.
+    RefreshDeviceLatency();
+
     const double now = Now();
+
+    if (!mWantedMidiOutput.empty() && !mMidiOutOpen.load() && now >= mNextMidiOutputRetry)
+    {
+        // Why it failed is logged the first time only: an unplugged port is tried every 2 s.
+        const bool first = mNextMidiOutputRetry == 0.0;
+        mNextMidiOutputRetry = now + kMidiOutputRetrySeconds;
+
+        if (const auto error = OpenWantedMidiOutput(); error.empty())
+        {
+            Log("[audio] MIDI output open: " + mWantedMidiOutput);
+        }
+        else if (first)
+        {
+            Log("[audio] MIDI output: " + error);
+        }
+    }
+
+    SendMidiOutput();
 
     if (mLeaseUntil > 0.0)
     {
@@ -305,11 +334,12 @@ void StandaloneDevices::Handle(const std::string& requestJson)
     }
     else if (action == "setMidiOutput")
     {
-        // clap-wrapper's standalone host drops the MIDI a plugin sends.
-        if (!StringArg(request, "identifier").empty())
-        {
-            error = "The standalone app has no MIDI output.";
-        }
+        // clap-wrapper's standalone host drops the MIDI a plugin sends, so the app opens the port
+        // itself. The choice is kept even when it does not open, and tried again (Pump).
+        mWantedMidiOutput = StringArg(request, "identifier");
+        mBackend->WriteSetting(kMidiOutputKey, mWantedMidiOutput);
+        mNextMidiOutputRetry = Now() + kMidiOutputRetrySeconds;
+        error = OpenWantedMidiOutput();
     }
     else
     {
@@ -362,10 +392,30 @@ void StandaloneDevices::SendState(const std::string& error, bool rescan)
         midiInputs.push_back({{"identifier", s.midiInputs[i]}, {"name", s.midiInputs[i]}, {"enabled", enabled}});
     }
 
+    // A port that was open and has gone from the list is closed, so that Pump opens it again
+    // once it is back.
+    if (mMidiOutOpen.load() &&
+        std::find(s.midiOutputs.begin(), s.midiOutputs.end(), mWantedMidiOutput) == s.midiOutputs.end())
+    {
+        mBackend->SetMidiOutput("");
+        mMidiOutOpen.store(false);
+        Log("[audio] MIDI output went away: " + mWantedMidiOutput);
+    }
+
+    auto midiOutputs = nlohmann::json::array();
+
+    for (const auto& name : s.midiOutputs)
+    {
+        midiOutputs.push_back({{"identifier", name}, {"name", name}});
+    }
+
     state["midiInputs"] = std::move(midiInputs);
-    state["midiOutputs"] = nlohmann::json::array();
-    state["midiOutput"] = "";
-    state["showMidiOutput"] = false;
+    state["midiOutputs"] = std::move(midiOutputs);
+    // The port wanted, open or not: the device page lists one that has gone as disconnected.
+    state["midiOutput"] = mWantedMidiOutput;
+    // The engine sends the preset name for a controller's display, as the JUCE standalone's
+    // producesMidi() says.
+    state["showMidiOutput"] = true;
 
     nlohmann::json message;
     message["type"] = "audioDeviceState";
@@ -398,9 +448,76 @@ void StandaloneDevices::SendLevels()
     nlohmann::json message;
     message["type"] = "audioDeviceLevels";
     message["input"] = db;
-    // clap-wrapper ignores the stream status RtAudio hands its callback, so dropouts cannot be counted.
-    message["xruns"] = -1;
+    // Dropouts since the device opened, or -1 with no stream: the statuses RtAudio hands its
+    // callback, counted by patches/clap-wrapper-stream-xruns.patch.
+    const int dropouts = mBackend->Dropouts();
+    message["xruns"] = dropouts;
     mSend(message.dump());
+
+    if (dropouts != mDropoutsLogged)
+    {
+        // Only when it changes, which is seldom unless something is wrong.
+        mDropoutsLogged = dropouts;
+        Log("[audio] dropouts since the device opened: " + std::to_string(dropouts));
+    }
+}
+
+void StandaloneDevices::RefreshDeviceLatency()
+{
+    const int latency = mBackend->StreamLatencySamples();
+
+    if (latency != mDeviceLatency.exchange(latency))
+    {
+        // Once per change: the figure the looper's overdubs are lined up by.
+        Log("[audio] device latency for the looper: " + std::to_string(latency) + " samples");
+    }
+}
+
+std::string StandaloneDevices::OpenWantedMidiOutput()
+{
+    auto error = mBackend->SetMidiOutput(mWantedMidiOutput);
+    mMidiOutOpen.store(mBackend->MidiOutputOpen());
+    mMidiOutSent = false;
+    return error;
+}
+
+void StandaloneDevices::SendMidiOutput()
+{
+    MidiOutputQueue::Message message;
+
+    while (mMidiOutQueue.Pop(message))
+    {
+        // Queued before a port closed: there is nowhere for it to go.
+        if (mMidiOutOpen.load())
+        {
+            mBackend->SendMidiOutput(message.Bytes());
+
+            if (!mMidiOutSent)
+            {
+                // Once per port opened, to tell from the log that anything reaches it.
+                mMidiOutSent = true;
+                Log("[audio] MIDI output: first message to " + mWantedMidiOutput + ", " + std::to_string(message.size) +
+                    " bytes");
+            }
+        }
+    }
+
+    if (mMidiOutOpen.load() && !mBackend->MidiOutputOpen())
+    {
+        mMidiOutOpen.store(false);
+        mNextMidiOutputRetry = Now() + kMidiOutputRetrySeconds;
+        Log("[audio] MIDI output failed and was closed: " + mWantedMidiOutput);
+    }
+}
+
+void StandaloneDevices::QueueMidiOutput(std::span<const std::uint8_t> message)
+{
+    if (mBackend == nullptr || !mMidiOutOpen.load(std::memory_order_relaxed))
+    {
+        return;
+    }
+
+    mMidiOutQueue.Push(message);
 }
 
 void StandaloneDevices::WriteBlockStats()

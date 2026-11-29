@@ -1,0 +1,41 @@
+diff --git a/src/detail/standalone/standalone_host.h b/src/detail/standalone/standalone_host.h
+index 6a497ef..e5c7f08 100644
+--- a/src/detail/standalone/standalone_host.h
++++ b/src/detail/standalone/standalone_host.h
+@@ -338,6 +338,9 @@ struct StandaloneHost : Clap::IHost
+   int32_t currentSampleRate{0};
+   uint32_t currentBufferSize{0};
+   uint32_t currentInputChannels{0}, currentOutputChannels{0};
++  // Blocks RtAudio flagged with an underflow or an overflow since the stream opened, counted by
++  // rtaCallback and read by a frontend's device settings from any thread.
++  std::atomic<uint32_t> streamXruns{0};
+   void guaranteeRtAudioDAC();
+   void setAudioApi(RtAudio::Api api);
+   std::tuple<unsigned int, unsigned int, int32_t> getDefaultAudioInOutSampleRate();
+diff --git a/src/detail/standalone/standalone_host_audio.cpp b/src/detail/standalone/standalone_host_audio.cpp
+index f6545c1..bc480e5 100644
+--- a/src/detail/standalone/standalone_host_audio.cpp
++++ b/src/detail/standalone/standalone_host_audio.cpp
+@@ -25,10 +25,11 @@ namespace freeaudio::clap_wrapper::standalone
+ int rtaCallback(void *outputBuffer, void *inputBuffer, unsigned int nBufferFrames,
+                 double /* streamTime */, RtAudioStreamStatus status, void *data)
+ {
++  auto sh = (StandaloneHost *)data;
+   if (status)
+   {
++    sh->streamXruns.fetch_add(1, std::memory_order_relaxed);
+   }
+-  auto sh = (StandaloneHost *)data;
+   sh->clapProcess(outputBuffer, inputBuffer, nBufferFrames);
+ 
+   return 0;
+@@ -434,6 +435,9 @@ void StandaloneHost::startAudioThreadOnImpl(unsigned int inputDeviceID, uint32_t
+     currentBufferSize = StandaloneSettings::defaultBufferSize;
+   }
+ 
++  // A new stream starts its dropout count again.
++  streamXruns.store(0, std::memory_order_relaxed);
++
+   // openStream writes the size it actually granted back through this, which may
+   // not be what we asked for, so everything downstream - activation bounds, the
+   // settings we persist, the value shown in a settings panel - has to read it

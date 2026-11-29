@@ -132,6 +132,13 @@ class Engine final : public guitarfx::IPluginHost, public ui::UiLink
     [[nodiscard]] bool SupportsAudioDeviceSettings() const override;
     void HandleAudioDeviceRequest(const std::string& requestJson) override;
 
+    /// The standalone's device round trip, cached on the main thread (StandaloneDevices::Pump);
+    /// asked here on the engine thread. 0 in a plugin.
+    [[nodiscard]] int GetDeviceLatencySamples() const override
+    {
+        return mDevices.DeviceLatencySamples();
+    }
+
   private:
     void Run(std::promise<void> ready);
 

@@ -13,11 +13,15 @@
 
 #include "StandaloneDevices.h"
 
+#include "DeviceLatency.h"
 #include "detail/standalone/entry.h"
 #include "detail/standalone/standalone_host.h"
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
+#include <memory>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -196,11 +200,7 @@ class ClapWrapperBackend final : public DeviceBackend
 
         s.sampleRate = static_cast<int>(host->currentSampleRate);
         s.bufferSize = static_cast<int>(host->currentBufferSize);
-
-        if (s.open)
-        {
-            s.latency = static_cast<int>(host->rtaDac->getStreamLatency());
-        }
+        s.latency = StreamLatencySamples();
 
         // Ports are known by name: RtMidi has no stable id, and the name is what the host saves.
         const auto& wanted = host->settings.midiPortNames;
@@ -212,7 +212,110 @@ class ClapWrapperBackend final : public DeviceBackend
                                     std::find(wanted.begin(), wanted.end(), name) != wanted.end());
         }
 
+        s.midiOutputs = MidiOutputPortNames();
         return s;
+    }
+
+    int StreamLatencySamples() override
+    {
+        auto* host = sa::getStandaloneHost();
+
+        if (host == nullptr || !StreamRunning(*host))
+        {
+            return 0;
+        }
+
+        // Only ASIO and WASAPI are built on Windows, and WASAPI's figure is in other units
+        // (DeviceLatency.h); elsewhere RtAudio reports samples.
+        return SaneDeviceLatencySamples(host->rtaDac->getStreamLatency(), static_cast<int>(host->currentSampleRate),
+                                        host->audioApi == RtAudio::Api::WINDOWS_WASAPI);
+    }
+
+    int Dropouts() override
+    {
+        auto* host = sa::getStandaloneHost();
+
+        if (host == nullptr || !StreamRunning(*host))
+        {
+            return -1;
+        }
+
+        // What RtAudio reports: WASAPI's discontinuities, and an ASIO driver's resync requests.
+        // A driver that says nothing is counted as having no dropouts.
+        return static_cast<int>(std::min<std::uint32_t>(host->streamXruns.load(std::memory_order_relaxed),
+                                                        std::numeric_limits<int>::max()));
+    }
+
+    std::string SetMidiOutput(const std::string& name) override
+    {
+        if (name == mMidiOutName && MidiOutputOpen())
+        {
+            return {};
+        }
+
+        if (mMidiOut && mMidiOut->isPortOpen())
+        {
+            mMidiOut->closePort();
+        }
+
+        mMidiOutName.clear();
+
+        if (name.empty())
+        {
+            return {};
+        }
+
+        auto* out = MidiOut();
+
+        if (out == nullptr)
+        {
+            return "There is no MIDI system to send to.";
+        }
+
+        // By name, as the inputs are: RtMidi's port numbers change as devices come and go.
+        const auto names = MidiOutputPortNames();
+        const auto it = std::find(names.begin(), names.end(), name);
+
+        if (it == names.end())
+        {
+            return "There is no MIDI output called " + name + ".";
+        }
+
+        mMidiOutError.clear();
+        out->openPort(static_cast<unsigned int>(it - names.begin()), "Soundshed Nano Q");
+
+        if (!out->isPortOpen())
+        {
+            return mMidiOutError.empty() ? "Couldn't open " + name + "."
+                                         : "Couldn't open " + name + ": " + mMidiOutError;
+        }
+
+        mMidiOutName = name;
+        return {};
+    }
+
+    bool MidiOutputOpen() const override
+    {
+        return mMidiOut && !mMidiOutName.empty() && mMidiOut->isPortOpen();
+    }
+
+    void SendMidiOutput(std::span<const std::uint8_t> message) override
+    {
+        if (!MidiOutputOpen() || message.empty())
+        {
+            return;
+        }
+
+        mMidiOutError.clear();
+        mMidiOut->sendMessage(message.data(), message.size());
+
+        // A port that refuses a message has usually been unplugged: close it, and the device
+        // controls try it again until it is back.
+        if (!mMidiOutError.empty())
+        {
+            mMidiOut->closePort();
+            mMidiOutName.clear();
+        }
     }
 
     std::string SetApi(const std::string& displayName) override
@@ -485,6 +588,65 @@ class ClapWrapperBackend final : public DeviceBackend
 
         Save(*host);
     }
+
+  private:
+    /// The MIDI output, made the first time it is wanted. RtMidi raises its errors through the
+    /// callback rather than as exceptions once one is set; they are kept for the reply.
+    RtMidiOut* MidiOut()
+    {
+        if (!mMidiOut && !mMidiOutUnavailable)
+        {
+            try
+            {
+                mMidiOut = std::make_unique<RtMidiOut>();
+                mMidiOut->setErrorCallback(&OnMidiOutError, this);
+            }
+            catch (const RtMidiError&)
+            {
+                mMidiOut.reset();
+                mMidiOutUnavailable = true; // no MIDI system at all
+            }
+        }
+
+        return mMidiOut.get();
+    }
+
+    std::vector<std::string> MidiOutputPortNames()
+    {
+        std::vector<std::string> names;
+
+        if (auto* out = MidiOut())
+        {
+            const auto count = out->getPortCount();
+
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                names.push_back(out->getPortName(i));
+            }
+        }
+
+        return names;
+    }
+
+    static void OnMidiOutError(RtMidiError::Type type, const std::string& text, void* self)
+    {
+        if (type == RtMidiError::WARNING || type == RtMidiError::DEBUG_WARNING)
+        {
+            return;
+        }
+
+        auto& backend = *static_cast<ClapWrapperBackend*>(self);
+
+        if (backend.mMidiOutError.empty())
+        {
+            backend.mMidiOutError = text;
+        }
+    }
+
+    std::unique_ptr<RtMidiOut> mMidiOut;
+    bool mMidiOutUnavailable = false;
+    std::string mMidiOutName; // the port open, "" with none
+    std::string mMidiOutError;
 };
 
 ClapWrapperBackend gBackend;

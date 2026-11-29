@@ -2,8 +2,11 @@
 
 #include "NoDenormals.h"
 #include "automation/AutomationTypes.h"
+#include "controller/ControllerDisplayFeed.h"
+#include "controller/SetlistMidiOut.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace nanoq
@@ -149,5 +152,33 @@ void NanoQProcessor::process(in_channels const& in, out_channels const& out)
 
     devices.ProcessOutput(outPtrs, static_cast<int>(std::min<std::size_t>(2, outputs)), frames,
                           static_cast<double>(sps()));
+
+    // What the engine has for the MIDI output, as the JUCE adapter adds it to the block's
+    // (ControllerMidiOutput.h): the preset name for the controller's display, then the bank and
+    // setlist slot picked in the app. Only the standalone has a port to send it to; a plugin
+    // leaves it with the engine.
+    if (devices.TakesMidiOutput())
+    {
+        auto& controller = mCtl.engine().Controller();
+        guitarfx::ControllerDisplayFeed::SysExBuffer displaySysEx{};
+
+        if (const auto size = controller.TakeControllerDisplaySysEx(displaySysEx); size > 0)
+        {
+            devices.QueueMidiOutput({displaySysEx.data(), size});
+        }
+
+        // Taken whether or not there is room, so a full queue drops a pick rather than sending
+        // a stale one later. A Bank Select goes with its Program Change or not at all.
+        std::array<guitarfx::SetlistMidiOut::ShortMessage, guitarfx::SetlistMidiOut::kMaxMessages> setlistPick{};
+        const auto pickCount = controller.TakeSetlistMidiOut(setlistPick);
+
+        if (pickCount > 0 && devices.MidiOutputHasRoomFor(pickCount))
+        {
+            for (std::size_t i = 0; i < pickCount; ++i)
+            {
+                devices.QueueMidiOutput({setlistPick[i].bytes.data(), setlistPick[i].size});
+            }
+        }
+    }
 }
 } // namespace nanoq

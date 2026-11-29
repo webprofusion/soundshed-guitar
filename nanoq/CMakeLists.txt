@@ -256,6 +256,10 @@ endif()
 # Every build takes patches/clap-wrapper-vst3-plugin-api.patch: the VST3 view's
 # setContentScaleFactor lacked PLUGIN_API, which is __stdcall on 32-bit Windows (x86-sse3
 # variant), so the override did not compile there. Elsewhere PLUGIN_API is empty.
+# Every build takes patches/clap-wrapper-stream-xruns.patch: the standalone's audio callback
+# ignored the underflow and overflow status RtAudio hands it, so the device settings could not
+# say how many dropouts there have been. It counts them in StandaloneHost::streamXruns, from 0
+# each time a stream opens (src/standalone/ClapWrapperDevices.cpp reads it).
 FetchContent_Declare(clap_wrapper
     GIT_REPOSITORY https://github.com/cycfi/clap-wrapper.git
     GIT_TAG af23b0fa058b96430354d23b023db9d143467852 # Q v1.5.4's pin
@@ -265,6 +269,9 @@ FetchContent_Declare(clap_wrapper
     -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake
     COMMAND ${CMAKE_COMMAND}
     -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/clap-wrapper-vst3-plugin-api.patch
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake
+    COMMAND ${CMAKE_COMMAND}
+    -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/clap-wrapper-stream-xruns.patch
     -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake)
 
 # ── The engine ──────────────────────────────────────────────────────────────────
@@ -567,6 +574,11 @@ add_test(NAME NanoQEngineDialogTests COMMAND NanoQEngineDialogTests)
 add_executable(NanoQDragGestureTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/DragGestureTests.cpp")
 target_include_directories(NanoQDragGestureTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 add_test(NAME NanoQDragGestureTests COMMAND NanoQDragGestureTests)
+
+# The standalone's device latency guard and its MIDI output queue.
+add_executable(NanoQStandaloneDeviceTests "${CMAKE_CURRENT_SOURCE_DIR}/tests/StandaloneDeviceTests.cpp")
+target_include_directories(NanoQStandaloneDeviceTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_test(NAME NanoQStandaloneDeviceTests COMMAND NanoQStandaloneDeviceTests)
 
 # What the in-app file picker knows, and Linux's HTTP transport against a server on loopback.
 add_executable(NanoQFileBrowsingTests

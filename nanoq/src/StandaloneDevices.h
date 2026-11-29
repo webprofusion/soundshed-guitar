@@ -14,18 +14,21 @@
 //   and answers with the same `audioDeviceState` snapshot the JUCE standalone sends
 //   (juce/source/StandaloneAudioSettings.cpp), so uiclient and any UI written against it work
 //   unchanged. It also owns what the audio path needs for the controls clap-wrapper has no
-//   equivalent of: the input mute, the input meter and the test tone.
+//   equivalent of: the input mute, the input meter, the test tone and the MIDI output.
 //
 // Threads: the engine receives a request on its own thread, but clap-wrapper's host is driven
 // from the app's main thread (its own settings window, its restart and shutdown handling all run
 // there, and ASIO drivers expect it). So requests are queued and run by Pump(), which the editor's
 // UI tick calls on that thread. ProcessInput and ProcessOutput are the audio thread's.
 
+#include "MidiOutQueue.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -47,6 +50,7 @@ struct DeviceSnapshot
     int latency = 0;                    // the stream's, in samples, both directions together
     std::vector<std::string> midiInputs;
     std::vector<bool> midiEnabled; // parallel to midiInputs
+    std::vector<std::string> midiOutputs;
 };
 
 /// clap-wrapper's standalone host, as the device controls need it. Main thread only. Each setter
@@ -67,6 +71,21 @@ class DeviceBackend
     /// Closes the stream and opens it again with the same setup.
     virtual std::string Restart() = 0;
     virtual std::string SetMidiInput(const std::string& name, bool enabled) = 0;
+
+    /// The running stream's round trip in samples (DeviceLatency.h), 0 with none. Cheap: it is
+    /// asked on every Pump.
+    [[nodiscard]] virtual int StreamLatencySamples() = 0;
+    /// Dropouts the driver has reported since the stream opened, or -1 with no stream.
+    [[nodiscard]] virtual int Dropouts() = 0;
+
+    /// Opens the MIDI output port called `name`, closing the one open; "" closes it. Unlike the
+    /// setters above it saves nothing: StandaloneDevices keeps the choice, since a port that is
+    /// unplugged stays wanted.
+    virtual std::string SetMidiOutput(const std::string& name) = 0;
+    /// Whether a MIDI output port is open. False again after a send to it failed.
+    [[nodiscard]] virtual bool MidiOutputOpen() const = 0;
+    /// Sends one message to the open MIDI output port, if any. May block while the driver takes it.
+    virtual void SendMidiOutput(std::span<const std::uint8_t> message) = 0;
 
     /// A value kept in the host's settings file beside its own (the input mute), "" if none.
     [[nodiscard]] virtual std::string ReadSetting(const std::string& key) = 0;
@@ -91,8 +110,17 @@ class StandaloneDevices
     /// One `audioDevice` request's JSON. Any thread; it runs at the next Pump.
     void Queue(const std::string& requestJson);
 
-    /// Runs queued requests and sends the level feed while it is leased. Main (UI) thread.
+    /// Runs queued requests, sends the level feed while it is leased, refreshes the device latency
+    /// and sends the MIDI output's messages. Main (UI) thread.
     void Pump();
+
+    /// The device's round trip in samples, for IPluginHost::GetDeviceLatencySamples: what the
+    /// last Pump read, since the host may only be asked on the main thread. 0 in a plugin or with
+    /// no stream. Any thread.
+    [[nodiscard]] int DeviceLatencySamples() const
+    {
+        return mDeviceLatency.load(std::memory_order_relaxed);
+    }
 
     // ── The audio thread ────────────────────────────────────────────────────────
     /// Meters the device input, then silences it if the input is muted.
@@ -102,12 +130,31 @@ class StandaloneDevices
     /// A block given up because the DSP lock was held.
     void NoteBlockGivenUp();
 
+    /// True in the standalone app, which sends the engine's MIDI output to a port of its own.
+    [[nodiscard]] bool TakesMidiOutput() const
+    {
+        return mBackend != nullptr;
+    }
+
+    /// Room for `count` more messages (a setlist pick's go together).
+    [[nodiscard]] bool MidiOutputHasRoomFor(std::size_t count) const
+    {
+        return mMidiOutQueue.HasRoomFor(count);
+    }
+
+    /// Queues one message for the MIDI output port; dropped when none is open, as a JUCE
+    /// standalone with no MIDI output drops them. Never blocks or allocates.
+    void QueueMidiOutput(std::span<const std::uint8_t> message);
+
   private:
     void Handle(const std::string& requestJson);
     void SendState(const std::string& error, bool rescan);
     void SendLevels();
     void WatchLevels(bool enabled);
     void WriteBlockStats();
+    void RefreshDeviceLatency();
+    void SendMidiOutput();
+    std::string OpenWantedMidiOutput();
 
     Send mSend;
     DeviceBackend* mBackend;
@@ -118,11 +165,23 @@ class StandaloneDevices
     bool mStarted = false;    // the persisted mute has been read (main thread)
     double mLeaseUntil = 0.0; // the level feed's lease, in Now() seconds
     double mNextLevels = 0.0;
+    int mDropoutsLogged = -1; // the dropout count last written to the log
 
     std::atomic<bool> mInputMuted{false};
     std::atomic<bool> mMeterInput{false};
     std::atomic<float> mInputPeak{0.0f};
     std::atomic<std::uint32_t> mToneRequests{0};
+    std::atomic<int> mDeviceLatency{0};
+
+    // The MIDI output: the port chosen, by name (main thread), whether it is open (read by the
+    // audio thread), and what the audio thread has for it. 64 bytes holds the controller
+    // display's SysEx (ControllerDisplayFeed::kMaxSysExBytes); 64 messages are many blocks' worth.
+    std::string mWantedMidiOutput;
+    double mNextMidiOutputRetry = 0.0;
+    bool mMidiOutSent = false; // a message has gone to the port since it opened
+    std::atomic<bool> mMidiOutOpen{false};
+    using MidiOutputQueue = MidiOutQueue<64, 64>;
+    MidiOutputQueue mMidiOutQueue;
 
     // The test tone: audio thread only.
     std::uint32_t mToneSeen = 0;
