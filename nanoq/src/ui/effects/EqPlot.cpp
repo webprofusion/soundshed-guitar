@@ -295,7 +295,7 @@ namespace
 {
 // Pickup Match's design blocks (pickupResponse.ts, css/signal-path/enum-picker.css).
 constexpr const char* kPickupSides[] = {"source", "target"};
-constexpr const char* kDesignSuffixes[] = {"DesignType", "Resistance", "Gauge", "Magnet",
+constexpr const char* kDesignSuffixes[] = {"DesignType", "Resistance", "Gauge",          "Magnet",
                                            "Cover",      "Wiring",     "CapacitanceTrim"};
 constexpr const char* kDesignNote =
     "Predicted from construction, using fits to 397 measured pickups: the peak to about a semitone and its height to "

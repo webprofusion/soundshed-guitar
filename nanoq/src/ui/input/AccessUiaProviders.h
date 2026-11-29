@@ -254,9 +254,8 @@ class NodeProvider final : public IRawElementProviderSimple,
         {
             found = static_cast<IRangeValueProvider*>(this);
         }
-        else if (pattern == UIA_ValuePatternId &&
-                 (role == AccessRole::Slider || role == AccessRole::Edit || role == AccessRole::ComboBox ||
-                  role == AccessRole::Meter))
+        else if (pattern == UIA_ValuePatternId && (role == AccessRole::Slider || role == AccessRole::Edit ||
+                                                   role == AccessRole::ComboBox || role == AccessRole::Meter))
         {
             *out = new ValueAdapter(mShared, mId);
             return S_OK;

@@ -1293,8 +1293,8 @@ class MiniSwitch final : public Pressable
             SwitchMotion::Mix(mTheme.ToggleBg().level(mHover ? 1.2f : 1.0f), mTheme.Accent().level(0.92f), on));
         cnv.fill_round_rect(b, half);
         cnv.fill_style(el::rgba(255, 255, 255, 235));
-        cnv.add_circle(cycfi::artist::circle(
-            el::point{b.left + half + (b.width() - 2.0f * half) * on, b.top + half}, half - 2.0f));
+        cnv.add_circle(cycfi::artist::circle(el::point{b.left + half + (b.width() - 2.0f * half) * on, b.top + half},
+                                             half - 2.0f));
         cnv.fill();
     }
 

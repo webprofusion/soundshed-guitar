@@ -653,8 +653,7 @@ bool ParamKnob::click(const el::context& ctx, el::mouse_button btn)
         {
             mDragging = false;
 
-            if (editText && onTyped && mBare <= 0.0f &&
-                btn.pos.y >= ctx.bounds.bottom - Layout().value - 2.0f)
+            if (editText && onTyped && mBare <= 0.0f && btn.pos.y >= ctx.bounds.bottom - Layout().value - 2.0f)
             {
                 // The value turns into a field where it is; the knob takes focus for the keys
                 // once this click is done with.

@@ -246,8 +246,8 @@ Ptr Shell::BuildChain()
     std::map<std::string, float> cardHeights;
 
     // A card for a node of the graph; its width is returned too, for the wrap.
-    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights,
-                     icons](const std::string& nodeId, float& width) -> Ptr {
+    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights, icons](const std::string& nodeId,
+                                                                                         float& width) -> Ptr {
         NodeCard::Look look;
         const auto* node = graph.FindNode(nodeId);
         const bool input =

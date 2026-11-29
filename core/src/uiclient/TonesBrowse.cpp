@@ -226,9 +226,12 @@ std::string DescribePresetCount(std::size_t shown, std::size_t inFolder)
 const std::vector<Tone3000Category>& Tone3000Categories()
 {
     static const std::vector<Tone3000Category> categories{
-        {"pedal", "Pedals (FX)", "pedal", "nam"},     {"preamp", "Preamps", "outboard", "nam"},
-        {"amp", "Amps", "amp", "nam"},                {"full-rig", "Full Rigs", "full-rig", "nam"},
-        {"cab", "Cab IRs", "cab", "ir"},              {"space", "Room & Reverb IRs", "space", "ir"},
+        {"pedal", "Pedals (FX)", "pedal", "nam"},
+        {"preamp", "Preamps", "outboard", "nam"},
+        {"amp", "Amps", "amp", "nam"},
+        {"full-rig", "Full Rigs", "full-rig", "nam"},
+        {"cab", "Cab IRs", "cab", "ir"},
+        {"space", "Room & Reverb IRs", "space", "ir"},
     };
     return categories;
 }

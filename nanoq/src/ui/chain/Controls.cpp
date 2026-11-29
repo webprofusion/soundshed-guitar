@@ -177,10 +177,10 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
             if (besideValue)
             {
                 knob->ValueInset(20.0f);
-                top = Over(Col({VGap(kHeadRow + kStackGap + kKnobControl - 12.0f),
-                                FixedHeight(14, Row({Stretch(), std::move(besideValue)})),
-                                std::make_shared<el::element>()}),
-                           top);
+                top = Over(
+                    Col({VGap(kHeadRow + kStackGap + kKnobControl - 12.0f),
+                         FixedHeight(14, Row({Stretch(), std::move(besideValue)})), std::make_shared<el::element>()}),
+                    top);
             }
 
             std::vector<Ptr> cell{FixedHeight(kHeadRow + kStackGap + kKnobControl + kBelowGap, top)};
@@ -381,9 +381,10 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     }
 
     // The EQ's stack: its label row, and the button where the other stacks have their knobs.
-    auto eq = FixedWidth(cellWidth > 0.0f ? 72.0f : 48.0f,
-                         Col({FixedHeight(touch ? headHeight : kHeadRow, eqHead), VGap(touch ? 4.0f : kStackGap),
-                              FixedHeight(48, Row({Stretch(), eqButton, Stretch()})), std::make_shared<el::element>()}));
+    auto eq =
+        FixedWidth(cellWidth > 0.0f ? 72.0f : 48.0f,
+                   Col({FixedHeight(touch ? headHeight : kHeadRow, eqHead), VGap(touch ? 4.0f : kStackGap),
+                        FixedHeight(48, Row({Stretch(), eqButton, Stretch()})), std::make_shared<el::element>()}));
 
     // ── DOUBLER ──
     auto doubler = knobCell(
@@ -434,6 +435,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     cells.out = out;
     cells.inMeter = inMeter;
     cells.outMeter = outMeter;
+
     // Under the output meter the mute (18 x 14) and 2 px under it the status chevron (18 x 10),
     // as the web UI's .output-vu-meter; side by side with touch sizes.
     if (touch)
@@ -464,17 +466,16 @@ void Shell::OpenControls()
     // Under the stacked frame's tab bar; the rail's preset bar is at the top.
     const float top = mStack ? metrics::kStackTabBarHeight : 0.0f;
     const float room = view.x - StageLeft() - 12.0f - 16.0f;
-    const float fixed = 72.0f + 2.0f * meterGap + 2.0f * std::max(metrics::Touch() ? 36.0f : 0.0f, MeterBar::ColumnWidth(mTheme)) + 2.0f;
+    const float fixed = 72.0f + 2.0f * meterGap +
+                        2.0f * std::max(metrics::Touch() ? 36.0f : 0.0f, MeterBar::ColumnWidth(mTheme)) + 2.0f;
     auto c = BuildControlCells(std::clamp(std::floor((room - fixed) / 5.0f), 72.0f, 84.0f));
     auto strip =
         Row({Stretch(),
              Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.inMeter), VGap(4),
-                  FixedHeight(under, Row({Stretch(), c.levelling, Stretch()})),
-                  std::make_shared<el::element>()}),
+                  FixedHeight(under, Row({Stretch(), c.levelling, Stretch()})), std::make_shared<el::element>()}),
              HGap(meterGap), c.in, c.gate, c.transpose, Stretch(), c.eq, c.doubler, c.out, HGap(meterGap),
              Col({FixedHeight(MeterBar::ColumnHeight(mTheme), c.outMeter), VGap(4),
-                  FixedHeight(under, Row({Stretch(), c.mute, Stretch()})),
-                  std::make_shared<el::element>()}),
+                  FixedHeight(under, Row({Stretch(), c.mute, Stretch()})), std::make_shared<el::element>()}),
              Stretch()});
 
     ShowPopover(Pad(8, 10, 8, 6, strip),

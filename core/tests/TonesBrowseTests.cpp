@@ -52,8 +52,8 @@ void TestLocalPresets()
     Expect(byRating[0].id == "b" && byRating[1].id == "c" && byRating[2].id == "d" && byRating[3].id == "a",
            "top rated first, the unrated by name after");
 
-    const auto tags = uic::CollectPresetTags({Preset("a", "A", {" metal ", "Clean"}), Preset("b", "B", {"clean", ""}),
-                                              Preset("c", "C", {"metal"})});
+    const auto tags = uic::CollectPresetTags(
+        {Preset("a", "A", {" metal ", "Clean"}), Preset("b", "B", {"clean", ""}), Preset("c", "C", {"metal"})});
     Expect(tags == std::vector<std::string>{"Clean", "clean", "metal"}, "tags trimmed, once each, in name order");
 
     Expect(uic::PresetInitials("01 David Gilmour - PULSE") == "DG", "a leading number is not a word");

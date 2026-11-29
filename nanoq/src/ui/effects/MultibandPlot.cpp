@@ -28,9 +28,9 @@ constexpr double kMaxFreq = 20000.0;
 constexpr float kPadding = 8.0f;
 constexpr float kStripHeight = 16.0f;
 constexpr float kStripGap = 6.0f;
-constexpr float kGrabDistance = 6.0f;          // MB_GRAB_DISTANCE_PX
-constexpr double kDepthScaleDb = 24.0;         // MB_DEPTH_SCALE_DB
-constexpr double kLevelMinDb = -60.0;          // the level strip's range, dBFS
+constexpr float kGrabDistance = 6.0f;  // MB_GRAB_DISTANCE_PX
+constexpr double kDepthScaleDb = 24.0; // MB_DEPTH_SCALE_DB
+constexpr double kLevelMinDb = -60.0;  // the level strip's range, dBFS
 constexpr double kLevelMaxDb = 0.0;
 constexpr double kDepthFallDbPerSecond = 30.0; // REDUCTION_FALL_DB_PER_SECOND
 const double kMinSplitRatio = std::cbrt(2.0);  // kMinSplitRatio in LinkwitzRileyCrossover.h
@@ -44,6 +44,7 @@ struct Range
 {
     double min, max, fallback;
 };
+
 constexpr Range kCrossoverRanges[] = {{40.0, 1000.0, 200.0}, {150.0, 5000.0, 800.0}, {600.0, 12000.0, 3000.0}};
 
 constexpr double kDefaultThresholdDb = -24.0;      // the compressor's Threshold default
@@ -54,8 +55,7 @@ constexpr double kDistortionDefaultDriveDb[] = {18.0, 28.0, 36.0, 30.0};
 
 el::color Rgba(int r, int g, int b, float a)
 {
-    return el::color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f,
-                     a};
+    return el::color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f, a};
 }
 
 el::color Dimmed(el::color c, float by)
@@ -73,13 +73,13 @@ struct Colours
 Colours ColoursFor(const Theme& theme, MultibandPlot::Kind kind)
 {
     const bool light = theme.IsLight();
-    Colours c = light ? Colours{Rgba(181, 82, 30, 0.22f), Rgba(181, 82, 30, 0.95f), Rgba(17, 19, 24, 0.35f),
-                                Rgba(17, 19, 24, 0.72f), Rgba(58, 74, 96, 0.42f), Rgba(181, 82, 30, 0.85f),
-                                Rgba(17, 19, 24, 0.08f), Rgba(30, 110, 170, 0.22f), Rgba(232, 236, 242, 0.65f),
+    Colours c = light ? Colours{Rgba(181, 82, 30, 0.22f), Rgba(181, 82, 30, 0.95f),  Rgba(17, 19, 24, 0.35f),
+                                Rgba(17, 19, 24, 0.72f),  Rgba(58, 74, 96, 0.42f),   Rgba(181, 82, 30, 0.85f),
+                                Rgba(17, 19, 24, 0.08f),  Rgba(30, 110, 170, 0.22f), Rgba(232, 236, 242, 0.65f),
                                 Rgba(150, 100, 0, 0.95f)}
-                      : Colours{Rgba(232, 128, 72, 0.3f), Rgba(240, 150, 90, 0.95f), Rgba(255, 255, 255, 0.38f),
+                      : Colours{Rgba(232, 128, 72, 0.3f),   Rgba(240, 150, 90, 0.95f),  Rgba(255, 255, 255, 0.38f),
                                 Rgba(240, 240, 248, 0.72f), Rgba(240, 240, 248, 0.42f), Rgba(240, 150, 90, 0.85f),
-                                Rgba(0, 0, 0, 0.28f), Rgba(72, 168, 224, 0.3f), Rgba(0, 0, 0, 0.5f),
+                                Rgba(0, 0, 0, 0.28f),       Rgba(72, 168, 224, 0.3f),   Rgba(0, 0, 0, 0.5f),
                                 Rgba(240, 200, 80, 0.95f)};
 
     if (kind == MultibandPlot::Kind::Distortion)
@@ -249,9 +249,8 @@ bool MultibandPlot::SetSpectrum(const guitarfx::uiclient::NodeSpectrum* spectrum
     for (std::size_t band = 0; band < mShownDepth.size(); ++band)
     {
         const double fallen = std::max(0.0, mShownDepth[band] - kDepthFallDbPerSecond * elapsed);
-        const double peak = spectrum != nullptr && band < spectrum->bands.size()
-                                ? spectrum->bands[band].gainReductionDb
-                                : 0.0;
+        const double peak =
+            spectrum != nullptr && band < spectrum->bands.size() ? spectrum->bands[band].gainReductionDb : 0.0;
         mShownDepth[band] = std::max(peak, fallen);
     }
 
@@ -273,12 +272,14 @@ void MultibandPlot::DrawLegend(canvas& cnv, const el::rect& header) const
     // 10 px apart, at the header's right.
     const auto& range = mTheme.Controls().cardRange;
     const auto colours = ColoursFor(mTheme, mKind);
+
     struct Item
     {
         const char* text;
         el::color swatch;
         float swatchHeight;
     };
+
     const Item items[] = {{"In", mTheme.PlotSpectrumLine(), 3.0f},
                           {"Out", mTheme.PlotCurve(), 3.0f},
                           {mKind == Kind::Compressor ? "Reduction" : "Drive", colours.depthEdge, 6.0f}};
@@ -426,7 +427,9 @@ void MultibandPlot::draw(const el::context& ctx)
         if (columnWidth > 36.0f)
         {
             const std::string name = kBandLabels[i];
-            const std::string marked = state.soloed ? name + " \xC2\xB7 Solo" : state.on ? name : name + " \xC2\xB7 Off";
+            const std::string marked = state.soloed ? name + " \xC2\xB7 Solo"
+                                       : state.on   ? name
+                                                    : name + " \xC2\xB7 Off";
             const auto& text = el::measure_text(cnv, marked, font).x <= columnWidth - 4.0f ? marked : name;
             FillText(cnv, text, font, Dimmed(state.soloed ? colours.solo : colours.label, alpha),
                      el::rect{centre - columnWidth / 2.0f, top + 3.0f, centre + columnWidth / 2.0f, top + 15.0f},
@@ -486,8 +489,8 @@ void MultibandPlot::draw(const el::context& ctx)
             // Off, nothing acts on the band, so none of its level is "over".
             const float thresholdX = state.on ? toStripX(threshold) : levelX;
             cnv.fill_style(colours.level);
-            cnv.fill_rect(Box(left + 2.0f, stripTop + 3.0f, std::min(levelX, thresholdX) - left - 2.0f,
-                              kStripHeight - 6.0f));
+            cnv.fill_rect(
+                Box(left + 2.0f, stripTop + 3.0f, std::min(levelX, thresholdX) - left - 2.0f, kStripHeight - 6.0f));
 
             if (levelX > thresholdX)
             {
@@ -599,8 +602,9 @@ void MultibandPlot::drag(const el::context& ctx, el::mouse_button btn)
 
 bool MultibandPlot::cursor(const el::context& ctx, el::point p, el::cursor_tracking status)
 {
-    const int hover =
-        mDragging >= 0 ? mDragging : status == el::cursor_tracking::leaving ? -1 : CrossoverAt(Canvas(ctx.bounds), p.x);
+    const int hover = mDragging >= 0                           ? mDragging
+                      : status == el::cursor_tracking::leaving ? -1
+                                                               : CrossoverAt(Canvas(ctx.bounds), p.x);
 
     if (hover != mActive)
     {

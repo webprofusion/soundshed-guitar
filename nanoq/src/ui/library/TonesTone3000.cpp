@@ -231,9 +231,9 @@ class Tone3000CardFace final : public el::element
         const auto chipFont = Font(Weight::Regular).size(10.0f);
         float cx = x;
 
-        for (const auto& chip : {mTone.gear.empty() ? std::string("tone") : mTone.gear,
-                                 Upper(mTone.platform.empty() ? std::string("unknown") : mTone.platform),
-                                 "@" + CreatorOf(mTone)})
+        for (const auto& chip :
+             {mTone.gear.empty() ? std::string("tone") : mTone.gear,
+              Upper(mTone.platform.empty() ? std::string("unknown") : mTone.platform), "@" + CreatorOf(mTone)})
         {
             const float cw = MeasureTextWidth(chip, chipFont) + 14.0f;
             const float right = std::min(cx + cw, x + w);
@@ -568,8 +568,8 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
     };
 
     mSession.Tones().Tone3000Models(tone.id, [this, alive = std::weak_ptr<bool>(mAlive), state = std::weak_ptr(mT3),
-                                              tone, finish](const std::vector<t3::Model>& models,
-                                                            const std::string& error) {
+                                              tone,
+                                              finish](const std::vector<t3::Model>& models, const std::string& error) {
         if (!alive.lock())
         {
             return;
@@ -1045,9 +1045,9 @@ Ptr Shell::BuildTonesTone3000()
                 chipsWidth += CategoryButton(mTheme, category.label, false, true).Width() + 6.0f;
             }
 
-            column.push_back(FixedHeight(metrics::Hit(28.0f, 36.0f),
-                                         MakeScroller(FixedWidth(chipsWidth, Row(categories)),
-                                                      el::no_vscroll | el::no_scrollbars)));
+            column.push_back(
+                FixedHeight(metrics::Hit(28.0f, 36.0f),
+                            MakeScroller(FixedWidth(chipsWidth, Row(categories)), el::no_vscroll | el::no_scrollbars)));
             column.push_back(VGap(10));
         }
 

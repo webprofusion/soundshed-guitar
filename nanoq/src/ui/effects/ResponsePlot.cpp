@@ -558,7 +558,8 @@ void ResponsePlot::DrawBands(canvas& cnv, const el::rect& plot) const
 
         // Every pixel across, as the web UI samples them (drawBandOverlays).
         const auto& db = mCurve->bandsDb[i];
-        const auto points = Trace(plot, [this, &db](double freq) { return ResponseDbAt(mCurve->frequencies, db, freq); });
+        const auto points =
+            Trace(plot, [this, &db](double freq) { return ResponseDbAt(mCurve->frequencies, db, freq); });
 
         if (points.size() < 2)
         {
@@ -598,10 +599,12 @@ std::vector<ResponsePlot::Handle> ResponsePlot::Handles(const el::rect& plot) co
         if (band.hasQ && band.q > 0.0)
         {
             const double half = HalfBandwidthOctaves(band.q);
-            handles.push_back({index, Grip::QLeft,
+            handles.push_back({index,
+                               Grip::QLeft,
                                {FreqToX(plot, std::max(kMinFreq, band.freq / std::pow(2.0, half))), y},
                                kQHandleRadius});
-            handles.push_back({index, Grip::QRight,
+            handles.push_back({index,
+                               Grip::QRight,
                                {FreqToX(plot, std::min(kMaxFreq, band.freq * std::pow(2.0, half))), y},
                                kQHandleRadius});
         }
@@ -863,8 +866,7 @@ void ResponsePlot::drag(const el::context& ctx, el::mouse_button btn)
         const double ratio = mDragGrip == Grip::QRight ? std::max(1.05, dragged / band.freq)
                                                        : std::max(1.05, band.freq / std::max(1.0, dragged));
         const double bandwidth = 2.0 * std::log2(ratio);
-        const double q =
-            bandwidth > 0.001 ? 1.0 / (2.0 * std::sinh(bandwidth * std::log(2.0) / 2.0)) : band.qMax;
+        const double q = bandwidth > 0.001 ? 1.0 / (2.0 * std::sinh(bandwidth * std::log(2.0) / 2.0)) : band.qMax;
         band.q = std::round(std::clamp(q, band.qMin, band.qMax) * 10.0) / 10.0;
     }
 

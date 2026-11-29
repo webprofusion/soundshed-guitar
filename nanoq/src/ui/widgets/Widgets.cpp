@@ -642,8 +642,7 @@ constexpr int kLadderSegments = 8;
 
 float MeterBar::ColumnHeight(const Theme& theme)
 {
-    return ThemeGauge(theme) ? 84.0f
-                             : kLadderTop + kSegmentPitch * (kLadderSegments - 1) + kSegmentHeight;
+    return ThemeGauge(theme) ? 84.0f : kLadderTop + kSegmentPitch * (kLadderSegments - 1) + kSegmentHeight;
 }
 
 el::view_limits MeterBar::limits(const el::basic_context&) const

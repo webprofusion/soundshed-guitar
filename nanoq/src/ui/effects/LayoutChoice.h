@@ -199,8 +199,7 @@ class LayoutChoice final : public Pressable
             const el::rect pill{bx, nameTop + 3.0f, bx + badgeW, nameTop + 15.0f};
             cnv.fill_style(mTheme.Text().opacity(0.12f));
             cnv.fill_round_rect(pill, 6.0f);
-            FillTrackedText(cnv, badge, badgeFont, mTheme.TextSecondary(), pill.inset(6.0f, 0.0f), HAlign::Left,
-                            0.08f);
+            FillTrackedText(cnv, badge, badgeFont, mTheme.TextSecondary(), pill.inset(6.0f, 0.0f), HAlign::Left, 0.08f);
         }
 
         if (!mMeta.empty())

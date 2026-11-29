@@ -1017,7 +1017,6 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
     }
 
   private:
-
     /// How far a tile's corner buttons stand out past the tile.
     static constexpr float kTileCornerProud = 5.0f;
 
