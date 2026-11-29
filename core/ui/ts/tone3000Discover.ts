@@ -143,13 +143,13 @@ function chartMarkup(trending: Tone3000Tone[]): string {
       </li>`;
   }).join("");
   return `
-    <aside class="t3k-chart" aria-label="Hot list">
+    <aside class="t3k-chart" aria-label="Popular">
       <header class="t3k-chart-head">
-        <h4>Hot list</h4>
-        <span>The most grabbed captures right now</span>
+        <h4>Popular Captures</h4>
+        <span>The most downloaded captures right now</span>
       </header>
       <ol class="t3k-chart-list">${rows}</ol>
-      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Hot in each category →</button>
+      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Most popular in each category →</button>
     </aside>`;
 }
 

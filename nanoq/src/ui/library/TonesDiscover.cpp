@@ -1032,13 +1032,13 @@ Ptr Shell::BuildTone3000Discover(float width)
         }
 
         auto more =
-            std::make_shared<t3k::TextLink>(mTheme, "Hot in each category \xE2\x86\x92", 11.0f, mTheme.Accent());
+            std::make_shared<t3k::TextLink>(mTheme, "Popular in each category \xE2\x86\x92", 11.0f, mTheme.Accent());
         more->onClick = [this] { BrowseTone3000Trending(); };
         auto chartBody =
             Pad(10, 14, 10, 10,
                 Col({Pad(6, 0, 6, 8,
-                         Col({Line(mTheme, "Hot list", 15.0f, Weight::Title, mTheme.Text(), 19.0f),
-                              Line(mTheme, "The most grabbed captures right now", 11.0f, Weight::Regular,
+                         Col({Line(mTheme, "Popular Captures", 15.0f, Weight::Title, mTheme.Text(), 19.0f),
+                              Line(mTheme, "The most downloaded captures right now", 11.0f, Weight::Regular,
                                    mTheme.TextMuted(), 13.0f)})),
                      Col(rows), std::make_shared<el::element>(),
                      FixedHeight(23, Pad(6, 6, 0, 0, Row({FixedWidth(more->Width(), more), Stretch()})))}));
