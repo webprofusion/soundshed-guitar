@@ -149,6 +149,9 @@ FetchContent_Declare(q
 # patches/elements-text-box-caret-lifetime.patch: a text box's caret blinks on a 500 ms timer that
 # held the box by `this`; a box in a dialog closed within that time (the effect picker's search)
 # was written to after it was freed, which corrupted the heap (found with ASan, stress-ui.ps1).
+# patches/elements-text-box-mask.patch: a masked text box (the Tone3000 API key) lays out one
+# bullet per character, so its caret and selection line up with what it shows, and keeps its text
+# out of the clipboard, as the web UI's password field.
 # An iOS build takes Artist's patch too.
 set(_nanoq_elements_patch PATCH_COMMAND ${CMAKE_COMMAND}
     -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/elements-input-redraws.patch
@@ -170,6 +173,9 @@ set(_nanoq_elements_patch PATCH_COMMAND ${CMAKE_COMMAND}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake
     COMMAND ${CMAKE_COMMAND}
     -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/elements-text-box-caret-lifetime.patch
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake
+    COMMAND ${CMAKE_COMMAND}
+    -DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/elements-text-box-mask.patch
     -P ${CMAKE_CURRENT_SOURCE_DIR}/ios/cmake/ApplyPatch.cmake)
 if(NANOQ_IOS)
     # elements-log-clock.patch: Elements' quill loggers stamp messages with quill's TSC, which

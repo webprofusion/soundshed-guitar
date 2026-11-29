@@ -730,6 +730,8 @@ Ptr Shell::BuildSettingsPage()
 
                 auto fade = std::make_shared<ParamSlider>(mTheme, "");
                 fade->AccessName("Fade");
+                fade->Disabled(!hasPicture); // nothing to fade without a picture
+
                 auto percent = std::make_shared<Text>(mTheme, "", metrics::kSmallText);
                 percent->Colour(mTheme.TextSecondary());
                 percent->Fixed(true);

@@ -18,6 +18,7 @@
 //   key <spec>         a key press and release: "space", "escape", "delete", "f2", "ctrl+shift+z"
 //   type <text>        characters, as typed into whatever has focus
 //   drop x y <path>    a file dropped there from the desktop
+//   dragover x y <path>  a file only held there (a later drop ends it)
 //   hold x y ms        a press held still for ms milliseconds, then let go (a touch's long press);
 //                      the lines after it wait for the release
 //   setting <key> <json>  sets an app setting, as the UI would (to seed a test profile)

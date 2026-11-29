@@ -220,6 +220,14 @@ class IconButton final : public Pressable
         return *this;
     }
 
+    /// A 5 px warning dot at its left edge, centred down it: something to look at that the label
+    /// does not say (the input mode's .has-shared-plugins).
+    IconButton& Marked(bool marked)
+    {
+        mMarked = marked;
+        return *this;
+    }
+
     /// With touch sizes, the size it is hit over (44 unless set; never under 36).
     IconButton& TouchTarget(float target)
     {
@@ -287,6 +295,7 @@ class IconButton final : public Pressable
             }
 
             DrawContent(cnv, at, mEnabled ? ink : ink.opacity(0.35f), mLook == Look::Tempo ? &skin.tempo : nullptr);
+            DrawMark(cnv, at);
             return;
         }
 
@@ -455,9 +464,23 @@ class IconButton final : public Pressable
         }
 
         DrawContent(cnv, b, ink, nullptr);
+        DrawMark(cnv, b);
     }
 
   private:
+    void DrawMark(el::canvas& cnv, el::rect b) const
+    {
+        if (!mMarked)
+        {
+            return;
+        }
+
+        // The web's dot hangs 3 px out of the trigger's left edge; here it stays within the face.
+        cnv.fill_style(mTheme.Warning());
+        cnv.add_circle(cycfi::artist::circle(b.left + 2.5f, b.top + b.height() * 0.5f, 2.5f));
+        cnv.fill();
+    }
+
     /// Whether two inks are both dark or both light, so both read on the same face.
     [[nodiscard]] static bool SameSide(el::color a, el::color b)
     {
@@ -600,6 +623,7 @@ class IconButton final : public Pressable
     float mW = 28.0f, mH = 28.0f, mIconSize = 14.0f, mLabelSize = 10.0f, mLabelPad = 20.0f;
     float mTouchTarget = metrics::kTouchTarget;
     bool mCaret = false, mLit = false, mLitSet = false, mHasInk = false, mUnsaved = false, mHasLitColour = false;
+    bool mMarked = false;
     el::color mInk, mLitColour;
 };
 

@@ -60,6 +60,18 @@ class Theme
         return Argb(T().accent);
     }
 
+    /// --color-accent-dark: the foot of an accent gradient and its edge.
+    [[nodiscard]] el::color AccentDark() const noexcept
+    {
+        return Argb(T().accentDark);
+    }
+
+    /// --color-accent-hover.
+    [[nodiscard]] el::color AccentHover() const noexcept
+    {
+        return Argb(T().accentHover);
+    }
+
     [[nodiscard]] el::color Background() const noexcept
     {
         return Argb(T().bgPrimary);

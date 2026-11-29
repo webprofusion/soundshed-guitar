@@ -382,8 +382,7 @@ class LayoutBackdropView final : public el::element
 
         if (bg.type == "image")
         {
-            // Artist draws pictures without an opacity, so a faded picture is drawn whole and
-            // one faded out entirely is left out.
+            // A faded picture is drawn as one layer at its opacity, as the web UI fades the layer.
             if (opacity <= 0.01)
             {
                 return;
@@ -398,7 +397,17 @@ class LayoutBackdropView final : public el::element
 
             if (shown)
             {
-                DrawBackgroundImage(cnv, *shown, original.value_or(shown->size()), bg, b);
+                const auto layout = original.value_or(shown->size());
+
+                if (opacity < 1.0)
+                {
+                    auto group = cnv.new_group(static_cast<float>(opacity));
+                    DrawBackgroundImage(cnv, *shown, layout, bg, b);
+                }
+                else
+                {
+                    DrawBackgroundImage(cnv, *shown, layout, bg, b);
+                }
             }
 
             return;

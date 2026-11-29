@@ -116,12 +116,12 @@ std::string IntendedEffective(Mode mode, const InputCapabilities& caps)
 
     return "mono";
 }
+} // namespace
 
 int SharedPluginCount(const InputCapabilities& caps)
 {
     return caps.effectiveMode == "dualMono" ? caps.dualMonoShared : 0;
 }
-} // namespace
 
 bool FallsBack(Mode mode, const InputCapabilities& caps)
 {

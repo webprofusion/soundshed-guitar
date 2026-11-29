@@ -57,6 +57,9 @@ struct Presentation
 /// Whether what runs ("mono", "stereo" or "dualMono") is not what `mode` would run: Stereo on a
 /// one-input device, dual mono with one output.
 [[nodiscard]] bool FallsBack(Mode mode, const InputCapabilities& caps);
+/// In dual mono, the hosted plugins that still hear both inputs (the trigger's warning dot); 0
+/// in any other mode.
+[[nodiscard]] int SharedPluginCount(const InputCapabilities& caps);
 /// "Mono", "Stereo" or "Dual mono", for what runs.
 [[nodiscard]] std::string EffectiveName(const InputCapabilities& caps);
 /// The one thing worth saying about the input as it stands, or "" when the mode speaks for itself.

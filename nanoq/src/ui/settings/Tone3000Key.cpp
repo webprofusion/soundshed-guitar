@@ -17,6 +17,8 @@ void Shell::OpenTone3000KeyDialog(bool required, std::function<void()> proceed, 
     const float width = std::min(480.0f, std::max(240.0f, ViewSize().x - 48.0f)); // as Dialogs.cpp's DialogWidth
     const float textWidth = width - 40.0f;
     auto [boxElement, box] = el::input_box("Enter your Tone3000 API key", Font(Weight::Regular), 1.0f);
+    // Shown as bullets, as the web's password field (patches/elements-text-box-mask.patch).
+    box->masked(true);
     auto status = std::make_shared<Text>(mTheme, "", 12.0f);
     status->Colour(mTheme.ModalTextSecondary());
     // Set once a key is being tried: a second Save waits for the first.

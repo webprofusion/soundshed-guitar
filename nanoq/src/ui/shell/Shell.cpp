@@ -196,6 +196,7 @@ void Shell::Subscribe()
     // effect page is rebuilt only when what it shows changes (EffectPageSignature).
     mSubscriptions.push_back(client.Subscribe(Topic::EffectLayouts, [this] {
         mLayoutImages->Clear();
+        Mark(kChain); // a card's avatar is its layout's picture (ChainSignature)
 
         if (PlayShown())
         {

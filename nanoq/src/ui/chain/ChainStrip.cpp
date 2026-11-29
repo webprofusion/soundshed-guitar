@@ -15,6 +15,8 @@
 
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
+#include "uiclient/EffectLayouts.h"
+#include "uiclient/ExposedResources.h"
 #include "uiclient/FxMarks.h"
 #include "uiclient/NodeLabels.h"
 #include "util/PathEncoding.h"
@@ -85,6 +87,7 @@ struct Segment
     float width = 0.0f;
     float height = 0.0f; // past the row's own, for a parallel block
     float cards = 0.0f;  // its tallest box (a card, or a parallel block's), which the lines space by
+    std::string last;    // its last node: a wrap after it carries that node's signal
 };
 
 /// A node class's accent on the chain (css/signal-path/nodes.css, .signal-node.amp and the rest):
@@ -118,7 +121,15 @@ std::string Shell::ChainSignature() const
         s += "|" + node.id + ":" + node.type + ":" + (node.enabled ? "1" : "0") + ":" +
              guitarfx::uiclient::NodeDisplayName(mState, node) + ":" +
              guitarfx::uiclient::NodeArchitectureBadge(mState, node);
+
+        // The card's avatar comes from its layout's picture, which can arrive after the chain.
+        if (const auto* layout = guitarfx::uiclient::ResolveLayoutForNode(mState, node))
+        {
+            s += ":L" + layout->layoutId + "#" + std::to_string(layout->thumbnailDataUrl.size());
+        }
     }
+
+    s += "|fx" + std::to_string(mState.customEffects.size());
 
     for (const auto& edge : mState.activePreset->graph.edges)
     {
@@ -283,11 +294,22 @@ Ptr Shell::BuildChain()
             look.missing = isMissing(nodeId);
             look.canBypass = !IsMixerType(node->type) && !IsSplitterType(node->type);
 
-            // The equipment picture over the card's top edge, wherever the effect has one
-            // (signalPath.ts: getEffectVisualizationEquipmentImage).
-            if (const auto image = mPresentation.EquipmentImage(node->type, category); !image.empty())
+            // The picture over the card's top edge (signalPath.ts): its layout's thumbnail, else its
+            // Custom Effect's, else the equipment picture wherever the effect has one
+            // (getEffectVisualizationEquipmentImage).
+            if (const auto avatar = guitarfx::uiclient::NodeAvatarDataUrl(mState, *node); !avatar.empty())
             {
-                look.thumbnail = mImages.Find(image);
+                const auto bytes = guitarfx::uiclient::ImageDataUrlBytes(avatar);
+                look.thumbnail =
+                    mRemoteImages.Find("thumb:" + std::to_string(std::hash<std::string>{}(avatar)), &bytes);
+            }
+
+            if (!look.thumbnail)
+            {
+                if (const auto image = mPresentation.EquipmentImage(node->type, category); !image.empty())
+                {
+                    look.thumbnail = mImages.Find(image);
+                }
             }
 
             look.canRemove = true;
@@ -548,6 +570,7 @@ Ptr Shell::BuildChain()
         Segment input;
         input.parts.push_back(makeCard(inputId, input.width));
         input.cards = cardHeights[inputId];
+        input.last = inputId;
         segments.push_back(std::move(input));
     }
 
@@ -581,6 +604,7 @@ Ptr Shell::BuildChain()
             segment.parts.push_back(makeCard(item.nodeId, w));
             segment.width += w;
             segment.cards = cardHeights[item.nodeId];
+            segment.last = item.nodeId;
             previous = item.nodeId;
 
             // The mixer stays on the line of the block it joins (chainRow.ts's segments).
@@ -590,6 +614,7 @@ Ptr Shell::BuildChain()
                 block.parts.insert(block.parts.end(), segment.parts.begin(), segment.parts.end());
                 block.width += segment.width;
                 block.cards = std::max(block.cards, segment.cards);
+                block.last = item.nodeId;
             }
             else
             {
@@ -606,6 +631,7 @@ Ptr Shell::BuildChain()
         segment.width += block.width;
         segment.height = block.height;
         segment.cards = block.height;
+        segment.last = item.splitNodeId;
         // The mixer that joins the branches follows as a node item of its own.
         segments.push_back(std::move(segment));
     }
@@ -617,6 +643,7 @@ Ptr Shell::BuildChain()
         output.parts.push_back(makeCard(outputId, w));
         output.width = kConnectorWidth + w;
         output.cards = cardHeights[outputId];
+        output.last = outputId;
         segments.push_back(std::move(output));
     }
 
@@ -674,13 +701,23 @@ Ptr Shell::BuildChain()
     std::vector<Ptr> rows;
     float total = 0.0f;
 
+    // A wrap's route lights with the signal its line hands on, as the cables do (wrap.css).
+    const auto lit = [this](const auto& route, const std::string& source) {
+        mLive.Feed(route, [this, source](auto& r) {
+            return r.SetLive(!source.empty() && mSignalFlow.IsLive(source), UiSession::Now(), ReducedMotion());
+        });
+        return route;
+    };
+
     for (std::size_t i = 0; i < lines.size(); ++i)
     {
         const auto& line = lines[i];
         const bool first = i == 0, last = i + 1 == lines.size();
+        const auto& handedOn = line.segments.back()->last;
         std::vector<Ptr> row{HGap(indent)};
         row.push_back(first ? HGap(kWireEndWidth)
-                            : std::static_pointer_cast<el::element>(std::make_shared<WireEnd>(mTheme, false)));
+                            : std::static_pointer_cast<el::element>(
+                                  lit(std::make_shared<WireEnd>(mTheme, false), lines[i - 1].segments.back()->last)));
 
         for (const auto* segment : line.segments)
         {
@@ -692,7 +729,7 @@ Ptr Shell::BuildChain()
 
         if (!last)
         {
-            row.push_back(std::make_shared<WireEnd>(mTheme, true));
+            row.push_back(lit(std::make_shared<WireEnd>(mTheme, true), handedOn));
         }
 
         row.push_back(Stretch());
@@ -705,7 +742,7 @@ Ptr Shell::BuildChain()
             const float to = indent + kWireEndWidth * 0.5f;
             const float h = routeHeight(i);
             const float cross = std::clamp(lineGap * 0.5f - slack(line), 0.0f, h);
-            rows.push_back(std::make_shared<ReturnRoute>(mTheme, from, to, h, cross));
+            rows.push_back(lit(std::make_shared<ReturnRoute>(mTheme, from, to, h, cross), handedOn));
             total += h;
         }
     }

@@ -493,9 +493,45 @@ class BranchRow final : public el::element
     el::color mColour;
 };
 
+/// A wrap route's light (wrap.css): the route colour at 55% at rest, the hot green while the
+/// signal it carries is live (the line's last node's, signalFlow.ts), easing between them over
+/// 0.3 s (transition: stroke 0.3s), with no glow.
+class RouteLight
+{
+  public:
+    /// Returns true when the colour moved and the route wants drawing. `instant` skips the ease
+    /// (reduced motion).
+    bool Set(bool live, double now, bool instant)
+    {
+        if (live != mLive)
+        {
+            mLive = live;
+            mFrom = mLevel;
+            mAt = now;
+        }
+
+        const float target = mLive ? 1.0f : 0.0f;
+        const float t = instant ? 1.0f : static_cast<float>(std::clamp((now - mAt) / 0.3, 0.0, 1.0));
+        const float level = mFrom + (target - mFrom) * t;
+        const bool changed = level != mLevel;
+        mLevel = level;
+        return changed;
+    }
+
+    [[nodiscard]] el::color Colour(const Theme& theme) const
+    {
+        return Mix(el::rgba(72, 224, 120, 255), CableColour(theme).opacity(0.55f), mLevel);
+    }
+
+  private:
+    bool mLive = false;
+    float mFrom = 0.0f, mLevel = 0.0f;
+    double mAt = 0.0;
+};
+
 /// The end of a wrapped line's cable: in from the left and down (`out`), or in from above and
 /// on to the right (the next line's start).
-class WireEnd final : public el::element
+class WireEnd final : public el::element, public Drawn
 {
   public:
     WireEnd(const Theme& theme, bool out) : mTheme(theme), mOut(out)
@@ -507,13 +543,20 @@ class WireEnd final : public el::element
         return {{kWireEndWidth, 0.0f}, {kWireEndWidth, el::full_extent}};
     }
 
+    /// Lit with the signal the wrapped line hands on (RouteLight).
+    bool SetLive(bool live, double now, bool instant)
+    {
+        return mLight.Set(live, now, instant);
+    }
+
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         const float mid = b.top + b.height() * 0.5f;
         const float x = b.left + kWireEndWidth * 0.5f;
-        cnv.stroke_style(CableColour(mTheme).opacity(0.55f));
+        cnv.stroke_style(mLight.Colour(mTheme));
         cnv.line_width(3.0f);
         cnv.begin_path();
 
@@ -536,10 +579,11 @@ class WireEnd final : public el::element
   private:
     const Theme& mTheme;
     bool mOut;
+    RouteLight mLight;
 };
 
 /// The cable back under a line: down from where the line ended, across, and down into the next.
-class ReturnRoute final : public el::element
+class ReturnRoute final : public el::element, public Drawn
 {
   public:
     /// `cross`: how far down it the cable crosses (half way, unless given).
@@ -553,13 +597,20 @@ class ReturnRoute final : public el::element
         return {{0.0f, mHeight}, {el::full_extent, mHeight}};
     }
 
+    /// Lit with the signal the wrapped line hands on (RouteLight).
+    bool SetLive(bool live, double now, bool instant)
+    {
+        return mLight.Set(live, now, instant);
+    }
+
     void draw(const el::context& ctx) override
     {
+        NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
         const float mid = b.top + mCross;
         const float from = b.left + mFrom, to = b.left + mTo;
-        cnv.stroke_style(CableColour(mTheme).opacity(0.55f));
+        cnv.stroke_style(mLight.Colour(mTheme));
         cnv.line_width(3.0f);
         cnv.begin_path();
         const float bend = std::min({6.0f, mCross, b.height() - mCross});
@@ -575,5 +626,6 @@ class ReturnRoute final : public el::element
     float mFrom, mTo;
     float mHeight;
     float mCross;
+    RouteLight mLight;
 };
 } // namespace nanoq::ui

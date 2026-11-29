@@ -1,11 +1,12 @@
 /**
  * ExposedResources.cpp - The resource slots a node shows: its type's, then a Custom Effect's
- * descriptor's (see ExposedResources.h).
+ * descriptor's (see ExposedResources.h); and the picture its chain card shows.
  */
 
 #include "uiclient/ExposedResources.h"
 
 #include "dsp/EffectGuids.h"
+#include "uiclient/EffectLayouts.h"
 
 #include <nlohmann/json.hpp>
 
@@ -63,6 +64,25 @@ std::string Field(const std::map<std::string, std::string>& fields, const char* 
     const auto it = fields.find(name);
     return it != fields.end() ? it->second : std::string();
 }
+
+/// A Custom Effect node's descriptor entries, or null when it is not one or has none.
+nlohmann::json DescriptorEntries(const GraphNode& node)
+{
+    if (node.type != EffectGuids::kWasmHost)
+    {
+        return nullptr;
+    }
+
+    const auto config = node.config.find(kDescriptorConfigKey);
+
+    if (config == node.config.end() || Trimmed(config->second).empty())
+    {
+        return nullptr;
+    }
+
+    auto entries = nlohmann::json::parse(config->second, nullptr, false);
+    return entries.is_array() ? entries : nlohmann::json(nullptr);
+}
 } // namespace
 
 std::vector<ExposedResourceInfo> NodeExposedResources(const ClientState& state, const GraphNode& node)
@@ -74,19 +94,7 @@ std::vector<ExposedResourceInfo> NodeExposedResources(const ClientState& state, 
         slots = type->exposedResources;
     }
 
-    if (node.type != EffectGuids::kWasmHost)
-    {
-        return slots;
-    }
-
-    const auto config = node.config.find(kDescriptorConfigKey);
-
-    if (config == node.config.end() || Trimmed(config->second).empty())
-    {
-        return slots;
-    }
-
-    const auto entries = nlohmann::json::parse(config->second, nullptr, false);
+    const auto entries = DescriptorEntries(node);
 
     if (!entries.is_array())
     {
@@ -165,6 +173,80 @@ std::vector<ExposedResourceInfo> NodeExposedResources(const ClientState& state, 
 
     slots.insert(slots.end(), guest.begin(), guest.end());
     return slots;
+}
+
+std::string NodeCustomEffectThumbnail(const ClientState& state, const GraphNode& node)
+{
+    if (node.type != EffectGuids::kWasmHost)
+    {
+        return {};
+    }
+
+    std::string dataUrl, base64, mimeType = "image/png";
+
+    if (const auto entries = DescriptorEntries(node); entries.is_array())
+    {
+        for (const auto& entry : entries)
+        {
+            if (!entry.is_object() || !entry.contains("key") || !entry["key"].is_string() || !entry.contains("value") ||
+                !entry["value"].is_string())
+            {
+                continue;
+            }
+
+            const auto key = entry["key"].get<std::string>();
+            const auto value = entry["value"].get<std::string>();
+
+            if (key == "effect.thumbnailDataUrl")
+            {
+                dataUrl = value;
+            }
+            else if (key == "effect.thumbnailBase64")
+            {
+                base64 = value;
+            }
+            else if (key == "effect.thumbnailMimeType")
+            {
+                mimeType = value.empty() ? std::string("image/png") : value;
+            }
+        }
+    }
+
+    if (dataUrl.empty() && !base64.empty())
+    {
+        dataUrl = "data:" + mimeType + ";base64," + base64;
+    }
+
+    // Inline pictures only: the module's own word, as the web's safeImageDataUrl keeps it.
+    if (!ImageDataUrlBytes(dataUrl).empty())
+    {
+        return dataUrl;
+    }
+
+    // A node from the library before its module described itself: the entry's own picture.
+    if (const auto id = node.config.find("customEffectId"); id != node.config.end())
+    {
+        for (const auto& entry : state.customEffects)
+        {
+            if (entry.id == id->second && !ImageDataUrlBytes(entry.thumbnailDataUrl).empty())
+            {
+                return entry.thumbnailDataUrl;
+            }
+        }
+    }
+
+    return {};
+}
+
+std::string NodeAvatarDataUrl(const ClientState& state, const GraphNode& node)
+{
+    if (const auto* layout = ResolveLayoutForNode(state, node);
+        layout != nullptr && !ImageDataUrlBytes(layout->thumbnailDataUrl).empty())
+    {
+        return layout->thumbnailDataUrl;
+    }
+
+    return NodeCustomEffectThumbnail(state, node);
 }
 
 std::string ResourceArtworkUrl(const std::string& value)

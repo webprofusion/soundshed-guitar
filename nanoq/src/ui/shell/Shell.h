@@ -973,6 +973,9 @@ class Shell
     void AddPracticeLinkInline();
     /// An audio file dropped on the Practice Tool loads as its track.
     bool DropPracticeTrack(const std::vector<std::string>& paths);
+    /// A file dragged over the window (`leaving`: gone, or dropped): lights the Practice Tool's
+    /// waveform while it is a track it would take.
+    void TrackPracticeDrop(const std::vector<std::string>& paths, bool leaving);
     [[nodiscard]] Ptr BuildBackingTracks(float width);
     // ScaleGuidePage.cpp: the Scales section, the Scale Guide drawn from the engine's view model
     // with the web UI's own settings (uiclient/ScaleGuide.h), and its LISTEN.
@@ -1059,6 +1062,7 @@ class Shell
     Ptr mJamSearchElement;
     std::weak_ptr<el::port_base> mJamScroll; // where the open section is scrolled to
     std::unique_ptr<guitarfx::uiclient::PracticeTool> mPractice;
+    bool mPracticeDragOver = false; // a track held over the Practice Tool (TrackPracticeDrop)
     // The Practice Tool's fields, kept over the section's rebuilds as the web's inputs are.
     std::shared_ptr<el::basic_input_box> mPracticeNameBox, mPracticeLoopName, mPracticeLoopStart, mPracticeLoopEnd,
         mPracticeLinkTitle, mPracticeLinkUrl;
@@ -1449,6 +1453,8 @@ class Shell
     Ptr mSearchElement;
     SlotPtr mPresetListSlot;
     SlotPtr mChooserSlot; // the preset chooser's content, rebuilt as the library changes
+    // The playing preset's card and the chosen folder's row, last built: scrolled into view as it opens.
+    std::weak_ptr<el::element> mChooserActiveCard, mChooserActiveFolder;
     bool mChooserOpen = false;
     bool mChooserSetlistsOpen = false;                    // its Setlists section unfolded
     std::string mLoadingPresetId;                         // the card clicked, dimmed until it is the one playing

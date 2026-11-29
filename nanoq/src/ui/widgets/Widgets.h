@@ -249,7 +249,7 @@ class ParamSlider : public el::element, public Drawn, public Focusable
 
     bool wants_focus() const override
     {
-        return FocusWanted(true);
+        return FocusWanted(!mDisabled);
     }
 
     void begin_focus(focus_request) override
@@ -277,6 +277,14 @@ class ParamSlider : public el::element, public Drawn, public Focusable
     /// Moves the thumb to a value the engine reports. Ignored while the user is dragging it.
     void Update(double normalised, std::string valueText);
 
+    /// Disabled, as a disabled range input: drawn faded, deaf to the pointer, the wheel and keys,
+    /// skipped by Tab and read as unavailable.
+    ParamSlider& Disabled(bool disabled)
+    {
+        mDisabled = disabled;
+        return *this;
+    }
+
     [[nodiscard]] bool Dragging() const
     {
         return mDragging;
@@ -294,6 +302,7 @@ class ParamSlider : public el::element, public Drawn, public Focusable
 
   private:
     void Move(const el::context& ctx, el::point p);
+    void DrawFace(const el::context& ctx);
     float mValueLeft = 0.0f; // where the value text starts, from the last draw
 
     const Theme& mTheme;
@@ -303,6 +312,7 @@ class ParamSlider : public el::element, public Drawn, public Focusable
     std::optional<guitarfx::uiclient::ParamUnits> mUnits;
     bool mDragging = false;
     bool mHover = false;
+    bool mDisabled = false;
 };
 
 /// One effect parameter as a rotary knob, as the web app draws it: the name over the knob, the

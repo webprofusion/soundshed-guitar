@@ -312,6 +312,9 @@ std::string Shell::FileDropTarget(const std::string& resourceType, el::point whe
 
 void Shell::TrackFileDrop(const el::drop_info& info, bool leaving)
 {
+    const auto paths = leaving ? std::vector<std::string>{} : DroppedPaths(info);
+    TrackPracticeDrop(paths, leaving);
+
     if (!mHitMap)
     {
         return;
@@ -319,12 +322,9 @@ void Shell::TrackFileDrop(const el::drop_info& info, bool leaving)
 
     std::string target;
 
-    if (!leaving)
+    if (!paths.empty())
     {
-        if (const auto paths = DroppedPaths(info); !paths.empty())
-        {
-            target = FileDropTarget(ResourceTypeOfFile(paths.front()), info.where);
-        }
+        target = FileDropTarget(ResourceTypeOfFile(paths.front()), info.where);
     }
 
     if (target != mHitMap->hoverNode)
@@ -336,6 +336,8 @@ void Shell::TrackFileDrop(const el::drop_info& info, bool leaving)
 
 bool Shell::DropFiles(const el::drop_info& info)
 {
+    TrackPracticeDrop({}, true);
+
     if (mHitMap && !mHitMap->hoverNode.empty())
     {
         mHitMap->hoverNode.clear();

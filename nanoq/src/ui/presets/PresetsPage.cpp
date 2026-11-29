@@ -466,6 +466,11 @@ Ptr Shell::BuildFolderColumn()
                                              [this, id] { SelectPresetBrowserFolder(id); });
         Ptr content = row;
 
+        if (chosen)
+        {
+            mChooserActiveFolder = row;
+        }
+
         if (editable)
         {
             row->onMenu = [this, id] { OpenFolderMenu(id); };

@@ -241,10 +241,12 @@ bool DevDriver::Play(el::view& view, const std::string& line)
         return true;
     }
 
-    if (line.rfind("drop ", 0) == 0)
+    if (line.rfind("drop ", 0) == 0 || line.rfind("dragover ", 0) == 0)
     {
         // drop x y <path>: a file dropped from the desktop, as Elements' host delivers it.
-        std::istringstream words(line.substr(5));
+        // dragover x y <path>: only held there, so what lights under it can be drawn.
+        const bool drop = line.rfind("drop ", 0) == 0;
+        std::istringstream words(line.substr(drop ? 5 : 9));
         float x = 0.0f, y = 0.0f;
         std::string path;
 
@@ -254,7 +256,11 @@ bool DevDriver::Play(el::view& view, const std::string& line)
             info.data["text/uri-list"] = std::string("file://") + path;
             info.where = el::point{x, y};
             view.track_drop(info, el::cursor_tracking::entering);
-            view.drop(info);
+
+            if (drop)
+            {
+                view.drop(info);
+            }
         }
 
         return true;

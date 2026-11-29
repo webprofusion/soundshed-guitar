@@ -2,6 +2,7 @@
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "ui/widgets/TextArea.h"
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
@@ -97,8 +98,8 @@ void Shell::OpenPresetDetails(bool asNew)
         field("User", preset.category.empty() ? std::string("User") : preset.category);
 
     // The description is three rows (a textarea, rows=3), and Enter starts a new line in it.
-    auto descriptionBox =
-        el::share(el::basic_text_box{preset.description, Font(Weight::Regular).size(metrics::kSmallText)});
+    auto descriptionBox = std::make_shared<TextArea>(
+        preset.description, Font(Weight::Regular).size(metrics::kSmallText), "Optional description…");
     auto descriptionElement =
         VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descriptionBox))));
 

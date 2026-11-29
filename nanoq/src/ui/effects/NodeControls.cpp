@@ -7,6 +7,7 @@
 // slot such as the IR Cabinet's IR B.
 
 #include "ui/shell/Shell.h"
+#include "ui/widgets/Spinner.h"
 
 #include "uiclient/BlendMix.h"
 #include "uiclient/ChainLayout.h"
@@ -614,8 +615,32 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         }
     }
 
-    auto name = std::make_shared<Text>(mTheme, loading ? "Loading plugin..." : current, 12.0f, Weight::SemiBold);
-    name->Colour(loading ? mTheme.TextMuted() : mTheme.Ink());
+    Ptr name;
+
+    if (loading)
+    {
+        // .plugin-host-loading: a 12 px ring, faint with a primary-coloured top, 0.8 s a turn, and
+        // "Loading plugin…" at 11 px, 6 px apart.
+        SpinnerLook look;
+        look.diameter = 12.0f;
+        look.stroke = 2.0f;
+        look.head = mTheme.Accent();
+        look.track = el::rgba(120, 138, 172, 89);
+        look.headDegrees = 90.0f;
+        look.period = 0.8;
+        auto spinner = std::make_shared<Spinner>(look);
+        mLive.Feed(spinner, [](Spinner& s) { return s.Tick(); });
+        auto label = std::make_shared<Text>(mTheme, "Loading plugin\xE2\x80\xA6", 11.0f);
+        label->Colour(mTheme.IsLight() ? el::rgba(69, 83, 110, 184) : el::rgba(168, 180, 208, 255));
+        name = Row({Middle(spinner), HGap(6), Middle(label)});
+    }
+    else
+    {
+        auto text = std::make_shared<Text>(mTheme, current, 12.0f, Weight::SemiBold);
+        text->Colour(mTheme.Ink());
+        name = text;
+    }
+
     auto open = std::make_shared<Button>(
         mTheme, "Open Plugin", [this, nodeId] { mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1"); });
     open->Enabled(ref != nullptr && !loading);

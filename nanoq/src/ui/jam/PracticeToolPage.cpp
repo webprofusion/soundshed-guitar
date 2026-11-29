@@ -76,6 +76,12 @@ class PracticeWave final : public el::element, public Drawn, public Focusable
         mMarker = seconds;
     }
 
+    /// A track held over the page (.is-drag-over): a blue wash and edge over the waveform.
+    void DragOver(bool over)
+    {
+        mDragOver = over;
+    }
+
     [[nodiscard]] bool Dragging() const
     {
         return mMode != Mode::None;
@@ -99,6 +105,15 @@ class PracticeWave final : public el::element, public Drawn, public Focusable
         const auto b = ctx.bounds;
         cnv.fill_style(mTheme.Pick(el::rgba(0, 0, 0, 80), el::rgba(0, 0, 0, 18)));
         cnv.fill_round_rect(b, 8.0f);
+
+        if (mDragOver)
+        {
+            cnv.fill_style(el::rgba(104, 142, 255, 26));
+            cnv.fill_round_rect(b, 8.0f);
+            cnv.stroke_style(el::rgba(125, 182, 255, 184));
+            cnv.line_width(1.0f);
+            cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 8.0f);
+        }
 
         if (!HasAudio())
         {
@@ -502,6 +517,7 @@ class PracticeWave final : public el::element, public Drawn, public Focusable
     std::optional<std::pair<double, double>> mCandidate;
     double mPlayhead = 0.0;
     std::optional<double> mMarker;
+    bool mDragOver = false;
     Mode mMode = Mode::None;
     int mEdge = 0;
     int mKeyEdge = 0; // the edge the keys move: 0 the start, 1 the end
@@ -741,6 +757,7 @@ Ptr Shell::BuildPracticeTool(float width)
             w.Playhead(shown.head);
             w.Marker(shown.marker);
         });
+    mLive.Bind(wave, [this] { return mPracticeDragOver; }, [](PracticeWave& w, bool over) { w.DragOver(over); });
 
     auto clock =
         std::make_shared<Text>(mTheme, hasAudio ? track.title : std::string("No file loaded"), 11.0f, Weight::Medium);
@@ -1374,6 +1391,26 @@ void Shell::AddPracticeLinkInline()
     }
 }
 
+namespace
+{
+/// A file the Practice Tool plays as its track: WAV, AIFF or MP3.
+bool IsPracticeTrackFile(const std::string& path)
+{
+    const auto lower = Lower(path);
+
+    for (const char* ext : {".wav", ".aiff", ".aif", ".mp3"})
+    {
+        if (lower.size() > std::strlen(ext) &&
+            lower.compare(lower.size() - std::strlen(ext), std::strlen(ext), ext) == 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+} // namespace
+
 bool Shell::DropPracticeTrack(const std::vector<std::string>& paths)
 {
     if (mPage != Page::Jam || mJamSection != JamSection::Practice || !mPractice)
@@ -1383,32 +1420,34 @@ bool Shell::DropPracticeTrack(const std::vector<std::string>& paths)
 
     for (const auto& path : paths)
     {
-        const auto lower = Lower(path);
-
-        for (const char* ext : {".wav", ".aiff", ".aif", ".mp3"})
+        if (IsPracticeTrackFile(path))
         {
-            if (lower.size() > std::strlen(ext) &&
-                lower.compare(lower.size() - std::strlen(ext), std::strlen(ext), ext) == 0)
+            // The path straight through: unlike the web view, a native drop has it. A new
+            // track resets the faders: ask first when one is loaded, as Browse does.
+            if (!mPractice->HasAudio())
             {
-                // The path straight through: unlike the web view, a native drop has it. A new
-                // track resets the faders: ask first when one is loaded, as Browse does.
-                if (!mPractice->HasAudio())
-                {
-                    mSession.Commands().LoadPracticeToolFile(path);
-                }
-                else
-                {
-                    OpenConfirm(
-                        "Load a new file",
-                        "Volume, Balance, Speed and Pitch go back to their defaults. Save a project first to keep them.",
-                        "Load New File", [this, path] { mSession.Commands().LoadPracticeToolFile(path); });
-                }
-
-                return true;
+                mSession.Commands().LoadPracticeToolFile(path);
             }
+            else
+            {
+                OpenConfirm(
+                    "Load a new file",
+                    "Volume, Balance, Speed and Pitch go back to their defaults. Save a project first to keep them.",
+                    "Load New File", [this, path] { mSession.Commands().LoadPracticeToolFile(path); });
+            }
+
+            return true;
         }
     }
 
     return false;
+}
+
+void Shell::TrackPracticeDrop(const std::vector<std::string>& paths, bool leaving)
+{
+    // Lit while a track is held over the Practice Tool (.is-drag-over); the waveform binds to it.
+    const bool over = !leaving && mPage == Page::Jam && mJamSection == JamSection::Practice && mPractice &&
+                      !paths.empty() && IsPracticeTrackFile(paths.front());
+    mPracticeDragOver = over;
 }
 } // namespace nanoq::ui

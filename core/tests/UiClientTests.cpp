@@ -1040,6 +1040,29 @@ void TestExposedResourceSlots()
                wasmSlots[2].allowBrowseFile,
            "a slot with only a name is a blob that can be browsed for");
 
+    // The chain card's avatar: the descriptor's picture, built from base64 when that is all it has.
+    Expect(NodeCustomEffectThumbnail(state, composite).empty() && NodeAvatarDataUrl(state, composite).empty(),
+           "a node with no layout and no module has no avatar of its own");
+    Expect(NodeCustomEffectThumbnail(state, wasm).empty(), "a module that names no picture has none");
+    wasm.config["wasmGuestDescriptor"] =
+        nlohmann::json::array({
+                                  {{"key", "effect.thumbnailBase64"}, {"value", "AAEC"}},
+                                  {{"key", "effect.thumbnailMimeType"}, {"value", "image/webp"}},
+                              })
+            .dump();
+    Expect(NodeCustomEffectThumbnail(state, wasm) == "data:image/webp;base64,AAEC" &&
+               NodeAvatarDataUrl(state, wasm) == "data:image/webp;base64,AAEC",
+           "a module's base64 picture becomes a data URL");
+    wasm.config["wasmGuestDescriptor"] =
+        nlohmann::json::array({{{"key", "effect.thumbnailDataUrl"}, {"value", "https://example.com/a.png"}}}).dump();
+    Expect(NodeCustomEffectThumbnail(state, wasm).empty(), "a remote picture is never fetched");
+    uiclient::CustomEffectEntry entry;
+    entry.id = "fx1";
+    entry.thumbnailDataUrl = "data:image/png;base64,AAEC";
+    state.customEffects.push_back(entry);
+    wasm.config["customEffectId"] = "fx1";
+    Expect(NodeCustomEffectThumbnail(state, wasm) == "data:image/png;base64,AAEC",
+           "without its own, the library entry's picture");
     // The effect page's artwork: a composite's cab slot is tried even when its ref names no kind.
     const auto resource = [](const std::string& type, const std::string& id, const std::string& imageUrl) {
         uiclient::LibraryResource r;
@@ -2718,6 +2741,9 @@ void TestInputModeChoices()
     Expect(StatusNote(Mode::DualMono, caps) ==
                "2 hosted plugins hear both inputs: a plugin cannot be doubled up for dual mono.",
            "shared hosted plugins");
+    Expect(SharedPluginCount(caps) == 2, "the shared plugins mark the trigger");
+    caps.effectiveMode = "stereo";
+    Expect(SharedPluginCount(caps) == 0, "only dual mono shares plugins");
 }
 
 // The effect panel's own picture: only a route the engine hands out is drawn, and Fade reads as

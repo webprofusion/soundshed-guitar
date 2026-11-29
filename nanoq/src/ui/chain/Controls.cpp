@@ -235,6 +235,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         std::string label;
         std::string tooltip;
         bool fallback = false;
+        bool shared = false; // dual mono with hosted plugins that still hear both inputs: a dot
 
         bool operator==(const ModeLook&) const = default;
     };
@@ -243,7 +244,8 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         const auto& caps = mState.inputCapabilities;
         const auto current = currentMode();
         const auto shown = im::Displayed(current, caps);
-        return ModeLook{im::Present(shown, caps).name, im::Tooltip(current, caps), im::FallsBack(shown, caps)};
+        return ModeLook{im::Present(shown, caps).name, im::Tooltip(current, caps), im::FallsBack(shown, caps),
+                        im::SharedPluginCount(caps) > 0};
     };
     auto mode = std::make_shared<IconButton>(mTheme, mIcons, "");
     // .input-mode-trigger: as wide as the IN stack, 14 px tall.
@@ -301,7 +303,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         OpenDropdown(m->Bounds(), std::move(items), 250.0f);
     };
     mLive.Bind(mode, modeLook, [this](IconButton& m, const ModeLook& look) {
-        m.Label(look.label, 10.0f).Ink(look.fallback ? mTheme.Warning() : mTheme.TextSecondary());
+        m.Label(look.label, 10.0f).Ink(look.fallback ? mTheme.Warning() : mTheme.TextSecondary()).Marked(look.shared);
         m.Tooltip(look.tooltip);
     });
 

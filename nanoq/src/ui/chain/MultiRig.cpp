@@ -6,6 +6,7 @@
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "ui/widgets/TextArea.h"
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
@@ -474,7 +475,8 @@ void Shell::SaveMultiRig()
     auto nameBox = el::share(el::basic_input_box{"My Live Mix", font});
     nameBox->set_text(loaded != nullptr ? loaded->name : std::string());
     auto nameElement = el::share(el::input_box(el::hold(nameBox), el::rect{10.0f, 8.0f, 10.0f, 8.0f}));
-    auto descriptionBox = el::share(el::basic_text_box{loaded != nullptr ? loaded->description : std::string(), font});
+    auto descriptionBox = std::make_shared<TextArea>(loaded != nullptr ? loaded->description : std::string(), font,
+                                                     "Optional description…");
     auto descriptionElement =
         VScroll(el::share(el::margin(el::rect{10.0f, 8.0f, 10.0f, 8.0f}, el::hold(descriptionBox))));
 

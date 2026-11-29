@@ -94,6 +94,21 @@ el::view_limits ParamSlider::limits(const el::basic_context&) const
 void ParamSlider::draw(const el::context& ctx)
 {
     NoteDrawn(ctx);
+
+    // Disabled, the whole control fades as one layer, as a disabled range input does.
+    if (mDisabled)
+    {
+        auto group = ctx.canvas.new_group(0.45f);
+        DrawFace(ctx);
+    }
+    else
+    {
+        DrawFace(ctx);
+    }
+}
+
+void ParamSlider::DrawFace(const el::context& ctx)
+{
     auto& cnv = ctx.canvas;
     const auto b = ctx.bounds;
 
@@ -159,6 +174,13 @@ bool ParamSlider::click(const el::context& ctx, el::mouse_button btn)
         return false;
     }
 
+    // Disabled, a press is taken (nothing under it should get it) and does nothing; a drag that
+    // began before it was disabled still ends.
+    if (mDisabled && !(mDragging && !btn.down))
+    {
+        return true;
+    }
+
     if (btn.down)
     {
         if (onEditValue && btn.pos.y < ctx.bounds.top + 20.0f && btn.pos.x >= mValueLeft - 4.0f)
@@ -215,7 +237,7 @@ bool ParamSlider::cursor(const el::context& ctx, el::point, el::cursor_tracking 
 bool ParamSlider::scroll(const el::context& ctx, el::point dir, el::point)
 {
     // A wheel nudges by 2%; the page's own scroller gets it when the slider is not hovered.
-    if (dir.y == 0.0f || !mHover || !ParamKnob::sWheelAdjusts)
+    if (dir.y == 0.0f || !mHover || !ParamKnob::sWheelAdjusts || mDisabled)
     {
         return false;
     }
@@ -233,6 +255,11 @@ bool ParamSlider::scroll(const el::context& ctx, el::point dir, el::point)
 
 bool ParamSlider::key(const el::context& ctx, el::key_info k)
 {
+    if (mDisabled)
+    {
+        return false;
+    }
+
     if (onEditValue && k.key == el::key_code::enter && k.action == el::key_action::press)
     {
         onEditValue();
@@ -265,11 +292,17 @@ AccessInfo ParamSlider::Describe() const
     info.value = mValueText;
     info.position = mValue;
     info.units = mUnits;
+    info.enabled = !mDisabled;
     return info;
 }
 
 bool ParamSlider::SetPosition(double normalised)
 {
+    if (mDisabled)
+    {
+        return false;
+    }
+
     // A step from the keyboard is a whole gesture: previewed and committed at once.
     mValue = std::clamp(normalised, 0.0, 1.0);
 

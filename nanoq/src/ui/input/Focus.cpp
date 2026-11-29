@@ -208,6 +208,18 @@ AccessInfo DescribeTarget(const el::element& element)
     if (const auto* box = dynamic_cast<const el::basic_text_box*>(&element))
     {
         info.value = box->get_utf8();
+
+        // A masked box (an API key) reads out its bullets, not its text.
+        if (box->masked())
+        {
+            info.value.clear();
+
+            for (std::size_t i = 0; i < box->get_text().size(); ++i)
+            {
+                info.value += "\xE2\x80\xA2"; // U+2022
+            }
+        }
+
         info.enabled = box->editable();
     }
 

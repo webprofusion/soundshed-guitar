@@ -12,6 +12,7 @@
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "ui/widgets/Spinner.h"
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
@@ -114,22 +115,47 @@ class PresetCard final : public Pressable
     void draw(const el::context& ctx) override
     {
         NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds.inset(0.0f, mDense ? 3.0f : 4.0f);
+
+        // Loading (.preset-item.loading): the whole card at 75%, a spinner after its name.
+        if (mLoading)
+        {
+            auto group = ctx.canvas.new_group(0.75f);
+            DrawCard(ctx.canvas, ctx.bounds);
+        }
+        else
+        {
+            DrawCard(ctx.canvas, ctx.bounds);
+        }
+    }
+
+    /// Loading, the spinner's turn for now: true when it moved and the card wants drawing.
+    bool Tick()
+    {
+        if (!mLoading)
+        {
+            return false;
+        }
+
+        const double turn = SpinnerTurn(kSpinnerPeriod);
+
+        if (turn == mTurn)
+        {
+            return false;
+        }
+
+        mTurn = turn;
+        return true;
+    }
+
+    void DrawCard(el::canvas& cnv, el::rect bounds)
+    {
+        const auto b = bounds.inset(0.0f, mDense ? 3.0f : 4.0f);
         cnv.fill_style(mActive ? mTheme.AccentTint() : (mHover ? mTheme.Elevated() : mTheme.Card()));
         cnv.fill_round_rect(b, 8.0f);
         cnv.stroke_style(mActive ? mTheme.Accent().opacity(0.7f) : mTheme.Border());
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 8.0f);
         DrawContent(cnv, b);
-
-        // Loading (.preset-item.loading): dimmed, with what it is doing.
-        if (mLoading)
-        {
-            cnv.fill_style(mTheme.Card().opacity(0.6f));
-            cnv.fill_round_rect(b, 8.0f);
-            FillText(cnv, "Loading\xE2\x80\xA6", Font(Weight::SemiBold).size(11.0f), mTheme.Text(), b, HAlign::Centre);
-        }
     }
 
     void DrawContent(el::canvas& cnv, const el::rect& b)
@@ -137,9 +163,18 @@ class PresetCard final : public Pressable
         // The name, and the mixer button at the right.
         const auto nameFont = Font(Weight::SemiBold).size(13.5f);
         const float nameRight = mMixer ? MixerRect(b).left - 8.0f : b.right - 12.0f;
-        FillText(cnv, Ellipsize(cnv, mName, nameFont, nameRight - b.left - 12.0f), nameFont, mTheme.Text(),
-                 el::rect{b.left + 12.0f, b.top + (mDense ? 4.0f : 8.0f), nameRight, b.top + (mDense ? 24.0f : 30.0f)},
-                 HAlign::Left);
+        // Loading, the spinner follows the name, 7 px after it, and the name gives way to it.
+        const float spinnerRoom = mLoading ? 7.0f + kSpinnerSize : 0.0f;
+        const auto name = Ellipsize(cnv, mName, nameFont, nameRight - b.left - 12.0f - spinnerRoom);
+        const el::rect nameRow{b.left + 12.0f, b.top + (mDense ? 4.0f : 8.0f), nameRight,
+                               b.top + (mDense ? 24.0f : 30.0f)};
+        FillText(cnv, name, nameFont, mTheme.Text(), nameRow, HAlign::Left);
+
+        if (mLoading)
+        {
+            const float x = nameRow.left + MeasureTextWidth(name, nameFont) + 7.0f + kSpinnerSize * 0.5f;
+            DrawSpinner(cnv, el::point{x, nameRow.top + nameRow.height() * 0.5f}, SpinnerFor(mTheme), mTurn);
+        }
 
         if (mMixer)
         {
@@ -319,6 +354,21 @@ class PresetCard final : public Pressable
         return StarRect(b, index).inset(-2.0f, mDense ? -3.0f : -6.0f);
     }
 
+    // The loading ring (h3::after): 9 px, 2 px of the primary colour with its top clear, 0.65 s a turn.
+    static constexpr float kSpinnerSize = 9.0f;
+    static constexpr double kSpinnerPeriod = 0.65;
+
+    [[nodiscard]] static SpinnerLook SpinnerFor(const Theme& theme)
+    {
+        SpinnerLook look;
+        look.diameter = kSpinnerSize;
+        look.stroke = 2.0f;
+        look.head = theme.Accent();
+        look.headDegrees = 270.0f;
+        look.period = kSpinnerPeriod;
+        return look;
+    }
+
     const Theme& mTheme;
     Icons& mIcons;
     std::string mName, mSource, mPath;
@@ -328,6 +378,7 @@ class PresetCard final : public Pressable
     bool mActive, mMixer, mInMixer;
     bool mDense = false;
     bool mLoading = false;
+    double mTurn = 0.0;
 };
 
 /// The Setlists fold's bar (.setlist-toggle): the width of the chooser, its name at the left and a
@@ -416,6 +467,8 @@ void Shell::OpenPresetChooser(el::rect anchor)
     }
 
     mChooserSlot = MakeSlot();
+    mChooserActiveCard.reset();
+    mChooserActiveFolder.reset();
     Fill(*mChooserSlot, BuildPresetChooser());
 
     // Under the selector, centred on it, as wide as the web UI's and down to the footer.
@@ -442,6 +495,28 @@ void Shell::OpenPresetChooser(el::rect anchor)
     {
         mInstrumentSubs.push_back(mSession.Client().Subscribe(topic, [this] { RebuildPresetChooser(); }));
     }
+
+    // The preset playing and its folder brought into view once the popover has its size, as the
+    // web's revealActivePresetInChooser does (scrollIntoView, block "nearest").
+    mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
+        if (!alive.lock() || !mChooserOpen)
+        {
+            return;
+        }
+
+        mSession.View().layout();
+
+        for (const auto& weak : {mChooserActiveCard, mChooserActiveFolder})
+        {
+            if (const auto row = weak.lock())
+            {
+                mSession.View().in_context_do(
+                    *row, [](const el::context& ctx) { el::scrollable::find(ctx).scroll_into_view(ctx.bounds); });
+            }
+        }
+
+        mSession.View().refresh();
+    });
 }
 
 void Shell::RebuildPresetChooser()
@@ -855,6 +930,18 @@ Ptr Shell::BuildPresetCard(const PresetSummary& p)
                                      PresetRating(mState, p.id), p.id == mState.activePresetId, multiRig, inMixer);
     card->Dense(ShortChooser(ViewSize(), mWide));
     card->Details(p.tags, p.description).Loading(p.id == mLoadingPresetId);
+
+    if (p.id == mState.activePresetId)
+    {
+        mChooserActiveCard = card;
+    }
+
+    // Its spinner turns while it loads; the card is rebuilt once it plays.
+    if (p.id == mLoadingPresetId)
+    {
+        mLive.Feed(card, [](PresetCard& c) { return c.Tick(); });
+    }
+
     card->onClick = [this, id = p.id] {
         if (id != mState.activePresetId)
         {

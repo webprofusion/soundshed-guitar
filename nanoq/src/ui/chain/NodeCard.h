@@ -557,17 +557,26 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
                 const float w = size.y > 0.0f ? std::clamp(h * size.x / size.y, 24.0f, 64.0f) : h;
                 const el::rect picture{cx - w * 0.5f, r.top - 8.0f, cx + w * 0.5f, r.top - 8.0f + h};
                 {
-                    auto state = cnv.new_state();
-                    cnv.begin_path();
-                    cnv.add_round_rect(picture, 6.0f);
-                    cnv.clip();
-                    DrawImageCovering(cnv, image, picture);
-                    cnv.fill_style(mTheme.Bar().opacity(on ? 0.15f : 0.6f));
-                    cnv.fill_rect(picture);
+                    // At 85%, edge and all, as one layer (.node-layout-thumb); a bypassed card's
+                    // is veiled further.
+                    auto group = cnv.new_group(0.85f);
+                    {
+                        auto state = cnv.new_state();
+                        cnv.begin_path();
+                        cnv.add_round_rect(picture, 6.0f);
+                        cnv.clip();
+                        DrawImageCovering(cnv, image, picture);
+
+                        if (!on)
+                        {
+                            cnv.fill_style(mTheme.Bar().opacity(0.6f));
+                            cnv.fill_rect(picture);
+                        }
+                    }
+                    cnv.stroke_style(el::rgba(255, 255, 255, 31));
+                    cnv.line_width(1.0f);
+                    cnv.stroke_round_rect(picture.inset(0.5f, 0.5f), 6.0f);
                 }
-                cnv.stroke_style(el::rgba(255, 255, 255, 31));
-                cnv.line_width(1.0f);
-                cnv.stroke_round_rect(picture.inset(0.5f, 0.5f), 6.0f);
                 y += 24.0f + 4.0f;
             }
             else

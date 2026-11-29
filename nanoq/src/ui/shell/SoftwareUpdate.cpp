@@ -9,6 +9,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "uiclient/UpdateCheck.h"
 
+#include <cmath>
 #include <cstdio>
 #include <random>
 
@@ -35,6 +36,12 @@ std::string RandomUuid()
                   bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9], bytes[10],
                   bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]);
     return text;
+}
+
+/// The product the update is for: Soundshed Guitar's own editor, or the Nano Q standalone.
+std::string UpdateProductName(const guitarfx::uiclient::ClientState& state)
+{
+    return state.environment.nativeEditor ? "Soundshed Guitar" : "Soundshed Nano Q";
 }
 
 /// The banner's download arrow, 18 px in the info blue.
@@ -80,6 +87,101 @@ class BannerFace final : public el::element
 
   private:
     el::color mInfo;
+};
+
+/// The header's Update chip (.header-update-btn): a 26 px pill in the accent's gradient with a
+/// download arrow and "UPDATE <version>" in white, 10 px, spaced 0.08 em. The compact bar leaves
+/// the version out, as the web's compact density hides it (the dialog says it).
+class UpdateChip final : public Pressable
+{
+  public:
+    UpdateChip(const Theme& theme, Icons& icons, const std::string& product, const std::string& version,
+               bool showVersion)
+        : mTheme(theme), mIcons(icons), mLabel(Upper(showVersion ? "Update " + version : std::string("Update"))),
+          mName(product + " " + version + " is available"), mCompact(!showVersion)
+    {
+    }
+
+    [[nodiscard]] AccessInfo Describe() const override
+    {
+        AccessInfo info = Pressable::Describe();
+        info.role = AccessRole::Button;
+        info.name = mName;
+        return info;
+    }
+
+    [[nodiscard]] std::string TooltipText() const override
+    {
+        return mName;
+    }
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        const float w = FaceWidth(ctx.canvas);
+        return {{w, kHeight}, {w, metrics::Touch() ? metrics::Hit(kHeight) : kHeight}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        NoteDrawn(ctx);
+        auto& cnv = ctx.canvas;
+        const auto b = metrics::Touch() ? metrics::Face(ctx.bounds, FaceWidth(cnv), kHeight) : ctx.bounds;
+        const float radius = b.height() * 0.5f;
+
+        // The accent to its dark shade, top to bottom; hovered, the hover shade to the accent.
+        cycfi::artist::canvas::linear_gradient fill{b.top_left(), b.bottom_left()};
+        fill.add_color_stop(0.0f, mHover ? mTheme.AccentHover() : mTheme.Accent());
+        fill.add_color_stop(1.0f, mHover ? mTheme.Accent() : mTheme.AccentDark());
+        cnv.fill_style(fill);
+        cnv.fill_round_rect(b, radius);
+
+        if (mDown)
+        {
+            cnv.fill_style(el::rgba(0, 0, 0, 40));
+            cnv.fill_round_rect(b, radius);
+        }
+
+        cnv.stroke_style(mTheme.AccentDark());
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), radius);
+
+        const el::color white = el::rgba(255, 255, 255, 255);
+        const float cy = b.top + b.height() * 0.5f;
+        const float x = b.left + PadLeft();
+        mIcons.Draw(cnv, "ui-download", el::rect{x, cy - kIcon * 0.5f, x + kIcon, cy + kIcon * 0.5f}, white);
+        const float textLeft = x + kIcon + kGap;
+        FillTrackedText(cnv, mLabel, LabelFont(), white, el::rect{textLeft, b.top, b.right, b.bottom}, HAlign::Left,
+                        kTracking);
+    }
+
+  private:
+    static constexpr float kHeight = 26.0f, kIcon = 14.0f, kGap = 6.0f, kTracking = 0.08f;
+
+    [[nodiscard]] static el::font_descr LabelFont()
+    {
+        return Font(Weight::SemiBold).size(10.0f);
+    }
+
+    // padding: 0 12px 0 9px; compact, 0 10px 0 8px.
+    [[nodiscard]] float PadLeft() const
+    {
+        return mCompact ? 8.0f : 9.0f;
+    }
+
+    [[nodiscard]] float PadRight() const
+    {
+        return mCompact ? 10.0f : 12.0f;
+    }
+
+    [[nodiscard]] float FaceWidth(el::canvas& cnv) const
+    {
+        return std::ceil(PadLeft() + kIcon + kGap + TrackedWidth(cnv, mLabel, LabelFont(), kTracking) + PadRight());
+    }
+
+    const Theme& mTheme;
+    Icons& mIcons;
+    std::string mLabel, mName;
+    bool mCompact;
 };
 } // namespace
 
@@ -151,8 +253,7 @@ Ptr Shell::BuildUpdateButton()
         return nullptr;
     }
 
-    auto button = std::make_shared<IconButton>(mTheme, mIcons, "ui-download", IconButton::Look::Chip);
-    button->Size(84, 26).IconSize(12).Label("Update", 11.0f).Ink(mTheme.Accent());
+    auto button = std::make_shared<UpdateChip>(mTheme, mIcons, UpdateProductName(mState), mUpdate->version, mWide);
     button->onClick = [this] { OpenUpdateDialog(); };
     return button;
 }
@@ -171,7 +272,7 @@ void Shell::OpenUpdateDialog()
 
     // "Soundshed Guitar X is available. You are running Y." (.update-modal-summary)
     {
-        const std::string product = mState.environment.nativeEditor ? "Soundshed Guitar" : "Soundshed Nano Q";
+        const std::string product = UpdateProductName(mState);
         const std::string current =
             mState.environment.version.empty() ? "an older version" : mState.environment.version;
         auto p = std::make_shared<Paragraph>(
