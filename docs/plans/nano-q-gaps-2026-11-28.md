@@ -1,6 +1,6 @@
 # Nano Q: what the web UI has that Nano Q does not
 
-Status: **inventory, 2026-11-28**, taken at `1c8df5a3` plus the uncommitted Tone3000 Discover work.
+Status: **inventory, 2026-11-28**, taken at `1c8df5a3` plus the uncommitted Tone3000 Discover work; **worked the same day** (sections 2-4 say what was ported and what was ruled out).
 Built from the "left out" notes in [nano-q-parity.md](nano-q-parity.md),
 [nano-q-ui-review-2026-10-29.md](nano-q-ui-review-2026-10-29.md) and
 [nano-q-ui-review-2026-11-27.md](nano-q-ui-review-2026-11-27.md) (all 94 items worked), then
@@ -26,58 +26,66 @@ the tool, Nano Q says it lives in Soundshed Guitar.
 
 ## 2. Features missing from Nano Q
 
-| # | Feature | Web reference | Notes |
-| --- | --- | --- | --- |
-| 1 | **Tone 3000 Discover** | `ts/tone3000Discover.ts`, `tone3000DiscoverModel.ts`, `css/tone3000-discover*.css` | **code.** New and still uncommitted in the web UI. No Nano Q or uiclient code yet |
-| 2 | ~~Offer to download a preset's missing Tone3000 models when it loads~~ **Done 2026-11-28 (uncommitted)** | `ts/presets/missingResources.ts` | uiclient `tone3000::MissingPresetRefs` and `ToneService::CheckMissingModels` (the question once per model per session, a toast for one that cannot be fetched, fetch and import under the old id, then `reloadPresetResources`); Nano Q asks with Download / Not now. A lost model's slot is named from its saved source (`NodeResourceName`). `MissingModelsClientTests` covers it end to end; both answers checked live on an IR. Covers the active preset only: the web also checks Multi-Rig slots, whose presets Nano Q's client does not hold |
-| 3 | Effects mode of the performance pads (experimental) | `ts/performancePads.ts` (`mode: "effects"`, `toggleEffectPad`) | Nano Q's pads have the setlist mode only |
-| 4 | Press and hold on a pad's save button | `ts/setlistPads` | Nano Q uses a tap and asks before it replaces |
-| 5 | Pickup Match: the global "My Guitars" tab, the input levelling Pickup Match tab, and the control-bar indicator | `ts/pickupMatchGlobal.ts`, `settings/inputCalibration.ts` | All behind the `pickupMatch` flag. The Pickup Match effect node itself is ported |
-| 6 | Find on Tone3000 for a library entry (content-hash lookup) | resource browser Library tab | Folder files do get the lookup |
-| 7 | Tag filter chips in Settings > Library | `ui-components/panels/settings-library.html` | The resource browser has them |
-| 8 | Tone 3000 tab: models filtered by architecture | `ts/tone3000Browser.ts` | |
-| 9 | Setlists ... menu: Export and Exit archive session | `ts/presets/setlists.ts` | uiclient has no archive session state |
-| 10 | Floating, draggable Jam player | `jam-floating-player-root.html` | Nano Q docks it |
-| 11 | Jam player and Scale explorer web views off Windows | `src/WebView.h` is WebView2 only | On macOS, iOS and Linux both open in the browser |
-| 12 | Plugin hosting in Nano Q's own builds | `JuceHostedPluginEffect` | Plugins work only when Nano Q is the native editor inside Soundshed Guitar (JUCE engine). In Nano Q's CLAP, VST3, AU and standalone builds the Plugin Host block does nothing |
-| 13 | Standalone device page: MIDI output choice and a dropout count | `settings-audio-midi.html` | clap-wrapper does not expose them. Channels and Control Panel were added later (item 52) |
-| 14 | Looper overdub alignment with the device's round-trip latency | `ts/looper` | Nano Q standalone: its host reports no latency |
-| 15 | Two Blend extras: per-model value inputs, and mappings guessed from model names | `ts/blendUtils.ts` | |
+Worked on 2026-11-28 (uncommitted): each row was checked against the code, then ported, or ruled
+out with the reason given.
+
+| # | Feature | Outcome |
+| --- | --- | --- |
+| 1 | Tone 3000 Discover and tone pages (`ts/tone3000Discover.ts`, `tone3000TonePage.ts`) | **Done.** Discover \| Search \| Favourites in Tones > Tone 3000: the hot-list carousel (8 s, held on hover or focus, still under reduced motion), the hot list, "Something different", Creators, and stacked tone pages that replace the Details dialog. uiclient `Tone3000Discover.cpp`, `ToneServiceDiscover.cpp`; Nano Q `library/TonesDiscover.cpp`, `TonesTonePage.cpp`. Kept in memory for an hour, not across a restart. "Import & create blend" stays in Soundshed Guitar |
+| 2 | Offer to download a preset's missing Tone3000 models | **Done** (0cedf895). Active preset only: the web also checks Multi-Rig slots, whose presets Nano Q's client does not hold |
+| 3 | Effects mode of the performance pads | **Done.** `performance/EffectPadsView.cpp`, uiclient `PerformancePads.cpp`; same settings JSON as the web |
+| 4 | Press and hold on a pad's save button | **Done.** 500 ms, mouse and touch; a short press loads the pad and says "Hold to assign". S and the pad menu stay the keyboard paths |
+| 5 | Pickup Match: the input flyout's tab, My Guitars, the indicator | **Done.** `settings/PickupMatchTab.cpp`, uiclient `PickupMatch.cpp`; the indicator sits beside the IN label, as on the web |
+| 6 | Find on Tone3000 for a library entry | **Done.** The Library details panel's button, uiclient `FolderToneLookup::LookUpEntry` |
+| 7 | Tag filter chips in Settings > Library | **Done.** Tags now split on `, ; / \|` everywhere, as the web's |
+| 8 | Tone 3000 models filtered by architecture | **Done** (resource browser's Tone 3000 tab). "Any Architecture" still walks the default listing and A2 |
+| 9 | Preset menu: Export and Exit archive session | **Done**, and a dropped `.soundshed.presets` offers the temporary session as the web does |
+| 10 | Floating, draggable Jam player | **Not done, on purpose.** The video is a native WebView2 window above everything Elements draws: floating over every page it would hide menus, toasts and dialogs, and drag out of step with the frame. Needs composition hosting, which QPlug's window host lacks. The docked player and the Show/Stop bar stay |
+| 11 | Jam player and Scale explorer web views off Windows | **Not done: can't be built or tested here.** `src/WebView.h` is the seam (WKWebView on macOS/iOS, WebKitGTK or a separate window on Linux, android.webkit via JNI) |
+| 12 | Plugin hosting in Nano Q's own builds | **Not done: a project of its own** (VST3 ~2-3k lines, CLAP ~1.5k, plus a shared base out of `JuceHostedPluginEffect`). The VST3 SDK's hosting code and the CLAP headers are already fetched |
+| 13 | Standalone device page: MIDI output and dropouts | **Done.** RtMidiOut opened by name (`soundshedMidiOutput`), fed through `MidiOutQueue.h`; dropouts counted by `patches/clap-wrapper-stream-xruns.patch` |
+| 14 | Looper overdub alignment with the round trip | **Done.** `Engine::GetDeviceLatencySamples`, guarded by `DeviceLatency.h`. ASIO reports a real figure; WASAPI reports 0 (RtAudio asks before Initialize) |
+| 15 | Blend extras | **Not applicable.** The value inputs are the blend editor's (kept in Soundshed Guitar). Name-guessed mappings appear in a node panel only for legacy blends, where the engine never guesses, so copying them would copy a web bug |
 
 ## 3. Smaller differences inside ported features
 
-- **Custom layouts:**
-  - background opacity (Artist has no image alpha);
-  - layout fonts (Nano Q has no arbitrary fonts);
-  - WebP renditions;
-  - the chain-card avatar;
-  - `visibleWhen` on a layout's own controls;
-  - artwork from an exposed resource;
-  - in backdrop layouts, the tabs and slots stay above the layout, and the default controls aren't drawn over the backdrop.
-- **Effect panel background:** the effect card's frame does not step aside as it does on the web. The Fade slider stays live when no picture is set.
-- **Signal flow:** the wrap route between lines does not light.
-- **IR alignment:** no typed offset and no arrow-key nudges.
-- **Preset chooser:**
-  - no spinner on the card that is loading;
-  - it does not scroll the playing preset into view;
-  - the short window's tag chips scroll instead of wrapping.
-- **Save dialog:** the description box has no placeholder.
-- **Input mode:** no dot before the name while hosted plugins are shared.
-- **Input levelling:** the description is a single-line field.
-- **Tone3000 key field:** not masked (Elements has no password input).
-- **Software update:** no version chip in the header.
-- **Plugin Host:** no spinner beside "Loading plugin..." (the text says it).
-- **Practice Tool:** no drag-over highlight on the waveform.
-- **Compact density:** the 16 px row gap is not used.
-- **Folder tab:** the list is not virtualised.
+All worked 2026-11-28 (uncommitted) unless marked.
+
+- **Custom layouts:** background opacity (Artist does have group opacity), layout fonts (shipped
+  faces, or a system family DirectWrite finds, else Inter), WebP renditions (Nano Q reads the copies
+  the web UI made), the chain-card avatar, effect-page artwork from exposed resources, and backdrop
+  layouts (the model slot in the rows, `defaultControlsMainOnly`, `defaultControlsPanels: false`,
+  the web's spacing): **done**. `visibleWhen` on a layout's own controls: **not a gap** (the web
+  doesn't apply it either).
+- **Effect panel background:** the Fade slider is disabled with no picture: **done**. The card's
+  frame already steps aside (`EffectBackdrop`); not yet looked at on Eleven and Studio 1973.
+- **Signal flow:** the wrap route lights with the signal: **done**.
+- **IR alignment:** typed offset and arrow nudges were **already there**.
+- **Preset chooser:** spinner on the loading card and the playing preset scrolled into view:
+  **done**. Tag chips scroll in a short window on the web too: **not a gap**.
+- **Save dialogs:** description placeholders: **done**. **Input levelling:** a three-row
+  description, 200 characters: **done**.
+- **Input mode:** the dot while hosted plugins are shared: **done**.
+- **Tone3000 key field:** masked, by `patches/elements-text-box-mask.patch`: **done**. Text being
+  composed by an input method still shows.
+- **Software update:** the version chip: **done**.
+- **Plugin Host:** the spinner beside "Loading plugin…": **done**, not seen live (no Plugin Host in
+  Nano Q's own build).
+- **Practice Tool:** drag-over highlight: **done** (no 0.15 s fade).
+- **Compact density:** the 16 px row gap was **already there** (1b27001b).
+- **Folder tab:** virtualised (`widgets/VirtualList.h`): **done**.
 
 ## 4. Platform and accessibility gaps
 
-- No NSAccessibility or UIAccessibility bridge (macOS, iOS) and no TalkBack (Android).
-- Screen-reader detection and reduced motion on macOS, iOS and Linux have never been compiled.
-- Reduced motion is not read on GTK or Android.
-- Plots have no keyboard control (EQ handles, multiband crossovers).
-- UIA RangeValue is 0-100, not in the parameter's units.
+- Plots have keyboard control (EQ handles, multiband crossovers: `[` `]` between handles, arrows,
+  Shift, Page keys, Home/End, Delete): **done**. The web has none, so Nano Q is ahead here.
+- UIA RangeValue reports the parameter's units, and SetValue takes them: **done**
+  (uiclient `ParamUnits`). Sliders without a parameter (Practice Tool, Looper, Metronome,
+  Settings) still report 0-100.
+- **Not done: can't be built or tested here.** No NSAccessibility or UIAccessibility bridge
+  (macOS, iOS), no TalkBack (Android), and no AT-SPI (Linux) either; screen-reader detection and
+  reduced motion on macOS, iOS and Linux have never been compiled; reduced motion is not read on
+  Linux or Android. A macOS and an Ubuntu CI job building nanoq would at least compile them.
 
 ## 5. Where Nano Q is ahead (don't copy the web)
 
