@@ -4,7 +4,7 @@
 // the layout's own size, scaled as one piece, with its backgrounds, rectangles, controls and text
 // placed in design pixels from its top-left corner. Which layout, how big, and the arithmetic of
 // its colours and image knobs are the shared client's (core/src/uiclient/EffectLayouts.h); this
-// is the drawing and the gestures. Designing layouts stays in Soundshed Guitar.
+// is the drawing and the gestures. The layout editor (LayoutEditor*.cpp) draws its draft with it.
 
 #include "ui/Drawn.h"
 #include "ui/input/Focus.h"
@@ -194,6 +194,9 @@ struct LayoutViewParts
     Ptr element;     // drawn size: the layout's at `scale`
     el::extent size; // that size
     std::vector<std::shared_ptr<LayoutControlView>> controls;
+    /// Where each control and slot row was put, in the layout's own pixels, by its paramKey; one
+    /// the effect cannot draw (a parameter it no longer has) is not here. The layout editor's.
+    std::map<std::string, el::rect> placed;
 };
 
 struct LayoutViewInput

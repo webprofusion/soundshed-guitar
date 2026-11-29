@@ -503,6 +503,17 @@ bool ShiftHeld()
 #endif
 }
 
+bool ControlHeld()
+{
+#ifdef _WIN32
+    return (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+#elif defined(__APPLE__)
+    return (gKeyModifiers & (el::mod_command | el::mod_action)) != 0;
+#else
+    return (gKeyModifiers & (el::mod_control | el::mod_action)) != 0;
+#endif
+}
+
 bool FocusInView(el::view& view, el::element& element)
 {
     auto& layers = view.content();

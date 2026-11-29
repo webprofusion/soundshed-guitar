@@ -149,6 +149,8 @@ struct LayoutSelection
 
 /// The rules without the one with `ruleId` (removeLayoutPreference).
 [[nodiscard]] nlohmann::json RulesWithoutLayoutPreference(const nlohmann::json& appSettings, const std::string& ruleId);
+/// The rules without any that choose `layoutId`: what is left once that layout is deleted.
+[[nodiscard]] nlohmann::json RulesWithoutLayout(const nlohmann::json& appSettings, const std::string& layoutId);
 
 /// The rules for a node's lookup keys, in the order they were made (getLayoutPreferenceRulesForKeys).
 [[nodiscard]] std::vector<LayoutPreferenceRule> LayoutRulesForKeys(const nlohmann::json& appSettings,

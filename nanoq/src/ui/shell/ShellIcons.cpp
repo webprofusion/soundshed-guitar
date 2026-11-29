@@ -212,5 +212,15 @@ void AddShellIcons(Icons& icons)
         "ui-wrap",
         Svg("0 0 16 16", 1.5f,
             R"(<path d="M2 3.5h12M2 8h9.25a2.25 2.25 0 0 1 0 4.5H7.5M9.25 10.75 7.5 12.5l1.75 1.75M2 12.5h3"/>)"));
+
+    // The layout designer's own (LayoutEditor.cpp): its grid, zoom and a colour's swatch.
+    icons.Add("le-grid",
+              Svg("0 0 16 16", 1.3f,
+                  R"(<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M6 2v12M10 2v12M2 6h12M2 10h12"/>)"));
+    icons.Add("le-zoom-in",
+              Svg("0 0 16 16", 1.5f, R"(<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14M5 7h4M7 5v4"/>)"));
+    icons.Add("le-zoom-out",
+              Svg("0 0 16 16", 1.5f, R"(<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14M5 7h4"/>)"));
+    icons.Add("le-swatch", R"(<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>)");
 }
 } // namespace nanoq::ui

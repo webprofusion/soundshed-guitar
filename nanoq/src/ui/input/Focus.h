@@ -337,6 +337,8 @@ void FocusTargetUnder(el::view& view, el::element& root, const FocusTarget& targ
 /// Whether Shift is held now, for a wheel turn (Elements tells a scroll no modifiers): the
 /// keyboard's own state where the platform gives it, else the last key event's.
 [[nodiscard]] bool ShiftHeld();
+/// Whether Ctrl (Cmd on a Mac) is held now, as ShiftHeld: a wheel turned with it zooms.
+[[nodiscard]] bool ControlHeld();
 /// Notes the modifiers of a key event, for ShiftHeld where the platform cannot be asked.
 void NoteKeyModifiers(int modifiers);
 

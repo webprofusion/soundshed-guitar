@@ -13,18 +13,8 @@ namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
 
-Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout& layout, float width,
-                             float availableHeight, Ptr defaultControls, el::extent controlsSize, float& height,
-                             float controlsFit)
+LayoutActions Shell::LayoutActionsFor(const std::string& nodeId)
 {
-    // The pictures' list is asked for the first time a layout draws, as the web UI asks; the
-    // pictures themselves are read from their files as they are drawn.
-    mSession.Client().RequestLayoutImages();
-
-    const auto fit =
-        ComputeLayoutScale(layout.dimensions.width, layout.dimensions.height, width, availableHeight, layout.scaling);
-    const std::string nodeId = node.id;
-
     LayoutActions actions;
     actions.setParam = [this, nodeId](const EffectParamInfo& param, double value) {
         mSession.Commands().SetNodeParam(nodeId, param.key, value);
@@ -64,19 +54,16 @@ Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout
             mSession.Commands().SetNodeBypassed(nodeId, n->enabled);
         }
     };
+    return actions;
+}
 
-    LayoutViewInput input;
-    input.layout = &layout;
-    input.node = &node;
-    input.type = mState.FindEffectType(node.type);
-    input.scale = fit.scale;
-    input.defaultControls = std::move(defaultControls);
-    input.defaultControlsSize = controlsSize;
-    input.defaultControlsFit = controlsFit;
+std::function<Ptr(const LayoutResourceSlot&, const std::string&, float)> Shell::LayoutSlotRows(
+    const guitarfx::GraphNode& node)
+{
     // A model or IR slot the layout places is the editor's own slot row, put where the layout
     // says: the effect's slots by index ("__resource__:primary:<index>"), two for the IR Cabinet,
     // or a composite's or Custom Effect's by the slot's id ("__resource__:<id>:<index>").
-    input.resourceSlot = [this, &node](const LayoutResourceSlot& slot, const std::string& label, float) -> Ptr {
+    return [this, &node](const LayoutResourceSlot& slot, const std::string& label, float) -> Ptr {
         const auto* type = mState.FindEffectType(node.type);
 
         for (const auto& exposed : NodeExposedResources(mState, node))
@@ -114,6 +101,32 @@ Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout
         return BuildResourceSlot(node, rt, cab ? slot.resourceIndex : -1, label.empty() ? fallback : label,
                                  cab && slot.resourceIndex == 1);
     };
+}
+
+Ptr Shell::BuildEffectLayout(const guitarfx::GraphNode& node, const EffectLayout& layout, float width,
+                             float availableHeight, Ptr defaultControls, el::extent controlsSize, float& height,
+                             float controlsFit)
+{
+    // The pictures' list is asked for the first time a layout draws, as the web UI asks; the
+    // pictures themselves are read from their files as they are drawn.
+    mSession.Client().RequestLayoutImages();
+
+    const auto fit =
+        ComputeLayoutScale(layout.dimensions.width, layout.dimensions.height, width, availableHeight, layout.scaling);
+    const std::string nodeId = node.id;
+    const auto actions = LayoutActionsFor(nodeId);
+
+    LayoutViewInput input;
+    input.layout = &layout;
+    input.node = &node;
+    input.type = mState.FindEffectType(node.type);
+    input.scale = fit.scale;
+    input.defaultControls = std::move(defaultControls);
+    input.defaultControlsSize = controlsSize;
+    input.defaultControlsFit = controlsFit;
+    // A model or IR slot the layout places is the editor's own slot row, put where the layout
+    // says (LayoutSlotRows).
+    input.resourceSlot = LayoutSlotRows(node);
 
     auto parts = BuildLayoutView(mTheme, *mLayoutImages, input, actions);
 

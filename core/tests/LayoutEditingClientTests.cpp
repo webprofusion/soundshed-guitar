@@ -1,0 +1,321 @@
+/**
+ * LayoutEditingClientTests.cpp - The layout designer's edits on a layout's JSON
+ * (core/src/uiclient/LayoutEditing.h), checked against the web designer's rules: a new layout's
+ * grid of knobs, copies' names, the requirements a save stamps, element moves kept on the canvas,
+ * the undo history's coalescing, and the client keeping each layout's own JSON and the engine's
+ * answers to a save and an image pick.
+ */
+
+#include "uiclient/EffectLayouts.h"
+#include "uiclient/LayoutEditing.h"
+#include "uiclient/UiClient.h"
+#include "uiclient/UiCommands.h"
+
+#include <cmath>
+#include <iostream>
+#include <string>
+
+namespace ui = guitarfx::uiclient;
+namespace le = guitarfx::uiclient::layout_edit;
+using json = nlohmann::json;
+
+namespace
+{
+int gFailures = 0;
+
+void Expect(bool condition, const std::string& what)
+{
+    if (!condition)
+    {
+        std::cerr << "FAIL: " << what << std::endl;
+        ++gFailures;
+    }
+}
+
+ui::EffectParamInfo Param(const std::string& key, const std::string& unit = {})
+{
+    ui::EffectParamInfo p;
+    p.key = key;
+    p.name = key;
+    p.unit = unit;
+    return p;
+}
+
+void TestNewLayout()
+{
+    std::vector<ui::EffectParamInfo> params;
+
+    for (int i = 0; i < 9; ++i)
+    {
+        params.push_back(Param("p" + std::to_string(i), i == 8 ? "toggle" : ""));
+    }
+
+    const auto layout = le::NewLayout("Fuzz", "", "Fuzz", params, "2026-11-29T00:00:00.000Z");
+    Expect(layout["controls"].size() == 9, "a control per parameter");
+    Expect(layout["controls"][0]["position"]["x"] == 40 && layout["controls"][0]["position"]["y"] == 64,
+           "the first at 40,60 snapped to the grid");
+    Expect(layout["controls"][5]["position"]["x"] == 120 && layout["controls"][5]["position"]["y"] == 144,
+           "four to a row, 80 apart");
+    Expect(layout["controls"][8]["type"] == "toggle" && layout["controls"][0]["type"] == "knob",
+           "a toggle for an on/off parameter");
+    // Three rows: 60 + 240 + 40 = 340, rounded to the grid as Math.round does: 344.
+    Expect(layout["dimensions"]["height"] == 344, "the canvas tall enough for the rows");
+    Expect(!layout.contains("blendId"), "no blend id for a plain effect");
+    Expect(le::NewLayout("Fuzz", "", "Fuzz", {}, "")["dimensions"]["height"] == 280, "never shorter than 280");
+
+    const auto parsed = ui::ParseEffectLayout(layout);
+    Expect(parsed.controls.size() == 9 && parsed.dimensions.width == 400, "the renderer reads a new layout");
+}
+
+void TestCopyNames()
+{
+    const json layout = {{"layoutId", "a"}, {"name", "Amp"}, {"modifiedAt", "x"}, {"createdAt", "old"}};
+    auto copy = le::CopyOfLayout(layout, {"Amp"}, "now");
+    Expect(copy["name"] == "Amp (copy)" && copy["layoutId"] != "a", "a copy is named and has its own id");
+    Expect(!copy.contains("modifiedAt") && copy["createdAt"] == "now", "a copy is new");
+
+    copy = le::CopyOfLayout(layout, {"Amp", "Amp (copy)"}, "now");
+    Expect(copy["name"] == "Amp (copy 2)", "the next free copy number");
+
+    copy = le::CopyOfLayout(json{{"name", "Amp (copy 2)"}}, {"Amp (copy)", "Amp (copy 2)"}, "now");
+    Expect(copy["name"] == "Amp (copy 3)", "a copy of a copy does not stack the suffix");
+
+    copy = le::CopyOfLayout(json{{"name", "Mix (copy) of mine"}}, {}, "now");
+    Expect(copy["name"] == "Mix (copy) of mine (copy)", "only a trailing copy suffix is taken off");
+}
+
+void TestRequirements()
+{
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("drive")}, "");
+    le::StampRequirements(layout);
+    Expect(layout["version"] == 1 && !layout.contains("requires"), "a plain layout is version 1");
+
+    layout["dimensions"]["width"] = 1200;
+    layout["controls"][0]["style"]["knobDiameter"] = 60;
+    layout["controls"][0]["style"]["knobImage"] = {{"imageId", "img"}, {"mode", "rotate"}};
+    layout["controlLabelFontSize"] = 12;
+    le::StampRequirements(layout);
+    Expect(layout["version"] == 2, "newer features make it version 2");
+    Expect(layout["requires"] == json::array({"large-canvas", "text-style", "control-size", "knob-image"}),
+           "the requirements in the web's order");
+    Expect(layout["controls"][0]["style"]["knobStyle"] == "custom" &&
+               layout["controls"][0]["style"]["knobImageId"] == "img",
+           "a turning knob face falls back to a custom knob for older apps");
+
+    layout["controls"][0]["style"]["knobImage"] = {{"imageId", "img"}, {"mode", "filmstrip"}, {"frames", 64}};
+    le::StampRequirements(layout);
+    Expect(layout["controls"][0]["style"]["knobStyle"] == "default" &&
+               !layout["controls"][0]["style"].contains("knobImageId"),
+           "a filmstrip falls back to the default knob");
+
+    json backdrop = {{"useDefaultControls", true}, {"defaultControlsMainOnly", true}};
+    Expect(le::Requirements(backdrop) == std::vector<std::string>{"default-controls-style"},
+           "a backdrop's standard controls style");
+    backdrop["defaultControlsMainOnly"] = false;
+    Expect(le::Requirements(backdrop).empty(), "a plain backdrop needs nothing new");
+}
+
+void TestElements()
+{
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("drive"), Param("level")}, "");
+    const auto label = le::AddLabel(layout, {101, 13});
+    Expect(label.kind == le::Kind::Label && le::Find(layout, label) != nullptr, "a label is added");
+    Expect(le::PositionOf(layout, label)->x == 104 && le::PositionOf(layout, label)->y == 16, "snapped to the grid");
+
+    const auto overlay = le::AddOverlay(layout, {120, 90});
+    Expect(le::SizeOf(layout, overlay)->width == 160, "a rectangle is 160 wide");
+    Expect(le::SetPosition(layout, overlay, 1000, -5) && le::PositionOf(layout, overlay)->x == 240 &&
+               le::PositionOf(layout, overlay)->y == 0,
+           "a rectangle stays wholly on the canvas");
+    Expect(le::SetSize(layout, overlay, 4, 1000) && le::SizeOf(layout, overlay)->width == le::kMinOverlaySize,
+           "a rectangle no smaller than the minimum");
+
+    Expect(le::AddColourBackground(layout).layer == 0 && le::AddColourBackground(layout).layer == 1 &&
+               le::AddColourBackground(layout).Empty(),
+           "two background layers, no more");
+    Expect(le::Restack(layout, le::Ref::Background(0), +1) && le::Find(layout, le::Ref::Background(1)) != nullptr,
+           "backgrounds swap layers");
+    Expect(le::SetImageBackground(layout, 1, "img").layer == 1 &&
+               (*le::Find(layout, le::Ref::Background(1)))["type"] == "image",
+           "a picture replaces a layer");
+
+    const auto order = le::Elements(layout);
+    Expect(order.size() == 6 && order.front().kind == le::Kind::Background && order.back() == label,
+           "the layers list goes bottom up");
+
+    Expect(le::AddParamControl(layout, Param("drive"), {0, 0}).Empty(), "a parameter is placed once");
+    Expect(le::Remove(layout, le::Ref::Control("drive")) && le::Find(layout, le::Ref::Control("drive")) == nullptr,
+           "a control is removed");
+    Expect(!le::AddParamControl(layout, Param("drive"), {0, 0}).Empty(), "and can be placed again");
+
+    const auto clip = le::CopyElement(layout, label);
+    const auto pasted = le::Paste(layout, clip, 16, 16);
+    Expect(!pasted.Empty() && !(pasted == label) && le::PositionOf(layout, pasted)->x == 120,
+           "a pasted label is new and offset");
+    Expect(le::Paste(layout, le::CopyElement(layout, le::Ref::Control("level")), 8, 8).Empty(),
+           "a control's copy needs its parameter free");
+    Expect(le::CopyElement(layout, le::Ref::Background(0)).is_null(), "a background is not copied");
+
+    Expect(le::Restack(layout, label, +1) && layout["textLabels"][1]["id"] == label.id, "a label moves up the stack");
+    Expect(!le::Restack(layout, label, +1), "not past the top");
+}
+
+void TestResources()
+{
+    ui::EffectTypeInfo amp;
+    amp.type = "NAM";
+    amp.requiresResource = true;
+    amp.resourceType = "nam";
+    auto slots = le::ResourceCandidates(&amp, {});
+    Expect(slots.size() == 1 && slots[0].controlKey == "__resource__:primary:0" && slots[0].displayName == "Model",
+           "an amp's own model slot");
+
+    ui::ExposedResourceInfo cab;
+    cab.resourceId = "cabA";
+    cab.displayName = "Cab A";
+    cab.resourceType = "ir";
+    cab.resourceIndex = 1;
+    slots = le::ResourceCandidates(&amp, {cab});
+    Expect(slots.size() == 1 && slots[0].controlKey == "__resource__:cabA:1", "an exposed slot instead");
+
+    json layout = le::NewLayout("NAM", "", "Amp", {}, "");
+    const auto ref = le::AddResourceControl(layout, slots[0], {40, 40});
+    const auto* control = le::Find(layout, ref);
+    Expect(control != nullptr && (*control)["bindingType"] == "resource" && (*control)["exposedResourceId"] == "cabA",
+           "a slot control names its slot");
+    Expect(le::NameOf(layout, ref, &amp).kind == "Slot" && le::NameOf(layout, ref, &amp).name == "Cab A",
+           "a slot is listed by its name");
+    Expect(le::SetSize(layout, ref, 30, 99) && le::SizeOf(layout, ref)->width == 60 &&
+               le::SizeOf(layout, ref)->height == 36,
+           "a slot's width changes, its height does not");
+}
+
+void TestFreeSpot()
+{
+    json layout = le::NewLayout("Fuzz", "", "Fuzz", {}, "");
+    const auto first = le::FreeSpot(layout, 48, 48, {});
+    Expect(first.x == 16 && first.y == 16, "the top left after a margin");
+    const auto next = le::FreeSpot(layout, 48, 48, {{16, 16, 48, 48}});
+    Expect(next.y == 16 && next.x >= 72, "beside what is there");
+    const auto full = le::FreeSpot(layout, 48, 48, {{0, 0, 400, 280}});
+    Expect(full.x == 176 && full.y == 120, "the centre when nothing is free");
+}
+
+void TestHistory()
+{
+    le::EditHistory history;
+    json layout = {{"name", "a"}};
+    history.Record(layout, "name", 0.0);
+    layout["name"] = "ab";
+    history.Record(layout, "name", 0.5);
+    layout["name"] = "abc";
+    Expect(history.UndoCount() == 1, "typing in one field is one step");
+    Expect(history.Undo(layout) && layout["name"] == "a", "undo goes back to before the typing");
+    Expect(history.Redo(layout) && layout["name"] == "abc", "redo comes back");
+
+    history.Record(layout, "name", 10.0);
+    Expect(history.RedoCount() == 0, "a new edit drops the redo steps");
+    history.Break();
+    history.Record(layout, "name", 10.2);
+    Expect(history.UndoCount() == 3, "a break starts a new step");
+
+    for (int i = 0; i < 80; ++i)
+    {
+        history.Record(layout, {}, 20.0 + i);
+    }
+
+    Expect(history.UndoCount() == le::EditHistory::kMaxSteps, "at most fifty steps");
+}
+
+void TestNormalize()
+{
+    json layout = {{"dimensions", {{"width", 50}, {"height", 9000}}},
+                   {"backgrounds", json::array({{{"layerIndex", 3}}, {{"layerIndex", 3}}, {{"layerIndex", 4}}})},
+                   {"textLabels", json::array({{{"text", "x"}}})}};
+    le::Normalize(layout);
+    Expect(layout["dimensions"]["width"] == le::kMinWidth && layout["dimensions"]["height"] == le::kMaxHeight,
+           "the canvas within its limits");
+    Expect(layout["backgrounds"].size() == 2 && layout["backgrounds"][1]["layerIndex"] == 1,
+           "each background its own layer");
+    Expect(!layout["textLabels"][0].value("id", std::string()).empty(), "a label gets an id");
+    Expect(layout["controls"].is_array() && layout["overlays"].is_array(), "the lists are arrays");
+}
+
+void TestClientReplies()
+{
+    std::vector<std::string> sent;
+    ui::UiClient client([&sent](const std::string& message) { sent.push_back(message); });
+    int notified = 0;
+    auto subscription = client.Subscribe(ui::Topic::EffectLayouts, [&notified] { ++notified; });
+
+    const json layout = {{"layoutId", "L1"}, {"name", "Mine"}, {"futureField", {{"keep", true}}}};
+    const json library = {{"byEffectType", {{"Fuzz", json::array({{{"layoutId", "L1"}, {"layout", layout}}})}}}};
+    client.Enqueue(json{{"type", "layoutLibraryLoaded"}, {"layoutLibrary", library}}.dump());
+    client.DrainPending();
+    const auto& state = client.State().layouts;
+    Expect(state.rawLayouts.count("L1") == 1 && state.rawLayouts.at("L1")["futureField"]["keep"] == true,
+           "a layout's own JSON is kept whole");
+
+    client.Enqueue(json{{"type", "layoutSaveFailed"}, {"layoutId", "L1"}, {"message", "disk full"}}.dump());
+    client.DrainPending();
+    Expect(state.lastSave.serial == 1 && !state.lastSave.ok && state.lastSave.message == "disk full",
+           "a failed save is told");
+    client.Enqueue(json{{"type", "layoutSaved"}, {"layoutId", "L1"}}.dump());
+    client.DrainPending();
+    Expect(state.lastSave.serial == 2 && state.lastSave.ok, "a save is told");
+
+    client.Enqueue(json{{"type", "layoutImageSelected"},
+                        {"imageId", "img1"},
+                        {"url", "https://x/img1.png"},
+                        {"purpose", "background"},
+                        {"layerIndex", 1}}
+                       .dump());
+    client.DrainPending();
+    Expect(state.lastImagePick.serial == 1 && state.lastImagePick.imageId == "img1" &&
+               state.lastImagePick.layerIndex == 1 && state.images.count("img1") == 1,
+           "a picked image is drawn at once");
+
+    client.Enqueue(json{{"type", "layoutImageSelected"}, {"imageId", "img2"}, {"pickerId", "web"}}.dump());
+    client.DrainPending();
+    Expect(state.lastImagePick.serial == 1, "another picker's image is not this editor's");
+    Expect(notified == 4, "each answer notifies");
+
+    sent.clear();
+    ui::UiCommands commands(client);
+    commands.SaveEffectLayout("Fuzz", "", "L1", layout);
+    commands.DeleteEffectLayout("Fuzz", "", "L1");
+    commands.BrowseLayoutImage("L1", "background", 1);
+    Expect(sent.size() == 3, "the editor's three requests");
+
+    if (sent.size() == 3)
+    {
+        const auto save = json::parse(sent[0]);
+        Expect(save["type"] == "saveEffectLayout" && save["layout"]["futureField"]["keep"] == true,
+               "a save sends the whole layout");
+        Expect(json::parse(sent[1])["type"] == "deleteLayout", "a delete");
+        Expect(json::parse(sent[2])["layerIndex"] == 1, "an image pick names its layer");
+    }
+}
+} // namespace
+
+int main()
+{
+    TestNewLayout();
+    TestCopyNames();
+    TestRequirements();
+    TestElements();
+    TestResources();
+    TestFreeSpot();
+    TestHistory();
+    TestNormalize();
+    TestClientReplies();
+
+    if (gFailures != 0)
+    {
+        std::cerr << gFailures << " failure(s)" << std::endl;
+        return 1;
+    }
+
+    std::cout << "LayoutEditingClientTests passed" << std::endl;
+    return 0;
+}

@@ -135,6 +135,7 @@ set(TEST_SOURCES
     PresetManagementWorkflowTests.cpp
     UiClientTests.cpp
     UiClientLayoutTests.cpp
+    LayoutEditingClientTests.cpp
     PresetStorageTests.cpp
     PresetSummaryCacheTests.cpp
     PresetVoicePoolTests.cpp
@@ -354,6 +355,8 @@ target_link_libraries(PickupMatchClientTests PRIVATE SoundshedUiClient)
 # Custom effect layouts as the native UIs read them, checked against the web UI's own fixtures.
 target_link_libraries(UiClientLayoutTests PRIVATE SoundshedUiClient)
 target_compile_definitions(UiClientLayoutTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")
+# The layout designer's edits on a layout's JSON (uiclient/LayoutEditing.h), as the web designer's.
+target_link_libraries(LayoutEditingClientTests PRIVATE SoundshedUiClient)
 # The splitter's routing line as Nano Q words it (uiclient/SplitRouting.h), against splitBranches.ts.
 target_link_libraries(SplitterRoutingTests PRIVATE SoundshedUiClient)
 # The tone sharing links and installed-item lookups the native UIs share (uiclient/ToneSharing.h).

@@ -776,6 +776,7 @@ LayoutViewParts BuildLayoutView(const Theme& theme, LayoutImages& images, const 
                 if (auto row = input.resourceSlot(*slot, label, width))
                 {
                     placed->Add(row, el::rect{x, y, x + width, y + 26.0f});
+                    parts.placed[control.paramKey] = el::rect{x, y, x + width, y + 26.0f};
                 }
 
                 continue;
@@ -794,6 +795,7 @@ LayoutViewParts BuildLayoutView(const Theme& theme, LayoutImages& images, const 
             const auto size = view->Size();
             placed->Add(view, el::rect{x, y, x + size.x, y + size.y});
             parts.controls.push_back(view);
+            parts.placed[control.paramKey] = el::rect{x, y, x + size.x, y + size.y};
         }
     }
 

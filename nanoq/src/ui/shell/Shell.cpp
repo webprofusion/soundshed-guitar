@@ -628,6 +628,7 @@ void Shell::OnTick()
     TickLooper();
     TickToneSearch();
     TickFilePicker();
+    SyncLayoutEditor();
     SyncZoom();
     ShowNativeUiBetaNoticeOnce();
     {

@@ -1195,6 +1195,28 @@ void UiCommands::OpenUrl(const std::string& url)
     mClient.Send("openUrl", {{"url", url}});
 }
 
+// ── Effect layouts ───────────────────────────────────────────────────────────
+
+void UiCommands::SaveEffectLayout(const std::string& effectType, const std::string& blendId,
+                                  const std::string& layoutId, const nlohmann::json& layout)
+{
+    mClient.Send("saveEffectLayout",
+                 {{"effectType", effectType}, {"blendId", blendId}, {"layoutId", layoutId}, {"layout", layout}});
+}
+
+void UiCommands::DeleteEffectLayout(const std::string& effectType, const std::string& blendId,
+                                    const std::string& layoutId)
+{
+    mClient.Send("deleteLayout", {{"effectType", effectType}, {"blendId", blendId}, {"layoutId", layoutId}});
+}
+
+void UiCommands::BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex,
+                                   const std::string& paramKey)
+{
+    mClient.Send("browseLayoutImage",
+                 {{"layoutId", layoutId}, {"purpose", purpose}, {"layerIndex", layerIndex}, {"paramKey", paramKey}});
+}
+
 // ── Tone sharing ─────────────────────────────────────────────────────────────
 
 void UiCommands::InstallPresetArchives(const nlohmann::json& entry, const std::string& folder, nlohmann::json archives)

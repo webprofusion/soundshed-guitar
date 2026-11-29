@@ -8,8 +8,11 @@
  * design pixels from its top-left corner. The engine sends the whole library in
  * `layoutLibraryLoaded` and the list of images in `layoutImagesLoaded`; these are the fields the
  * web UI's renderer reads (core/ui/ts/layoutTypes.ts), parsed leniently by EffectLayouts.cpp.
- * Designing layouts stays in Soundshed Guitar; nothing here writes one.
+ * A layout's own JSON is kept too (LayoutState::rawLayouts), for an editor to change and save it
+ * whole (LayoutEditing.h).
  */
+
+#include <nlohmann/json.hpp>
 
 #include <cstdint>
 #include <map>
@@ -254,5 +257,32 @@ struct LayoutState
     bool imagesLoaded = false;
     /// Counts the library and image lists received, so a view can tell its pictures are stale.
     int revision = 0;
+
+    /// Each library layout's JSON as the engine sent it, by layoutId: what an editor opens, so a
+    /// save keeps the fields this client does not read.
+    std::map<std::string, nlohmann::json> rawLayouts;
+
+    /// The engine's answer to the last saveEffectLayout (layoutSaved / layoutSaveFailed).
+    struct SaveReply
+    {
+        int serial = 0; // counts the replies, so an editor can tell a new one from the last
+        bool ok = false;
+        std::string layoutId;
+        std::string message;
+    };
+
+    SaveReply lastSave;
+
+    /// The picture the last browseLayoutImage chose (layoutImageSelected); its image is in `images`.
+    struct ImagePick
+    {
+        int serial = 0;
+        std::string imageId;
+        std::string purpose; // "background", "knob"...
+        int layerIndex = -1;
+        std::string paramKey;
+    };
+
+    ImagePick lastImagePick;
 };
 } // namespace guitarfx::uiclient

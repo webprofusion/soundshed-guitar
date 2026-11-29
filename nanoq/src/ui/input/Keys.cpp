@@ -152,6 +152,12 @@ bool Shell::HandleKey(const el::key_info& k)
             return true;
         }
 
+        // The layout designer: out of preview, off the selection, then closed (asking first).
+        if (mLayoutEditor)
+        {
+            return LayoutEditorKey(k);
+        }
+
         // A Tone 3000 tone page steps back, as the web UI's.
         if (mPage == Page::Tones && mTonesSection == TonesSection::Tone3000 && HasTone3000TonePage())
         {
@@ -183,6 +189,12 @@ bool Shell::HandleKey(const el::key_info& k)
             StepZoom(0);
             return true;
         }
+    }
+
+    // The layout designer, over the page, has keys of its own and none of the page's.
+    if (mLayoutEditor)
+    {
+        return !(mFilePicker || mDropdown || mThemeFlyout || mOverlay) && LayoutEditorKey(k);
     }
 
     // Under a menu or dialog the page's shortcuts are off, as the web UI's are under a modal.

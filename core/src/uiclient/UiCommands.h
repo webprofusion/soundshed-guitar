@@ -289,6 +289,17 @@ class UiCommands
     void ClearUiBackgroundImage();
     void OpenUrl(const std::string& url);
 
+    // ── Effect layouts ──────────────────────────────────────────────────────────
+    /// Saves `layout` (its whole JSON) into the library as the default for its effect, answered
+    /// by layoutSaved or layoutSaveFailed (LayoutState::lastSave) and a new layoutLibraryLoaded.
+    void SaveEffectLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId,
+                          const nlohmann::json& layout);
+    void DeleteEffectLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId);
+    /// The host's file dialog for a picture for layout `layoutId`; the pick arrives as
+    /// LayoutState::lastImagePick, its image in LayoutState::images.
+    void BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex = 0,
+                           const std::string& paramKey = {});
+
     // ── Tone sharing ────────────────────────────────────────────────────────────
     /// Installs downloaded tone sharing archives as one entry of the installedPacks setting.
     /// `entry` is {id, title, source, packId?}; each archive is {title, data: base64 zip}; a

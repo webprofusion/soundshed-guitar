@@ -6,12 +6,12 @@
 #include "ui/shell/Shell.h"
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/effects/LayoutEditor.h"
 #include "ui/effects/LayoutChoice.h"
+#include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
 
-#include <chrono>
 #include <cstdio>
-#include <ctime>
 
 namespace nanoq::ui
 {
@@ -19,28 +19,14 @@ using namespace guitarfx::uiclient;
 
 namespace
 {
-/// Now, as the web UI's `new Date().toISOString()` writes it.
 std::string NowIso()
 {
-    const auto now = std::chrono::system_clock::now();
-    const auto seconds = std::chrono::system_clock::to_time_t(now);
-    const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
-    std::tm utc{};
-#if defined(_WIN32)
-    gmtime_s(&utc, &seconds);
-#else
-    gmtime_r(&seconds, &utc);
-#endif
-    char text[40];
-    std::snprintf(text, sizeof(text), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", utc.tm_year + 1900, utc.tm_mon + 1,
-                  utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec, static_cast<int>(millis));
-    return text;
+    return LayoutNowIso();
 }
 
 std::string BlendIdOf(const guitarfx::GraphNode& node)
 {
-    const auto it = node.config.find("blendId");
-    return it != node.config.end() ? it->second : std::string();
+    return LayoutBlendId(node);
 }
 
 std::string EntryName(const LayoutLibraryEntry& entry)
@@ -116,7 +102,11 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
     const auto blendId = BlendIdOf(node);
     const auto entries = AvailableLayoutEntries(mState.layouts.library, node.type, blendId);
 
-    if (!mState.layouts.loaded || entries.empty())
+    // With the layout editor on, the toggle is there for an effect with no layouts too, so a
+    // first one can be made (the web UI's switch shows whenever the feature is on).
+    const bool editing = IsFeatureEnabled(mState, Feature::EffectLayouts);
+
+    if (!mState.layouts.loaded || (entries.empty() && !editing))
     {
         return nullptr;
     }
@@ -171,7 +161,8 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
             const auto it = std::find_if(list.begin(), list.end(), [&](const auto* e) {
                 return fallback != nullptr && &e->layout == fallback;
             });
-            draft.layoutId = it != list.end() ? (*it)->layoutId : list.front()->layoutId;
+            draft.layoutId =
+                it != list.end() ? (*it)->layoutId : (list.empty() ? std::string() : list.front()->layoutId);
         }
 
         OpenLayoutPicker(draft);
@@ -582,10 +573,49 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
 
     body.push_back(std::make_shared<el::element>());
 
-    // ── Footer (.layout-picker-footer): where layouts come from, and Apply on the Layout tab ──
-    auto origin = std::make_shared<Text>(mTheme, "Layouts are designed in Soundshed Guitar.", 10.5f);
-    origin->Colour(mTheme.TextMuted());
-    std::vector<Ptr> footerRow{Stretch(Middle(origin))};
+    // ── Footer (.layout-picker-footer): the layout editor's way in, and Apply on the Layout tab ──
+    std::vector<Ptr> footerRow;
+
+    if (IsFeatureEnabled(mState, Feature::EffectLayouts) && !draft.rulesTab)
+    {
+        // Edit and Duplicate act on the custom layout the popover shows; New starts one of the
+        // effect's controls. A factory layout is edited as a copy (LayoutEditor.cpp).
+        const auto key = [this](const std::string& label, const std::string& tip, std::function<void()> run) {
+            auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+            b->Size(static_cast<float>(label.size()) * 6.4f + 18.0f, 26).Label(label, 11.0f);
+            b->Tooltip(tip);
+            b->onClick = std::move(run);
+            return Middle(b);
+        };
+        const auto open = [this, nodeId = draft.nodeId](LayoutEditorStart start, std::string id) {
+            return [this, nodeId, start, id] {
+                CloseOverlay();
+                mSession.View().post([this, nodeId, start, id] { OpenLayoutEditor(nodeId, start, id); });
+            };
+        };
+
+        if (shownEntry != nullptr)
+        {
+            footerRow.push_back(key("Edit",
+                                    shownEntry->isFactory ? "Edit a copy of this factory layout" : "Edit this layout",
+                                    open(LayoutEditorStart::Edit, shownEntry->layoutId)));
+            footerRow.push_back(HGap(4));
+            footerRow.push_back(key("Duplicate", "Start a new layout from this one",
+                                    open(LayoutEditorStart::Duplicate, shownEntry->layoutId)));
+            footerRow.push_back(HGap(4));
+        }
+
+        footerRow.push_back(key("New", "Design a new layout for this effect", open(LayoutEditorStart::New, {})));
+        footerRow.push_back(Stretch());
+    }
+    else
+    {
+        auto origin = std::make_shared<Text>(
+            mTheme, draft.rulesTab ? std::string() : "Turn on the Effect Layout Editor in Settings to design layouts.",
+            10.0f);
+        origin->Colour(mTheme.TextMuted());
+        footerRow.push_back(Stretch(Middle(origin)));
+    }
 
     if (!draft.rulesTab)
     {

@@ -497,6 +497,13 @@ nlohmann::json RulesWithoutLayoutPreference(const nlohmann::json& appSettings, c
     return SerializeRules(rules, {});
 }
 
+nlohmann::json RulesWithoutLayout(const nlohmann::json& appSettings, const std::string& layoutId)
+{
+    auto rules = ParseLayoutPreferenceRules(appSettings);
+    std::erase_if(rules, [&layoutId](const LayoutPreferenceRule& r) { return r.layoutId == layoutId; });
+    return SerializeRules(rules, {});
+}
+
 std::vector<LayoutPreferenceRule> LayoutRulesForKeys(const nlohmann::json& appSettings,
                                                      const std::vector<std::string>& lookupKeys)
 {

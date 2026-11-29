@@ -17,12 +17,42 @@ the tool, Nano Q says it lives in Soundshed Guitar.
 | Blend editor and blend manager | Plays blends and shows NAM Blend knobs, Snap and the mix note. It has no editor pencil |
 | Composite effect editor | Follows an edit session started from the web UI (a note and Cancel Editing). It cannot start one |
 | Custom Effect designer (Design With AI, Save To My Custom Effects, Use This Effect) | Runs saved Custom Effects, lists them in the FX Library and fills their resource slots |
-| Layout designer, and Edit / Duplicate in the layout picker | Renders layouts and keeps the picker's rules (Layout and Rules tabs) |
 | AI Tone Builder | None |
 | Tones publishing, + Create Pack | Browse, preview, install, rate and favourite. My Content can delete a tone. Publish and Create Pack explain where to do it |
 | Settings > Library > Advanced tab (composite effects, blends, layouts) | None. Needs commands Nano Q does not have yet |
 | Create Blend (on a library tone group and on a Tone 3000 tone) | None |
 | Practice Tool tablature view (alphaTab) | Keeps a project's tab data and says it shows in Soundshed Guitar |
+
+**Layout designer: ported 2026-11-29** (uncommitted), so it left this table. Behind the same
+flag as the web's (Settings > Effect Layout Editor). The layout picker's footer offers Edit,
+Duplicate and New, and the designer opens over the whole window. It has a canvas to pick, drag
+(grid and guide snapping, Alt for free placement), resize and pan, plus Ctrl+wheel zoom. Beside
+it are the layers list and the properties panel, an Add menu with the unused controls and slots
+and decoration, undo/redo (50 steps), cut/copy/paste/duplicate, a right-click menu, preview (the
+controls play the effect) and Save / Delete / Reset / Duplicate. Saving also writes a thumbnail
+for the picker.
+
+The edits on the layout JSON are shared client code (uiclient `LayoutEditing.h`, tests in
+`core/tests/LayoutEditingClientTests.cpp`), so a layout edited in either app reads the same in
+both. Nano Q's side is `effects/LayoutEditor*.cpp`.
+
+Where it differs from the web's designer:
+- A save keeps the designer open, and the effect then shows the saved layout.
+- A new control goes where there is room.
+- A cut element pastes back where it was.
+- The keys are Ctrl+Z/Y/S/C/X/V/D, Delete, the arrows, G, P, +/-, 0, F, `[` and `]`.
+
+Not ported yet (each one is still the web designer's alone):
+- Image knobs, toggles and sliders (`controlImageProperties.ts`).
+- The layout's switch images (`switchProperties.ts`).
+- Generated shadows (`shadowProperties.ts`).
+- The align buttons (`alignTools.ts`).
+- "Preview at panel size" (`sizePreview.ts`).
+- Export and import of layout archives (`layoutStore.exportLayout`, `layoutImport.ts`).
+- The thumbnail picker of library images. Nano Q browses for a file instead (`imagePicker.ts`).
+
+Nano Q keeps these settings when it edits a layout that has them: it edits the raw JSON, so
+fields it does not know survive.
 
 ## 2. Features missing from Nano Q
 

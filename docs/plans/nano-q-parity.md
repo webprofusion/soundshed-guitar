@@ -281,7 +281,8 @@ ported as they stand. Recommendation per item:
 | Looper | **Port after riffs** | Engine-driven (14 commands, 5 replies); flag off by default |
 | Tones publishing, My Content, packs | Port later | All HTTP; ToneService grows publish and profile calls; archive writing comes from phase 2 |
 | Blend editor and manager | Keep in Soundshed Guitar for now | Authoring tool; big UI |
-| Composite editor, custom effect designer, layout designer | Keep in Soundshed Guitar | Authoring tools, flags off by default |
+| Composite editor, custom effect designer | Keep in Soundshed Guitar | Authoring tools, flags off by default |
+| Layout designer | **Ported 2026-11-29** | Behind the Effect Layout Editor flag; see [nano-q-gaps-2026-11-28.md](nano-q-gaps-2026-11-28.md) §1 |
 | AI Tone Builder | Keep in Soundshed Guitar | Flag off; the whole flow is TypeScript against a service; a port means moving it to core first |
 | Jam (YouTube, Scales) | Out (ported after all, with a web view: see Progress, 7+) | Both are web content (YouTube player, an iframe); Nano Q has no web view |
 | Practice Tool | Port only if Jam is wanted without the web parts (ported: Progress, 7+) | Engine-driven (12 commands) |

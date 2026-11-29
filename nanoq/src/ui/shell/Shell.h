@@ -26,6 +26,7 @@
 #include "ui/input/KeyRouter.h"
 #include "ui/widgets/Layout.h"
 #include "ui/effects/LayoutView.h"
+#include "uiclient/LayoutEditing.h"
 #include "ui/effects/MultibandPlot.h"
 #include "ui/effects/ResponsePlot.h"
 #include "ui/chain/EffectRows.h"
@@ -150,6 +151,8 @@ class ProgressionTabView;
 class NodeCard;               // NodeCard.h
 struct ResourceBrowserMemory; // ResourceBrowser.cpp
 class Connector;              // ChainWires.h
+struct LayoutEditorState;     // LayoutEditor.h
+class LayoutEditorCanvas;     // LayoutEditor.h
 
 namespace chain
 {
@@ -533,6 +536,52 @@ class Shell
     };
 
     void OpenLayoutPicker(LayoutPickerDraft draft);
+
+    // EffectLayoutPage.cpp: what a layout's controls do on `nodeId`, and its model and IR slot
+    // rows (called while the layout is built: the node is held by reference).
+    [[nodiscard]] LayoutActions LayoutActionsFor(const std::string& nodeId);
+    [[nodiscard]] std::function<Ptr(const guitarfx::uiclient::LayoutResourceSlot&, const std::string&, float)>
+    LayoutSlotRows(const guitarfx::GraphNode& node);
+
+    // LayoutEditor*.cpp: the layout designer (layoutDesigner.ts), over the whole window.
+    enum class LayoutEditorStart
+    {
+        Edit,      // the layout itself; a factory layout as a copy of the user's own
+        Duplicate, // a copy of it, as a new layout
+        New,       // a new layout of the effect's controls
+    };
+    void OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start, const std::string& layoutId = {});
+    /// `ask`: unsaved changes are kept unless the user says to discard them.
+    void CloseLayoutEditor(bool ask);
+    /// Per tick: the engine's answers, and the parts an edit left to build again.
+    void SyncLayoutEditor();
+    bool LayoutEditorKey(const el::key_info& k);
+    void RebuildLayoutEditorCanvas();
+    [[nodiscard]] Ptr BuildLayoutEditorToolbar();
+    [[nodiscard]] Ptr BuildLayoutEditorStatus();
+    /// One edit of the draft: `edit` changes it and says whether it did. Recorded for undo under
+    /// `key` (an edit with the key of the last within a second joins its step); `structural`: the
+    /// panel is built again (an element added or gone), else it keeps its fields as typed in.
+    void EditLayoutDraft(const std::string& key, const std::function<bool(nlohmann::json&)>& edit,
+                         bool structural = false);
+    void SelectLayoutElement(const guitarfx::uiclient::layout_edit::Ref& ref);
+    void StepLayoutHistory(bool redo);
+    void SaveLayoutDraft();
+    void DeleteLayoutDraft();
+    void ResetLayoutDraft();
+    void DuplicateLayoutDraft();
+    void SetLayoutEditorZoom(double zoom, bool fitted = false);
+    void CopyLayoutElement(bool cut);
+    void PasteLayoutElement();
+    void DuplicateLayoutElement();
+    void DeleteLayoutElement();
+    void OpenLayoutElementMenu(const guitarfx::uiclient::layout_edit::Ref& ref, el::point at);
+    /// A small picture of the layout for the library's lists, as a PNG data URL ("" if it cannot).
+    [[nodiscard]] std::string LayoutThumbnail(const nlohmann::json& layout);
+    // LayoutEditorPanel.cpp
+    [[nodiscard]] Ptr BuildLayoutEditorPanel();
+    void OpenLayoutAddMenu(el::rect anchor);
+    void AddLayoutControls(bool all, const std::string& key = {});
 
     // EqPlot.cpp: the EQ curves, in the effect editor and the Global EQ dialog.
     struct EqPlotSource
@@ -1491,6 +1540,11 @@ class Shell
     float mZoomStored = 1.0f;
     Ptr mToast;
     Ptr mFilePickerLayer; // over everything: a dialog may be what asked for the file
+    // The layout designer, while it is open (LayoutEditor.cpp): over the page, under dialogs.
+    std::shared_ptr<LayoutEditorState> mLayoutEditor;
+    std::shared_ptr<LayoutEditorCanvas> mLayoutCanvas;
+    Ptr mLayoutEditorLayer;
+    SlotPtr mLayoutToolbarSlot, mLayoutPanelSlot, mLayoutStatusSlot;
     std::shared_ptr<FilePickerState> mFilePicker;
     std::filesystem::path mLastPickedFolder; // where the next picker opens
     std::shared_ptr<bool> mAlive = std::make_shared<bool>(true);
