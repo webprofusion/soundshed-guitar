@@ -28,17 +28,45 @@ namespace nanoq::ui
 {
 /// The pictures layouts draw on, by image id, each loaded the first time it is drawn from the
 /// file the engine resolves the id to. Cleared when the library or its image list changes.
+///
+/// A large image may have smaller copies (layoutRenditions.ts): WebPs with a longest edge of
+/// 1024, 2048 or 4096 px that Soundshed Guitar's layout designer makes when the image is added and
+/// the engine keeps beside it. Nano Q only reads copies the web UI made; it never makes one, so an
+/// image added elsewhere without them is drawn from its original, as before.
 class LayoutImages
 {
   public:
     using Resolver = std::function<std::optional<std::filesystem::path>(const std::string& imageId)>;
+    using RenditionResolver = std::function<std::optional<std::filesystem::path>(const std::string& imageId, int edge)>;
+    using InfoLookup = std::function<const guitarfx::uiclient::LayoutImageRef*(const std::string& imageId)>;
 
     explicit LayoutImages(Resolver resolve) : mResolve(std::move(resolve))
     {
     }
 
+    /// Where the copies come from: their files, the engine's list of them, and the window's
+    /// device pixels per layout unit before any zoom.
+    void UseRenditions(RenditionResolver renditions, InfoLookup info, std::function<float()> pixelRatio)
+    {
+        mRendition = std::move(renditions);
+        mInfo = std::move(info);
+        mPixelRatio = std::move(pixelRatio);
+    }
+
     /// The picture, or null when the id names no file or the file cannot be decoded.
     [[nodiscard]] std::shared_ptr<artist::image> Find(const std::string& imageId);
+
+    /// The picture to draw `devicePixels` device pixels across: the smallest copy with a pixel for
+    /// each of them, else the original.
+    [[nodiscard]] std::shared_ptr<artist::image> Find(const std::string& imageId, float devicePixels);
+
+    /// The original's size in pixels as the engine read it, or nothing when it could not; a copy's
+    /// own is smaller, so what is laid out by the picture's size uses this.
+    [[nodiscard]] std::optional<el::extent> SourceSize(const std::string& imageId) const;
+
+    /// How many device pixels `width` units across cover on `cnv` as it now draws: its transform
+    /// (the layout's scale, the editor's zoom) and the window's DPI.
+    [[nodiscard]] float DevicePixels(artist::canvas& cnv, float width) const;
 
     void Clear()
     {
@@ -46,8 +74,14 @@ class LayoutImages
     }
 
   private:
+    [[nodiscard]] std::shared_ptr<artist::image> Load(const std::optional<std::filesystem::path>& file);
+
     Resolver mResolve;
-    std::map<std::string, std::shared_ptr<artist::image>> mImages; // a null entry: tried, failed
+    RenditionResolver mRendition;
+    InfoLookup mInfo;
+    std::function<float()> mPixelRatio;
+    // By id, a copy's by "<id>\n<edge>"; a null entry: tried, failed.
+    std::map<std::string, std::shared_ptr<artist::image>> mImages;
 };
 
 /// What a layout's controls do when used: the shell sends the requests.
@@ -72,6 +106,7 @@ class LayoutControlView final : public el::element, public Drawn, public Focusab
         std::string label;
         bool labelTop = false, labelBottom = false;
         float labelSize = 10.0f, valueSize = 9.0f, labelMaxWidth = 80.0f;
+        std::string fontFamily; // the layout's controlFontFamily (CSS), empty for the theme's face
         el::color labelInk, valueInk, accent;
         float width = 80.0f;              // the wrapper's
         el::extent control{38.0f, 38.0f}; // the knob, switch or slider itself

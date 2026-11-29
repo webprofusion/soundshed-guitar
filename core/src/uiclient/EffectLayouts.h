@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,8 +31,35 @@ namespace guitarfx::uiclient
 [[nodiscard]] LayoutLibrary ParseLayoutLibrary(const nlohmann::json& library);
 [[nodiscard]] LayoutImageRef ParseLayoutImageRef(const nlohmann::json& image);
 
+/// Which copy of `image` to draw where it covers `drawnWidth` pixels across at `pixelRatio` device
+/// pixels per pixel: the edge of the smallest copy at least that wide, or 0 for the original when
+/// none is (layoutRenditions.ts chooseRenditionUrl).
+[[nodiscard]] int ChooseLayoutRendition(const LayoutImageRef& image, double drawnWidth, double pixelRatio);
+
 /// Every image id `layout` draws on, each once, in the order they appear (layoutImageIds).
 [[nodiscard]] std::vector<std::string> LayoutImageIds(const EffectLayout& layout);
+
+// ── Fonts (layoutRenderer.ts) ───────────────────────────────────────────────────────────
+
+/// A font or colour value from a layout, trimmed, or empty when it could do more than set its one
+/// property (safeCssValue): layouts are imported from files.
+[[nodiscard]] std::string SafeLayoutCssValue(const std::string& value);
+
+/// A CSS font-weight as a number from 100 to 900: normal 400, bold 700; anything unreadable 400.
+[[nodiscard]] int LayoutFontWeight(const std::string& value);
+
+/// The families in a CSS font-family list, in order, their quotes and spaces stripped.
+[[nodiscard]] std::vector<std::string> LayoutFontFamilies(const std::string& cssFamilies);
+
+/// What ResolveLayoutFontFamily answers for a monospace family: the platform's fixed-pitch face.
+inline constexpr const char* kLayoutMonospaceFamily = "monospace";
+
+/// The family a native UI draws a layout's CSS family list with: the first it can, taking a face
+/// the app ships (Inter, Oswald, Archivo, Fraunces) by name, serif as Fraunces, sans-serif as
+/// Inter, monospace as kLayoutMonospaceFamily, and another family only when `installed` finds it;
+/// Inter when none of them can be drawn. Empty for no list (or inherit): the theme's own face.
+[[nodiscard]] std::string ResolveLayoutFontFamily(const std::string& cssFamilies,
+                                                  const std::function<bool(const std::string&)>& installed);
 
 // ── Choosing a layout (layoutPreferences.ts) ────────────────────────────────────────────
 

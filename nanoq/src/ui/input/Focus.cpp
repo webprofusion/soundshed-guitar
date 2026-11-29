@@ -9,6 +9,8 @@
 
 #include "ui/input/Focus.h"
 
+#include "ui/widgets/VirtualList.h"
+
 #ifdef _WIN32
     #ifndef NOMINMAX
         #define NOMINMAX
@@ -104,8 +106,16 @@ void Walk(const el::context& ctx, el::element& e, Path& path, std::vector<FocusT
 
     if (auto* c = dynamic_cast<el::composite_base*>(&e))
     {
+        // A long list's rows near its window only: at() would make every one.
+        const auto* rows = dynamic_cast<const VirtualList*>(c);
+
         for (std::size_t i = 0; i < c->size(); ++i)
         {
+            if (rows != nullptr && !rows->Held(i))
+            {
+                continue;
+            }
+
             auto& child = c->at(i);
             el::context cctx{ctx, &child, c->bounds_of(ctx, i)};
             path.emplace_back(c, i);

@@ -92,6 +92,12 @@ class Engine final : public guitarfx::IPluginHost, public ui::UiLink
         return mController->ResolveLayoutImageFile(imageId);
     }
 
+    [[nodiscard]] std::optional<std::filesystem::path> ResolveLayoutRenditionFile(const std::string& imageId,
+                                                                                  int edge) override
+    {
+        return mController->ResolveLayoutRenditionFile(imageId, edge);
+    }
+
     /// The standalone's device requests run on the app's main thread, where clap-wrapper drives
     /// its devices; their answers reach the view with the engine's messages.
     void PumpOnUiThread() override

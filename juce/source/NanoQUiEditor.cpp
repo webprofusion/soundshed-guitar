@@ -185,6 +185,11 @@ class NanoQUiEditor::Link final : public nanoq::ui::UiLink
         return mProcessor.getController().ResolveLayoutImageFile(imageId);
     }
 
+    std::optional<std::filesystem::path> ResolveLayoutRenditionFile(const std::string& imageId, int edge) override
+    {
+        return mProcessor.getController().ResolveLayoutRenditionFile(imageId, edge);
+    }
+
     std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() override
     {
 #if JUCE_WINDOWS

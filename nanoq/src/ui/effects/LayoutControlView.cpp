@@ -3,6 +3,7 @@
 
 #include "ui/effects/LayoutView.h"
 
+#include "ui/effects/LayoutFonts.h"
 #include "ui/effects/LayoutGeometry.h"
 #include "ui/widgets/TextDraw.h"
 #include "ui/widgets/Widgets.h"
@@ -81,7 +82,8 @@ void LayoutControlView::draw(const el::context& ctx)
     NoteDrawn(ctx);
     auto& cnv = ctx.canvas;
     const auto b = ctx.bounds;
-    const auto labelFont = Font(Weight::SemiBold).size(mLook.labelSize);
+    // The layout's controlFontFamily for labels and values, else the theme's face.
+    const auto labelFont = LayoutFont(mLook.fontFamily, 600).size(mLook.labelSize);
     const float labelWidth = std::min(b.width(), mLook.labelMaxWidth);
     const float cx = (b.left + b.right) * 0.5f;
     const auto box = ControlBox(b);
@@ -121,7 +123,7 @@ void LayoutControlView::draw(const el::context& ctx)
 
     if (mLook.style.showValue)
     {
-        const auto valueFont = Font(Weight::SemiBold).size(mLook.valueSize);
+        const auto valueFont = LayoutFont(mLook.fontFamily, 600).size(mLook.valueSize);
         FillText(cnv, Ellipsize(cnv, FormatParamValue(mParam, mValue), valueFont, b.width()), valueFont, mLook.valueInk,
                  ValueBox(b), HAlign::Centre);
     }
@@ -187,10 +189,12 @@ void LayoutControlView::DrawKnob(artist::canvas& cnv, el::rect box)
 
     if (style.knobStyle == "custom" && !style.knobImageId.empty() && !UsableKnobImage(style))
     {
-        if (const auto face = mImages.Find(style.knobImageId))
+        // The face's copy is chosen by the circle it fills (knobFaceDrawnWidth).
+        const float half = r - 4.0f;
+
+        if (const auto face = mImages.Find(style.knobImageId, mImages.DevicePixels(cnv, 2.0f * half)))
         {
             auto state = cnv.new_state();
-            const float half = r - 4.0f;
             cnv.begin_path();
             cnv.add_circle(artist::circle(c, half));
             cnv.clip();

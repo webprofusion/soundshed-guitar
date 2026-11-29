@@ -1039,6 +1039,32 @@ void TestExposedResourceSlots()
                wasmSlots[2].displayName == "Table" && wasmSlots[2].resourceType == "blob" &&
                wasmSlots[2].allowBrowseFile,
            "a slot with only a name is a blob that can be browsed for");
+
+    // The effect page's artwork: a composite's cab slot is tried even when its ref names no kind.
+    const auto resource = [](const std::string& type, const std::string& id, const std::string& imageUrl) {
+        uiclient::LibraryResource r;
+        r.id = id;
+        r.type = type;
+        r.metadata = {{"imageUrl", imageUrl}};
+        return r;
+    };
+    state.resources["nam"] = {resource("nam", "plain", ""), resource("nam", "local", "file:///C:/amp.png")};
+    state.resources["ir"] = {resource("ir", "cab", "  https://example.com/cab.jpg ")};
+    ResourceRef amp;
+    amp.resourceType = "nam";
+    amp.resourceId = "plain";
+    ResourceRef cab;
+    cab.resourceId = "cab";
+    composite.resources = {amp, cab};
+    Expect(NodeResourceArtworkUrl(state, composite) == "https://example.com/cab.jpg",
+           "a composite's artwork comes from its cab slot when the amp has none, trimmed");
+    composite.resources[0].resourceId = "local";
+    Expect(NodeResourceArtworkUrl(state, composite) == "https://example.com/cab.jpg", "a file URL is never artwork");
+    Expect(NodeResourceSlotArtworkUrl(state, composite, "wasm", 1).empty(), "only models and IRs have artwork");
+    Expect(ResourceArtworkUrl("data:image/png;base64,AAAA") == "data:image/png;base64,AAAA" &&
+               ResourceArtworkUrl("javascript:alert(1)").empty() &&
+               ResourceArtworkUrl("http://a/b.png") == "http://a/b.png",
+           "http(s) and image data URLs only");
 }
 
 void TestNodeArchitectureBadge()

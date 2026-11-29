@@ -18,6 +18,7 @@
 #include "ui/shell/Shell.h"
 
 #include "ui/library/ResourceBrowserParts.h"
+#include "ui/widgets/VirtualList.h"
 
 #include "dsp/EffectGuids.h"
 #include "uiclient/FeatureFlags.h"
@@ -39,6 +40,16 @@ using namespace guitarfx::uiclient;
 namespace t3 = guitarfx::uiclient::tone3000;
 
 using namespace resource_browser;
+
+namespace
+{
+// The Folder list's rows (BrowserRow::limits): a folder's, and a file's or tone's with its
+// picture; the gap between them and the rows made beyond the window, as virtualList.ts has.
+constexpr float kFolderRowHeight = 36.0f;
+constexpr float kFileRowHeight = 48.0f;
+constexpr float kFolderRowGap = 2.0f;
+constexpr std::size_t kFolderOverscan = 6;
+} // namespace
 
 /// What a slot's browser had when it closed, put back when it opens again: the tab, the
 /// library's filters, and the Tone3000 search with its results and open tone (so reopening asks
@@ -182,6 +193,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         int pickedFrom = -1;                            // the Tab the choice being heard came from; -1 for none kept
         std::string expandedId;                         // the Library row showing its details (its (i))
         std::string expandedPath;                       // the Folder row showing its details
+        std::weak_ptr<VirtualList> folderRows;          // the Folder list shown, its scroll kept by a rebuild
+        std::string folderRowsKey;                      // its folder and filter: another starts at the top
         std::set<std::string> pendingFavourites;        // folder files starred before they reach the library
         std::set<std::string> usageAsked;               // rows whose in-use answer has been asked for
         bool tagBar = false;                            // the Library's tag chips are showing
@@ -940,7 +953,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     const auto folderList = [this, b, preview, refillList, openFolder, entryFor, saveFolderFile, toggleFolderFavourite,
                              folderImportCategory]() -> Ptr {
         const auto& listing = mState.resourceFolder;
-        std::vector<Ptr> rows;
+        // Made as they scroll into view (the web UI's virtualList.ts): each row's height and maker.
+        std::vector<VirtualRow> rows;
 
         if (b->rootId.empty())
         {
@@ -966,10 +980,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 continue;
             }
 
-            auto row = std::make_shared<BrowserRow>(mTheme, mIcons, dir.name, "");
-            row->icon = "ui-folder";
-            row->onClick = [openFolder, path = dir.path] { openFolder(path); };
-            rows.push_back(row);
+            rows.push_back({kFolderRowHeight, [this, openFolder, name = dir.name, path = dir.path]() -> Ptr {
+                                auto row = std::make_shared<BrowserRow>(mTheme, mIcons, name, "");
+                                row->icon = "ui-folder";
+                                row->onClick = [openFolder, path] { openFolder(path); };
+                                return row;
+                            }});
         }
 
         // Files known to come from the same tone (a lookup's, or their library entries') are one
@@ -1002,7 +1018,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         // A file's row (renderFolderFileRow): its line, In library, and while hovered or chosen
         // star, edit, details and select; one of the other type is listed, dimmed, not selectable.
-        const auto fileRow = [&](const ResourceFolderListing::File& file, bool member) -> Ptr {
+        auto* folderLookup = &lookup;
+        const auto fileRow = [this, b, preview, refillList, entryFor, saveFolderFile, toggleFolderFavourite,
+                              folderImportCategory, folderLookup, https, libraryIdOf,
+                              listWidth](const ResourceFolderListing::File& file, bool member) -> Ptr {
             const bool wanted = file.resourceType == b->resourceType;
             const auto* entry = entryFor(file);
             auto row = std::make_shared<BrowserRow>(mTheme, mIcons, file.name,
@@ -1020,16 +1039,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             // A file in the library shows its entry's tone picture, as the Library tab does; else
             // the picture of the tone a lookup matched it to, or its own metadata names (https only),
             // as folderRows.ts does.
-            const auto* details = lookup.DetailsFor(file);
+            const auto* details = folderLookup->DetailsFor(file);
             auto remotePicture = details != nullptr ? https(MetaText(*details, "imageUrl")) : std::string();
             remotePicture = remotePicture.empty() ? https(MetaText(file.metadata, "imageUrl")) : remotePicture;
             const auto libraryId = libraryIdOf(file);
             row->pictureSlot = true;
-
-            if (!libraryId.empty())
-            {
-                inLibrary.push_back(libraryId);
-            }
 
             if (!libraryId.empty() || !remotePicture.empty())
             {
@@ -1090,7 +1104,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 return row;
             }
 
-            return Col({row, FolderFileDetailsPanel(file, lookup.DetailsFor(file), listWidth)});
+            return Col({row, FolderFileDetailsPanel(file, folderLookup->DetailsFor(file), listWidth)});
+        };
+        // A file's row, its picture asked for; one showing its details is measured once made.
+        const auto makeFile = std::make_shared<decltype(fileRow)>(fileRow); // one for all the rows
+        const auto addFile = [&rows, &inLibrary, b, makeFile, libraryIdOf](const ResourceFolderListing::File& file,
+                                                                           bool member) {
+            if (const auto libraryId = libraryIdOf(file); !libraryId.empty())
+            {
+                inLibrary.push_back(libraryId);
+            }
+
+            rows.push_back({b->expandedPath == file.path ? -1.0f : kFileRowHeight,
+                            [makeFile, file, member] { return (*makeFile)(file, member); }});
         };
 
         const auto grouped =
@@ -1100,7 +1126,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         {
             if (item.file != nullptr)
             {
-                rows.push_back(fileRow(*item.file, false));
+                addFile(*item.file, false);
                 continue;
             }
 
@@ -1140,34 +1166,36 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             auto category = MetaText(group.metadata, "tone3000Category");
             category = category.empty() ? MetaText(group.metadata, "gear") : category;
             const auto line = GroupMetaLine({FolderGroupCreator(group.metadata)}, group.files.size(), b->resourceType);
-            auto head = std::make_shared<BrowserRow>(mTheme, mIcons, title,
-                                                     category.empty() ? line : category + " \xC2\xB7 " + line);
-            head->note = open ? "\xE2\x96\xB4" : "\xE2\x96\xBE";
-            head->pictureSlot = true;
-            head->picture = [this, b, memberIds,
-                             tonePicture =
-                                 https(MetaText(group.metadata, "imageUrl"))]() -> std::shared_ptr<artist::image> {
-                for (const auto& id : memberIds)
-                {
-                    if (auto image = b->thumbnailFor ? b->thumbnailFor(id) : nullptr)
-                    {
-                        return image;
-                    }
-                }
+            rows.push_back({kFileRowHeight,
+                            [this, b, refillList, title, open, memberIds, key = group.key,
+                             detail = category.empty() ? line : category + " \xC2\xB7 " + line,
+                             tonePicture = https(MetaText(group.metadata, "imageUrl"))]() -> Ptr {
+                                auto head = std::make_shared<BrowserRow>(mTheme, mIcons, title, detail);
+                                head->note = open ? "\xE2\x96\xB4" : "\xE2\x96\xBE";
+                                head->pictureSlot = true;
+                                head->picture = [this, b, memberIds, tonePicture]() -> std::shared_ptr<artist::image> {
+                                    for (const auto& id : memberIds)
+                                    {
+                                        if (auto image = b->thumbnailFor ? b->thumbnailFor(id) : nullptr)
+                                        {
+                                            return image;
+                                        }
+                                    }
 
-                return tonePicture.empty() ? nullptr : RemoteImage(tonePicture);
-            };
-            head->onClick = [b, refillList, key = group.key, open] {
-                b->openPacks[key] = !open;
-                refillList();
-            };
-            rows.push_back(head);
+                                    return tonePicture.empty() ? nullptr : RemoteImage(tonePicture);
+                                };
+                                head->onClick = [b, refillList, key, open] {
+                                    b->openPacks[key] = !open;
+                                    refillList();
+                                };
+                                return head;
+                            }});
 
             if (open)
             {
                 for (const auto* f : group.files)
                 {
-                    rows.push_back(fileRow(*f, true));
+                    addFile(*f, true);
                 }
             }
         }
@@ -1184,13 +1212,34 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (rows.empty())
         {
+            b->folderRows.reset();
             auto none =
                 std::make_shared<Text>(mTheme, listing.path.empty() ? "Loading..." : "No models or IRs here.", 12.0f);
             none->Colour(mTheme.TextMuted()).Alignment(Text::Align::Centre);
-            rows.push_back(FixedHeight(60, none));
+            return FixedHeight(60, none);
         }
 
-        return Col(rows);
+        // The rows' gap (.resource-browser-list's), under each but the last.
+        for (std::size_t i = 0; i + 1 < rows.size(); ++i)
+        {
+            auto& row = rows[i];
+            row.height = row.height < 0.0f ? row.height : row.height + kFolderRowGap;
+            row.make = [make = std::move(row.make)] { return Pad(0, 0, 0, kFolderRowGap, make()); };
+        }
+
+        // A rebuild (a click, a lookup's answer) keeps the place; another folder or filter starts
+        // at the top.
+        auto list = std::make_shared<VirtualList>(std::make_shared<VirtualRows>(std::move(rows)), kFolderOverscan);
+        const auto key = listing.path + "\n" + b->filter;
+
+        if (const auto old = b->folderRows.lock(); old && b->folderRowsKey == key)
+        {
+            list->StartAt(old->Scrolled());
+        }
+
+        b->folderRows = list;
+        b->folderRowsKey = key;
+        return list;
     };
 
     const auto folderControls = [this, b, roots, openFolder, refillList]() -> Ptr {
@@ -2058,6 +2107,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         mSession.View().refresh();
     };
     b->fillList = [this, b, libraryList, folderList, tone3000List] {
+        if (b->tab != Tab::Folder)
+        {
+            b->folderRows.reset(); // back on the Folder tab, its list starts at the top
+        }
+
         Fill(*b->list, VScroll(Pad(0, 0, 10, 0,
                                    b->tab == Tab::Library  ? libraryList()
                                    : b->tab == Tab::Folder ? folderList()

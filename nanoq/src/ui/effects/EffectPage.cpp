@@ -396,6 +396,43 @@ class SlotPicture final : public el::element
     std::shared_ptr<artist::image> mStock;
 };
 
+/// A group's box on a backdrop layout: the theme's box, its title as custom-layouts.css sets it
+/// there (10 px, 800, 0.12 em apart, capitals, in rgba(220, 227, 243, 0.68)) whatever the theme.
+class BackdropGroupBox final : public el::element
+{
+  public:
+    BackdropGroupBox(const Theme& theme, std::string title, float titleTop, float titleHeight)
+        : mTheme(theme), mTitle(std::move(title)), mTitleTop(titleTop), mTitleHeight(titleHeight)
+    {
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto& skin = mTheme.Controls();
+        DrawControlBox(cnv, ctx.bounds.inset(0.5f, 0.5f), skin.group);
+
+        if (!mTitle.empty())
+        {
+            auto title = skin.groupTitle;
+            title.colour = 0xADDCE3F3; // 0.68 of 255 is 0xAD
+            title.size = 10.0f;
+            title.weight = 800;
+            title.tracking = 0.12f;
+            title.upper = true;
+            DrawControlText(cnv, mTitle, title,
+                            el::rect{ctx.bounds.left, ctx.bounds.top + mTitleTop, ctx.bounds.right,
+                                     ctx.bounds.top + mTitleTop + mTitleHeight},
+                            HAlign::Centre, title.size);
+        }
+    }
+
+  private:
+    const Theme& mTheme;
+    std::string mTitle;
+    float mTitleTop, mTitleHeight;
+};
+
 /// A fixed-size box around `content`: a row of fixed children reports no maximum (Row()), so
 /// the size is given rather than measured.
 Ptr Sized(float w, float h, Ptr content)
@@ -684,6 +721,24 @@ Ptr Shell::BuildEffectPage()
         boundary || type == nullptr ? std::vector<ExposedResourceInfo>{} : NodeExposedResources(mState, *node);
     const bool hasSlots = !boundary && type != nullptr && (!type->resourceType.empty() || !exposedSlots.empty()) &&
                           type->resourceType != "plugin" && node->type != guitarfx::EffectGuids::kAmpNamBlend;
+    // A resource's artwork (ResourceArtworkUrl): an http(s) picture as it downloads, or an image
+    // data URL decoded here, since ToneService only fetches.
+    const auto artworkPicture = [this](const std::string& url) -> std::function<std::shared_ptr<artist::image>()> {
+        if (url.empty())
+        {
+            return {};
+        }
+
+        if (url.rfind("data:image/", 0) == 0)
+        {
+            return [this, url] {
+                const auto bytes = guitarfx::uiclient::ImageDataUrlBytes(url);
+                return mRemoteImages.Find("artwork:" + std::to_string(std::hash<std::string>{}(url)), &bytes);
+            };
+        }
+
+        return [this, url] { return RemoteImage(url); };
+    };
 
     // A custom layout draws the effect in place of its groups of controls; a backdrop layout has
     // them drawn on it (panel.ts). A layout that places the model or IR slots takes them too.
@@ -713,6 +768,15 @@ Ptr Shell::BuildEffectPage()
     if (mShowAdvancedFor != node->id)
     {
         mShowAdvancedFor = node->id;
+        mShowAdvanced = false;
+    }
+
+    // A backdrop layout may draw only the Main tab's controls, with no tab bar
+    // (layoutDefaultControls.ts mainTabOnly).
+    const bool mainOnly = backdrop && layout->defaultControlsMainOnly;
+
+    if (mainOnly)
+    {
         mShowAdvanced = false;
     }
 
@@ -768,6 +832,8 @@ Ptr Shell::BuildEffectPage()
     {
         mShowAdvanced = false;
     }
+
+    const bool showTabs = anyAdvanced && !mainOnly;
 
     // A NAM Blend's mapped knobs (panel.ts): one per parameter its models were captured at, first,
     // each on that parameter's own scale over the captured range. With any, the Blend sweep goes:
@@ -1460,21 +1526,14 @@ Ptr Shell::BuildEffectPage()
 
             // The slot's cab over the header (.ir-ab-slot-image): its IR's own picture, else the
             // stock cab, faded while the slot is empty. Shorter on the compact stage.
-            std::string url;
-
-            if (!empty && index < node->resources.size() && !node->resources[index].resourceId.empty())
-            {
-                if (const auto* r = mState.FindLibraryResource("ir", node->resources[index].resourceId))
-                {
-                    url = r->metadata.value("imageUrl", std::string());
-                }
-            }
+            const auto url =
+                empty ? std::string()
+                      : guitarfx::uiclient::NodeResourceSlotArtworkUrl(mState, *node, "ir", static_cast<int>(index));
 
             if (abStockArt != nullptr || !url.empty())
             {
                 const float pictureHeight = split ? 92.0f : 64.0f;
-                Ptr picture = std::make_shared<SlotPicture>(
-                    mTheme, [this, url] { return url.empty() ? nullptr : RemoteImage(url); }, abStockArt);
+                Ptr picture = std::make_shared<SlotPicture>(mTheme, artworkPicture(url), abStockArt);
 
                 if (empty)
                 {
@@ -1698,25 +1757,37 @@ Ptr Shell::BuildEffectPage()
         g.title = repeats ? std::string() : g.name;
     }
 
+    // A backdrop layout spaces its groups as custom-layouts.css does: 18 between groups and between
+    // rows, 16 between a group's controls, 14 under a title, each group at least 220 wide. Without
+    // its group panels (defaultControlsPanels: false) a group has no box and no title, and keeps
+    // its padding so the controls stay where they were.
+    const float groupGap = backdrop ? 18.0f : kGroupGap;
+    const float rowGap = backdrop ? 18.0f : 8.0f;
+    const float cellGap = backdrop ? 16.0f : kCellGap;
+    const float titleGap = backdrop ? 14.0f : kGroupTitleGap;
+    const float minGroupWidth = backdrop ? 220.0f : 0.0f;
+    const bool groupPanels = !backdrop || layout->defaultControlsPanels;
+
     // Where any box has a title, every box keeps the room for one, so the knobs of boxes side by
     // side stay in line.
-    const bool titled = std::any_of(groups.begin(), groups.end(), [](const Group& g) { return !g.title.empty(); });
+    const bool titled =
+        groupPanels && std::any_of(groups.begin(), groups.end(), [](const Group& g) { return !g.title.empty(); });
 
     // A group's box: its title over its cells, as wide as they are; an untitled group alone in
     // its row stretches across it with its cells centred (as the Input's Gain and the Doubler's).
-    auto groupWidth = [](const Group& g) {
+    auto groupWidth = [cellGap, minGroupWidth](const Group& g) {
         float w = 2.0f * kGroupPadX;
 
         for (std::size_t i = 0; i < g.cells.size(); ++i)
         {
-            w += g.cells[i].first + (i > 0 ? kCellGap : 0.0f);
+            w += g.cells[i].first + (i > 0 ? cellGap : 0.0f);
         }
 
-        return w;
+        return std::max(w, minGroupWidth);
     };
     // A group's box is padded 12 above and below; where any group has a title, every group keeps
     // its line (12 px) and the 10 under it, so the knobs side by side stay in line.
-    const float groupTop = kGroupPadY + (titled ? kGroupTitle + kGroupTitleGap : 0.0f);
+    const float groupTop = kGroupPadY + (titled ? kGroupTitle + titleGap : 0.0f);
     auto groupHeight = [groupTop](const Group&) { return groupTop + kCellHeight + kGroupPadY; };
     auto buildGroup = [&](const Group& g, bool stretch) -> Ptr {
         std::vector<Ptr> row;
@@ -1730,16 +1801,28 @@ Ptr Shell::BuildEffectPage()
         {
             if (i > 0)
             {
-                row.push_back(HGap(kCellGap));
+                row.push_back(HGap(cellGap));
             }
 
             row.push_back(FixedWidth(g.cells[i].first, g.cells[i].second));
         }
 
         row.push_back(Stretch());
+        auto cells = Pad(kGroupPadX, groupTop, kGroupPadX, kGroupPadY, FixedHeight(kCellHeight, Row(row)));
+
+        if (!groupPanels)
+        {
+            return cells;
+        }
+
+        if (backdrop)
+        {
+            return Over(cells, std::make_shared<BackdropGroupBox>(mTheme, g.title, kGroupPadY, kGroupTitle));
+        }
+
         auto box = std::make_shared<InsetBox>(mTheme, g.title);
         box->TitleAt(kGroupPadY, kGroupTitle);
-        return Over(Pad(kGroupPadX, groupTop, kGroupPadX, kGroupPadY, FixedHeight(kCellHeight, Row(row))), box);
+        return Over(cells, box);
     };
 
     // The panel's width: as wide as its groups (see panelWidth below).
@@ -1747,7 +1830,7 @@ Ptr Shell::BuildEffectPage()
 
     for (const auto& g : groups)
     {
-        groupsWidth += groupWidth(g) + (groupsWidth > 0.0f ? kGroupGap : 0.0f);
+        groupsWidth += groupWidth(g) + (groupsWidth > 0.0f ? groupGap : 0.0f);
     }
 
     // The graphic EQ asks for its bands in one row.
@@ -1775,18 +1858,9 @@ Ptr Shell::BuildEffectPage()
     if (split && !boundary && type != nullptr && layout == nullptr && !irAb)
     {
         stockArt = mImages.Find(mPresentation.EquipmentImage(node->type, category));
-
-        for (const auto& ref : node->resources)
-        {
-            if ((ref.resourceType == "nam" || ref.resourceType == "ir") && !ref.resourceId.empty())
-            {
-                if (const auto* r = mState.FindLibraryResource(ref.resourceType, ref.resourceId);
-                    r != nullptr && artUrl.empty())
-                {
-                    artUrl = r->metadata.value("imageUrl", std::string());
-                }
-            }
-        }
+        // Each exposed slot first (a composite's amp or cab, a Custom Effect's files), then the
+        // type's own (getNodeResourceArtworkImage).
+        artUrl = guitarfx::uiclient::NodeResourceArtworkUrl(mState, *node);
     }
 
     const bool anyArt = stockArt != nullptr || !artUrl.empty();
@@ -2024,7 +2098,7 @@ Ptr Shell::BuildEffectPage()
 
     if (artThumb)
     {
-        auto thumb = std::make_shared<ArtworkPanel>(mTheme, [this, artUrl] { return RemoteImage(artUrl); }, stockArt);
+        auto thumb = std::make_shared<ArtworkPanel>(mTheme, artworkPicture(artUrl), stockArt);
         header.push_back(Middle(Sized(kThumbWidth, kThumbHeight, thumb)));
         header.push_back(HGap(10));
     }
@@ -2111,8 +2185,8 @@ Ptr Shell::BuildEffectPage()
         sectionHeight += height;
     };
 
-    auto tabs = [this, anyAdvanced]() -> Ptr {
-        if (!anyAdvanced)
+    auto tabs = [this, showTabs]() -> Ptr {
+        if (!showTabs)
         {
             return nullptr;
         }
@@ -2151,6 +2225,14 @@ Ptr Shell::BuildEffectPage()
         addToSection(Middle(note), 18.0f);
     }
 
+    // A NAM model's slot drawn among a backdrop layout's controls, above them, and the room it takes
+    // there (its row and the 8 under it).
+    const bool namSlotOnBackdrop =
+        backdrop && (node->type == guitarfx::EffectGuids::kAmpNamOptimized ||
+                     node->type == guitarfx::EffectGuids::kAmpNam || node->type == guitarfx::EffectGuids::kFxNam);
+    Ptr backdropSlot;
+    float backdropSlotsHeight = 0.0f;
+
     if (hasSlots && !layoutPlacesSlots)
     {
         const auto& rt = type->resourceType;
@@ -2184,12 +2266,23 @@ Ptr Shell::BuildEffectPage()
         }
         else
         {
-            addToSection(BuildResourceSlot(*node, rt, -1,
-                                           rt == "nam"  ? "Model"
-                                           : rt == "ir" ? "IR"
-                                                        : "Resource",
-                                           false, true),
-                         StackedSlot());
+            auto slot = BuildResourceSlot(*node, rt, -1,
+                                          rt == "nam"  ? "Model"
+                                          : rt == "ir" ? "IR"
+                                                       : "Resource",
+                                          false, true);
+
+            // A neural model's slot is the first of its default controls (panel.ts
+            // neural-model-resource-selector), so a backdrop layout draws it on itself.
+            if (namSlotOnBackdrop)
+            {
+                backdropSlot = std::move(slot);
+                backdropSlotsHeight = StackedSlot() + 8.0f;
+            }
+            else
+            {
+                addToSection(slot, StackedSlot());
+            }
         }
     }
 
@@ -2488,7 +2581,7 @@ Ptr Shell::BuildEffectPage()
             const auto& g = groups[i];
             const float w = std::min(groupWidth(g), inner);
 
-            if (!row.empty() && used + kGroupGap + w > inner)
+            if (!row.empty() && used + groupGap + w > inner)
             {
                 flush();
             }
@@ -2499,8 +2592,8 @@ Ptr Shell::BuildEffectPage()
 
             if (!row.empty())
             {
-                row.push_back(HGap(kGroupGap));
-                used += kGroupGap;
+                row.push_back(HGap(groupGap));
+                used += groupGap;
             }
 
             if (alone && g.name.empty())
@@ -2556,20 +2649,20 @@ Ptr Shell::BuildEffectPage()
                     {
                         const float w = std::min(groupWidth(g), width);
 
-                        if (any && used + kGroupGap + w > width)
+                        if (any && used + groupGap + w > width)
                         {
-                            total += rowHeight + 8.0f;
+                            total += rowHeight + rowGap;
                             used = 0.0f;
                             rowHeight = 0.0f;
                             any = false;
                         }
 
-                        used += (any ? kGroupGap : 0.0f) + w;
+                        used += (any ? groupGap : 0.0f) + w;
                         rowHeight = std::max(rowHeight, groupHeight(g));
                         any = true;
                     }
 
-                    return total + rowHeight + (anyAdvanced ? tabRow + 1.0f + 8.0f : 0.0f);
+                    return total + rowHeight + (showTabs ? tabRow + 1.0f + 8.0f : 0.0f) + backdropSlotsHeight;
                 };
                 const auto drawnHeight = [&](float fit) { return heightAt(areaW / (scaleX * fit)) * scaleY * fit; };
 
@@ -2593,21 +2686,37 @@ Ptr Shell::BuildEffectPage()
             std::vector<Ptr> rows;
             float rowsHeight = 0.0f;
 
-            if (auto line = tabLine())
+            if (backdropSlot)
             {
-                rows.push_back(FixedHeight(tabRow + 1.0f, line));
-                rowsHeight += tabRow + 1.0f;
+                rows.push_back(FixedHeight(StackedSlot(), backdropSlot));
+                rowsHeight += StackedSlot();
             }
 
-            layRows(inner, [&rows, &rowsHeight](Ptr r, float h) {
+            if (auto line = tabLine())
+            {
                 if (!rows.empty())
                 {
                     rows.push_back(VGap(8));
                     rowsHeight += 8.0f;
                 }
 
+                rows.push_back(FixedHeight(tabRow + 1.0f, line));
+                rowsHeight += tabRow + 1.0f;
+            }
+
+            // 8 under the slot or the tabs, rowGap between rows of groups.
+            bool afterGroups = false;
+            layRows(inner, [&rows, &rowsHeight, &afterGroups, rowGap](Ptr r, float h) {
+                if (!rows.empty())
+                {
+                    const float gap = afterGroups ? rowGap : 8.0f;
+                    rows.push_back(VGap(gap));
+                    rowsHeight += gap;
+                }
+
                 rows.push_back(FixedHeight(h, std::move(r)));
                 rowsHeight += h;
+                afterGroups = true;
             });
             standard = FixedWidth(inner, FixedHeight(rowsHeight, Col(rows)));
             standardSize = {inner, rowsHeight};
@@ -2662,7 +2771,7 @@ Ptr Shell::BuildEffectPage()
 
     if (hasArt)
     {
-        auto art = std::make_shared<ArtworkPanel>(mTheme, [this, artUrl] { return RemoteImage(artUrl); }, stockArt);
+        auto art = std::make_shared<ArtworkPanel>(mTheme, artworkPicture(artUrl), stockArt);
         sectionElement = Row({FixedWidth(kArtWidth, art), HGap(kArtGap), sectionElement});
     }
 

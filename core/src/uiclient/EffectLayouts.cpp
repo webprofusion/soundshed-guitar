@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <string_view>
 
 namespace guitarfx::uiclient
 {
@@ -305,8 +306,9 @@ LayoutTextLabel ParseTextLabel(const nlohmann::json& raw)
     label.text = StringOf(raw, "text");
     label.position = PointOf(raw, "position");
     label.fontSize = NumberOr(raw, "fontSize", 12.0);
-    const auto weight = StringOf(raw, "fontWeight");
-    label.bold = weight == "bold" || weight == "bolder" || std::atoi(weight.c_str()) >= 600;
+    label.fontWeight = LayoutFontWeight(SafeLayoutCssValue(StringOf(raw, "fontWeight")));
+    label.bold = label.fontWeight >= 600;
+    label.fontFamily = SafeLayoutCssValue(StringOf(raw, "fontFamily"));
     label.color = StringOf(raw, "color");
     const auto align = StringOf(raw, "textAlign");
     label.textAlign = align.empty() ? std::string("left") : align;
@@ -434,6 +436,10 @@ EffectLayout ParseEffectLayout(const nlohmann::json& raw)
         }
     }
 
+    layout.defaultControlsMainOnly = BoolIs(raw, "defaultControlsMainOnly", true);
+    layout.defaultControlsPanels = !BoolIs(raw, "defaultControlsPanels", false);
+    layout.controlFontFamily = SafeLayoutCssValue(StringOf(raw, "controlFontFamily"));
+
     layout.containerTheme = StringOf(raw, "containerTheme");
     layout.controlLabelColor = StringOf(raw, "controlLabelColor");
     layout.controlValueColor = StringOf(raw, "controlValueColor");
@@ -541,7 +547,48 @@ LayoutImageRef ParseLayoutImageRef(const nlohmann::json& raw)
     image.version = StringOf(raw, "version");
     image.width = static_cast<int>(NumberOr(raw, "width", 0.0));
     image.height = static_cast<int>(NumberOr(raw, "height", 0.0));
+
+    if (raw.is_object() && raw.contains("renditions") && raw["renditions"].is_array())
+    {
+        for (const auto& entry : raw["renditions"])
+        {
+            LayoutImageRendition copy;
+            copy.edge = static_cast<int>(NumberOr(entry, "edge", 0.0));
+            copy.width = static_cast<int>(NumberOr(entry, "width", 0.0));
+            copy.height = static_cast<int>(NumberOr(entry, "height", 0.0));
+
+            if ((copy.edge == 1024 || copy.edge == 2048 || copy.edge == 4096) && copy.width > 0 && copy.height > 0)
+            {
+                image.renditions.push_back(copy);
+            }
+        }
+
+        std::sort(image.renditions.begin(), image.renditions.end(),
+                  [](const LayoutImageRendition& a, const LayoutImageRendition& b) { return a.width < b.width; });
+    }
+
     return image;
+}
+
+int ChooseLayoutRendition(const LayoutImageRef& image, double drawnWidth, double pixelRatio)
+{
+    if (image.renditions.empty() || !std::isfinite(drawnWidth) || drawnWidth <= 0.0)
+    {
+        return 0;
+    }
+
+    const double needed = drawnWidth * std::max(1.0, std::isfinite(pixelRatio) ? pixelRatio : 1.0);
+
+    // Sorted by width, so the first wide enough is the smallest.
+    for (const auto& copy : image.renditions)
+    {
+        if (copy.width >= needed && (image.width <= 0 || copy.width < image.width))
+        {
+            return copy.edge;
+        }
+    }
+
+    return 0;
 }
 
 std::vector<std::string> LayoutImageIds(const EffectLayout& layout)
@@ -588,5 +635,182 @@ std::vector<std::string> LayoutImageIds(const EffectLayout& layout)
     }
 
     return ids;
+}
+
+// ── Fonts ───────────────────────────────────────────────────────────────────────────────
+
+std::string SafeLayoutCssValue(const std::string& value)
+{
+    const auto first = value.find_first_not_of(" \t\r\n\f\v");
+
+    if (first == std::string::npos)
+    {
+        return {};
+    }
+
+    const auto trimmed = value.substr(first, value.find_last_not_of(" \t\r\n\f\v") - first + 1);
+
+    if (trimmed.size() > 256)
+    {
+        return {};
+    }
+
+    // /^[\w\s#%.,()'"+\-/]+$/
+    for (const char c : trimmed)
+    {
+        const auto u = static_cast<unsigned char>(c);
+
+        if (!std::isalnum(u) && !std::isspace(u) && std::string_view("_#%.,()'\"+-/").find(c) == std::string_view::npos)
+        {
+            return {};
+        }
+    }
+
+    // url(, image(, image-set( and expression( fetch or run something.
+    std::string lower = trimmed;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    for (const std::string_view fn : {"url", "image", "image-set", "expression"})
+    {
+        for (auto at = lower.find(fn); at != std::string::npos; at = lower.find(fn, at + 1))
+        {
+            const bool wordStart =
+                at == 0 || !(std::isalnum(static_cast<unsigned char>(lower[at - 1])) || lower[at - 1] == '_');
+            auto next = at + fn.size();
+
+            while (next < lower.size() && std::isspace(static_cast<unsigned char>(lower[next])))
+            {
+                ++next;
+            }
+
+            if (wordStart && next < lower.size() && lower[next] == '(')
+            {
+                return {};
+            }
+        }
+    }
+
+    return trimmed;
+}
+
+int LayoutFontWeight(const std::string& value)
+{
+    if (value == "bold" || value == "bolder")
+    {
+        return 700;
+    }
+
+    if (value == "lighter")
+    {
+        return 300;
+    }
+
+    char* end = nullptr;
+    const double weight = std::strtod(value.c_str(), &end);
+
+    if (!value.empty() && end != value.c_str() && *end == '\0' && weight >= 1.0 && weight <= 1000.0)
+    {
+        return static_cast<int>(std::clamp(std::round(weight / 100.0) * 100.0, 100.0, 900.0));
+    }
+
+    return 400;
+}
+
+std::vector<std::string> LayoutFontFamilies(const std::string& cssFamilies)
+{
+    std::vector<std::string> families;
+    std::string current;
+    const auto flush = [&] {
+        const auto first = current.find_first_not_of(" \t\r\n\"'");
+        const auto last = current.find_last_not_of(" \t\r\n\"'");
+
+        if (first != std::string::npos)
+        {
+            families.push_back(current.substr(first, last - first + 1));
+        }
+
+        current.clear();
+    };
+
+    for (const char c : cssFamilies)
+    {
+        if (c == ',')
+        {
+            flush();
+        }
+        else
+        {
+            current.push_back(c);
+        }
+    }
+
+    flush();
+    return families;
+}
+
+std::string ResolveLayoutFontFamily(const std::string& cssFamilies,
+                                    const std::function<bool(const std::string&)>& installed)
+{
+    const auto families = LayoutFontFamilies(cssFamilies);
+
+    if (families.empty())
+    {
+        return {};
+    }
+
+    const auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+
+    for (const auto& family : families)
+    {
+        const auto name = lower(family);
+
+        if (name == "inherit" || name == "initial" || name == "unset")
+        {
+            return {};
+        }
+
+        // The faces Nano Q ships, then the generic families drawn with one of them.
+        for (const char* shipped : {"Inter", "Oswald", "Archivo", "Fraunces"})
+        {
+            if (name == lower(shipped))
+            {
+                return shipped;
+            }
+        }
+
+        if (name == "serif" || name == "ui-serif")
+        {
+            return "Fraunces";
+        }
+
+        if (name == "sans-serif" || name == "ui-sans-serif" || name == "system-ui")
+        {
+            return "Inter";
+        }
+
+        if (name == "monospace" || name == "ui-monospace")
+        {
+            return kLayoutMonospaceFamily;
+        }
+
+        // cursive, fantasy and the rest name no face: try the next.
+        if (name == "cursive" || name == "fantasy" || name == "emoji" || name == "math" || name == "fangsong" ||
+            name == "ui-rounded")
+        {
+            continue;
+        }
+
+        if (installed && installed(family))
+        {
+            return family;
+        }
+    }
+
+    return "Inter";
 }
 } // namespace guitarfx::uiclient

@@ -55,6 +55,14 @@ class UiLink
     /// A custom layout's image, by id. Called from the UI thread while drawing: thread-safe.
     [[nodiscard]] virtual std::optional<std::filesystem::path> ResolveLayoutImageFile(const std::string& imageId) = 0;
 
+    /// A smaller copy of a large layout image (1024, 2048 or 4096 px on its longest edge), made for
+    /// its current file, or nullopt; the original is drawn then. Thread-safe as above.
+    [[nodiscard]] virtual std::optional<std::filesystem::path> ResolveLayoutRenditionFile(const std::string& imageId,
+                                                                                          int edge)
+    {
+        return std::nullopt;
+    }
+
     /// Per-pump work the host has for the UI thread (Nano Q's standalone device controls).
     virtual void PumpOnUiThread()
     {

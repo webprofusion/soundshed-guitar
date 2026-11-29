@@ -921,25 +921,34 @@ std::optional<std::filesystem::path> PluginController::ResolveLayoutImageFile(co
     return found != mLayoutImageIndex->end() ? std::optional<std::filesystem::path>(found->second) : std::nullopt;
 }
 
+std::optional<std::filesystem::path> PluginController::ResolveLayoutRenditionFile(const std::string& imageId, int edge)
+{
+    if (!IsLayoutRenditionEdge(edge))
+    {
+        return std::nullopt;
+    }
+
+    const auto source = ResolveLayoutImageFile(imageId);
+
+    if (!source)
+    {
+        return std::nullopt;
+    }
+
+    const auto copy = ResolveLayoutRenditionsDir(mFileSystem) /
+                      util::PathFromUtf8(LayoutRenditionFileName(imageId, edge, LayoutImageVersion(*source)));
+    std::error_code ec;
+    return std::filesystem::is_regular_file(copy, ec) ? std::optional<std::filesystem::path>(copy) : std::nullopt;
+}
+
 std::optional<std::pair<std::filesystem::path, std::string>> PluginController::ResolveLayoutImageResource(
     const std::string& resourcePath)
 {
     // A smaller copy: served only while it was made from the image's current file.
     if (const auto rendition = LayoutRenditionFromResourcePath(resourcePath))
     {
-        const auto source = ResolveLayoutImageFile(rendition->first);
-        const auto copy = source ? ResolveLayoutRenditionsDir(mFileSystem) /
-                                       util::PathFromUtf8(LayoutRenditionFileName(rendition->first, rendition->second,
-                                                                                  LayoutImageVersion(*source)))
-                                 : std::filesystem::path{};
-        std::error_code ec;
-
-        if (!source || !std::filesystem::is_regular_file(copy, ec))
-        {
-            return std::nullopt;
-        }
-
-        return std::make_pair(copy, std::string("image/webp"));
+        const auto copy = ResolveLayoutRenditionFile(rendition->first, rendition->second);
+        return copy ? std::optional(std::make_pair(*copy, std::string("image/webp"))) : std::nullopt;
     }
 
     const auto file = ResolveLayoutImageFile(LayoutImageIdFromResourcePath(resourcePath));

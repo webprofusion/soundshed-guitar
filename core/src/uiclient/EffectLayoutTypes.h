@@ -31,6 +31,14 @@ struct LayoutSize
     double height = 0.0;
 };
 
+/// A smaller copy of a large layout image (layoutRenditions.ts): a WebP with this longest edge.
+struct LayoutImageRendition
+{
+    int edge = 0; // 1024, 2048 or 4096
+    int width = 0;
+    int height = 0;
+};
+
 /// One image a layout draws on: the engine resolves the id to a file in a layout's folder.
 struct LayoutImageRef
 {
@@ -40,6 +48,8 @@ struct LayoutImageRef
     std::string version; // the file's write time, which changes when the image does
     int width = 0;       // 0 when the engine could not read the size
     int height = 0;
+    /// The copies the engine keeps for this version of the file, smallest first.
+    std::vector<LayoutImageRendition> renditions;
 };
 
 struct LayoutBackground
@@ -145,6 +155,8 @@ struct LayoutTextLabel
     LayoutPoint position;
     double fontSize = 12.0;
     bool bold = false;
+    int fontWeight = 400;   // 100 to 900 (LayoutFontWeight); bold when 600 or more
+    std::string fontFamily; // the CSS family list, kept only when safe (SafeLayoutCssValue)
     std::string color;
     std::string textAlign = "left";
 };
@@ -197,12 +209,18 @@ struct EffectLayout
     /// inside (layoutControlsArea.ts): they wrap at its width and shrink, keeping their scale's
     /// shape, until they are no taller than it. Unset: they wrap at the layout's width.
     std::optional<LayoutSize> defaultControlsArea;
+    /// Backdrop only (layoutDefaultControls.ts): only the Main tab's controls, with no tab bar.
+    bool defaultControlsMainOnly = false;
+    /// Backdrop only: false, the groups lose their box and title and the controls sit straight on
+    /// the background where they were (custom-layouts.css .no-group-panels).
+    bool defaultControlsPanels = true;
     std::string containerTheme; // "light", "dark", "classic", or empty for the app's theme
     std::string controlLabelColor;
     std::string controlValueColor;
     std::optional<double> controlLabelFontSize;
     std::optional<double> controlValueFontSize;
     double controlLabelMaxWidth = 0.0;                // 0: the 80 px every label is capped at
+    std::string controlFontFamily;                    // the controls' labels and values, a safe CSS list
     std::optional<LayoutKnobImage> knobImage;         // every default-style knob's, unless it has its own
     std::optional<LayoutSwitchImage> switchImage;     // every toggle's, unless it has its own
     std::optional<LayoutControlShadow> controlShadow; // the light the knobs and toggles cast shadows from

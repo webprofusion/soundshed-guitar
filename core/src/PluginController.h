@@ -393,6 +393,9 @@ class PluginController
     /// (CollectLayoutImageSources), for the editor's `layout-images/id/<id>` resource route.
     /// Safe from any thread; the lookup is cached and rebuilt when layouts or images change.
     [[nodiscard]] std::optional<std::filesystem::path> ResolveLayoutImageFile(const std::string& imageId);
+    /// The smaller copy of a layout image with this longest edge (1024, 2048 or 4096), only while it
+    /// was made from the image's current file; nullopt when there is none. Thread-safe as above.
+    [[nodiscard]] std::optional<std::filesystem::path> ResolveLayoutRenditionFile(const std::string& imageId, int edge);
     /// The file and MIME type for a UI resource path of the form `layout-images/id/<id>` (no
     /// query), or nullopt when the path is not one or names no image.
     [[nodiscard]] std::optional<std::pair<std::filesystem::path, std::string>> ResolveLayoutImageResource(

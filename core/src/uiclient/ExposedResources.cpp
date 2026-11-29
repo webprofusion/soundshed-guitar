@@ -166,4 +166,66 @@ std::vector<ExposedResourceInfo> NodeExposedResources(const ClientState& state, 
     slots.insert(slots.end(), guest.begin(), guest.end());
     return slots;
 }
+
+std::string ResourceArtworkUrl(const std::string& value)
+{
+    auto url = Trimmed(value);
+    const auto starts = [&url](const char* prefix) { return url.rfind(prefix, 0) == 0; };
+    return starts("https://") || starts("http://") || starts("data:image/") ? url : std::string();
+}
+
+std::string NodeResourceSlotArtworkUrl(const ClientState& state, const GraphNode& node, const std::string& resourceType,
+                                       int resourceIndex)
+{
+    if ((resourceType != "nam" && resourceType != "ir") || resourceIndex < 0 ||
+        static_cast<std::size_t>(resourceIndex) >= node.resources.size())
+    {
+        return {};
+    }
+
+    // The slot's kind decides the library, not the ref's own resourceType (getNodeResourceAtIndex).
+    const auto& ref = node.resources[static_cast<std::size_t>(resourceIndex)];
+    const auto& id = !ref.resourceId.empty() ? ref.resourceId : ref.embeddedId;
+
+    if (id.empty())
+    {
+        return {};
+    }
+
+    const auto* resource = state.FindLibraryResource(resourceType, id);
+
+    if (resource == nullptr || !resource->metadata.is_object())
+    {
+        return {};
+    }
+
+    const auto it = resource->metadata.find("imageUrl");
+    return it != resource->metadata.end() && it->is_string() ? ResourceArtworkUrl(it->get<std::string>())
+                                                             : std::string();
+}
+
+std::string NodeResourceArtworkUrl(const ClientState& state, const GraphNode& node)
+{
+    for (const auto& slot : NodeExposedResources(state, node))
+    {
+        if (auto url = NodeResourceSlotArtworkUrl(state, node, slot.resourceType, slot.resourceIndex); !url.empty())
+        {
+            return url;
+        }
+    }
+
+    if (const auto* type = state.FindEffectType(node.type); type != nullptr && !type->resourceType.empty())
+    {
+        for (std::size_t index = 0; index < std::max<std::size_t>(1, node.resources.size()); ++index)
+        {
+            if (auto url = NodeResourceSlotArtworkUrl(state, node, type->resourceType, static_cast<int>(index));
+                !url.empty())
+            {
+                return url;
+            }
+        }
+    }
+
+    return {};
+}
 } // namespace guitarfx::uiclient

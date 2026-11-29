@@ -32,6 +32,16 @@ Shell::Shell(UiSession& session)
     mPresentation = guitarfx::uiclient::EffectPresentation::Load(session.Link().AssetRoot() / "ui" / "data" /
                                                                  "effect-presentation.json");
     AddShellIcons(mIcons);
+    // A large layout picture's smaller copies, chosen by the device pixels it covers.
+    mLayoutImages->UseRenditions(
+        [&link = session.Link()](const std::string& imageId, int edge) {
+            return link.ResolveLayoutRenditionFile(imageId, edge);
+        },
+        [this](const std::string& imageId) -> const guitarfx::uiclient::LayoutImageRef* {
+            const auto it = mState.layouts.images.find(imageId);
+            return it != mState.layouts.images.end() ? &it->second : nullptr;
+        },
+        [this] { return nanoq::WebView::PixelScale(static_cast<void*>(mSession.View().host())); });
     mTheme.UseImages(&mImages); // a theme's knob picture
     ApplyElementsTheme();
     BuildRoot();

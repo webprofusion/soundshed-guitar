@@ -605,6 +605,113 @@ void TestClient()
     client.RequestLayoutImages();
     Expect(sent.size() == 2 && notified == 3, "the images asked for again after a reload");
 }
+
+void TestBackdropOptionsAndFonts()
+{
+    {
+        // A label's family and weight, as the 1.6.0 export stores them.
+        const auto layout = FixtureLayout("export-1-6-0");
+        Expect(layout.textLabels[0].fontFamily == "Georgia, serif" && layout.textLabels[0].fontWeight == 700,
+               "fonts: the title's family and bold weight");
+        Expect(layout.textLabels[1].fontFamily.empty() && layout.textLabels[1].fontWeight == 400,
+               "fonts: the subtitle's defaults");
+        Expect(layout.defaultControlsPanels && !layout.defaultControlsMainOnly && layout.controlFontFamily.empty(),
+               "backdrop: panels and tabs by default");
+    }
+    {
+        const auto layout = ui::ParseEffectLayout(nlohmann::json::parse(R"json({
+            "useDefaultControls": true, "defaultControlsMainOnly": true, "defaultControlsPanels": false,
+            "controlFontFamily": "'Oswald', sans-serif",
+            "textLabels": [{"text": "A", "fontWeight": "600", "fontFamily": "url(x)"},
+                           {"text": "B", "fontWeight": 300},
+                           {"text": "C", "fontWeight": "lighter", "fontFamily": "Archivo"}]
+        })json"));
+        Expect(layout.defaultControlsMainOnly && !layout.defaultControlsPanels, "backdrop: Main only, no panels");
+        Expect(layout.controlFontFamily == "'Oswald', sans-serif", "fonts: the controls' family");
+        Expect(layout.textLabels.size() == 3 && layout.textLabels[0].fontWeight == 600 && layout.textLabels[0].bold &&
+                   layout.textLabels[0].fontFamily.empty(),
+               "fonts: a numeric weight, and a family that fetches dropped");
+        Expect(layout.textLabels[1].fontWeight == 400 && !layout.textLabels[1].bold,
+               "fonts: a weight that is not a CSS string is the default (safeCssValue)");
+        Expect(layout.textLabels[2].fontWeight == 300 && layout.textLabels[2].fontFamily == "Archivo",
+               "fonts: lighter, and a plain family");
+        const auto loose = ui::ParseEffectLayout(
+            nlohmann::json::parse(R"({"defaultControlsMainOnly": "yes", "defaultControlsPanels": 0})"));
+        Expect(!loose.defaultControlsMainOnly && loose.defaultControlsPanels,
+               "backdrop: only true and false themselves count");
+    }
+
+    Expect(ui::SafeLayoutCssValue("  Georgia, 'Times New Roman', serif ") == "Georgia, 'Times New Roman', serif",
+           "safeCssValue: a family list, trimmed");
+    Expect(ui::SafeLayoutCssValue("url(http://x)").empty() && ui::SafeLayoutCssValue("Image (a)").empty() &&
+               ui::SafeLayoutCssValue("image-set(a)").empty() && ui::SafeLayoutCssValue("expression(1)").empty(),
+           "safeCssValue: what fetches or runs is refused");
+    Expect(ui::SafeLayoutCssValue("Inter; color: red").empty() && ui::SafeLayoutCssValue("a{b}").empty() &&
+               ui::SafeLayoutCssValue(std::string(300, 'a')).empty() && ui::SafeLayoutCssValue("   ").empty(),
+           "safeCssValue: other characters, too long, or nothing");
+    Expect(ui::SafeLayoutCssValue("myimage(a)").empty() == false, "safeCssValue: only a whole function name");
+
+    Expect(ui::LayoutFontWeight("bold") == 700 && ui::LayoutFontWeight("bolder") == 700 &&
+               ui::LayoutFontWeight("lighter") == 300 && ui::LayoutFontWeight("normal") == 400 &&
+               ui::LayoutFontWeight("550") == 600 && ui::LayoutFontWeight("1000") == 900 &&
+               ui::LayoutFontWeight("0") == 400 && ui::LayoutFontWeight("12px") == 400 &&
+               ui::LayoutFontWeight("") == 400,
+           "font weights: keywords, numbers to the nearest hundred, and the rest normal");
+
+    const auto families = ui::LayoutFontFamilies(" \"Times New Roman\" , 'Segoe UI',serif,, ");
+    Expect(families.size() == 3 && families[0] == "Times New Roman" && families[1] == "Segoe UI" &&
+               families[2] == "serif",
+           "font families: unquoted, empty entries dropped");
+
+    const auto installed = [](const std::string& family) { return family == "Georgia" || family == "Segoe UI"; };
+    Expect(ui::ResolveLayoutFontFamily("Georgia, serif", installed) == "Georgia", "family: an installed face");
+    Expect(ui::ResolveLayoutFontFamily("Garamondish, serif", installed) == "Fraunces",
+           "family: a missing face falls to serif, drawn with Fraunces");
+    Expect(ui::ResolveLayoutFontFamily("Nope, sans-serif", installed) == "Inter" &&
+               ui::ResolveLayoutFontFamily("system-ui", installed) == "Inter",
+           "family: sans-serif and system-ui are Inter");
+    Expect(ui::ResolveLayoutFontFamily("ui-monospace, monospace", installed) == ui::kLayoutMonospaceFamily,
+           "family: monospace is the platform's fixed-pitch face");
+    Expect(ui::ResolveLayoutFontFamily("oswald", nullptr) == "Oswald", "family: a shipped face, in any case");
+    Expect(ui::ResolveLayoutFontFamily("cursive, 'Segoe UI'", installed) == "Segoe UI",
+           "family: a generic without a face is passed over");
+    Expect(ui::ResolveLayoutFontFamily("Nothing", installed) == "Inter", "family: nothing found is Inter");
+    Expect(ui::ResolveLayoutFontFamily("", installed).empty() &&
+               ui::ResolveLayoutFontFamily("inherit", installed).empty(),
+           "family: none, or inherit, is the theme's");
+}
+
+void TestRenditions()
+{
+    const auto image = ui::ParseLayoutImageRef(nlohmann::json::parse(R"({
+        "imageId": "big", "width": 6000, "height": 3000,
+        "renditions": [{"edge": 4096, "width": 4096, "height": 2048, "url": "a"},
+                       {"edge": 1024, "width": 1024, "height": 512, "url": "b"},
+                       {"edge": 999, "width": 999, "height": 1},
+                       {"edge": 2048, "width": 0, "height": 1024},
+                       {"edge": 2048, "width": 2048, "height": 1024, "url": "c"}]
+    })"));
+    Expect(image.renditions.size() == 3 && image.renditions[0].edge == 1024 && image.renditions[1].edge == 2048 &&
+               image.renditions[2].edge == 4096,
+           "renditions: the valid copies, smallest first");
+    Expect(ui::ChooseLayoutRendition(image, 600, 1.0) == 1024, "renditions: the smallest with a pixel for each");
+    Expect(ui::ChooseLayoutRendition(image, 600, 2.0) == 2048, "renditions: the screen's pixel ratio counts");
+    Expect(ui::ChooseLayoutRendition(image, 1024, 1.0) == 1024, "renditions: exactly wide enough");
+    Expect(ui::ChooseLayoutRendition(image, 2500, 2.0) == 0, "renditions: wider than every copy draws the original");
+    Expect(ui::ChooseLayoutRendition(image, 0, 1.0) == 0 && ui::ChooseLayoutRendition(image, NAN, 1.0) == 0,
+           "renditions: nothing drawn, nothing chosen");
+    Expect(ui::ChooseLayoutRendition(image, 600, 0.5) == 1024, "renditions: a ratio under one counts as one");
+
+    const auto small = ui::ParseLayoutImageRef(nlohmann::json::parse(R"({
+        "imageId": "small", "width": 1500, "height": 800,
+        "renditions": [{"edge": 1024, "width": 1024, "height": 546}, {"edge": 2048, "width": 2048, "height": 1092}]
+    })"));
+    Expect(ui::ChooseLayoutRendition(small, 1200, 1.0) == 0, "renditions: never one as large as the original");
+    Expect(ui::ParseLayoutImageRef(nlohmann::json::parse(R"({"imageId": "x"})")).renditions.empty() &&
+               ui::ChooseLayoutRendition(ui::ParseLayoutImageRef(nlohmann::json::parse(R"({"imageId": "x"})")), 100,
+                                         1.0) == 0,
+           "renditions: an image without copies");
+}
 } // namespace
 
 int main()
@@ -618,6 +725,8 @@ int main()
     TestColours();
     TestControls();
     TestClient();
+    TestBackdropOptionsAndFonts();
+    TestRenditions();
 
     if (gFailures > 0)
     {
