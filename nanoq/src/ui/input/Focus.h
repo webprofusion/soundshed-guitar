@@ -12,6 +12,8 @@
 // Describe() is what a screen reader hears (AccessBridge.h), and its role and name are also how
 // focus finds its control again after a region is rebuilt under it (FocusKey).
 
+#include "uiclient/ParamUnits.h"
+
 #include <elements.hpp>
 
 #include <cstddef>
@@ -62,6 +64,10 @@ struct AccessInfo
     bool enabled = true;
     /// A knob or slider, 0..1. Negative for anything else.
     double position = -1.0;
+    /// A knob or slider for a parameter: its range in the parameter's own units (dB, Hz), which a
+    /// screen reader's range reads and sets at `position` rather than 0 to 100. Unset for a
+    /// control with no parameter (a meter, a mixer's level).
+    std::optional<guitarfx::uiclient::ParamUnits> units;
     /// More than the name says, as its tooltip does (UIA's HelpText).
     std::string help;
     /// A combo box or a button that opens a menu: 0 closed, 1 open; -1 for anything else.

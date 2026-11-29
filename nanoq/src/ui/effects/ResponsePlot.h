@@ -9,6 +9,12 @@
 // and down), Q wings either side of a bell to drag for Q, and a double click to put a band back.
 // Changes are reported through onBandChange; the owner sets the parameters and asks for the new
 // curve.
+//
+// The keyboard reaches it too (the web UI's plot is the mouse's only): Tab gives it focus on one
+// band's handle, [ and ] go to the band before or after, Left and Right move the band's frequency
+// (in log frequency, as the axis is drawn), Up and Down its gain, Shift finely, Page Up and Down
+// its gain by a tenth of its range, Home and End its frequency to its ends, and Delete puts it
+// back. A screen reader hears the band and its values, and its range is the band's frequency.
 
 #include "ui/Drawn.h"
 #include "ui/widgets/Pressable.h"
@@ -85,7 +91,7 @@ class PlotToolButton final : public Pressable
 /// between bins as eqPlot.ts traceSpectrum does; starts with a move to the first point.
 void TraceSpectrum(cycfi::artist::canvas& cnv, const std::vector<el::point>& points);
 
-class ResponsePlot : public el::element, public Drawn
+class ResponsePlot : public el::element, public Drawn, public Focusable
 {
   public:
     explicit ResponsePlot(const Theme& theme);
@@ -95,11 +101,31 @@ class ResponsePlot : public el::element, public Drawn
     bool click(const el::context& ctx, el::mouse_button btn) override;
     void drag(const el::context& ctx, el::mouse_button btn) override;
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override;
+    bool key(const el::context& ctx, el::key_info k) override;
+    bool text(const el::context& ctx, el::text_info info) override;
 
     bool wants_control() const override
     {
         return !mBands.empty();
     }
+
+    // Only an editor (with bands) is a control; a curve alone is passed by.
+    bool wants_focus() const override
+    {
+        return FocusWanted(!mBands.empty());
+    }
+
+    void begin_focus(focus_request) override;
+
+    bool end_focus() override
+    {
+        NoteFocus(false);
+        return true;
+    }
+
+    [[nodiscard]] AccessInfo Describe() const override;
+    /// A screen reader's range is the focused band's frequency.
+    bool SetPosition(double position) override;
 
     /// The level at the bottom and top of the plot, and a grid line at every multiple of `step`.
     ResponsePlot& Range(double minDb, double maxDb, double step)
@@ -214,6 +240,11 @@ class ResponsePlot : public el::element, public Drawn
     void DrawHandles(cycfi::artist::canvas& cnv, const el::rect& plot) const;
     void DrawTooltip(cycfi::artist::canvas& cnv, const el::rect& bounds, const el::rect& plot) const;
     void Report(int band, bool commit);
+    /// Whether the keyboard is on a band now: the plot has focus and shows it.
+    [[nodiscard]] bool KeyFocused() const;
+    /// A band's values as a screen reader hears them ("Low Mid: 400Hz, +3.0 dB, Q 1.0"), its
+    /// frequency as its knob reads it.
+    [[nodiscard]] std::string BandText(int band) const;
     /// The pointer over a handle shows it can be moved, as the web UI's grab cursor.
     void ShowCursor(bool overHandle);
     /// A colour at the plot's saturation (Behind).
@@ -243,6 +274,10 @@ class ResponsePlot : public el::element, public Drawn
     Grip mDragGrip = Grip::None;
     Hit mHover;
     bool mGrabCursor = false;
+    int mFocusBand = 0; // the band the keys move
+    // The band the keys were last on, in whichever plot: a rebuild replaces the plot under the
+    // keyboard (KeyRouter finds the new one), and the new one carries on from the same band.
+    static inline int sLastFocusBand = 0;
     std::function<std::vector<AxisAnchor>(const el::rect& bounds)> mAnchorsFor;
     // The anchored axis as last drawn, as log10 frequency and x: empty for the plain axis.
     std::vector<std::pair<double, float>> mAxis;

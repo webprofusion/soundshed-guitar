@@ -71,6 +71,7 @@ Ptr Shell::BuildFlyoutParamRows(const std::vector<EffectParamInfo>& params, cons
         {
             auto knob = std::make_shared<ParamKnob>(mTheme, info.name);
             knob->Bare(30.0f);
+            knob->Units(pf::ParamUnitsOf(info));
             knob->onChange = [info, apply = binding.apply](double position) {
                 apply(info.key, pf::SnapParamValue(info, pf::ParamPositionToValue(info, position)), true);
             };

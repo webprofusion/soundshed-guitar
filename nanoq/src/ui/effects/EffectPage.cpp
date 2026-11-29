@@ -956,6 +956,8 @@ Ptr Shell::BuildEffectPage()
             };
             auto slider = std::make_shared<ParamSlider>(mTheme, "");
             slider->AccessName(info.name);
+            // Its travel is the range's straight across, whatever the parameter's taper.
+            slider->Units({info.minValue, info.maxValue, 0.0, false});
             mLive.Bind(
                 slider, [valueOf, info] { return valueOf(info); },
                 [span, blendText](ParamSlider& sl, double v) { sl.Update(span(v), blendText(v)); });
@@ -1012,6 +1014,7 @@ Ptr Shell::BuildEffectPage()
             auto knob = std::make_shared<ParamKnob>(mTheme, shown);
             knob->AccessName(info.name);
             knob->Large(true);
+            knob->Units({info.minValue, info.maxValue, 0.0, false}); // the display scale, straight across
             knob->onMenu = menu;
             mLive.Bind(
                 knob,
@@ -1105,6 +1108,7 @@ Ptr Shell::BuildEffectPage()
             auto knob = std::make_shared<ParamKnob>(mTheme, shown);
             knob->AccessName(info.name);
             knob->Large(true);
+            knob->Units(ParamUnitsOf(info));
             knob->onMenu = menu;
             mLive.Bind(
                 knob, [valueOf, info] { return valueOf(info); },

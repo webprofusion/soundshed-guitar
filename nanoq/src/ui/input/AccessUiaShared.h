@@ -212,6 +212,20 @@ inline void SetInt(VARIANT* v, int i)
     v->lVal = i;
 }
 
+inline void SetDouble(VARIANT* v, double d)
+{
+    v->vt = VT_R8;
+    v->dblVal = d;
+}
+
+/// What a control's range reads: its parameter's value in units where it has one, else its
+/// position as 0 to 100.
+inline double RangeValueOf(const AccessInfo& info)
+{
+    const double position = std::max(0.0, info.position);
+    return info.units ? guitarfx::uiclient::PositionToUnits(*info.units, position) : position * 100.0;
+}
+
 inline long ControlType(AccessRole role)
 {
     switch (role)

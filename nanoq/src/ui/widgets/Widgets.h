@@ -258,6 +258,14 @@ class ParamSlider : public el::element, public Drawn, public Focusable
     [[nodiscard]] AccessInfo Describe() const override;
     bool SetPosition(double normalised) override;
 
+    /// The range of the parameter it sets, in its own units, for a screen reader (as
+    /// ParamKnob::Units).
+    ParamSlider& Units(const guitarfx::uiclient::ParamUnits& units)
+    {
+        mUnits = units;
+        return *this;
+    }
+
     /// Moves the thumb to a value the engine reports. Ignored while the user is dragging it.
     void Update(double normalised, std::string valueText);
 
@@ -284,6 +292,7 @@ class ParamSlider : public el::element, public Drawn, public Focusable
     std::string mName;
     std::string mValueText;
     double mValue = 0.0;
+    std::optional<guitarfx::uiclient::ParamUnits> mUnits;
     bool mDragging = false;
     bool mHover = false;
 };
@@ -340,6 +349,15 @@ class ParamKnob : public el::element, public Drawn, public Focusable
     ParamKnob& KeySteps(int steps)
     {
         mKeySteps = steps;
+        return *this;
+    }
+
+    /// The range of the parameter it sets, in its own units, so a screen reader's range reads
+    /// and sets dB or Hz rather than 0 to 100 (AccessInfo::units). Its travel must be the
+    /// parameter's: the position its owner gives it is the parameter's through its taper.
+    ParamKnob& Units(const guitarfx::uiclient::ParamUnits& units)
+    {
+        mUnits = units;
         return *this;
     }
 
@@ -456,6 +474,7 @@ class ParamKnob : public el::element, public Drawn, public Focusable
     {
         float name, nameGap, diameter, valueGap, value;
     };
+
     [[nodiscard]] Geometry Layout() const;
 
     const Theme& mTheme;
@@ -469,6 +488,7 @@ class ParamKnob : public el::element, public Drawn, public Focusable
     float mValueInset = 0.0f;
     float mCellWidth = 0.0f; // 0: the knob's own cell width
     int mKeySteps = 0;
+    std::optional<guitarfx::uiclient::ParamUnits> mUnits;
     InlineEdit mEdit;
     double mDragStartValue = 0.0;
     float mDragStartY = 0.0f;

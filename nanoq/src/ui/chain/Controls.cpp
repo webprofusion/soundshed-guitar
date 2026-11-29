@@ -101,6 +101,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         const float width = widthOf(webWidth);
         auto knob = std::make_shared<ParamKnob>(mTheme, "");
         knob->AccessName(info.name);
+        knob->Units(guitarfx::uiclient::ParamUnitsOf(info));
         knob->onChange = [info, write, format, k = knob.get()](double position) {
             const double v =
                 guitarfx::uiclient::SnapParamValue(info, guitarfx::uiclient::ParamPositionToValue(info, position));

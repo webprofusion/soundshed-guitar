@@ -118,6 +118,7 @@ class GainSlider final : public el::element, public Drawn, public Focusable
         info.name = NameOr("Gain");
         info.value = GainText(mGain) + " dB";
         info.position = Position();
+        info.units = guitarfx::uiclient::ParamUnits{-kMaxGainDb, kMaxGainDb, 0.0, false};
         return info;
     }
 

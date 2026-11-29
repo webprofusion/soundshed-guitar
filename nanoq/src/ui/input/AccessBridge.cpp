@@ -380,6 +380,14 @@ void WindowsBridge::RaiseChanges(const std::vector<Node>& before, const std::vec
             VariantClear(&newV);
         }
 
+        // Its range too, in its units, for a client that reads that rather than the text.
+        if (now->info.position >= 0.0 && RangeValueOf(was->info) != RangeValueOf(now->info))
+        {
+            SetDouble(&oldV, RangeValueOf(was->info));
+            SetDouble(&newV, RangeValueOf(now->info));
+            UiaRaiseAutomationPropertyChangedEvent(provider, UIA_RangeValueValuePropertyId, oldV, newV);
+        }
+
         if (was->info.toggled != now->info.toggled && now->info.toggled >= 0)
         {
             SetInt(&oldV, was->info.toggled > 0 ? ToggleState_On : ToggleState_Off);

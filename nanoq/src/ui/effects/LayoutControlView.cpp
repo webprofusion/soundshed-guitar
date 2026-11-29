@@ -518,6 +518,7 @@ AccessInfo LayoutControlView::Describe() const
     info.value = FormatParamValue(mParam, mValue);
     info.position = mPosition;
     info.steps = KeySteps();
+    info.units = ParamUnitsOf(mParam);
     return info;
 }
 

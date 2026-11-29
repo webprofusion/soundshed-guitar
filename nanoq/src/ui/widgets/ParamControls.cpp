@@ -264,6 +264,7 @@ AccessInfo ParamSlider::Describe() const
     info.name = NameOr(mName);
     info.value = mValueText;
     info.position = mValue;
+    info.units = mUnits;
     return info;
 }
 
@@ -573,6 +574,7 @@ AccessInfo ParamKnob::Describe() const
     info.value = mEdit.Active() ? mEdit.Value() : mValueText;
     info.position = mValue;
     info.steps = mKeySteps;
+    info.units = mUnits;
     return info;
 }
 

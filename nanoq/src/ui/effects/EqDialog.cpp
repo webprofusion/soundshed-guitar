@@ -91,6 +91,7 @@ void Shell::OpenEqDialog(EqDialogSpec spec)
 
             const auto info = *it;
             auto knob = std::make_shared<ParamKnob>(mTheme, suffix);
+            knob->Units(guitarfx::uiclient::ParamUnitsOf(info));
             knob->onChange = [info, key, write, resync, k = knob.get()](double position) {
                 const double v =
                     guitarfx::uiclient::SnapParamValue(info, guitarfx::uiclient::ParamPositionToValue(info, position));

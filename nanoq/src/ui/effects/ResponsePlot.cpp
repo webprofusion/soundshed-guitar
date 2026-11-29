@@ -2,9 +2,13 @@
 
 #include "ui/effects/ResponsePlot.h"
 
+#include "ui/input/SystemPreferences.h"
 #include "ui/widgets/ControlSkin.h"
 #include "ui/widgets/Graphics.h"
 #include "ui/widgets/TextDraw.h"
+#include "ui/widgets/Widgets.h"
+#include "uiclient/ParamFormat.h"
+#include "uiclient/ParamUnits.h"
 
 #include <algorithm>
 #include <cmath>
@@ -630,10 +634,13 @@ void ResponsePlot::DrawHandles(canvas& cnv, const el::rect& plot) const
         }
     }
 
-    // Each handle: only the one pointed at or dragged grows and glows.
+    // Each handle: only the one pointed at, dragged or moved by the keys grows and glows.
+    const bool keyed = KeyFocused();
+
     for (const auto& handle : handles)
     {
-        const bool hovered = mHover.band == handle.band && mHover.grip == handle.grip;
+        const bool hovered = (mHover.band == handle.band && mHover.grip == handle.grip) ||
+                             (keyed && handle.band == mFocusBand && handle.grip == Grip::Main);
         const bool dragged = mDragBand == handle.band && mDragGrip == handle.grip;
         const float radius = hovered || dragged ? handle.radius + 2.0f : handle.radius;
         auto state = cnv.new_state();
@@ -664,12 +671,30 @@ void ResponsePlot::DrawHandles(canvas& cnv, const el::rect& plot) const
             cnv.stroke_rect(square);
         }
     }
+
+    // The keys' band ringed as a focused knob is (KeyRouter): 2 px wide, 2 px out from it.
+    if (keyed)
+    {
+        for (const auto& handle : handles)
+        {
+            if (handle.band == mFocusBand && handle.grip == Grip::Main)
+            {
+                cnv.stroke_style(FocusRingColour(mTheme.Accent(), mTheme.Background()));
+                cnv.line_width(2.0f);
+                cnv.add_circle(cycfi::artist::circle(handle.at, handle.radius + 2.0f + 3.0f));
+                cnv.stroke();
+            }
+        }
+    }
 }
 
 void ResponsePlot::DrawTooltip(canvas& cnv, const el::rect& bounds, const el::rect& plot) const
 {
-    // The handle being dragged, else the one pointed at, with its values over it.
-    const Hit shown = mDragBand >= 0 ? Hit{mDragBand, mDragGrip} : mHover;
+    // The handle being dragged, else the one pointed at, else the keys' band, with its values
+    // over it.
+    const Hit shown = mDragBand >= 0                      ? Hit{mDragBand, mDragGrip}
+                      : mHover.band >= 0 || !KeyFocused() ? mHover
+                                                          : Hit{mFocusBand, Grip::Main};
 
     if (shown.band < 0 || shown.band >= static_cast<int>(mBands.size()))
     {
@@ -785,6 +810,8 @@ bool ResponsePlot::click(const el::context& ctx, el::mouse_button btn)
 
         mDragBand = hit.band;
         mDragGrip = hit.grip;
+        // The keys carry on from the band last moved.
+        mFocusBand = sLastFocusBand = hit.band;
         ShowCursor(true);
         ctx.view.refresh(ctx);
         return true;
@@ -865,5 +892,158 @@ bool ResponsePlot::cursor(const el::context& ctx, el::point p, el::cursor_tracki
 
     ShowCursor(hover.band >= 0);
     return hover.band >= 0;
+}
+
+// ── The keyboard and a screen reader ────────────────────────────────────────────
+
+namespace
+{
+/// A band's frequency as its range for a screen reader: log, as the axis is drawn.
+guitarfx::uiclient::ParamUnits FreqUnits(const PlotBand& band)
+{
+    return {band.freqMin, band.freqMax, 0.0, true};
+}
+} // namespace
+
+void ResponsePlot::begin_focus(focus_request)
+{
+    NoteFocus(true);
+    mFocusBand = mBands.empty() ? 0 : std::clamp(sLastFocusBand, 0, static_cast<int>(mBands.size()) - 1);
+}
+
+bool ResponsePlot::KeyFocused() const
+{
+    return HasFocus() && FocusVisible() && mFocusBand >= 0 && mFocusBand < static_cast<int>(mBands.size());
+}
+
+std::string ResponsePlot::BandText(int band) const
+{
+    const auto& b = mBands[static_cast<std::size_t>(band)];
+    char gain[32];
+    std::snprintf(gain, sizeof(gain), "%s%.1f dB", b.gainDb >= 0.0 ? "+" : "", b.gainDb);
+    std::string text = b.label + ": " + guitarfx::uiclient::FormatTaperedValue(b.freq, "Hz") + ", " + gain;
+
+    if (b.hasQ)
+    {
+        char q[24];
+        std::snprintf(q, sizeof(q), ", Q %.1f", b.q);
+        text += q;
+    }
+
+    return text;
+}
+
+bool ResponsePlot::key(const el::context& ctx, el::key_info k)
+{
+    using el::key_code;
+
+    if (mBands.empty() || mDragBand >= 0 || (k.action != el::key_action::press && k.action != el::key_action::repeat) ||
+        (k.modifiers & (el::mod_control | el::mod_alt | el::mod_super)) != 0)
+    {
+        return false;
+    }
+
+    mFocusBand = std::clamp(mFocusBand, 0, static_cast<int>(mBands.size()) - 1);
+
+    if (IsResetKey(k))
+    {
+        if (onBandReset)
+        {
+            const auto reset = onBandReset; // it sets the parameters, which set the bands again
+            reset(mFocusBand);
+        }
+
+        ctx.view.refresh(ctx);
+        return true;
+    }
+
+    // An arrow is a hundredth of the band's range, a thousandth with Shift, as a knob's; the
+    // frequency moves by ratio, as the axis is drawn.
+    auto& band = mBands[static_cast<std::size_t>(mFocusBand)];
+    const double step = (k.modifiers & el::mod_shift) ? 0.001 : 0.01;
+    const auto moveGain = [&band](double fraction) {
+        band.gainDb = guitarfx::uiclient::StepLinear(band.gainDb, fraction, band.gainMin, band.gainMax, 0.1);
+    };
+
+    switch (k.key)
+    {
+    case key_code::left:
+    case key_code::right:
+        band.freq = guitarfx::uiclient::StepLogFrequency(band.freq, k.key == key_code::right ? step : -step,
+                                                         band.freqMin, band.freqMax, false);
+        break;
+    case key_code::up:
+    case key_code::down:
+        moveGain(k.key == key_code::up ? step : -step);
+        break;
+    case key_code::page_up:
+    case key_code::page_down:
+        moveGain(k.key == key_code::page_up ? 0.1 : -0.1);
+        break;
+    case key_code::home:
+        band.freq = band.freqMin;
+        break;
+    case key_code::end:
+        band.freq = band.freqMax;
+        break;
+    default:
+        return false;
+    }
+
+    // A step is a whole gesture: committed at once, as a knob's from the keys.
+    sLastFocusBand = mFocusBand;
+    Report(mFocusBand, true);
+    ctx.view.refresh(ctx);
+    return true;
+}
+
+bool ResponsePlot::text(const el::context& ctx, el::text_info info)
+{
+    // [ and ] go to the band before and after, round from the last to the first. As text, not
+    // keys, so they work wherever a keyboard layout puts them.
+    if (mBands.empty() || !HasFocus() || (info.codepoint != '[' && info.codepoint != ']'))
+    {
+        return false;
+    }
+
+    const int count = static_cast<int>(mBands.size());
+    mFocusBand = (std::clamp(mFocusBand, 0, count - 1) + (info.codepoint == ']' ? 1 : count - 1)) % count;
+    sLastFocusBand = mFocusBand;
+    ctx.view.refresh(ctx);
+    return true;
+}
+
+AccessInfo ResponsePlot::Describe() const
+{
+    AccessInfo info;
+    info.role = AccessRole::Slider;
+    info.name = NameOr(mCardTitle.empty() ? std::string("EQ Curve") : mCardTitle);
+    info.help = "[ and ] choose a band. Left and Right move its frequency, Up and Down its gain, Shift finely; "
+                "Delete resets it.";
+
+    if (mFocusBand >= 0 && mFocusBand < static_cast<int>(mBands.size()))
+    {
+        const auto& band = mBands[static_cast<std::size_t>(mFocusBand)];
+        info.value = BandText(mFocusBand);
+        info.units = FreqUnits(band);
+        info.position = guitarfx::uiclient::UnitsToPosition(*info.units, band.freq);
+    }
+
+    return info;
+}
+
+bool ResponsePlot::SetPosition(double position)
+{
+    if (mDragBand >= 0 || mFocusBand < 0 || mFocusBand >= static_cast<int>(mBands.size()))
+    {
+        return false;
+    }
+
+    auto& band = mBands[static_cast<std::size_t>(mFocusBand)];
+    band.freq = std::clamp(std::round(guitarfx::uiclient::PositionToUnits(FreqUnits(band), position)), band.freqMin,
+                           band.freqMax);
+    Report(mFocusBand, true);
+    RepaintSoon(DrawnArea());
+    return true;
 }
 } // namespace nanoq::ui

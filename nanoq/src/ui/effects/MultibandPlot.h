@@ -15,8 +15,14 @@
 //
 // Drawn in the EQ plot's card ("Bands", with a legend for what is drawn). A crossover can be
 // dragged; the drag sets crossover1..3 as their knobs would.
+//
+// The keyboard reaches it too (the web UI's plot is the mouse's only): Tab gives it focus on one
+// crossover, [ and ] go to the one before or after, the arrows move it in log frequency (Shift
+// finely, Page Up and Down by a tenth of its range, Home and End to its ends), never past its
+// neighbours, and Delete puts it back. A screen reader hears the crossover and its frequency.
 
 #include "ui/Drawn.h"
+#include "ui/input/Focus.h"
 #include "ui/widgets/Theme.h"
 #include "uiclient/ClientState.h"
 
@@ -32,7 +38,7 @@ namespace nanoq::ui
 {
 namespace el = cycfi::elements;
 
-class MultibandPlot : public el::element, public Drawn
+class MultibandPlot : public el::element, public Drawn, public Focusable
 {
   public:
     enum class Kind
@@ -55,11 +61,34 @@ class MultibandPlot : public el::element, public Drawn
     bool click(const el::context& ctx, el::mouse_button btn) override;
     void drag(const el::context& ctx, el::mouse_button btn) override;
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override;
+    bool key(const el::context& ctx, el::key_info k) override;
+    bool text(const el::context& ctx, el::text_info info) override;
 
     bool wants_control() const override
     {
         return true;
     }
+
+    bool wants_focus() const override
+    {
+        return FocusWanted(static_cast<bool>(read) && static_cast<bool>(write));
+    }
+
+    void begin_focus(focus_request) override
+    {
+        NoteFocus(true);
+        mKeyCrossover = sLastKeyCrossover;
+    }
+
+    bool end_focus() override
+    {
+        NoteFocus(false);
+        return true;
+    }
+
+    [[nodiscard]] AccessInfo Describe() const override;
+    /// A screen reader's range is the focused crossover's frequency.
+    bool SetPosition(double position) override;
 
     /// The live spectrum in and out with the band meters, or null once it stops; `now` in
     /// seconds, for how fast a band's drawn depth falls back. Returns true when it changed.
@@ -84,13 +113,21 @@ class MultibandPlot : public el::element, public Drawn
     [[nodiscard]] std::array<double, 3> Crossovers(const std::map<std::string, double>& params) const;
     [[nodiscard]] int CrossoverAt(const el::rect& canvas, float x) const;
     void DrawLegend(cycfi::artist::canvas& cnv, const el::rect& header) const;
+    /// Whether the keyboard is on a crossover now: the plot has focus and shows it.
+    [[nodiscard]] bool KeyFocused() const;
+    /// Sets the focused crossover to `freq`, kept clear of its neighbours, and commits it.
+    void MoveFocused(double freq);
 
     const Theme& mTheme;
     Kind mKind;
     std::optional<guitarfx::uiclient::NodeSpectrum> mSpectrum;
     std::array<double, kBands> mShownDepth{}; // DepthDisplay: how hard each band works, as drawn
     double mDepthAt = 0.0;
-    int mActive = -1;   // the crossover dragged or pointed at
-    int mDragging = -1; // the crossover being dragged
+    int mActive = -1;      // the crossover dragged or pointed at
+    int mDragging = -1;    // the crossover being dragged
+    int mKeyCrossover = 0; // the crossover the keys move
+    // The crossover the keys were last on, in whichever plot: a rebuild replaces the plot under
+    // the keyboard (KeyRouter finds the new one), and the new one carries on from it.
+    static inline int sLastKeyCrossover = 0;
 };
 } // namespace nanoq::ui

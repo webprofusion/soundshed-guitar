@@ -129,6 +129,7 @@ set(TEST_SOURCES
     PresetArchiveExportTests.cpp
     PresetEditCommandsTests.cpp
     ParamFormatTests.cpp
+    ParamUnitsTests.cpp
     PresetInspectTests.cpp
     PresetLevelMeasureTests.cpp
     PresetManagementWorkflowTests.cpp
@@ -364,6 +365,8 @@ target_link_libraries(FolderToneGroupTests PRIVATE SoundshedUiClient)
 target_link_libraries(PresetInspectTests PRIVATE SoundshedUiClient)
 # The settings flyouts' parameter rows (uiclient/ParamFormat.h), against flyoutParamControls.ts.
 target_link_libraries(ParamFormatTests PRIVATE SoundshedUiClient)
+# A control's travel in its parameter's units, and a plot handle's key steps (uiclient/ParamUnits.h).
+target_link_libraries(ParamUnitsTests PRIVATE SoundshedUiClient)
 
 # Builds real (deflated) zips to preview, as Tone3000 serves them; the core links miniz privately.
 target_link_libraries(Tone3000ResourceWorkflowTests PRIVATE guitarfx_miniz)

@@ -465,17 +465,22 @@ class NodeProvider final : public IRawElementProviderSimple,
         return S_OK;
     }
 
-    // IRangeValueProvider: the position as 0 to 100; the value pattern reads it with its unit.
+    // IRangeValueProvider: a parameter's control in the parameter's own units (RangeMinimum and so
+    // on, AccessUiaShared.h), anything else as 0 to 100; the value pattern reads it with its unit.
     IFACEMETHODIMP SetValue(double value) override
     {
         Node node;
+        const bool found = Get(node);
 
-        if (Get(node) && IsReadOnlyRole(node.info.role))
+        if (found && IsReadOnlyRole(node.info.role))
         {
             return UIA_E_INVALIDOPERATION;
         }
 
-        return QueueFor(Action::Kind::Position, std::clamp(value, 0.0, 100.0) / 100.0);
+        // Units go onto the travel through the parameter's taper, as the knob's own value does.
+        const double position = found && node.info.units ? guitarfx::uiclient::UnitsToPosition(*node.info.units, value)
+                                                         : std::clamp(value, 0.0, 100.0) / 100.0;
+        return QueueFor(Action::Kind::Position, position);
     }
 
     IFACEMETHODIMP get_Value(double* out) override
@@ -487,7 +492,7 @@ class NodeProvider final : public IRawElementProviderSimple,
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
 
-        *out = std::max(0.0, node.info.position) * 100.0;
+        *out = RangeValueOf(node.info);
         return S_OK;
     }
 
@@ -507,28 +512,47 @@ class NodeProvider final : public IRawElementProviderSimple,
 
     IFACEMETHODIMP get_Maximum(double* out) override
     {
-        *out = 100.0;
+        Node node;
+        *out = Get(node) && node.info.units ? node.info.units->maximum : 100.0;
         return S_OK;
     }
 
     IFACEMETHODIMP get_Minimum(double* out) override
     {
-        *out = 0.0;
+        Node node;
+        *out = Get(node) && node.info.units ? node.info.units->minimum : 0.0;
         return S_OK;
     }
 
-    // A stepped knob (an enum's choices) moves a whole step at a time, as its keys do.
+    // A stepped knob (an enum's choices) moves a whole step at a time, as its keys do; a
+    // parameter's control the parameter's step, or what an arrow moves it from where it is.
     IFACEMETHODIMP get_LargeChange(double* out) override
     {
         Node node;
-        *out = Get(node) && node.info.steps > 1 ? std::max(10.0, 100.0 / (node.info.steps - 1)) : 10.0;
+        const bool found = Get(node);
+
+        if (found && node.info.units)
+        {
+            *out = guitarfx::uiclient::UnitsLargeChange(*node.info.units, node.info.position, node.info.steps);
+            return S_OK;
+        }
+
+        *out = found && node.info.steps > 1 ? std::max(10.0, 100.0 / (node.info.steps - 1)) : 10.0;
         return S_OK;
     }
 
     IFACEMETHODIMP get_SmallChange(double* out) override
     {
         Node node;
-        *out = Get(node) && node.info.steps > 1 ? 100.0 / (node.info.steps - 1) : 1.0;
+        const bool found = Get(node);
+
+        if (found && node.info.units)
+        {
+            *out = guitarfx::uiclient::UnitsSmallChange(*node.info.units, node.info.position, node.info.steps);
+            return S_OK;
+        }
+
+        *out = found && node.info.steps > 1 ? 100.0 / (node.info.steps - 1) : 1.0;
         return S_OK;
     }
 
