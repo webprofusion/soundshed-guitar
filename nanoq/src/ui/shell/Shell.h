@@ -1434,6 +1434,7 @@ class Shell
     double mHistoryCommitAt = 0.0;    // when to compare the chain again, 0 for no pending edit
     double mHistorySettleUntil = 0.0; // the engine's echo of a restore is not a new edit until then
     std::string mSelectedNode;
+    std::string mSelectionPresetId; // the preset mSelectedNode was chosen in; a new one re-picks it
     bool mShowAdvanced = false;
     std::string mShowAdvancedFor; // the node the tab was picked on: each other node opens on Main
     bool mShowIrList = false;     // the IR Cabinet's list between its slots, for every cabinet

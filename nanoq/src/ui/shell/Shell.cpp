@@ -1,6 +1,7 @@
 #include "ui/shell/Shell.h"
 
 #include "WindowChrome.h"
+#include "dsp/EffectGuids.h"
 #include "ui/debug/DrawProbe.h"
 #include "ui/input/SystemPreferences.h"
 #include "ui/shell/ShellIcons.h"
@@ -855,21 +856,50 @@ void Shell::EnsureSelection()
     if (!mState.activePreset)
     {
         mSelectedNode.clear();
+        mSelectionPresetId.clear();
         return;
     }
 
-    if (SelectedNode() != nullptr)
+    // Another preset is a fresh start, even when it happens to share node ids with the last one.
+    const std::string& presetId = mState.activePreset->id.empty() ? mState.activePresetId : mState.activePreset->id;
+    const bool presetChanged = presetId != mSelectionPresetId;
+    mSelectionPresetId = presetId;
+
+    if (!presetChanged && SelectedNode() != nullptr)
     {
         return;
     }
 
-    // The first thing worth editing: an effect, not the input or output.
     const auto layout = guitarfx::uiclient::BuildChainLayout(mState.activePreset->graph);
+    const auto& graph = mState.activePreset->graph;
 
+    // A new preset opens on its amp, as the web editor does: that is the block a tone is mostly
+    // about. A NAM amp first, as the web prefers one, then any other amp (a built-in one).
+    const auto isNamAmp = [](const std::string& type) {
+        namespace guids = guitarfx::EffectGuids;
+        return type == guids::kAmpNam || type == "amp_nam" || type == guids::kAmpNamOptimized ||
+               type == "amp_nam_optimized" || type == guids::kAmpNamBlend || type == "amp_nam_blend";
+    };
+    const auto isAmp = [this](const guitarfx::GraphNode& node) {
+        return guitarfx::uiclient::NodeCategory(mState, node) == "amp";
+    };
+
+    for (const bool namOnly : {true, false})
+    {
+        for (const auto& id : layout.DrawnNodeIds())
+        {
+            if (const auto* node = graph.FindNode(id); node && (namOnly ? isNamAmp(node->type) : isAmp(*node)))
+            {
+                mSelectedNode = id;
+                return;
+            }
+        }
+    }
+
+    // Otherwise the first thing worth editing: an effect, not the input or output.
     for (const auto& id : layout.DrawnNodeIds())
     {
-        if (const auto* node = mState.activePreset->graph.FindNode(id);
-            node && !guitarfx::uiclient::IsBoundaryNode(*node))
+        if (const auto* node = graph.FindNode(id); node && !guitarfx::uiclient::IsBoundaryNode(*node))
         {
             mSelectedNode = id;
             return;
