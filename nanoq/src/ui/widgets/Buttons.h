@@ -199,6 +199,22 @@ class IconButton final : public Pressable
         return *this;
     }
 
+    /// Which edge meets a neighbour, for two halves drawn as one split control (the effect
+    /// header's standard | layout toggle, .node-layout-split): that edge is square and drawn
+    /// only while this half is lit, and with touch sizes the face keeps to it.
+    enum class Join
+    {
+        None,
+        Left,
+        Right,
+    };
+
+    IconButton& Joined(Join edge)
+    {
+        mJoin = edge;
+        return *this;
+    }
+
     /// The colour it lights in, where not the accent (muted output's coral).
     IconButton& LitColour(el::color colour)
     {
@@ -254,7 +270,18 @@ class IconButton final : public Pressable
     {
         NoteDrawn(ctx);
         auto& cnv = ctx.canvas;
-        const auto b = metrics::Touch() ? metrics::Face(ctx.bounds, FaceWidth(cnv), mH) : ctx.bounds;
+        auto b = metrics::Touch() ? metrics::Face(ctx.bounds, FaceWidth(cnv), mH) : ctx.bounds;
+
+        // A half of a split control keeps its face against its neighbour's, whatever it is hit over.
+        if (mJoin == Join::Left)
+        {
+            b = el::rect{ctx.bounds.left, b.top, ctx.bounds.left + b.width(), b.bottom};
+        }
+        else if (mJoin == Join::Right)
+        {
+            b = el::rect{ctx.bounds.right - b.width(), b.top, ctx.bounds.right, b.bottom};
+        }
+
         float radius = 8.0f;
         el::color fill = el::rgba(0, 0, 0, 0), line = el::rgba(0, 0, 0, 0);
         el::color ink = mTheme.Ink();
@@ -442,6 +469,55 @@ class IconButton final : public Pressable
             fill = fill.alpha > 0.0f ? fill.level(0.8f) : mTheme.Text().opacity(0.04f);
         }
 
+        if (mJoin != Join::None)
+        {
+            // Drawn as a rounded face carried past the joined edge and cut there, so that edge is
+            // square; the seam is drawn by the lit half, in its lit edge.
+            el::rect wide = b;
+
+            if (mJoin == Join::Left)
+            {
+                wide.left -= radius;
+            }
+            else
+            {
+                wide.right += radius;
+            }
+
+            {
+                auto state = cnv.new_state();
+                cnv.add_rect(b);
+                cnv.clip();
+
+                if (fill.alpha > 0.0f)
+                {
+                    cnv.fill_style(fill);
+                    cnv.fill_round_rect(wide, radius);
+                }
+
+                if (line.alpha > 0.0f)
+                {
+                    cnv.stroke_style(line);
+                    cnv.line_width(1.0f);
+                    cnv.stroke_round_rect(wide.inset(0.5f, 0.5f), radius);
+                }
+            }
+
+            if (mLit && line.alpha > 0.0f)
+            {
+                const float x = mJoin == Join::Left ? b.left + 0.5f : b.right - 0.5f;
+                cnv.stroke_style(line);
+                cnv.line_width(1.0f);
+                cnv.begin_path();
+                cnv.move_to(x, b.top + 0.5f);
+                cnv.line_to(x, b.bottom - 0.5f);
+                cnv.stroke();
+            }
+
+            DrawContent(cnv, b, ink, nullptr);
+            return;
+        }
+
         if (fill.alpha > 0.0f)
         {
             auto state = cnv.new_state();
@@ -620,6 +696,7 @@ class IconButton final : public Pressable
     Icons& mIcons;
     std::string mIcon, mLabel;
     Look mLook;
+    Join mJoin = Join::None;
     float mW = 28.0f, mH = 28.0f, mIconSize = 14.0f, mLabelSize = 10.0f, mLabelPad = 20.0f;
     float mTouchTarget = metrics::kTouchTarget;
     bool mCaret = false, mLit = false, mLitSet = false, mHasInk = false, mUnsaved = false, mHasLitColour = false;

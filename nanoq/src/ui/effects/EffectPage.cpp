@@ -1788,27 +1788,73 @@ Ptr Shell::BuildEffectPage()
     // A group's box is padded 12 above and below; where any group has a title, every group keeps
     // its line (12 px) and the 10 under it, so the knobs side by side stay in line.
     const float groupTop = kGroupPadY + (titled ? kGroupTitle + titleGap : 0.0f);
-    auto groupHeight = [groupTop](const Group&) { return groupTop + kCellHeight + kGroupPadY; };
-    auto buildGroup = [&](const Group& g, bool stretch) -> Ptr {
-        std::vector<Ptr> row;
-
-        if (stretch)
-        {
-            row.push_back(Stretch());
-        }
+    // A group given less than its width wraps its cells onto more lines, as the web UI's
+    // .node-param-group-items wrap (10 px between lines): each line as many cells as fit.
+    constexpr float kCellLineGap = 10.0f;
+    auto cellLines = [cellGap](const Group& g, float width) {
+        std::vector<std::pair<std::size_t, std::size_t>> lines; // [first, end)
+        const float room = width - 2.0f * kGroupPadX;
+        std::size_t first = 0;
+        float used = 0.0f;
 
         for (std::size_t i = 0; i < g.cells.size(); ++i)
         {
-            if (i > 0)
+            const float w = g.cells[i].first;
+
+            if (i > first && used + cellGap + w > room)
             {
-                row.push_back(HGap(cellGap));
+                lines.emplace_back(first, i);
+                first = i;
+                used = 0.0f;
             }
 
-            row.push_back(FixedWidth(g.cells[i].first, g.cells[i].second));
+            used += (i > first ? cellGap : 0.0f) + w;
         }
 
-        row.push_back(Stretch());
-        auto cells = Pad(kGroupPadX, groupTop, kGroupPadX, kGroupPadY, FixedHeight(kCellHeight, Row(row)));
+        if (first < g.cells.size() || lines.empty())
+        {
+            lines.emplace_back(first, g.cells.size());
+        }
+
+        return lines;
+    };
+    auto groupHeight = [groupTop, cellLines](const Group& g, float width) {
+        const auto lines = static_cast<float>(cellLines(g, width).size());
+        return groupTop + lines * kCellHeight + (lines - 1.0f) * kCellLineGap + kGroupPadY;
+    };
+    auto buildGroup = [&](const Group& g, bool stretch, float width) -> Ptr {
+        std::vector<Ptr> lines;
+
+        for (const auto& [first, end] : cellLines(g, width))
+        {
+            std::vector<Ptr> row;
+
+            if (stretch)
+            {
+                row.push_back(Stretch());
+            }
+
+            for (std::size_t i = first; i < end; ++i)
+            {
+                if (i > first)
+                {
+                    row.push_back(HGap(cellGap));
+                }
+
+                row.push_back(FixedWidth(g.cells[i].first, g.cells[i].second));
+            }
+
+            row.push_back(Stretch());
+
+            if (!lines.empty())
+            {
+                lines.push_back(VGap(kCellLineGap));
+            }
+
+            lines.push_back(FixedHeight(kCellHeight, Row(row)));
+        }
+
+        auto cells = Pad(kGroupPadX, groupTop, kGroupPadX, kGroupPadY, lines.size() == 1 ? lines.front() : Col(lines));
 
         if (!groupPanels)
         {
@@ -2588,7 +2634,7 @@ Ptr Shell::BuildEffectPage()
 
             // The controls with no group, when nothing else is grouped, span their row.
             const bool alone = groups.size() == 1;
-            rowHeight = std::max(rowHeight, groupHeight(g));
+            rowHeight = std::max(rowHeight, groupHeight(g, w));
 
             if (!row.empty())
             {
@@ -2598,13 +2644,13 @@ Ptr Shell::BuildEffectPage()
 
             if (alone && g.name.empty())
             {
-                row.push_back(buildGroup(g, true));
+                row.push_back(buildGroup(g, true, w));
                 used = inner;
                 spans = true;
             }
             else
             {
-                row.push_back(FixedWidth(w, buildGroup(g, false)));
+                row.push_back(FixedWidth(w, buildGroup(g, false, w)));
                 used += w;
             }
         }
@@ -2658,7 +2704,7 @@ Ptr Shell::BuildEffectPage()
                         }
 
                         used += (any ? groupGap : 0.0f) + w;
-                        rowHeight = std::max(rowHeight, groupHeight(g));
+                        rowHeight = std::max(rowHeight, groupHeight(g, w));
                         any = true;
                     }
 

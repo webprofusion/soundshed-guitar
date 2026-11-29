@@ -511,20 +511,25 @@ class Shell
     [[nodiscard]] Ptr BuildEffectLayout(const guitarfx::GraphNode& node, const guitarfx::uiclient::EffectLayout& layout,
                                         float width, float availableHeight, Ptr defaultControls,
                                         el::extent controlsSize, float& height, float controlsFit = 1.0f);
-    /// The header's chooser between the standard controls and the layouts the effect can wear,
-    /// or null when it has none to choose; `width` is what it takes.
+    // LayoutPicker.cpp: choosing between the standard controls and the effect's layouts.
+    /// The header's split toggle (signalPath/layoutSwitch.ts): the standard controls in one tap
+    /// on its left half, the layout picker from its right; whichever is showing is lit. Null when
+    /// the effect has no layouts to choose; `width` is what it takes.
     [[nodiscard]] Ptr BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout, float& width);
 
-    /// The web's Effect layout picker (layoutPicker.ts): the layout, how widely it sticks (this
-    /// effect, this preset, or a make or model keyword), and the rules saved for the effect.
+    /// The web's Effect layout picker (layoutPicker.ts), a popover under the toggle: the layout,
+    /// how widely it sticks (this effect, this preset, or a make or model keyword), and the rules
+    /// saved for the effect.
     struct LayoutPickerDraft
     {
         std::string nodeId;
+        el::rect anchor;      // the toggle it hangs from
         bool rulesTab = false;
         std::string layoutId; // empty: the one in use
         std::string scope = "effectType";
         std::string keyword;
         bool keywordTyped = false; // the keyword was chosen, so a reopen keeps it
+        bool listOpen = false;     // the custom layouts' list is dropped down
     };
 
     void OpenLayoutPicker(LayoutPickerDraft draft);
