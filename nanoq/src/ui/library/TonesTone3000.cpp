@@ -1,21 +1,23 @@
 // Tones > Tone 3000, as the web UI's (tone3000Browser.ts, tones-tone3000.html, css/tones.css and
 // the browser's parts of css/settings.css): community NAM models and IRs from Tone3000, through
-// Soundshed's relay or the player's own key. Search or Favourites (favourites need the player's
-// own key); a search, the sort and Search; the categories down the side (a row of chips at the
-// compact size); the tones as cards with Details and Import; then how old the results are,
-// Refresh, and the pages.
+// Soundshed's relay or the player's own key. Discover | Search | Favourites (favourites need the
+// player's own key); a search, the sort and Search; the categories down the side (a row of chips
+// at the compact size), or "Tones by <creator> ×" while Search is kept to one creator; the tones
+// as cards with Details and Import; then how old the results are, Refresh, and the pages.
+//
+// The tab opens on Discover (TonesDiscover.cpp). Details, there or on a card, opens the tone's
+// page (TonesTonePage.cpp) over the list; Back returns to it.
 //
 // Tone3000 is asked as little as the web UI asks it: a page of results is kept for an hour under
-// the request that fetched it (uiclient/TonesBrowse.h), so a category, a page, the sort or coming
-// back to the tab send nothing while that hour lasts. Search, Enter and Refresh fetch again. The
-// tab's first search goes out only when it is first shown. Unlike the web UI the results are not
-// kept across a restart.
-//
-// Import brings every model of a tone into the library; Details lists them to pick from.
+// the request that fetched it (uiclient/TonesBrowse.h), so a category, a page, the sort, the mode
+// or coming back to the tab send nothing while that hour lasts. Search, Enter and Refresh fetch
+// again. The tab's first request goes out only when it is first shown. Unlike the web UI the
+// results are not kept across a restart.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/library/Tone3000Parts.h"
 #include "ui/library/ToneCard.h"
 
 #include "uiclient/TonesBrowse.h"
@@ -28,29 +30,6 @@
 namespace nanoq::ui
 {
 using namespace guitarfx::uiclient;
-namespace t3 = guitarfx::uiclient::tone3000;
-
-struct Shell::Tone3000Browse
-{
-    bool started = false;    // the tab's first search has gone out
-    bool favourites = false; // Search | Favourites
-    std::string category = "pedal";
-    std::string sort = "popular";
-    int page = 1, totalPages = 1;
-    bool loading = false;
-    bool waitingForKey = false; // the last search stopped at "Add a Tone3000 API key"
-    std::string error;
-    std::vector<t3::Tone> tones;
-    std::optional<std::chrono::system_clock::time_point> fetchedAt; // of the results on screen
-    int sequence = 0;                                               // an older search's answer is dropped
-    int version = 0;                                                // bumped by every change it shows
-    Tone3000ResultsCache cache;
-    std::shared_ptr<el::basic_input_box> box;
-    Ptr boxElement;
-    std::string typed; // the search as typed, run on Search or Enter
-    /// The tones whose models are being imported: how many of how many are done.
-    std::map<std::string, std::pair<std::size_t, std::size_t>> importing;
-};
 
 namespace
 {
@@ -66,7 +45,7 @@ bool OwnKey(ToneService& service)
 
 std::string ResourceTypeOf(const t3::Tone& tone)
 {
-    return Lower(tone.platform) == "ir" ? "ir" : "nam";
+    return t3k::ResourceTypeOf(tone);
 }
 
 std::string CreatorOf(const t3::Tone& tone)
@@ -175,19 +154,12 @@ class Tone3000CardFace final : public el::element
         return {{mWidth, mHeight}, {mWidth, mHeight}};
     }
 
-    /// The picture alone, with no title, chips or bar: the details dialog's (.tone3000-details-hero).
-    Tone3000CardFace& PictureOnly()
-    {
-        mPictureOnly = true;
-        return *this;
-    }
-
     void draw(const el::context& ctx) override
     {
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds.inset(0.5f, 0.5f);
-        const float kRadius = mPictureOnly ? 10.0f : 12.0f;
-        const el::rect hero{b.left, b.top, b.right, mPictureOnly ? b.bottom : b.top + kHeroHeight};
+        const float kRadius = 12.0f;
+        const el::rect hero{b.left, b.top, b.right, b.top + kHeroHeight};
         const el::rect bar{b.left, b.bottom - kActionBar, b.right, b.bottom};
         const auto picture = mImage ? mImage(mTone.imageUrl) : nullptr;
 
@@ -216,19 +188,8 @@ class Tone3000CardFace final : public el::element
                          HAlign::Right);
             }
 
-            if (!mPictureOnly)
-            {
-                cnv.fill_style(mTheme.Text().opacity(0.03f));
-                cnv.fill_rect(bar);
-            }
-        }
-
-        if (mPictureOnly)
-        {
-            cnv.stroke_style(mTheme.Border());
-            cnv.line_width(1.0f);
-            cnv.stroke_round_rect(b, kRadius);
-            return;
+            cnv.fill_style(mTheme.Text().opacity(0.03f));
+            cnv.fill_rect(bar);
         }
 
         cnv.fill_style(mTheme.Border().opacity(0.75f));
@@ -317,23 +278,6 @@ class Tone3000CardFace final : public el::element
     std::string mBadge;
     std::function<std::shared_ptr<artist::image>(const std::string&)> mImage;
     float mWidth, mHeight;
-    bool mPictureOnly = false;
-};
-
-/// The details dialog's state: the tone, its models as they arrive, which are ticked, and the
-/// import under way. `open` goes false when the dialog closes, so late answers draw nothing.
-struct Tone3000Details
-{
-    t3::Tone tone;
-    std::vector<t3::Model> models;
-    std::set<std::string> selected;
-    bool loading = true;
-    std::string error;
-    bool importing = false;
-    std::size_t done = 0, total = 0;
-    bool open = true;
-    SlotPtr body = MakeSlot();
-    std::function<void()> refill;
 };
 } // namespace
 
@@ -375,12 +319,15 @@ void Shell::BrowseTone3000(int page, bool refresh)
     auto& b = *mT3;
     auto& service = mSession.Tones();
     const int sequence = ++b.sequence;
+    b.started = true;
     b.page = std::max(1, page);
     b.error.clear();
     b.waitingForKey = false;
     ++b.version;
 
-    if (b.favourites && !OwnKey(service))
+    const bool favourites = b.Favourites();
+
+    if (favourites && !OwnKey(service))
     {
         b.loading = false;
         b.tones.clear();
@@ -391,7 +338,13 @@ void Shell::BrowseTone3000(int page, bool refresh)
     }
 
     const auto& category = Tone3000CategoryById(b.category);
-    Tone3000ResultsRequest request{b.favourites, b.category, b.favourites ? std::string() : b.typed, b.sort, b.page};
+    Tone3000ResultsRequest request{favourites, b.category, favourites ? std::string() : b.typed, b.sort, b.page};
+
+    if (!favourites)
+    {
+        request.creator = b.creator;
+        request.creatorLabel = b.creatorLabel;
+    }
 
     // The hour's results first: nothing goes to Tone3000 for them.
     if (!refresh)
@@ -403,6 +356,7 @@ void Shell::BrowseTone3000(int page, bool refresh)
             b.page = cached->page;
             b.totalPages = cached->totalPages;
             b.fetchedAt = cached->fetchedAt;
+            b.lastSearchPage = favourites ? b.lastSearchPage : b.page;
             Mark(kPage);
             return;
         }
@@ -423,9 +377,11 @@ void Shell::BrowseTone3000(int page, bool refresh)
     b.fetchedAt.reset();
     Mark(kPage);
 
+    // A creator's tones are listed whatever their gear or platform.
+    const bool anyPlatform = favourites || !request.creator.empty();
     auto done = [this, alive = std::weak_ptr<bool>(mAlive), state = std::weak_ptr(mT3), sequence, request,
-                 platform = std::string(b.favourites ? "" : category.platform)](const t3::Page<t3::Tone>& result,
-                                                                                const std::string& error) {
+                 platform = std::string(anyPlatform ? "" : category.platform)](const t3::Page<t3::Tone>& result,
+                                                                               const std::string& error) {
         const auto browse = state.lock();
 
         if (!alive.lock() || !browse || browse->sequence != sequence)
@@ -449,6 +405,7 @@ void Shell::BrowseTone3000(int page, bool refresh)
             browse->page = results.page;
             browse->totalPages = results.totalPages;
             browse->fetchedAt = results.fetchedAt;
+            browse->lastSearchPage = request.favourites ? browse->lastSearchPage : results.page;
             browse->cache.Store(std::move(results));
         }
 
@@ -456,15 +413,135 @@ void Shell::BrowseTone3000(int page, bool refresh)
         mSession.View().refresh();
     };
 
-    if (b.favourites)
+    if (favourites)
     {
         service.Tone3000Favourites(b.page, std::move(done));
+        return;
+    }
+
+    t3::SearchQuery search;
+    search.query = request.query;
+    search.sort = Tone3000SortById(b.sort).api;
+    search.page = b.page;
+
+    if (!request.creator.empty())
+    {
+        search.creators = request.creator; // every one of the creator's tones, whatever the category
     }
     else
     {
-        service.SearchTone3000(b.typed, category.gear, Tone3000SortById(b.sort).api, std::string(), b.page,
-                               std::move(done));
+        search.gear = category.gear;
     }
+
+    service.SearchTone3000(search, std::move(done));
+}
+
+void Shell::SetTone3000Mode(Tone3000Mode mode)
+{
+    if (!mT3)
+    {
+        return;
+    }
+
+    if (mode == mT3->mode)
+    {
+        if (!mT3->pages.empty())
+        {
+            CloseTone3000TonePages();
+        }
+
+        return;
+    }
+
+    mT3->pages.clear();
+    mT3->mode = mode;
+    ++mT3->version;
+
+    if (mode == Tone3000Mode::Discover)
+    {
+        LoadTone3000Discover(false);
+    }
+    else
+    {
+        BrowseTone3000(mode == Tone3000Mode::Search ? mT3->lastSearchPage : 1, false);
+    }
+
+    Mark(kPage);
+}
+
+void Shell::BrowseTone3000Creator(const std::string& username, const std::string& label)
+{
+    if (!mT3)
+    {
+        return;
+    }
+
+    mT3->pages.clear();
+    mT3->mode = Tone3000Mode::Search;
+    mT3->creator = username;
+    mT3->creatorLabel = label.empty() ? username : label;
+    mT3->typed.clear();
+
+    if (mT3->box)
+    {
+        mT3->box->set_text(std::string_view());
+    }
+
+    BrowseTone3000(1, false);
+}
+
+void Shell::BrowseTone3000Trending()
+{
+    if (!mT3)
+    {
+        return;
+    }
+
+    mT3->pages.clear();
+    mT3->mode = Tone3000Mode::Search;
+    mT3->creator.clear();
+    mT3->creatorLabel.clear();
+    mT3->typed.clear();
+    mT3->sort = "trending";
+
+    if (mT3->box)
+    {
+        mT3->box->set_text(std::string_view());
+    }
+
+    BrowseTone3000(1, false);
+}
+
+void Shell::SearchTone3000For(const std::string& query, const std::string& gear)
+{
+    if (!mT3)
+    {
+        return;
+    }
+
+    // Kept to the gear's category when there is one (searches take full-rig for amp-cab).
+    const auto categoryGear = gear == "amp-cab" ? std::string("full-rig") : gear;
+
+    for (const auto& category : Tone3000Categories())
+    {
+        if (!categoryGear.empty() && categoryGear == category.gear)
+        {
+            mT3->category = category.id;
+        }
+    }
+
+    mT3->pages.clear();
+    mT3->mode = Tone3000Mode::Search;
+    mT3->creator.clear();
+    mT3->creatorLabel.clear();
+    mT3->typed = query;
+
+    if (mT3->box)
+    {
+        mT3->box->set_text(query);
+    }
+
+    BrowseTone3000(1, false);
 }
 
 void Shell::ImportTone3000Tone(const t3::Tone& tone)
@@ -559,290 +636,6 @@ void Shell::ImportTone3000Tone(const t3::Tone& tone)
     });
 }
 
-void Shell::OpenTone3000Details(const t3::Tone& tone)
-{
-    auto d = std::make_shared<Tone3000Details>();
-    d->tone = tone;
-    const auto view = ViewSize();
-    const float width = std::min(560.0f, std::max(300.0f, view.x - 48.0f));
-    const float height = std::min(620.0f, std::max(340.0f, view.y - 48.0f));
-    const float textWidth = width - 40.0f;
-
-    d->refill = [this, weak = std::weak_ptr(d), textWidth] {
-        const auto d = weak.lock();
-
-        if (!d || !d->open)
-        {
-            return;
-        }
-
-        const auto& tone = d->tone;
-        std::vector<Ptr> rows;
-
-        // The picture and what the tone is (.tone3000-details-hero).
-        std::vector<std::string> meta;
-
-        if (!tone.gear.empty())
-        {
-            meta.push_back("Gear: " + tone.gear);
-        }
-
-        if (!tone.platform.empty())
-        {
-            meta.push_back("Platform: " + tone.platform);
-        }
-
-        meta.push_back("Models: " + std::to_string(tone.modelsCount));
-
-        if (const auto creator = CreatorOf(tone); creator != "community")
-        {
-            meta.push_back("By: " + creator);
-        }
-
-        std::string metaLine;
-
-        for (const auto& part : meta)
-        {
-            metaLine += (metaLine.empty() ? "" : " \xC2\xB7 ") + part;
-        }
-
-        auto hero = std::make_shared<Tone3000CardFace>(mTheme, tone, std::string(),
-                                                       [this](const std::string& url) { return RemoteImage(url); },
-                                                       160.0f, kHeroHeight);
-        hero->PictureOnly();
-        auto metaText = std::make_shared<Paragraph>(mTheme, metaLine, textWidth - 176.0f, 11.5f);
-        metaText->Colour(mTheme.ModalTextSecondary());
-        rows.push_back(FixedHeight(kHeroHeight, Row({FixedWidth(160, hero), HGap(16), Middle(metaText)})));
-        rows.push_back(VGap(14));
-
-        const auto heading = [this](const std::string& text) {
-            auto t = std::make_shared<Text>(mTheme, text, 12.0f, Weight::SemiBold);
-            t->AccessHeading(3);
-            t->Colour(mTheme.ModalText());
-            return FixedHeight(22, t);
-        };
-
-        rows.push_back(heading("Description"));
-        auto description = std::make_shared<Paragraph>(
-            mTheme, tone.description.empty() ? std::string("No description provided.") : tone.description, textWidth,
-            11.5f);
-        description->Colour(mTheme.ModalTextSecondary());
-        rows.push_back(description);
-        rows.push_back(VGap(12));
-
-        rows.push_back(heading("Tags"));
-        {
-            std::string tags;
-
-            for (const auto& tag : tone.tags)
-            {
-                tags += (tags.empty() ? "" : ", ") + tag;
-            }
-
-            auto t = std::make_shared<Paragraph>(mTheme, tags.empty() ? std::string("No tags available.") : tags,
-                                                 textWidth, 11.5f);
-            t->Colour(mTheme.ModalTextMuted());
-            rows.push_back(t);
-        }
-        rows.push_back(VGap(12));
-
-        rows.push_back(heading("Models"));
-        const auto status = d->loading       ? std::string("Loading models...")
-                            : !d->error.empty() ? "Unable to load models: " + d->error
-                            : d->models.empty() ? std::string("No models available.")
-                                                : "Selected " + std::to_string(d->selected.size()) + " of " +
-                                                      std::to_string(d->models.size()) + " models.";
-        auto statusText = std::make_shared<Text>(mTheme, status, 11.0f);
-        statusText->Colour(mTheme.ModalTextSecondary());
-        rows.push_back(FixedHeight(20, statusText));
-
-        if (!d->models.empty())
-        {
-            const auto button = [this](const std::string& label, float w, bool primary, bool disabled,
-                                       std::function<void()> onClick) {
-                auto b = std::make_shared<IconButton>(mTheme, mIcons, "",
-                                                      primary ? IconButton::Look::Primary : IconButton::Look::Boxed);
-                b->Size(w, 28).Label(label, 11.0f).Disabled(disabled);
-                b->onClick = std::move(onClick);
-                return b;
-            };
-            auto all = button("Select All", 84, false, d->importing, [weak] {
-                if (const auto d = weak.lock())
-                {
-                    for (const auto& m : d->models)
-                    {
-                        d->selected.insert(m.id);
-                    }
-
-                    d->refill();
-                }
-            });
-            auto none = button("Select None", 92, false, d->importing, [weak] {
-                if (const auto d = weak.lock())
-                {
-                    d->selected.clear();
-                    d->refill();
-                }
-            });
-            auto import = button(d->importing ? "Importing..." : "Import Selected", 128, true, d->importing, [this, weak] {
-                const auto d = weak.lock();
-
-                if (!d || d->importing)
-                {
-                    return;
-                }
-
-                if (d->selected.empty())
-                {
-                    ShowToast("Import failed", "Select at least one model.", true);
-                    return;
-                }
-
-                std::vector<t3::Model> chosen;
-
-                for (const auto& m : d->models)
-                {
-                    if (d->selected.count(m.id) > 0)
-                    {
-                        chosen.push_back(m);
-                    }
-                }
-
-                d->importing = true;
-                d->done = 0;
-                d->total = chosen.size();
-                d->refill();
-                const auto type = ResourceTypeOf(d->tone);
-                auto failures = std::make_shared<std::vector<std::string>>();
-
-                for (const auto& model : chosen)
-                {
-                    mSession.Tones().ImportTone3000(
-                        d->tone, model, type, type == "ir" ? d->tone.gear : std::string(),
-                        [this, alive = std::weak_ptr<bool>(mAlive), weak, failures](const std::string&,
-                                                                                    const std::string& error) {
-                            const auto d = weak.lock();
-
-                            if (!alive.lock() || !d)
-                            {
-                                return;
-                            }
-
-                            if (!error.empty())
-                            {
-                                failures->push_back(error);
-                            }
-
-                            if (++d->done < d->total)
-                            {
-                                d->refill();
-                                return;
-                            }
-
-                            d->importing = false;
-
-                            if (failures->empty())
-                            {
-                                ShowToast("Import complete", d->tone.title, false);
-                            }
-                            else
-                            {
-                                ShowToast("Import failed", failures->front(), true);
-                            }
-
-                            d->refill();
-                            Mark(kPage);
-                        });
-                }
-            });
-            rows.push_back(VGap(4));
-            rows.push_back(FixedHeight(30, Row({all, HGap(6), none, Stretch(), import})));
-
-            if (d->importing)
-            {
-                auto progress = std::make_shared<Text>(
-                    mTheme, "Importing " + std::to_string(std::min(d->done + 1, d->total)) + " of " +
-                                std::to_string(d->total) + "...",
-                    11.0f);
-                progress->Colour(mTheme.ModalTextSecondary());
-                rows.push_back(FixedHeight(22, progress));
-            }
-
-            rows.push_back(VGap(6));
-
-            for (const auto& model : d->models)
-            {
-                const bool imported = t3::FindImported(mState, ResourceTypeOf(tone), model) != nullptr;
-                auto label = model.name.empty() ? model.id : model.name;
-
-                if (!model.architecture.empty())
-                {
-                    label += "  (A" + model.architecture + ")";
-                }
-
-                if (imported)
-                {
-                    label += "  \xC2\xB7 in the library";
-                }
-
-                auto check = std::make_shared<CheckBox>(mTheme, label, 11.5f);
-                check->Set(d->selected.count(model.id) > 0);
-                check->Enabled(!d->importing);
-                check->onClick = [weak, id = model.id] {
-                    if (const auto d = weak.lock())
-                    {
-                        if (!d->selected.erase(id))
-                        {
-                            d->selected.insert(id);
-                        }
-
-                        d->refill();
-                    }
-                };
-                rows.push_back(FixedHeight(30, check));
-            }
-        }
-
-        Fill(*d->body, Col(rows));
-        mSession.View().layout();
-        mSession.View().refresh();
-    };
-
-    ShowDialog({.title = tone.title.empty() ? std::string("Tone Details") : tone.title,
-                .body = VScroll(Pad(0, 0, 10, 8, d->body)),
-                .width = width,
-                .height = height,
-                .onClose =
-                    [this, d] {
-                        d->open = false;
-                        CloseOverlay();
-                    },
-                .stretch = true});
-    d->refill();
-
-    mSession.Tones().Tone3000Models(tone.id, [alive = std::weak_ptr<bool>(mAlive), weak = std::weak_ptr(d)](
-                                                 const std::vector<t3::Model>& models, const std::string& error) {
-        const auto d = weak.lock();
-
-        if (!alive.lock() || !d || !d->open)
-        {
-            return;
-        }
-
-        d->loading = false;
-        d->models = models;
-        d->error = models.empty() ? error : std::string();
-
-        // Every model ticked to begin with, as the web's.
-        for (const auto& m : models)
-        {
-            d->selected.insert(m.id);
-        }
-
-        d->refill();
-    });
-}
-
 Ptr Shell::BuildTonesTone3000()
 {
     if (!mT3)
@@ -852,22 +645,56 @@ Ptr Shell::BuildTonesTone3000()
 
     auto& b = *mT3;
     auto& service = mSession.Tones();
+    const auto now = std::chrono::system_clock::now();
+    const bool discover = b.mode == Tone3000Mode::Discover;
 
-    // The tab's first search goes out when it is first shown; coming back to it fetches only if
-    // what it shows has gone stale, or the last search had no way to Tone3000 and there is one now.
-    const bool stale = b.fetchedAt && !Tone3000ResultsCache::IsFresh(*b.fetchedAt, std::chrono::system_clock::now());
-
-    if ((!b.started || stale || (b.waitingForKey && !service.Tone3000NeedsKey())) && !b.loading)
+    // The tab's first request goes out when it is first shown; coming back to it fetches only if
+    // what it shows has gone stale, or the last one had no way to Tone3000 and there is one now.
+    // A tone page open over the list leaves it alone.
+    if (b.pages.empty() && discover)
     {
-        b.started = true;
-        b.loading = true; // until the posted search runs
-        mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
-            if (alive.lock() && mT3)
-            {
-                BrowseTone3000(mT3->page, false);
-            }
-        });
+        auto& d = b.discover;
+        const bool stale = d.data && !Tone3000ResultsCache::IsFresh(d.data->fetchedAt, now);
+
+        if ((!d.started || stale || (d.waitingForKey && !service.Tone3000NeedsKey())) && !d.loading)
+        {
+            d.started = true;
+            d.loading = true; // until the posted load runs
+            mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
+                if (alive.lock() && mT3)
+                {
+                    LoadTone3000Discover(false);
+                }
+            });
+        }
     }
+    else if (b.pages.empty())
+    {
+        const bool stale = b.fetchedAt && !Tone3000ResultsCache::IsFresh(*b.fetchedAt, now);
+
+        if ((!b.started || stale || (b.waitingForKey && !service.Tone3000NeedsKey())) && !b.loading)
+        {
+            b.started = true;
+            b.loading = true; // until the posted search runs
+            mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
+                if (alive.lock() && mT3)
+                {
+                    BrowseTone3000(mT3->page, false);
+                }
+            });
+        }
+    }
+
+    // Search, Enter in the field and Refresh ask Tone3000 again; searching from Discover or a
+    // tone page moves to Search.
+    const auto searchFromField = [this] {
+        if (mT3)
+        {
+            mT3->pages.clear();
+            mT3->mode = Tone3000Mode::Search;
+            BrowseTone3000(1, true);
+        }
+    };
 
     if (!b.box)
     {
@@ -880,12 +707,11 @@ Ptr Shell::BuildTonesTone3000()
                 browse->typed = std::string(text);
             }
         };
-        // Enter searches afresh, as Search does.
-        b.box->on_enter = [this](std::string_view text) {
+        b.box->on_enter = [this, searchFromField](std::string_view text) {
             if (mT3)
             {
                 mT3->typed = std::string(text);
-                BrowseTone3000(1, true);
+                searchFromField();
             }
 
             return true;
@@ -906,6 +732,8 @@ Ptr Shell::BuildTonesTone3000()
     }
 
     const float padX = mWide ? 24.0f : 10.0f;
+    // The width the view under the controls has: the stage less the margins and the scroll bar.
+    const float contentWidth = StageWidth() - 2.0f * padX - 14.0f;
     std::vector<Ptr> column;
 
     // The hint (.tones-tone3000-hint), left out at the compact size as the web's.
@@ -926,21 +754,17 @@ Ptr Shell::BuildTonesTone3000()
         column.push_back(VGap(8));
     }
 
-    // Search | Favourites, then the search, the sort and Search (hidden for favourites).
-    auto mode = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Search", "Favourites"}, 92.0f);
+    // Discover | Search | Favourites, then the search, the sort and Search (hidden for favourites).
+    auto mode =
+        std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Discover", "Search", "Favourites"}, 92.0f);
     mode->AccessName("Browse");
-    mode->Select(b.favourites ? 1 : 0);
-    mode->Tooltip(1, "Favorites are available only when using your own Tone3000 API key");
-    mode->onSelect = [this](int index) {
-        if (mT3 && mT3->favourites != (index == 1))
-        {
-            mT3->favourites = index == 1;
-            BrowseTone3000(1, false);
-        }
-    };
-    std::vector<Ptr> controls{FixedWidth(186, Middle(mode))};
+    mode->Select(static_cast<int>(b.mode));
+    mode->Tooltip(2, OwnKey(service) ? "Show your Tone3000 favourites"
+                                     : "Favourites require your own Tone3000 API key in Settings");
+    mode->onSelect = [this](int index) { SetTone3000Mode(static_cast<Tone3000Mode>(index)); };
+    std::vector<Ptr> controls{FixedWidth(278, Middle(mode))};
 
-    if (!b.favourites)
+    if (!b.Favourites())
     {
         auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         sort->Size(132, 30).Label(Tone3000SortById(b.sort).label, 11.0f).Caret(true);
@@ -950,26 +774,29 @@ Ptr Shell::BuildTonesTone3000()
 
             for (const auto& option : Tone3000SortOptions())
             {
-                items.push_back({option.label, mT3 && mT3->sort == option.id, false, [this, id = std::string(option.id)] {
-                                     if (mT3 && mT3->sort != id)
-                                     {
-                                         mT3->sort = id;
-                                         BrowseTone3000(1, false);
-                                     }
-                                 }});
+                items.push_back(
+                    {option.label, mT3 && mT3->sort == option.id, false, [this, id = std::string(option.id)] {
+                         if (mT3 && mT3->sort != id)
+                         {
+                             mT3->sort = id;
+                             ++mT3->version;
+                             Mark(kPage);
+
+                             // Discover keeps the sort for the next search.
+                             if (mT3->mode == Tone3000Mode::Search && mT3->pages.empty())
+                             {
+                                 BrowseTone3000(1, false);
+                             }
+                         }
+                     }});
             }
 
             OpenDropdown(s->Bounds(), std::move(items), 160.0f);
         };
         auto search = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
         search->Size(72, 30).Label("Search", 11.5f);
-        search->onClick = [this] {
-            if (mT3)
-            {
-                // The field keeps `typed` as it changes (on_text).
-                BrowseTone3000(1, true);
-            }
-        };
+        // The field keeps `typed` as it changes (on_text).
+        search->onClick = searchFromField;
         controls.push_back(HGap(14));
         controls.push_back(WidthRange(120.0f, el::full_extent, b.boxElement));
         controls.push_back(HGap(8));
@@ -985,11 +812,90 @@ Ptr Shell::BuildTonesTone3000()
     column.push_back(FixedHeight(30, Row(controls)));
     column.push_back(VGap(12));
 
-    // The categories: a column at the left, or a row of chips over the results at the compact size
-    // (and not for favourites, which span every category).
-    std::vector<Ptr> categories;
+    // A tone's page covers the list it was opened from, and its pages row, until Back.
+    if (!b.pages.empty())
+    {
+        column.push_back(BuildTone3000TonePage(contentWidth));
+        return Pad(padX, 0, padX, 0, Col(column));
+    }
 
-    if (!b.favourites)
+    const auto pageButton = [this](const std::string& label, float w, bool disabled, std::function<void()> onClick) {
+        auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        button->Size(w, 28).Label(label, 11.0f).Disabled(disabled);
+        button->onClick = std::move(onClick);
+        return button;
+    };
+    const auto ageText = [this, now](std::chrono::system_clock::time_point at) {
+        auto age = std::make_shared<Text>(mTheme, "Updated " + DescribeTone3000ResultsAge(at, now), 11.0f);
+        age->Colour(mTheme.TextMuted()).Fixed(true);
+        return Middle(age);
+    };
+
+    // Discover has no pages: the row under it keeps only its age and Refresh.
+    if (discover)
+    {
+        column.push_back(BuildTone3000Discover(contentWidth));
+        std::vector<Ptr> pager;
+
+        if (b.discover.data)
+        {
+            pager.push_back(ageText(b.discover.data->fetchedAt));
+            pager.push_back(HGap(10));
+        }
+
+        auto refresh = pageButton("Refresh", 72, b.discover.loading, [this] { LoadTone3000Discover(true); });
+        refresh->Tooltip("Fetch these results from Tone3000 again");
+        pager.push_back(refresh);
+        pager.push_back(Stretch());
+        column.push_back(VGap(10));
+        column.push_back(FixedHeight(30, Row(pager)));
+        column.push_back(VGap(12));
+        return Pad(padX, 0, padX, 0, Col(column));
+    }
+
+    // The categories: a column at the left, or a row of chips over the results at the compact size
+    // (and not for favourites, which span every category, nor a creator's tones, which are listed
+    // whatever their gear: "Tones by <creator> ×" sits there instead).
+    std::vector<Ptr> categories;
+    const bool byCreator = !b.Favourites() && !b.creator.empty();
+
+    if (byCreator)
+    {
+        const auto label = b.creatorLabel.empty() ? b.creator : b.creatorLabel;
+        const auto regular = Font(Weight::Regular).size(12.0f), bold = Font(Weight::Title).size(12.0f);
+        const float textWidth = MeasureTextWidth("Tones by ", regular) + MeasureTextWidth(label, bold) + 2.0f;
+        const float chipWidth = std::min(contentWidth, 12.0f + textWidth + 6.0f + 20.0f + 6.0f);
+        auto face = std::make_shared<t3k::Painted>(0.0f, 28.0f, [this, label, regular, bold](const el::context& ctx) {
+            auto& cnv = ctx.canvas;
+            const auto r = ctx.bounds.inset(0.5f, 0.5f);
+            cnv.fill_style(mTheme.Accent().opacity(0.14f));
+            cnv.fill_round_rect(r, r.height() * 0.5f);
+            cnv.stroke_style(mTheme.Accent().opacity(0.55f));
+            cnv.line_width(1.0f);
+            cnv.stroke_round_rect(r, r.height() * 0.5f);
+            const float lead = MeasureTextWidth("Tones by ", regular);
+            FillText(cnv, "Tones by ", regular, mTheme.Text(), el::rect{r.left + 12.0f, r.top, r.right, r.bottom},
+                     HAlign::Left);
+            FillText(cnv, Ellipsize(cnv, label, bold, r.width() - 12.0f - lead - 32.0f), bold, mTheme.Text(),
+                     el::rect{r.left + 12.0f + lead, r.top, r.right - 32.0f, r.bottom}, HAlign::Left);
+        });
+        auto clear = std::make_shared<IconButton>(mTheme, mIcons, "x", IconButton::Look::Ghost);
+        clear->Size(20, 20).IconSize(10);
+        clear->AccessName("Show every creator's tones");
+        clear->Tooltip("Show every creator's tones");
+        clear->onClick = [this] {
+            if (mT3)
+            {
+                mT3->creator.clear();
+                mT3->creatorLabel.clear();
+                BrowseTone3000(1, false);
+            }
+        };
+        auto chip = Over(Row({Stretch(), Middle(clear), HGap(6)}), face);
+        column.push_back(FixedHeight(28, Row({FixedWidth(chipWidth, chip), Stretch()})));
+        column.push_back(VGap(10));
+    }
+    else if (!b.Favourites())
     {
         for (const auto& category : Tone3000Categories())
         {
@@ -1011,9 +917,9 @@ Ptr Shell::BuildTonesTone3000()
         }
     }
 
-    // The results' width: the stage less the margins, the categories' column and the scroll bar.
+    // The results' width: the content's less the categories' column.
     const bool sideCategories = mWide && !categories.empty();
-    const float resultsWidth = StageWidth() - 2.0f * padX - (sideCategories ? 168.0f + 12.0f : 0.0f) - 14.0f;
+    const float resultsWidth = contentWidth - (sideCategories ? 168.0f + 12.0f : 0.0f);
 
     const auto message = [this](const std::string& text) {
         auto t = std::make_shared<Text>(mTheme, text, 12.0f);
@@ -1023,7 +929,7 @@ Ptr Shell::BuildTonesTone3000()
 
     std::vector<Ptr> results;
 
-    if (b.favourites && !OwnKey(service))
+    if (b.Favourites() && !OwnKey(service))
     {
         results.push_back(message("To view your favourites, add your own Tone3000 API key under Settings."));
     }
@@ -1041,8 +947,9 @@ Ptr Shell::BuildTonesTone3000()
     }
     else if (b.tones.empty())
     {
-        results.push_back(message(b.favourites ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-                                               : "No tones found in this category."));
+        results.push_back(message(b.Favourites()
+                                      ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
+                                      : "No tones found in this category."));
     }
     else
     {
@@ -1079,7 +986,7 @@ Ptr Shell::BuildTonesTone3000()
                 auto details = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                 details->Size(buttonWidth, 30).Label("Details", 10.5f);
                 details->AccessName("Details of " + tone.title);
-                details->onClick = [this, tone] { OpenTone3000Details(tone); };
+                details->onClick = [this, tone] { OpenTone3000TonePage(tone); };
 
                 const auto progress = b.importing.find(tone.id);
                 std::string importLabel = badge.empty() ? "Import" : "Re-import";
@@ -1153,19 +1060,10 @@ Ptr Shell::BuildTonesTone3000()
 
     if (b.fetchedAt)
     {
-        auto age = std::make_shared<Text>(
-            mTheme, "Updated " + DescribeTone3000ResultsAge(*b.fetchedAt, std::chrono::system_clock::now()), 11.0f);
-        age->Colour(mTheme.TextMuted());
-        pager.push_back(Middle(age));
+        pager.push_back(ageText(*b.fetchedAt));
         pager.push_back(HGap(10));
     }
 
-    const auto pageButton = [this](const std::string& label, float w, bool disabled, std::function<void()> onClick) {
-        auto button = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        button->Size(w, 28).Label(label, 11.0f).Disabled(disabled);
-        button->onClick = std::move(onClick);
-        return button;
-    };
     auto refresh = pageButton("Refresh", 72, b.loading, [this] {
         if (mT3)
         {

@@ -55,6 +55,37 @@ struct Tone
     int irsCount = 0;
     std::int64_t downloads = -1; // -1 when not known (a tone rebuilt from an import's metadata)
     std::vector<std::string> tags;
+    // What listings carry for Discover and a tone's page (ParseToneListing).
+    std::string format;           // nam, ir, aida-x: listings name this rather than the platform
+    std::string url;              // the tone's page on tone3000.com
+    std::string publishedAt;      // when it was published (or made, for older listings), ISO 8601
+    std::string creatorAvatarUrl; // http(s) only
+    bool creatorVerified = false;
+    int a1ModelsCount = 0, a2ModelsCount = 0;
+    std::int64_t favorites = 0;
+    std::vector<std::string> makes; // the gear it captures ("Marshall JCM800")
+};
+
+/// A creator, as `users` lists them (Discover's creators).
+struct User
+{
+    std::string id;
+    std::string username;
+    std::string displayName; // display_name, else name; may be empty
+    std::string avatarUrl;   // http(s) only
+    std::string bio;
+    bool verified = false;
+    int tonesCount = 0;
+    std::int64_t downloads = 0;
+};
+
+/// A search with every option the API takes: `creators` limits it to one creator's tones (their
+/// username), whatever the gear.
+struct SearchQuery
+{
+    std::string query, gear, sort, architecture, creators;
+    int page = 1;
+    int pageSize = kSearchPageSize;
 };
 
 struct Model
@@ -65,6 +96,7 @@ struct Model
     std::string toneId;
     std::string architecture; // "1", "2", "custom", or empty
     std::string contentHash;  // "nam-content-v1:..." / "ir-content-v1:...", or empty
+    std::string size;         // standard, lite, feather, nano, custom, or empty
 };
 
 template <typename T> struct Page
@@ -87,6 +119,12 @@ template <typename T> struct Page
 [[nodiscard]] std::string ModelLookupPath(const std::string& contentHash);
 /// One tone by its id.
 [[nodiscard]] std::string TonePath(const std::string& toneId);
+/// The same with every option (Tone3000Discover.cpp).
+[[nodiscard]] std::string TonesSearchPath(const SearchQuery& search);
+/// This week's ten most popular tones, of one gear when `gear` is given (tones/trending).
+[[nodiscard]] std::string TrendingPath(const std::string& gear = {});
+/// Creators, the most downloaded first by default; the API gives at most 10 a page.
+[[nodiscard]] std::string UsersPath(const std::string& sort = "downloads", int pageSize = 10);
 /// The player's favourite tones (tones/favorited), on Tone3000's own API with their own key.
 [[nodiscard]] std::string FavoritesPath(int page, int pageSize = kSearchPageSize);
 [[nodiscard]] std::string Url(const std::string& path);
@@ -101,6 +139,12 @@ template <typename T> struct Page
 [[nodiscard]] Page<Tone> ParseTones(const nlohmann::json& body);
 [[nodiscard]] Page<Model> ParseModels(const nlohmann::json& body);
 [[nodiscard]] Tone ParseTone(const nlohmann::json& tone);
+/// The listing's fields Discover and a tone's page show (format, url, published date, the
+/// creator's avatar and tick, the A1/A2 counts, favourites, makes), read into `tone`. ParseTone
+/// calls it (Tone3000Discover.cpp).
+void ParseToneListing(const nlohmann::json& json, Tone& tone);
+/// The creators `users` answers with; one without a username is left out.
+[[nodiscard]] Page<User> ParseUsers(const nlohmann::json& body);
 
 /// The capture a tone is ("amp+cab" for a full rig), recorded with an import.
 [[nodiscard]] std::string CaptureScope(const std::string& gear);

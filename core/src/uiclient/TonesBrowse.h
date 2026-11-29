@@ -16,8 +16,10 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <list>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -104,6 +106,10 @@ struct Tone3000ResultsRequest
     std::string query;
     std::string sort;
     int page = 1;
+    /// A creator's username the search is limited to (Discover's creators); the category is
+    /// then ignored. Their name as shown goes with it, for the "Tones by" chip.
+    std::string creator;
+    std::string creatorLabel;
 };
 
 struct Tone3000CachedResults
@@ -141,4 +147,168 @@ class Tone3000ResultsCache
 /// "just now", "12 min ago", "over an hour ago", "3 hours ago" (describeTone3000ResultsAge).
 [[nodiscard]] std::string DescribeTone3000ResultsAge(std::chrono::system_clock::time_point fetchedAt,
                                                      std::chrono::system_clock::time_point now);
+
+// ── Tone 3000: Discover and a tone's page (Tone3000Discover.cpp) ──────────────
+//
+// As the web UI's tone3000DiscoverModel.ts and tone3000TonePageModel.ts: what Discover shows and
+// how long it keeps it, the labels both views write, and the cache a tone page's two rows share.
+
+/// The tab's three views: Discover (the default), Search and Favourites.
+enum class Tone3000Mode
+{
+    Discover,
+    Search,
+    Favourites
+};
+
+/// What Discover shows: this week's trending top 10, the most downloaded creators, and the
+/// trending tones of one other kind of gear for "Something different".
+struct Tone3000DiscoverData
+{
+    std::vector<tone3000::Tone> trending; // best first, without the tones the app cannot load
+    std::vector<tone3000::User> creators; // empty when that request failed (creatorsFailed)
+    bool creatorsFailed = false;
+    std::string suggestionGear; // e.g. "cab"
+    std::vector<tone3000::Tone> suggestions;
+    std::chrono::system_clock::time_point fetchedAt;
+};
+
+/// Discover's three answers, each nullopt when its request failed.
+struct Tone3000DiscoverAnswers
+{
+    std::optional<std::vector<tone3000::Tone>> trending, suggestions;
+    std::optional<std::vector<tone3000::User>> creators;
+
+    /// Whether every request was answered: only then is it kept for the hour, so the next look
+    /// asks again for what failed.
+    [[nodiscard]] bool Complete() const
+    {
+        return trending && suggestions && creators;
+    }
+};
+
+/// What Discover shows from its answers: the loadable trending tones cut to ten, the loadable
+/// suggestions, and the creators with a username.
+[[nodiscard]] Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answers,
+                                                         const std::string& suggestionGear,
+                                                         std::chrono::system_clock::time_point now);
+
+/// The kinds of gear "Something different" rotates through, one a day.
+[[nodiscard]] const std::vector<std::string>& Tone3000SuggestionGears();
+/// Today's gear (by the UTC day of the year), so the card changes daily without a timer.
+[[nodiscard]] std::string PickTone3000SuggestionGear(std::chrono::system_clock::time_point now);
+
+/// The app loads NAM models and IRs; a tone of neither (AIDA-X) is left out.
+[[nodiscard]] bool IsLoadableTone3000Tone(const tone3000::Tone& tone);
+[[nodiscard]] bool IsTone3000IrTone(const tone3000::Tone& tone);
+
+/// Suggestions to offer: those not in the library first (in trending order), then the rest; a
+/// tone in `exclude` (the trending top 10, which the hero has already) is left out.
+[[nodiscard]] std::vector<tone3000::Tone> OrderTone3000Suggestions(
+    const std::vector<tone3000::Tone>& suggestions, const std::function<bool(const tone3000::Tone&)>& isInLibrary,
+    const std::vector<tone3000::Tone>& exclude);
+
+/// "Full rig", "Preamp", "Cab IR"; another gear capitalised; "Tone" for none.
+[[nodiscard]] std::string DescribeTone3000Gear(const std::string& gear);
+/// The suggestion card's plural: "cab IRs", "preamps", "pedals".
+[[nodiscard]] std::string DescribeTone3000GearPlural(const std::string& gear);
+/// What a tone holds: "3 IRs", "1 model · A2", "12 models · A1".
+[[nodiscard]] std::string DescribeTone3000Contents(const tone3000::Tone& tone);
+
+/// The name to show for a creator: their display name, else their username without a leading
+/// @, else "community".
+[[nodiscard]] std::string Tone3000CreatorLabel(const tone3000::Tone& tone);
+[[nodiscard]] std::string Tone3000CreatorLabel(const tone3000::User& user);
+/// The tone's creator's username without a leading @; empty when it has none.
+[[nodiscard]] std::string Tone3000CreatorUsername(const tone3000::Tone& tone);
+
+/// What a tone page's Back says: the tone under it, else where the tab was ("Back to Discover",
+/// "Back to favourites", "Back to <creator>", "Back to results").
+[[nodiscard]] std::string Tone3000BackLabel(const tone3000::Tone* previous, Tone3000Mode mode,
+                                            const std::string& creatorLabel);
+
+/// What "Similar tones" looks for: the tone's make (the gear it captures), else its first tag
+/// that describes a sound, kept to the tone's gear. Nullopt when it has neither.
+struct Tone3000SimilarSearch
+{
+    std::string query; // what the row searches for, and what "See all" searches
+    std::string gear;  // the gear to keep it to when the query is only a tag; empty otherwise
+    std::string label; // what the row's heading names
+};
+
+[[nodiscard]] std::optional<Tone3000SimilarSearch> PickTone3000SimilarSearch(const tone3000::Tone& tone);
+
+/// A run of a tone's description: text, a link (its text is the URL), or a line break.
+struct Tone3000TextRun
+{
+    std::string text;
+    bool link = false;
+    bool lineBreak = false;
+};
+
+/// A tone's description as paragraphs (split at blank lines) of runs, the http(s) URLs in it
+/// made links, as the web UI's formatTone3000Description. Empty for no text.
+[[nodiscard]] std::vector<std::vector<Tone3000TextRun>> Tone3000DescriptionParagraphs(const std::string& text);
+
+/// A licence id in its usual spelling ("CC-BY" is cc-by, "cco" cc0); empty for none.
+[[nodiscard]] std::string NormaliseTone3000Licence(const std::string& licence);
+/// "CC BY-NC", "CC0", "Tone3000 licence"; empty for none.
+[[nodiscard]] std::string DescribeTone3000Licence(const std::string& licence);
+/// The Creative Commons page of a CC licence; empty for any other.
+[[nodiscard]] std::string Tone3000LicenceUrl(const std::string& licence);
+/// "1 Sep 2026", from the tone's published date; empty when it has none that reads.
+[[nodiscard]] std::string DescribeTone3000Published(const tone3000::Tone& tone);
+
+/// A model's line on a tone page: "A2 · Standard" (its size left out when custom).
+[[nodiscard]] std::string DescribeTone3000ModelFacts(const tone3000::Model& model);
+/// The models ticked when a tone's page opens: those not in the library yet, or all of them when
+/// every one already is (importing again then refreshes them).
+[[nodiscard]] std::set<std::string> InitialTone3000ModelSelection(const std::vector<tone3000::Model>& models,
+                                                                  const std::set<std::string>& imported);
+
+/// A tone page's rows of other tones: "More from <creator>" and "Similar tones".
+enum class Tone3000RowKind
+{
+    Creator,
+    Similar
+};
+
+/// What one of those rows asks for (tones/search, sorted by all-time downloads, one more than it
+/// shows so the tone itself can be left out) and the key it is kept under. Nullopt when the tone
+/// has no creator to ask about, or nothing to call similar.
+struct Tone3000RowRequest
+{
+    std::string key;
+    tone3000::SearchQuery search;
+};
+
+inline constexpr int kTone3000RowSize = 12;
+
+[[nodiscard]] std::optional<Tone3000RowRequest> Tone3000RowRequestFor(Tone3000RowKind kind, const tone3000::Tone& tone);
+/// The tones a row shows from its answer: up to twelve loadable ones other than the tone itself.
+[[nodiscard]] std::vector<tone3000::Tone> Tone3000RowTones(const std::vector<tone3000::Tone>& tones,
+                                                           const std::string& toneId);
+
+/// The rows' answers, kept an hour in memory, at most 24, so opening the same tone again (or
+/// another by the same creator) sends nothing.
+class Tone3000RowCache
+{
+  public:
+    static constexpr std::size_t kMaxEntries = 24;
+
+    [[nodiscard]] std::optional<std::vector<tone3000::Tone>> Find(const std::string& key,
+                                                                  std::chrono::system_clock::time_point now);
+    void Store(const std::string& key, std::vector<tone3000::Tone> tones, std::chrono::system_clock::time_point now);
+    void Clear();
+
+  private:
+    struct Entry
+    {
+        std::string key;
+        std::vector<tone3000::Tone> tones;
+        std::chrono::system_clock::time_point fetchedAt;
+    };
+
+    std::list<Entry> mEntries; // oldest stored first
+};
 } // namespace guitarfx::uiclient

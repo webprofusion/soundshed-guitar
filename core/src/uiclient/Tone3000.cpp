@@ -278,6 +278,7 @@ Tone ParseTone(const nlohmann::json& t)
         }
     }
 
+    ParseToneListing(t, tone);
     return tone;
 }
 
@@ -296,6 +297,7 @@ Page<Model> ParseModels(const nlohmann::json& body)
         model.toneId = Text(m, "tone_id");
         model.architecture = Text(m, "architecture_version");
         model.contentHash = Text(m, "content_hash");
+        model.size = Text(m, "size");
         return model;
     });
 }

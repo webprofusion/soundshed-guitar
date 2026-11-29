@@ -163,6 +163,16 @@ class ToneService
 
     void SearchTone3000(const std::string& query, const std::string& gear, const std::string& sort,
                         const std::string& architecture, int page, TonesCallback callback);
+
+    // Discover and a tone's page (ToneServiceDiscover.cpp). Errors are "Tone3000 answered <status>",
+    // as the web UI's.
+    /// A search with every option: a creator's tones, a page size of its own.
+    void SearchTone3000(const tone3000::SearchQuery& search, TonesCallback callback);
+    /// This week's trending tones (tones/trending), of one gear when `gear` is given.
+    void Tone3000Trending(const std::string& gear, TonesCallback callback);
+    /// The ten most downloaded creators (users?sort=downloads).
+    using UsersCallback = std::function<void(const std::vector<tone3000::User>& users, const std::string& error)>;
+    void Tone3000Users(UsersCallback callback);
     /// Every model of a tone, both the default listing (A1 and custom) and the A2 twins, in the
     /// creator's order with A2 after.
     void Tone3000Models(const std::string& toneId, ModelsCallback callback);

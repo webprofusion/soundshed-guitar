@@ -397,6 +397,13 @@ std::string Tone3000ResultsCache::Key(const Tone3000ResultsRequest& request)
         return "favorites|" + std::to_string(request.page);
     }
 
+    // A creator's tones span every category, so the category is not part of their key.
+    if (!request.creator.empty())
+    {
+        return "creator|" + Lower(request.creator) + "|" + Lower(Trim(request.query)) + "|" + request.sort + "|" +
+               std::to_string(request.page);
+    }
+
     return "search|" + request.categoryId + "|" + Lower(Trim(request.query)) + "|" + request.sort + "|" +
            std::to_string(request.page);
 }

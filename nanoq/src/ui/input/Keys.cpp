@@ -152,6 +152,13 @@ bool Shell::HandleKey(const el::key_info& k)
             return true;
         }
 
+        // A Tone 3000 tone page steps back, as the web UI's.
+        if (mPage == Page::Tones && mTonesSection == TonesSection::Tone3000 && HasTone3000TonePage())
+        {
+            Tone3000TonePageBack();
+            return true;
+        }
+
         return false;
     }
 

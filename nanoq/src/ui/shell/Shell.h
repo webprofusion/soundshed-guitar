@@ -52,6 +52,7 @@
 #include "uiclient/PresetBrowse.h"
 #include "uiclient/PresetTrail.h"
 #include "uiclient/ScaleGuide.h"
+#include "uiclient/TonesBrowse.h"
 
 #include <chrono>
 #include <filesystem>
@@ -898,8 +899,29 @@ class Shell
     void BrowseTone3000(int page, bool refresh);
     /// Imports every model of a tone into the library (the card's Import).
     void ImportTone3000Tone(const guitarfx::uiclient::tone3000::Tone& tone);
-    /// The tone's details and its models, with Select All / None and Import Selected.
-    void OpenTone3000Details(const guitarfx::uiclient::tone3000::Tone& tone);
+    /// Discover, Search or Favourites; the same one again closes a tone page open over it.
+    void SetTone3000Mode(guitarfx::uiclient::Tone3000Mode mode);
+    /// Search kept to one creator's tones (Discover's creators, a tone page's "See all").
+    void BrowseTone3000Creator(const std::string& username, const std::string& label);
+    /// Search sorted by trending, from Discover's hot list.
+    void BrowseTone3000Trending();
+    /// A search from a tone page's tag, gear or Similar row, kept to the gear's category.
+    void SearchTone3000For(const std::string& query, const std::string& gear);
+    // TonesDiscover.cpp: Discover (tone3000Discover.ts): the trending hero and hot list, a
+    // suggestion, the top creators. Fetched only when what it has is over an hour old.
+    [[nodiscard]] Ptr BuildTone3000Discover(float width);
+    void LoadTone3000Discover(bool refresh);
+    /// Where a tone stands on this week's hot list (1 to 10), or 0.
+    [[nodiscard]] int Tone3000HotListRank(const std::string& toneId) const;
+    // TonesTonePage.cpp: a tone as a page of its own (tone3000TonePage.ts), over the list it was
+    // opened from; Back steps down the pages to it.
+    [[nodiscard]] Ptr BuildTone3000TonePage(float width);
+    void OpenTone3000TonePage(const guitarfx::uiclient::tone3000::Tone& tone);
+    void Tone3000TonePageBack();
+    [[nodiscard]] bool HasTone3000TonePage() const;
+    void CloseTone3000TonePages();
+    void ImportTone3000PageSelection();
+    void LoadTone3000PageRow(bool similar);
     // SectionNav.cpp
     [[nodiscard]] Ptr WithSectionNav(SectionNav nav, Ptr content);
     /// Says where publishing is (Soundshed Guitar), with a way to My Content.
