@@ -184,6 +184,7 @@ set(TEST_SOURCES
     ResourceThumbnailTests.cpp
     ResourceThumbnailClientTests.cpp
     MissingModelsClientTests.cpp
+    PickupMatchClientTests.cpp
     UiBackgroundTests.cpp
     TonePreviewTests.cpp
     ToneSharingLinkTests.cpp
@@ -345,6 +346,8 @@ target_link_libraries(UiClientTests PRIVATE SoundshedUiClient)
 target_link_libraries(ResourceThumbnailClientTests PRIVATE SoundshedUiClient)
 # A loaded preset's lost Tone3000 models, found and fetched again (uiclient ToneService).
 target_link_libraries(MissingModelsClientTests PRIVATE SoundshedUiClient)
+# The global Pickup Match's tab and indicator as the native UIs read them (uiclient/PickupMatch.h).
+target_link_libraries(PickupMatchClientTests PRIVATE SoundshedUiClient)
 # Custom effect layouts as the native UIs read them, checked against the web UI's own fixtures.
 target_link_libraries(UiClientLayoutTests PRIVATE SoundshedUiClient)
 target_compile_definitions(UiClientLayoutTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")

@@ -34,6 +34,8 @@ struct PresetQuery
 /// Natural, case-insensitive ordering of preset names ("Tone 2" before "Tone 10"); ties
 /// broken by id, as comparePresetNames does.
 [[nodiscard]] int ComparePresetNames(const PresetSummary& left, const PresetSummary& right);
+/// The same ordering for any two names: case-insensitive, runs of digits by value.
+[[nodiscard]] int CompareNamesNaturally(const std::string& left, const std::string& right);
 
 [[nodiscard]] bool IsPresetFavorite(const ClientState& state, const std::string& presetId);
 

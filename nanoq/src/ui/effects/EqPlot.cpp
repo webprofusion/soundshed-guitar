@@ -227,8 +227,8 @@ void Shell::SyncEqPlot(EqPlotState& state)
     std::weak_ptr<ResponsePlot> weak = state.plot;
     mSession.Client().GetAnalysis().RequestResponse(
         overlay ? "overlay-eq" : "effect-eq", state.source.effectType, query, parametric,
-        [this, alive = std::weak_ptr<bool>(mAlive), weak, type = state.source.effectType](
-            const std::optional<guitarfx::uiclient::ResponseCurve>& curve) {
+        [this, alive = std::weak_ptr<bool>(mAlive), weak, overlay,
+         type = state.source.effectType](const std::optional<guitarfx::uiclient::ResponseCurve>& curve) {
             const auto plot = weak.lock();
 
             if (!alive.lock() || !plot)
@@ -247,7 +247,7 @@ void Shell::SyncEqPlot(EqPlotState& state)
             // Pickup Match's custom designs are described from the same reply.
             if (curve && type == guids::kPickupMatch)
             {
-                NotePickupDesigns(curve->summary);
+                NotePickupDesigns(curve->summary, overlay);
             }
         });
     mSession.Repaint(*state.plot);
@@ -446,19 +446,20 @@ bool IsCustomSide(const guitarfx::uiclient::EffectTypeInfo* type, const guitarfx
 } // namespace
 
 Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width, const ParamCellMaker& makeCell,
-                                   float& height)
+                                   float& height, const PickupDesignRowMaker& makeRows, bool overlay)
 {
     // A block per side set to Custom Design: its design controls in their group's box, what the
     // engine predicts it is built as (from the curve's reply), and the note on the predictions.
     const auto* type = mState.FindEffectType(node.type);
+    auto& view = overlay ? mOverlayPickupDesign : mPickupDesign;
 
-    if (mPickupDesignNodeId != node.id)
+    if (view.nodeId != node.id)
     {
-        mPickupDesignText.clear();
-        mPickupDesignNodeId = node.id;
+        view.text.clear();
+        view.nodeId = node.id;
     }
 
-    mPickupDesignPills.clear();
+    view.pills.clear();
     height = 0.0f;
     std::vector<Ptr> blocks;
 
@@ -471,6 +472,35 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
             continue;
         }
 
+        // In a flyout (the input flyout's Pickup Match tab) the side's design parameters are rows, as
+        // its other parameters are, in no box.
+        std::vector<Ptr> parts;
+        float blockHeight = 0.0f;
+
+        if (makeRows)
+        {
+            std::vector<EffectParamInfo> defs;
+
+            for (const char* suffix : kDesignSuffixes)
+            {
+                if (const auto* info = FindParam(type, side + suffix))
+                {
+                    defs.push_back(*info);
+                    defs.back().advanced = false;
+                }
+            }
+
+            if (defs.empty())
+            {
+                continue;
+            }
+
+            float rowsHeight = 0.0f;
+            parts.push_back(makeRows(defs, rowsHeight));
+            parts.back() = FixedHeight(rowsHeight, parts.back());
+            blockHeight = rowsHeight;
+        }
+
         // The controls, wrapped into rows across the box.
         std::vector<std::vector<std::pair<float, Ptr>>> rows(1);
         float used = 0.0f;
@@ -479,7 +509,7 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
 
         for (const char* suffix : kDesignSuffixes)
         {
-            const auto* info = FindParam(type, side + suffix);
+            const auto* info = makeRows ? nullptr : FindParam(type, side + suffix);
 
             if (info == nullptr)
             {
@@ -503,7 +533,7 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
             rows.back().push_back(std::move(cell));
         }
 
-        if (rows.front().empty())
+        if (rows.front().empty() && !makeRows)
         {
             continue;
         }
@@ -534,38 +564,41 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
             rowElements.push_back(FixedHeight(kDesignCellHeight, Row(cells)));
         }
 
-        const float count = static_cast<float>(rows.size());
-        const float boxHeight =
-            kDesignTitled + count * kDesignCellHeight + (count - 1.0f) * kDesignRowGap + kDesignBelow;
-        auto box = Over(Pad(kDesignPadX, kDesignTitled, kDesignPadX, kDesignBelow, Col(rowElements)),
-                        std::make_shared<InsetBox>(mTheme, title));
-
-        std::vector<Ptr> parts{FixedHeight(boxHeight, box)};
-        float blockHeight = boxHeight;
+        if (!makeRows)
+        {
+            const float count = static_cast<float>(rows.size());
+            const float boxHeight =
+                kDesignTitled + count * kDesignCellHeight + (count - 1.0f) * kDesignRowGap + kDesignBelow;
+            parts.push_back(FixedHeight(
+                boxHeight, Over(Pad(kDesignPadX, kDesignTitled, kDesignPadX, kDesignBelow, Col(rowElements)),
+                                std::make_shared<InsetBox>(mTheme, title))));
+            blockHeight = boxHeight;
+        }
 
         // The summary, where the engine has described this side: its pill is not there without one.
-        const auto known = mPickupDesignText.find(side);
+        const auto known = view.text.find(side);
 
-        if (known != mPickupDesignText.end() && !known->second.empty())
+        if (known != view.text.end() && !known->second.empty())
         {
             const auto lines =
                 WrapWords(known->second, Font(Weight::Regular).size(kSummarySize), std::max(1.0f, width - 20.0f));
             const float pillHeight = 12.0f + static_cast<float>(std::max<std::size_t>(1, lines.size())) * kSummaryLine;
             auto pill = std::make_shared<DesignText>(
                 mTheme,
-                [this, side] {
-                    const auto it = mPickupDesignText.find(side);
-                    return it != mPickupDesignText.end() ? it->second : std::string();
+                [&view, side] {
+                    const auto it = view.text.find(side);
+                    return it != view.text.end() ? it->second : std::string();
                 },
                 kSummarySize, kSummaryLine, mTheme.Text(), true);
-            mPickupDesignPills.push_back(pill);
+            view.pills.push_back(pill);
             parts.push_back(VGap(6));
             parts.push_back(FixedHeight(pillHeight, pill));
             blockHeight += 6.0f + pillHeight;
         }
 
-        const float noteHeight = std::ceil(
-            static_cast<float>(WrapWords(kDesignNote, Font(Weight::Regular).size(kNoteSize), width).size()) * kNoteLine);
+        const float noteHeight =
+            std::ceil(static_cast<float>(WrapWords(kDesignNote, Font(Weight::Regular).size(kNoteSize), width).size()) *
+                      kNoteLine);
         parts.push_back(VGap(6));
         parts.push_back(FixedHeight(noteHeight, std::make_shared<DesignText>(
                                                     mTheme, [] { return std::string(kDesignNote); }, kNoteSize,
@@ -585,7 +618,7 @@ Ptr Shell::BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
     return blocks.empty() ? nullptr : Col(blocks);
 }
 
-void Shell::NotePickupDesigns(const std::map<std::string, double>& summary)
+void Shell::NotePickupDesigns(const std::map<std::string, double>& summary, bool overlay)
 {
     // The figures follow in place; a side whose summary comes or goes changes the page's
     // signature (EqSectionSignature), which builds the block again with or without its pill.
@@ -594,12 +627,12 @@ void Shell::NotePickupDesigns(const std::map<std::string, double>& summary)
     for (const char* side : kPickupSides)
     {
         auto text = guitarfx::uiclient::PickupDesignSummary(summary, side);
-        auto& kept = mPickupDesignText[side];
+        auto& kept = (overlay ? mOverlayPickupDesign : mPickupDesign).text[side];
         emptied = emptied || kept.empty() != text.empty();
         kept = std::move(text);
     }
 
-    for (const auto& pill : mPickupDesignPills)
+    for (const auto& pill : (overlay ? mOverlayPickupDesign : mPickupDesign).pills)
     {
         if (const auto p = pill.lock())
         {
@@ -607,9 +640,17 @@ void Shell::NotePickupDesigns(const std::map<std::string, double>& summary)
         }
     }
 
+    // The input flyout's tab redraws itself when its layout changed (SyncPickupMatch).
     if (emptied)
     {
-        Mark(kPage);
+        if (overlay)
+        {
+            SyncPickupMatch();
+        }
+        else
+        {
+            Mark(kPage);
+        }
     }
 }
 
@@ -640,10 +681,9 @@ std::string Shell::EqSectionSignature(const guitarfx::GraphNode& node) const
 
         for (const char* side : kPickupSides)
         {
-            const auto text = mPickupDesignNodeId == node.id ? mPickupDesignText.find(side) : mPickupDesignText.end();
-            s += IsCustomSide(type, node, side)
-                     ? (text != mPickupDesignText.end() && !text->second.empty() ? "S" : "c")
-                     : "-";
+            const auto& shown = mPickupDesign.text;
+            const auto text = mPickupDesign.nodeId == node.id ? shown.find(side) : shown.end();
+            s += IsCustomSide(type, node, side) ? (text != shown.end() && !text->second.empty() ? "S" : "c") : "-";
         }
     }
 

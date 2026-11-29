@@ -110,6 +110,11 @@ void CollectPresetIds(const PresetFolder& folder, std::set<std::string>& ids)
 }
 } // namespace
 
+int CompareNamesNaturally(const std::string& left, const std::string& right)
+{
+    return NaturalCompare(left, right);
+}
+
 int ComparePresetNames(const PresetSummary& left, const PresetSummary& right)
 {
     const auto leftName = Trim(left.name).empty() ? left.id : Trim(left.name);

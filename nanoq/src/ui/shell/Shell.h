@@ -484,6 +484,10 @@ class Shell
     void OpenEffectPresets();
     /// An enum's flyout (EnumPicker.cpp): search, its groups as tiles, its choices; hung from `anchor`.
     void OpenEnumPicker(const std::string& nodeId, const guitarfx::uiclient::EffectParamInfo& info, el::rect anchor);
+    /// The same flyout for any value: `onChoose` gets the label chosen. `overOverlay`: it opens over
+    /// a flyout already up, as a drop-down list does, and only it closes.
+    void OpenEnumChooser(const guitarfx::uiclient::EffectParamInfo& info, el::rect anchor, double value,
+                         std::function<void(std::size_t index)> onChoose, bool overOverlay);
     [[nodiscard]] Ptr BuildResourceSlot(const guitarfx::GraphNode& node, const std::string& resourceType,
                                         int resourceIndex, const std::string& label, bool optional,
                                         bool stacked = false, bool allowBrowse = true);
@@ -589,6 +593,8 @@ class Shell
     /// One row per parameter: label | knob, switch or picker | value; the rows follow the values.
     [[nodiscard]] Ptr BuildFlyoutParamRows(const std::vector<guitarfx::uiclient::EffectParamInfo>& params,
                                            const FlyoutBinding& binding);
+    /// The rows' height: 38 each, a picker's 46.
+    [[nodiscard]] static float FlyoutParamRowsHeight(const std::vector<guitarfx::uiclient::EffectParamInfo>& params);
     [[nodiscard]] GateLearnTarget NodeGateLearnTarget(const guitarfx::GraphNode& node);
     [[nodiscard]] GateLearnTarget MultibandGateLearnTarget(const guitarfx::GraphNode& node);
     void OpenGlobalGate(el::rect anchor);
@@ -596,8 +602,21 @@ class Shell
     // InputLevelling.cpp: input levelling (the web UI's settings/inputCalibration.ts): the button
     // under the input meter, its flyout of profiles, and the training dialog.
     [[nodiscard]] Ptr BuildInputLevellingButton();
-    void OpenInputLevelling(el::rect anchor);
+    /// `pickupTab`: on its Pickup Match tab, where the feature flag shows one (PickupMatchTab.cpp).
+    void OpenInputLevelling(el::rect anchor, bool pickupTab = false);
     void OpenInputLevellingTraining();
+    // PickupMatchTab.cpp: the global chain's Pickup Match (the web UI's pickupMatchGlobal.ts): its
+    // tab in the input levelling flyout, with My Guitars, and the control bar's indicator.
+    /// The flyout's Levelling | Pickup Match strip, or null while the feature flag is off.
+    [[nodiscard]] Ptr BuildInputLevellingTabs(el::rect anchor, bool pickupTab);
+    void OpenPickupMatchFlyout(el::rect anchor);
+    /// The indicator beside IN: the target pickup's picture while Pickup Match is on.
+    [[nodiscard]] Ptr BuildPickupMatchIndicator();
+    /// The global chain, the settings or the saved guitars changed: switches Pickup Match off while
+    /// its flag is off, and brings an open tab up to date (rebuilt only when its layout changed).
+    void SyncPickupMatch();
+    struct PickupMatchFlyout;
+    std::shared_ptr<PickupMatchFlyout> mPickupFlyout; // the tab while it is open
     // DevicePage.cpp: the standalone app's audio and MIDI devices, at the top of Settings (the web
     // UI's settings/audioDevice.ts). SyncDevicePage runs every tick: the level lease, and a redraw
     // when a new device snapshot arrives. The meter is bound (mLive).
@@ -664,14 +683,28 @@ class Shell
     /// Pickup Match's design blocks (EqPlot.cpp): one per side set to Custom Design, its design
     /// controls made by `makeCell`, its summary from the curve's reply, and the note. Null when
     /// neither side is custom; `height` is what they take `width` wide.
+    /// `makeRows`: the design controls as a flyout's rows (the input flyout's tab) in place of
+    /// cells in their group's box; it gives their height. `overlay`: the flyout's, whose curve
+    /// replies describe its own node.
+    using PickupDesignRowMaker =
+        std::function<Ptr(const std::vector<guitarfx::uiclient::EffectParamInfo>& params, float& height)>;
     [[nodiscard]] Ptr BuildPickupDesignBlocks(const guitarfx::GraphNode& node, float width,
-                                              const ParamCellMaker& makeCell, float& height);
-    void NotePickupDesigns(const std::map<std::string, double>& summary);
+                                              const ParamCellMaker& makeCell, float& height,
+                                              const PickupDesignRowMaker& makeRows = nullptr, bool overlay = false);
+    void NotePickupDesigns(const std::map<std::string, double>& summary, bool overlay = false);
     /// A Pickup Match parameter its design blocks show, so the knob groups leave it out.
     [[nodiscard]] static bool IsPickupDesignParam(const std::string& key);
-    std::map<std::string, std::string> mPickupDesignText; // each side's summary, for mPickupDesignNodeId
-    std::string mPickupDesignNodeId;
-    std::vector<std::weak_ptr<el::element>> mPickupDesignPills;
+
+    /// What the design blocks show of a node: each side's summary, and the pills drawing it.
+    struct PickupDesignView
+    {
+        std::map<std::string, std::string> text;
+        std::string nodeId;
+        std::vector<std::weak_ptr<el::element>> pills;
+    };
+
+    PickupDesignView mPickupDesign;        // the effect page's
+    PickupDesignView mOverlayPickupDesign; // the input flyout's Pickup Match tab
     /// The graphic EQ's sliders over its curve (GraphicEq.cpp), `width` wide; `height` is what it takes.
     [[nodiscard]] Ptr BuildGraphicEq(const guitarfx::GraphNode& node, float width, float& height);
     /// The width the graphic EQ's bands stand in one row at their narrowest.

@@ -97,7 +97,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     // knob and its value, and, for the input, its mode under that.
     auto knobCell = [&](const char* label, float webWidth, const EffectParamInfo& info, Read read, Write write,
                         Format format, std::function<bool()> readOn = {}, std::function<void(bool)> writeOn = {},
-                        Ptr below = nullptr, Ptr besideValue = nullptr) -> Ptr {
+                        Ptr below = nullptr, Ptr besideValue = nullptr, Ptr besideTitle = nullptr) -> Ptr {
         const float width = widthOf(webWidth);
         auto knob = std::make_shared<ParamKnob>(mTheme, "");
         knob->AccessName(info.name);
@@ -132,6 +132,12 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         auto title = std::make_shared<Text>(mTheme, label, titleSize, Weight::SemiBold);
         title->Colour(titleInk).Tracking(readOn ? kToggleTitleTracking : kTitleTracking).Fixed(true);
         std::vector<Ptr> head{Stretch(), touch ? Ptr(title) : Middle(title)};
+
+        // Beside IN, Pickup Match's indicator (.pickup-match-indicator); no width while it is hidden.
+        if (besideTitle)
+        {
+            head.push_back(Middle(std::move(besideTitle)));
+        }
 
         if (readOn)
         {
@@ -301,7 +307,8 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
 
     auto in = knobCell(
         "IN", 67.0f, Param("inputGain", "In", "dB", -12.0, 12.0, 0.0), [chain] { return chain().inputGain; },
-        [&commands](double v) { commands.SetGlobalChainParam("input.gain", v); }, Decibels, {}, {}, mode);
+        [&commands](double v) { commands.SetGlobalChainParam("input.gain", v); }, Decibels, {}, {}, mode, nullptr,
+        BuildPickupMatchIndicator());
 
     // ── GATE ──
     // ── GATE: Threshold and on/off here; everything else, and Learn, behind Settings ──

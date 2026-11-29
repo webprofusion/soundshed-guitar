@@ -782,6 +782,24 @@ void UiCommands::SaveEffectPreset(const std::string& nodeId, const std::string& 
                  {{"effectType", node->type}, {"nodeId", nodeId}, {"name", name}, {"parameters", parameters}});
 }
 
+void UiCommands::SaveEffectPreset(const std::string& effectType, const std::string& name,
+                                  const std::map<std::string, double>& parameters)
+{
+    if (effectType.empty() || name.empty())
+    {
+        return;
+    }
+
+    nlohmann::json values = nlohmann::json::object();
+
+    for (const auto& [key, value] : parameters)
+    {
+        values[key] = value;
+    }
+
+    mClient.Send("saveEffectPreset", {{"effectType", effectType}, {"name", name}, {"parameters", values}});
+}
+
 // ── Global chain and output ───────────────────────────────────────────────
 
 namespace

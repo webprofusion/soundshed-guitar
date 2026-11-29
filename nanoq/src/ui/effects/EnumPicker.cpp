@@ -401,6 +401,26 @@ void Shell::OpenEnumPicker(const std::string& nodeId, const EffectParamInfo& inf
         return;
     }
 
+    OpenEnumChooser(
+        info, anchor, NodeParamValue(*node, info),
+        [this, nodeId, info](std::size_t index) {
+            // Closed first: nothing may rebuild the row that was tapped while its tap is handled.
+            CloseOverlay();
+            mSession.Commands().SetNodeParam(nodeId, info.key, EnumLabelValue(info, index));
+            NoteChainEdit();
+            Mark(kValues | kPage);
+        },
+        false);
+}
+
+void Shell::OpenEnumChooser(const EffectParamInfo& info, el::rect anchor, double value,
+                            std::function<void(std::size_t index)> onChoose, bool overOverlay)
+{
+    if (info.labels.empty())
+    {
+        return;
+    }
+
     struct PickerState
     {
         std::string query;
@@ -413,7 +433,7 @@ void Shell::OpenEnumPicker(const std::string& nodeId, const EffectParamInfo& inf
 
     auto state = std::make_shared<PickerState>();
     auto* s = state.get();
-    s->selected = EnumLabelIndex(info, NodeParamValue(*node, info));
+    s->selected = EnumLabelIndex(info, value);
     s->group = s->selected >= 0 ? At(info.labelGroups, static_cast<std::size_t>(s->selected)) : std::string();
     const auto groups = Groups(info);
     const bool anyDetail =
@@ -426,17 +446,19 @@ void Shell::OpenEnumPicker(const std::string& nodeId, const EffectParamInfo& inf
     const int tileRows = groups.size() > 1 ? (tileCount + perRow - 1) / perRow : 0;
     const float groupsHeight = tileRows > 0 ? tileRows * kTileHeight + (tileRows - 1) * kTileGap : 0.0f;
 
-    auto choose = [this, nodeId, info, weak = std::weak_ptr<PickerState>(state)](std::size_t index) {
-        if (weak.expired())
+    auto choose = [this, onChoose, overOverlay, weak = std::weak_ptr<PickerState>(state)](std::size_t index) {
+        if (weak.expired() || (overOverlay && !mDropdown))
         {
             return; // a second tap on the closed flyout, before its layer has gone
         }
 
-        // Closed first: nothing may rebuild the row that was tapped while its tap is handled.
-        CloseOverlay();
-        mSession.Commands().SetNodeParam(nodeId, info.key, EnumLabelValue(info, index));
-        NoteChainEdit();
-        Mark(kValues | kPage);
+        // Over a flyout only the chooser closes, first, as a drop-down list does.
+        if (overOverlay)
+        {
+            CloseDropdown();
+        }
+
+        onChoose(index);
     };
 
     s->fill = [this, s, info, groups, rowHeight, perRow, tileRows, choose] {
@@ -594,6 +616,18 @@ void Shell::OpenEnumPicker(const std::string& nodeId, const EffectParamInfo& inf
     }
 
     column.push_back(s->list);
+
+    // Over a flyout (Pickup Match's tab in the input flyout) it opens as its drop-down lists do,
+    // over the flyout, which stays; the state lives as long as its layer.
+    if (overOverlay)
+    {
+        CloseDropdown();
+        mDropdown = KeyLayer(PlacePanel(Pad(10, 10, 10, 10, Col(column)), anchor, kFlyoutWidth, height, above,
+                                        [this, state] { CloseDropdown(); }));
+        mSession.View().add(mDropdown);
+        return;
+    }
+
     ShowPopover(Pad(10, 10, 10, 10, Col(column)), anchor, kFlyoutWidth, height, above);
     // The state lives as long as the flyout.
     mOnOverlayClosed = [state] { state->fill = nullptr; };

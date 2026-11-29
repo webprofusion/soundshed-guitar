@@ -223,6 +223,10 @@ class UiCommands
     void ApplyEffectPreset(const std::string& nodeId, const EffectPresetInfo& preset);
     /// Saves a node's current settings as a user preset for its effect type.
     void SaveEffectPreset(const std::string& nodeId, const std::string& name);
+    /// Saves `parameters` as a user preset of `effectType` with no node: the global chain's Pickup
+    /// Match is not in the active preset, where the engine would look a node up.
+    void SaveEffectPreset(const std::string& effectType, const std::string& name,
+                          const std::map<std::string, double>& parameters);
     /// Deletes one of the user's own presets of an effect type.
     void DeleteEffectPreset(const std::string& effectType, const std::string& presetId);
 

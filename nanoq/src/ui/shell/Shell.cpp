@@ -136,6 +136,13 @@ void Shell::Subscribe()
     }));
     on(Topic::Tones, kPage);
     on(Topic::GlobalChain, kTransport);
+
+    // The global Pickup Match's tab, and off while its feature is (PickupMatchTab.cpp).
+    for (const auto topic : {Topic::Session, Topic::GlobalChain, Topic::Catalog})
+    {
+        mSubscriptions.push_back(client.Subscribe(topic, [this] { SyncPickupMatch(); }));
+    }
+
     on(Topic::Mixer, kTransport | kScenes | kChain);
     on(Topic::Demo, kTransport);
     // The Scale Guide's Play button turns to Stop and back (ScaleGuideSignature), and the Riff
