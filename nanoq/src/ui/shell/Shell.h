@@ -87,6 +87,7 @@ struct MenuItem
     std::string subtitle;  // a second, muted line under the label (a drop-down's description)
     bool disabled = false; // listed, greyed and not chosen (a drop-down's mode that cannot be had)
     bool note = false;     // a drop-down's closing remark: `label` wrapped, muted, over a rule
+    std::string tooltip;   // a drop-down row's tooltip (the web UI's title)
 };
 
 /// What a dialog holds, for Shell::ShowDialog: the web UI's modal, with its title and a close
@@ -808,6 +809,16 @@ class Shell
     [[nodiscard]] Ptr BuildSetlistPadGrid(bool builder, int columns);
     void LeavePads(); // the pads give way to the editor: refill it, and unlight the footer's pads button
 
+    // EffectPadsView.cpp: the pads' Effects mode (behind the Effects Performance Pads feature)
+    /// The Active preset card, the effect pads `columns` across, and the assignment panel.
+    [[nodiscard]] Ptr BuildEffectPadsBody(int columns, bool short_);
+    void PressEffectPad(int padIndex);
+    void AssignEffectPad();
+    void ClearEffectPad();
+    /// The Setlist / Effects switch; Effects shows only while the feature is on, which it also
+    /// reads for turning off (the mode goes back to Setlist then, as the web UI's does).
+    [[nodiscard]] Ptr BuildPadModeSwitch();
+
     // PresetsPage.cpp
     Ptr BuildPresetListContent();
     void RebuildPresetList();
@@ -1221,7 +1232,8 @@ class Shell
     void SaveLooperWithPrompt();
 
     void OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
-                     std::function<void()> onYes, const std::string& cancelLabel = "Cancel");
+                     std::function<void()> onYes, const std::string& cancelLabel = "Cancel",
+                     std::function<void()> onNo = {});
     /// Adds the chosen effect after `afterNodeId`, or, with `replaceNodeId`, puts it in that
     /// node's place.
     /// From a cable's + (`plus`), the small Add Effect flyout there, as the web UI's
@@ -1252,6 +1264,9 @@ class Shell
     void EditActivePreset();
     /// Imports a preset archive: `path`, or one the user picks when it is empty (Menus.cpp).
     void ImportPresetArchive(const std::string& path);
+    /// A preset archive dropped on the window: imported, or opened as a session-only library
+    /// (Menus.cpp).
+    void OfferPresetArchiveDrop(const std::string& path);
 
     // Menus.cpp
     void OpenPresetMenu(std::optional<el::rect> anchor = std::nullopt);
@@ -1424,6 +1439,8 @@ class Shell
     std::optional<std::string> mPadsEditAfterCreate;   // Add bank: edit the new one, not this one, once made
     std::shared_ptr<el::basic_input_box> mPadsNameBox; // the bank editor's name, kept across rebuilds
     Ptr mPadsNameElement;
+    guitarfx::uiclient::EffectPadDraft mPadsDraft; // the Effects mode's assignment panel: pad, type, node
+    std::optional<bool> mPadsEffectsFeature;       // the feature as last seen, to notice it turned off
 
     std::string mEffectSignature;
     std::string mSceneSignature;

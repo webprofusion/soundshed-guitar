@@ -292,6 +292,12 @@ bool IsUserPresetId(const std::string& presetId)
 
 bool CanModifyActivePreset(const ClientState& state)
 {
+    // An archive session's presets are all its own to edit.
+    if (state.presetArchiveSession)
+    {
+        return !state.activePresetId.empty();
+    }
+
     const bool held = !state.activePresetId.empty() &&
                       (state.FindPresetSummary(state.activePresetId) != nullptr || state.activePreset.has_value());
 

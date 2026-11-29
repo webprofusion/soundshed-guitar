@@ -3,10 +3,14 @@
  */
 
 #include "uiclient/UiCommands.h"
+#include "uiclient/PresetBrowse.h"
 #include "uiclient/VisualizerBackground.h"
 
 #include "dsp/FiniteCheck.h"
 #include "presets/PresetStorage.h"
+#include "util/Base64.h"
+#include "util/FileIO.h"
+#include "util/PathEncoding.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1237,6 +1241,44 @@ void UiCommands::ExportPresetArchive(const std::vector<std::string>& presetIds, 
     }
 
     mClient.Send("exportPresetArchive", std::move(payload));
+}
+
+bool UiCommands::StartPresetArchiveSession(const std::string& path)
+{
+    // The engine takes the archive's bytes, as the web UI's drop sends them (archive.ts).
+    const auto file = util::PathFromUtf8(path);
+    const auto bytes = util::ReadFileBytes(file);
+
+    if (bytes.empty())
+    {
+        return false;
+    }
+
+    mClient.Send("startPresetArchiveSession",
+                 {{"fileName", util::PathToUtf8(file.filename())}, {"data", util::EncodeBase64(bytes)}});
+    return true;
+}
+
+void UiCommands::EndPresetArchiveSession()
+{
+    mClient.Send("endPresetArchiveSession");
+}
+
+void UiCommands::ExportPresetArchiveSession()
+{
+    const auto& state = mClient.State();
+    std::vector<std::string> ids;
+
+    for (const auto& preset : state.presetList)
+    {
+        ids.push_back(preset.id);
+    }
+
+    // The engine takes an archive suffix (.soundshed.presets, .zip) off the name itself.
+    const std::string name = state.presetArchiveSession && !state.presetArchiveSession->archiveName.empty()
+                                 ? state.presetArchiveSession->archiveName
+                                 : std::string("Preset-Archive-Session");
+    ExportPresetArchive(ids, name, kPresetFolderAll, true);
 }
 
 void UiCommands::DeleteInstalledPresetArchive(const std::string& entryId)

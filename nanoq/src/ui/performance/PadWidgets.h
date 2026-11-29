@@ -26,6 +26,9 @@ inline el::color CurrentInk(const Theme& theme)
 /// at the foot with CURRENT, TAP TO LOAD or ASSIGN IN SETLIST under it, and the save button at
 /// the right. The one playing is green; an empty one is drawn dashed. A `compact` pad (the setlist
 /// builder's) reads DRAG TO MOVE or DROP A PRESET, and has a clear button at its top right instead.
+/// An `effect` pad (the Effects mode's .performance-effect-pad) names a node: green while it is on
+/// (Current), outlined in the accent while off (Loadable), dashed with none (Empty), red when its
+/// node has gone, ringed while it is the pad being assigned; it has no save button.
 class PerformancePad final : public Pressable
 {
   public:
@@ -41,8 +44,19 @@ class PerformancePad final : public Pressable
     {
     }
 
-    /// The save button: put the preset playing on this pad.
+    struct Effect
+    {
+        std::string sub; // ON, OFF, MISSING or TAP TO ASSIGN
+        bool missing = false;
+        bool editing = false;
+    };
+
+    std::optional<Effect> effect;
+
+    /// The save button held (and S): put the preset playing on this pad.
     std::function<void()> onAssign;
+    /// The save button tapped, let go before the hold: a hint, and the pad's preset loaded.
+    std::function<void()> onSaveTap;
     /// A compact pad's clear button (and Delete): empty this pad.
     std::function<void()> onClear;
     bool compact = false;
@@ -52,7 +66,7 @@ class PerformancePad final : public Pressable
         AccessInfo info = Pressable::Describe();
         info.role = AccessRole::ListItem;
         info.name = NameOr("Pad " + std::to_string(mNumber));
-        info.value = mState == State::Empty ? std::string("empty") : mName;
+        info.value = effect ? mName + ", " + effect->sub : mState == State::Empty ? std::string("empty") : mName;
         info.selected = mState == State::Current;
         return info;
     }
@@ -129,10 +143,30 @@ class PerformancePad final : public Pressable
 
             cnv.fill_style(face);
             cnv.fill_round_rect(b, kPadRadius);
-            cnv.stroke_style(mState == State::Current ? CurrentInk(mTheme).opacity(0.55f)
-                                                      : mTheme.Text().opacity(mHover ? 0.16f : 0.06f));
+            // An effect pad's off is outlined in the accent, a missing node's pad in the error
+            // colour over a red wash (.performance-effect-pad.is-off.is-assigned, .is-missing).
+            const bool missing = effect && effect->missing;
+
+            if (missing)
+            {
+                cnv.fill_style(mTheme.Error().opacity(0.18f));
+                cnv.fill_round_rect(b, kPadRadius);
+            }
+
+            cnv.stroke_style(missing                    ? mTheme.Error()
+                             : mState == State::Current ? CurrentInk(mTheme).opacity(0.55f)
+                             : effect                   ? mTheme.Accent().opacity(mHover ? 0.8f : 0.54f)
+                                                        : mTheme.Text().opacity(mHover ? 0.16f : 0.06f));
             cnv.line_width(1.0f);
             cnv.stroke_round_rect(b.inset(0.5f, 0.5f), kPadRadius);
+        }
+
+        // The pad being assigned has a ring in the accent (.performance-pad.is-editing).
+        if (effect && effect->editing)
+        {
+            cnv.stroke_style(mTheme.Accent().opacity(0.45f));
+            cnv.line_width(3.0f);
+            cnv.stroke_round_rect(b.inset(-1.5f, -1.5f), kPadRadius + 1.5f);
         }
 
         // The number, in its chip.
@@ -148,11 +182,11 @@ class PerformancePad final : public Pressable
 
         // The name, large, and what a tap does under it.
         const auto save = SaveRect(b);
-        const float textRight = compact ? b.right - inset : save.left - 10.0f;
+        const float textRight = compact || effect ? b.right - inset : save.left - 10.0f;
         const float textWidth = textRight - b.left - inset;
         // As large as the pad's height allows, smaller (down to 15, 12 compact) before a long name
         // is cut short.
-        const std::string name = mState == State::Empty ? std::string("Empty Path") : mName;
+        const std::string name = mState == State::Empty && !effect ? std::string("Empty Path") : mName;
         const float smallest = compact ? 12.0f : 15.0f;
         float nameSize = compact ? 15.0f : std::clamp(b.height() * 0.16f, 17.0f, 24.5f);
 
@@ -166,10 +200,11 @@ class PerformancePad final : public Pressable
         FillText(cnv, Ellipsize(cnv, name, nameFont, textWidth), nameFont,
                  mState == State::Empty ? mTheme.TextSecondary() : mTheme.Text(),
                  el::rect{b.left + inset, b.bottom - foot - nameSize * 1.4f, textRight, b.bottom - foot}, HAlign::Left);
-        const char* sub = mState == State::Current    ? "CURRENT"
-                          : mState == State::Loadable ? (compact ? "DRAG TO MOVE" : "TAP TO LOAD")
-                          : compact                   ? "DROP A PRESET"
-                                                      : "ASSIGN IN SETLIST";
+        const std::string sub = effect                      ? Upper(effect->sub)
+                                : mState == State::Current  ? "CURRENT"
+                                : mState == State::Loadable ? (compact ? "DRAG TO MOVE" : "TAP TO LOAD")
+                                : compact                   ? "DROP A PRESET"
+                                                            : "ASSIGN IN SETLIST";
         FillText(
             cnv, sub, Font(Weight::SemiBold).size(compact ? 9.5f : 11.0f),
             mState == State::Current ? CurrentInk(mTheme) : mTheme.TextSecondary(),
@@ -191,6 +226,11 @@ class PerformancePad final : public Pressable
                             mClearHover ? mTheme.Text() : mTheme.TextSecondary().opacity(mHover ? 1.0f : 0.7f));
             }
 
+            return;
+        }
+
+        if (effect)
+        {
             return;
         }
 
@@ -224,11 +264,34 @@ class PerformancePad final : public Pressable
                 return true;
             }
 
-            if (!compact && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos))
+            // The save button is held to assign, by a mouse as by a finger (performancePads.ts
+            // handleAssignPointerDown): the shell's tick runs onAssign once it has been held
+            // LongPress::kHoldSeconds; let go sooner, it is a tap (onSaveTap). The release is
+            // this pad's wherever it lands, as the web's captured pointer's is.
+            if (btn.down)
             {
-                if (!btn.down && onAssign)
+                mSaveDown = !compact && !effect && SaveRect(ctx.bounds).inset(-3.0f, -3.0f).includes(btn.pos);
+
+                if (mSaveDown)
                 {
-                    onAssign();
+                    LongPress::Hold(btn.pos, onAssign);
+                    return true;
+                }
+            }
+
+            if (!btn.down && mSaveDown)
+            {
+                mSaveDown = false;
+
+                if (!LongPress::Fired())
+                {
+                    LongPress::Cancel();
+
+                    if (onSaveTap)
+                    {
+                        const auto tap = onSaveTap; // it may rebuild the pads
+                        tap();
+                    }
                 }
 
                 return true;
@@ -241,7 +304,7 @@ class PerformancePad final : public Pressable
     bool cursor(const el::context& ctx, el::point p, el::cursor_tracking status) override
     {
         const bool in = status != el::cursor_tracking::leaving;
-        const bool saveHover = !compact && in && SaveRect(ctx.bounds).includes(p);
+        const bool saveHover = !compact && !effect && in && SaveRect(ctx.bounds).includes(p);
         const bool clearHover = compact && in && ClearRect(ctx.bounds).includes(p);
 
         if (saveHover != mSaveHover || clearHover != mClearHover)
@@ -265,12 +328,20 @@ class PerformancePad final : public Pressable
         return el::rect{b.right - 8.0f - 24.0f, b.top + 8.0f, b.right - 8.0f, b.top + 8.0f + 24.0f};
     }
 
+    static std::string Upper(std::string text)
+    {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return text;
+    }
+
     const Theme& mTheme;
     Icons& mIcons;
     int mNumber;
     std::string mName;
     State mState;
     bool mSaveHover = false, mClearHover = false;
+    bool mSaveDown = false; // the save button is being held
 };
 
 /// The bank before or after (.performance-bank-nav-btn): a triangle pointing down for the one
@@ -378,20 +449,44 @@ class BankCurrent final : public el::element, public Drawn
             cnv.fill_round_rect(b, kPadRadius);
         }
 
-        const float cy = b.top + b.height() * 0.5f;
         const el::rect line = compact ? el::rect{b.left + 12.0f, 0.0f, b.right - 56.0f, 0.0f}
                                       : el::rect{b.left + 60.0f, 0.0f, b.right - 60.0f, 0.0f};
         const auto align = compact ? HAlign::Left : HAlign::Centre;
         const float k = compact ? 0.78f : 1.0f;
+        const auto detailFont = Font(Weight::Regular).size(compact ? 11.0f : 12.0f);
+        // A detail too long for one line takes two, the block raised to make room (the Effects
+        // mode's hint, which wraps on the web).
+        std::string first = mDetail, second;
+
+        if (!compact && MeasureTextWidth(mDetail, detailFont) > line.width())
+        {
+            for (auto space = mDetail.find(' '); space != std::string::npos; space = mDetail.find(' ', space + 1))
+            {
+                if (MeasureTextWidth(mDetail.substr(0, space), detailFont) > line.width())
+                {
+                    break;
+                }
+
+                first = mDetail.substr(0, space);
+                second = mDetail.substr(space + 1);
+            }
+        }
+
+        const float cy = b.top + b.height() * 0.5f - (second.empty() ? 0.0f : 8.0f);
         FillText(cnv, ToUpper(mBank), Font(Weight::SemiBold).size(12.0f * k), mTheme.Accent(),
                  el::rect{line.left, cy - 31.0f * k, line.right, cy - 15.0f * k}, align);
         const auto nameFont = Font(Weight::SemiBold).size(20.0f * k);
         FillText(cnv, Ellipsize(cnv, mName, nameFont, line.width()), nameFont, mTheme.Text(),
                  el::rect{line.left, cy - 15.0f * k, line.right, cy + 9.0f * k}, align);
-        const auto detailFont = Font(Weight::Regular).size(compact ? 11.0f : 12.0f);
         const el::rect detail{line.left, cy + 12.0f * k, compact ? b.right - 12.0f : line.right, cy + 30.0f * k};
-        FillText(cnv, compact ? Ellipsize(cnv, mDetail, detailFont, detail.width()) : mDetail, detailFont,
+        FillText(cnv, compact ? Ellipsize(cnv, mDetail, detailFont, detail.width()) : first, detailFont,
                  mTheme.TextSecondary(), detail, align);
+
+        if (!second.empty())
+        {
+            FillText(cnv, Ellipsize(cnv, second, detailFont, detail.width()), detailFont, mTheme.TextSecondary(),
+                     el::rect{detail.left, detail.top + 16.0f, detail.right, detail.bottom + 16.0f}, align);
+        }
 
         if (mEditable)
         {

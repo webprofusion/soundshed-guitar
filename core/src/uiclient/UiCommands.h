@@ -303,6 +303,15 @@ class UiCommands
     /// .soundshed.presets, with the folders `folderId` holds them in.
     void ExportPresetArchive(const std::vector<std::string>& presetIds, const std::string& name,
                              const std::string& folderId = {}, bool collection = false);
+    /// Opens a preset archive file as a session-only library (startPresetArchiveSession): the
+    /// normal library is left as it is and comes back when the session ends. False when the file
+    /// cannot be read. Answered by presetArchiveSessionStarted or presetArchiveSessionFailed.
+    bool StartPresetArchiveSession(const std::string& path);
+    /// Ends the archive session and brings the normal library back (endPresetArchiveSession).
+    void EndPresetArchiveSession();
+    /// Writes every preset of the archive session as one archive (archive.ts
+    /// exportPresetArchiveSession), named after the archive.
+    void ExportPresetArchiveSession();
     /// Takes an install out again: its presets, folder, and the models only it used.
     void DeleteInstalledPresetArchive(const std::string& entryId);
 

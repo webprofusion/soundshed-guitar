@@ -1,10 +1,11 @@
 // The performance pads, as the web UI's (performancePads.ts, performance-pads.css): the active
 // setlist as large pads, one per slot, under a bank strip that steps to the setlist before and
-// after it and edits this one. A tap on a pad plays its preset; its save button puts the preset
-// playing on it, asking first when that replaces another. Add bank makes the next setlist, and
-// the PADS picker shows 4, 6 or 8 of them (performancePads.padCount, shared with the web UI). In
-// the full layout the pads take the editor's place under the chain; in the compact one they are
-// the Setlist page.
+// after it and edits this one. A tap on a pad plays its preset; its save button, held, puts the
+// preset playing on it, asking first when that replaces another. Add bank makes the next setlist,
+// and the PADS picker shows 4, 6 or 8 of them (performancePads.padCount, shared with the web UI).
+// With the Effects Performance Pads feature on, the mode switch also offers Effects, the pads
+// toggling nodes of the preset playing instead (EffectPadsView.cpp). In the full layout the pads
+// take the editor's place under the chain; in the compact one they are the Setlist page.
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/performance/PadWidgets.h"
@@ -34,11 +35,14 @@ Ptr Shell::BuildPadsView()
     }
 
     const int setlistCount = static_cast<int>(mState.setlists.size());
+    auto modeSwitch = BuildPadModeSwitch(); // first: it may put the pads back on the setlist
+    const bool effects = EffectsPadModeActive(mState);
 
-    // ── The header (.performance-pad-header): Add bank at the left; the mode and PADS at the right ──
+    // ── The header (.performance-pad-header): Add bank at the left (the setlist's only); the mode
+    // and PADS at the right ──
     std::vector<Ptr> header;
 
-    if (activeIndex < 0 || activeIndex == setlistCount - 1)
+    if (!effects && (activeIndex < 0 || activeIndex == setlistCount - 1))
     {
         auto add = std::make_shared<Button>(mTheme, "Add bank", [this] { AddSetlistBank(); }, Button::Style::Plain);
         add->TextSize(11.0f).MinWidth(80);
@@ -46,9 +50,7 @@ Ptr Shell::BuildPadsView()
     }
 
     header.push_back(Stretch());
-    auto mode = std::make_shared<Button>(mTheme, "Setlist", nullptr, Button::Style::Primary);
-    mode->TextSize(11.0f).MinWidth(70);
-    header.push_back(FixedWidth(70, Middle(FixedHeight(32, mode))));
+    header.push_back(modeSwitch);
     header.push_back(HGap(12));
     auto padsLabel = std::make_shared<Text>(mTheme, "PADS", 11.0f, Weight::SemiBold);
     padsLabel->Colour(mTheme.TextSecondary());
@@ -79,15 +81,11 @@ Ptr Shell::BuildPadsView()
     };
     header.push_back(FixedWidth(56, Middle(count)));
 
-    auto strip = BuildSetlistBankStrip(false);
-    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
-
     // ── The pads (.performance-pad-grid): two rows of four, three or two; six or eight go two
     // across in a window 920 wide or less and one across at 560 or less, as the web's media
     // queries (on the window, the web view's viewport) ──
     const float window = ViewSize().x;
     const int columns = padCount == 4 ? 2 : window <= 560.0f ? 1 : window <= 920.0f ? 2 : padCount / 2;
-    auto pads = BuildSetlistPadGrid(false, columns);
 
     // A short stage tightens the spacing and the bank strip, as the web UI's max-height: 760px
     // (a 760 px window leaves the full layout's stage about 545).
@@ -95,6 +93,16 @@ Ptr Shell::BuildPadsView()
     const float gap = short_ ? 10.0f : 14.0f;
     const float edge = short_ ? 12.0f : 16.0f;
     std::vector<Ptr> column{FixedHeight(32, Row(header)), VGap(gap)};
+
+    if (effects)
+    {
+        column.push_back(BuildEffectPadsBody(columns, short_));
+        return Dressed(mTheme, mTheme.Background(), &Backdrops::main, Pad(18, edge, 18, edge, Col(column)));
+    }
+
+    auto strip = BuildSetlistBankStrip(false);
+    const bool editing = setlist != nullptr && mPadsEditingId == setlist->id;
+    auto pads = BuildSetlistPadGrid(false, columns);
 
     // The bank strip shows with no setlist too ("No bank", "No setlist selected"), as the web's.
     column.push_back(FixedHeight(editing ? 136.0f : (short_ ? 72.0f : 95.0f), strip));
@@ -355,7 +363,18 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
                 }
                 else
                 {
+                    // Held, the save button assigns; tapped, it says so and plays the pad's
+                    // preset (performancePads.ts handleAssignPointerUp).
                     pad->onAssign = [this, index] { AssignSetlistPad(index); };
+                    pad->onSaveTap = [this, index, filled = !presetId.empty()] {
+                        if (filled)
+                        {
+                            SelectSetlistSlot(index);
+                        }
+
+                        ShowToast("Hold to assign",
+                                  "Press and hold the save button to assign the current preset to this pad.", false);
+                    };
                 }
 
                 pad->onMenu = [this, id, index, presetId](el::point at) {

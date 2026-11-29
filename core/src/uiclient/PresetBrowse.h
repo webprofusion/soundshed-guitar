@@ -12,7 +12,10 @@
 
 #include "uiclient/ClientState.h"
 
+#include <map>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace guitarfx::uiclient
@@ -68,6 +71,106 @@ inline constexpr const char* kPerformancePadCountSetting = "performancePads.padC
 
 /// How many performance pads show: the setting when it is 4, 6 or 8, else 8.
 [[nodiscard]] int PerformancePadCount(const ClientState& state);
+
+// ── The pads' Effects mode (performancePads.ts; PerformancePads.cpp): each pad toggles one node of
+// the preset playing ──
+
+/// The setting that holds the pads' mode: "setlist" or "effects".
+inline constexpr const char* kPerformancePadModeSetting = "performancePads.mode";
+/// The setting that holds the effect pads, by preset id, shared with the web UI.
+inline constexpr const char* kPerformancePadAssignmentsSetting = "performancePads.assignments";
+
+/// One effect pad: the node of a preset whose bypass it toggles, with that node's effect type and
+/// name as they were when it was assigned (shown when the node has gone).
+struct PerformancePadAssignment
+{
+    int padIndex = 0;
+    std::string nodeId;
+    std::string effectType;
+    std::string label;
+
+    bool operator==(const PerformancePadAssignment&) const = default;
+};
+
+/// A preset's effect pads, by its id, each preset's in pad order.
+using PerformancePadAssignments = std::map<std::string, std::vector<PerformancePadAssignment>>;
+
+/// Whether the pads are in Effects mode: the setting says so and the Effects Performance Pads
+/// feature is on. Without the feature they are always the setlist's.
+[[nodiscard]] bool EffectsPadModeActive(const ClientState& state);
+
+/// The assignments a stored setting holds, as normalizeAssignments reads them: an entry without a
+/// whole pad index of 0 or more, or without a node, is dropped, and so is a preset left with none.
+[[nodiscard]] PerformancePadAssignments NormalisePadAssignments(const nlohmann::json& value);
+[[nodiscard]] PerformancePadAssignments PadAssignments(const ClientState& state);
+/// The setting's value for `assignments`, as the web UI writes it.
+[[nodiscard]] nlohmann::json PadAssignmentsJson(const PerformancePadAssignments& assignments);
+
+/// Pad `padIndex`'s assignment for a preset; null when the pad has none.
+[[nodiscard]] const PerformancePadAssignment* FindPadAssignment(const PerformancePadAssignments& assignments,
+                                                                const std::string& presetId, int padIndex);
+
+/// `assignments` with pad `padIndex` of a preset given `assignment`, or emptied when there is
+/// none, and the preset's pads in order (setPresetAssignments). An emptied preset keeps its
+/// empty list, as the web UI's does.
+[[nodiscard]] PerformancePadAssignments WithPadAssignment(PerformancePadAssignments assignments,
+                                                          const std::string& presetId, int padIndex,
+                                                          const std::optional<PerformancePadAssignment>& assignment);
+
+/// The effect type a pad records for a node: the effect a retired type runs as, else the node's
+/// own (EffectTypeRegistry.resolve; the engine has already resolved legacy names).
+[[nodiscard]] std::string PadEffectType(const std::string& type);
+/// The effect's name in the catalog, else the node's label, else its type (getNodeTypeLabel).
+[[nodiscard]] std::string PadNodeTypeLabel(const ClientState& state, const GraphNode& node);
+/// "Lead Boost · Overdrive" for a node with a name of its own, else the effect's name (getNodeLabel).
+[[nodiscard]] std::string PadNodeLabel(const ClientState& state, const GraphNode& node);
+/// The active preset's nodes a pad can toggle: all but its splitters and mixers (bypass.ts
+/// isToggleableSignalPathNode), and the input and output, which cannot be bypassed here.
+[[nodiscard]] std::vector<const GraphNode*> PadAssignableNodes(const ClientState& state);
+/// The effect types among them, once each in chain order, with their names (the Effect type picker).
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> PadEffectTypeOptions(const ClientState& state);
+
+/// The assignment panel's choice: the pad being assigned and the effect type and node picked.
+struct EffectPadDraft
+{
+    int padIndex = 0;
+    std::string effectType;
+    std::string nodeId;
+};
+
+/// Keeps the draft on an effect type and node the chain has (ensureDraftSelection): the first type
+/// when its own is gone, the type's first node when its node is gone; both empty with no nodes.
+void SettleEffectPadDraft(const ClientState& state, EffectPadDraft& draft);
+/// What Assign records for the draft (assignDraftPad): the node picked, else the first of the type
+/// picked, else the first node; none when the chain has nothing a pad can toggle.
+[[nodiscard]] std::optional<PerformancePadAssignment> DraftPadAssignment(const ClientState& state,
+                                                                         const EffectPadDraft& draft);
+
+/// One effect pad as drawn (renderEffectsMode).
+struct EffectPadLook
+{
+    std::string label; // the node's name now, else the one recorded, else "Unassigned"
+    std::string sub;   // "Missing", "On", "Off" or "Tap to assign"
+    bool assigned = false;
+    bool on = false;
+    bool missing = false; // assigned to a node the preset no longer has
+};
+
+[[nodiscard]] EffectPadLook DescribeEffectPad(const ClientState& state, const PerformancePadAssignments& assignments,
+                                              int padIndex);
+
+/// What a tap on an effect pad does (toggleEffectPad).
+enum class EffectPadTap
+{
+    NoPreset,   // "No active preset"
+    Unassigned, // the pad becomes the one being assigned
+    Missing,    // "Assigned effect missing"
+    Toggle,     // the node's bypass flips
+};
+
+/// `node`, when given, is set to the node a Toggle flips.
+[[nodiscard]] EffectPadTap TapEffectPad(const ClientState& state, const PerformancePadAssignments& assignments,
+                                        int padIndex, const GraphNode** node = nullptr);
 
 /// A preset's rating, 0 (not rated) to 5.
 [[nodiscard]] int PresetRating(const ClientState& state, const std::string& presetId);

@@ -5,6 +5,7 @@
 #include "uiclient/ChainLayout.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/PresetBrowse.h"
+#include "util/PathEncoding.h"
 
 #include <algorithm>
 #include <chrono>
@@ -322,7 +323,30 @@ void Shell::OpenPresetMenu(std::optional<el::rect> anchor)
                          [&commands, presetId, favourite] { commands.SetPresetFavorite(presetId, !favourite); }});
     }
 
+    // A preset archive opened for this session only (presets/toolbar.ts): written out whole, or
+    // closed to bring the normal library back. With no presets the export is greyed, or left out
+    // of the menu that cannot grey it.
+    const bool session = mState.presetArchiveSession.has_value();
+    const auto sessionPresets = mState.presetList.size();
+
+    if (session && (anchor || sessionPresets > 0))
+    {
+        MenuItem item{"Export archive session...", false, false,
+                      [&commands] { commands.ExportPresetArchiveSession(); }};
+        item.disabled = sessionPresets == 0;
+        item.tooltip = "Export archive session (" + std::to_string(sessionPresets) + " presets)";
+        items.push_back(std::move(item));
+    }
+
     items.push_back({"Import preset...", false, false, [this] { ImportPresetArchive({}); }});
+
+    if (session)
+    {
+        MenuItem item{"Exit archive session", false, false, [&commands] { commands.EndPresetArchiveSession(); }};
+        item.tooltip = "Exit archive session and restore the normal preset library";
+        items.push_back(std::move(item));
+    }
+
     items.push_back({"Input and output...", false, false, [this] { OpenControls(); }});
     items.push_back(NewPresetItem());
 
@@ -410,5 +434,32 @@ void Shell::ImportPresetArchive(const std::string& path)
             }
         });
     });
+}
+
+void Shell::OfferPresetArchiveDrop(const std::string& path)
+{
+    // The web UI's two questions (presets/archive.ts handleDroppedPresetPack): into the library,
+    // or, cancelled, a session of the archive's presets alone that leaves the library as it is.
+    const std::string title = guitarfx::util::PathToUtf8(guitarfx::util::PathFromUtf8(path).filename());
+    const auto session = [this, path, title] {
+        OpenConfirm("Use Temporary Session",
+                    "Switch to temporary session mode with only presets from \"" + title +
+                        "\"?\n\nYour normal library stays unchanged and returns after restart.",
+                    "OK", [this, path, title] {
+                        if (mSession.Commands().StartPresetArchiveSession(path))
+                        {
+                            ShowToast("Loading preset archive session", title, false);
+                        }
+                        else
+                        {
+                            ShowToast("Preset archive session failed", "Could not read " + title + ".", true);
+                        }
+                    });
+    };
+    OpenConfirm(
+        "Preset Pack Drop",
+        "Import pack \"" + title +
+            "\" into your local library?\n\nSelect Cancel to choose temporary session mode instead.",
+        "OK", [this, path] { ImportPresetArchive(path); }, "Cancel", session);
 }
 } // namespace nanoq::ui

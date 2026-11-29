@@ -332,6 +332,11 @@ void Shell::OpenDropdownColumns(el::rect anchor, std::vector<std::vector<MenuIte
 
             row->Subtitle(item.subtitle);
 
+            if (!item.tooltip.empty())
+            {
+                row->Tooltip(item.tooltip);
+            }
+
             if (heading)
             {
                 row->Badge(item.detail);

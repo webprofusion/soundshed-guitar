@@ -437,7 +437,7 @@ float TextDialogHeight(const Paragraph& body)
 } // namespace
 
 void Shell::OpenConfirm(const std::string& title, const std::string& detail, const std::string& confirmLabel,
-                        std::function<void()> onYes, const std::string& cancelLabel)
+                        std::function<void()> onYes, const std::string& cancelLabel, std::function<void()> onNo)
 {
     // As tall as its text; a window too short for it scrolls it (ShowDialog).
     const float width = DialogWidth(ViewSize(), 460.0f);
@@ -447,12 +447,19 @@ void Shell::OpenConfirm(const std::string& title, const std::string& detail, con
         CloseOverlay();
         onYes();
     };
+    // The cancel button's own answer, when it has one (the cross and Esc only close).
+    auto no = [this, onNo] {
+        DismissOverlay();
+
+        if (onNo)
+        {
+            onNo();
+        }
+    };
     mNextOverlayInterrupts = true;
     ShowDialog({.title = title,
                 .body = Col({body, Stretch()}),
-                .actions = {DialogButton(
-                                cancelLabel, [this] { DismissOverlay(); }, false),
-                            DialogButton(confirmLabel, yes, true)},
+                .actions = {DialogButton(cancelLabel, no, false), DialogButton(confirmLabel, yes, true)},
                 .width = width,
                 .height = TextDialogHeight(*body),
                 .description = detail});

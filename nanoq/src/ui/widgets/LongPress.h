@@ -9,6 +9,7 @@
 // the view's root (KeyRouter) tells it where the pointer goes and lets go of it after the release,
 // and the shell's tick fires it once the press has been held still for kHoldSeconds. The control
 // asks Fired() at the release: a hold that fired has done its work, and the release is no tap.
+// Hold() arms the same timer for a control whose hold is its own action, on a mouse too.
 
 #include "ui/widgets/Theme.h"
 
@@ -48,7 +49,17 @@ class LongPress
     /// A press on a control with a right-click action began at `at`: `action` runs if it is held.
     static void Press(el::point at, std::function<void()> action)
     {
-        if (!Enabled() || !action)
+        if (Enabled())
+        {
+            Hold(at, std::move(action));
+        }
+    }
+
+    /// A hold for a mouse as well as a finger (a pad's save button, which the web UI times for
+    /// both): `action` runs if the press at `at` is held, wherever Enabled() is not.
+    static void Hold(el::point at, std::function<void()> action)
+    {
+        if (!action)
         {
             return;
         }

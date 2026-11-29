@@ -201,6 +201,43 @@ std::vector<PresetFolder> ParseFolders(const nlohmann::json& folders)
 
     return result;
 }
+
+/// The archive session a message reports, as presets/sanitize.ts applyPresetArchiveSessionState:
+/// an active one keeps what it already knew for any field the message leaves out; anything else
+/// (no key at all included) ends it.
+void ApplyPresetArchiveSession(ClientState& state, const nlohmann::json* session)
+{
+    if (session == nullptr || !session->is_object() || !session->value("active", false))
+    {
+        state.presetArchiveSession.reset();
+        return;
+    }
+
+    auto next = state.presetArchiveSession.value_or(ClientState::PresetArchiveSession{});
+
+    if (const auto it = session->find("archiveName"); it != session->end() && it->is_string())
+    {
+        next.archiveName = it->get<std::string>();
+    }
+
+    if (const auto it = session->find("archiveKey"); it != session->end() && it->is_string())
+    {
+        next.archiveKey = it->get<std::string>();
+    }
+
+    if (const auto it = session->find("presetCount"); it != session->end() && it->is_number())
+    {
+        next.presetCount = it->get<int>();
+    }
+
+    state.presetArchiveSession = std::move(next);
+}
+
+const nlohmann::json* FindKey(const nlohmann::json& m, const char* key)
+{
+    const auto it = m.find(key);
+    return it != m.end() ? &*it : nullptr;
+}
 } // namespace
 
 void UiClient::ApplyRiffLibrary(const nlohmann::json& library)
@@ -233,6 +270,17 @@ void UiClient::RegisterPresetHandlers()
         {
             s.activePresetDirty = m.value("activePresetDirty", false);
             Notify(Topic::ActivePreset);
+        }
+
+        // Every state says whether an archive session is on (stateHandlers.ts).
+        {
+            const bool was = s.presetArchiveSession.has_value();
+            ApplyPresetArchiveSession(s, FindKey(m, "presetArchiveSession"));
+
+            if (was || s.presetArchiveSession)
+            {
+                Notify(Topic::PresetLibrary);
+            }
         }
 
         if (m.contains("globalSignalChain") && m["globalSignalChain"].is_object())
@@ -490,6 +538,24 @@ void UiClient::RegisterPresetHandlers()
     };
     On("compositePresetSaved", noteComposite);
     On("compositePresetLoaded", noteComposite);
+
+    // A preset archive opened as the library for this session, or closed (presetHandlers.ts). The
+    // engine sends the new library and state as well.
+    On("presetArchiveSessionStarted", [this](const nlohmann::json& m) {
+        ApplyPresetArchiveSession(mState, &m);
+        Notify(Topic::PresetLibrary);
+        PostNotification({Notification::Kind::Info, "Preset archive session started", m.value("archiveName", "")});
+    });
+
+    On("presetArchiveSessionEnded", [this](const nlohmann::json&) {
+        mState.presetArchiveSession.reset();
+        Notify(Topic::PresetLibrary);
+        PostNotification({Notification::Kind::Info, "Preset archive session ended", ""});
+    });
+
+    On("presetArchiveSessionFailed", [this](const nlohmann::json& m) {
+        PostNotification({Notification::Kind::Error, "Preset archive session failed", m.value("message", "")});
+    });
 
     On("presetDirtyChanged", [this](const nlohmann::json& m) {
         mState.activePresetDirty = m.value("dirty", false);
