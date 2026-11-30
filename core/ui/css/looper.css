@@ -162,15 +162,15 @@ html:not([data-density="compact"]) .looper-modes {
 .looper-progress {
   height: 3px;
   border-radius: 2px;
-  background: var(--looper-field-bg);
+  background-color: var(--looper-field-bg);
+  background-image: linear-gradient(var(--looper-fg-strong), var(--looper-fg-strong));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
   overflow: hidden;
 }
 
 .looper-progress-fill {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--looper-fg-strong);
+  display: none;
 }
 
 .looper-readout {
@@ -322,6 +322,7 @@ html:not([data-density="compact"]) .looper-modes {
 
 .looper-layer-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
@@ -433,7 +434,8 @@ html[data-density="compact"] .looper-layer-count {
   display: none;
 }
 
-.looper-strip.is-more-open {
+.looper-strip.is-more-open,
+.looper-strip.has-open-popover {
   z-index: var(--z-popover, 900);
 }
 
@@ -738,4 +740,41 @@ html[data-density="compact"] .looper-layers {
 .looper-projects-heading {
   margin: 8px 0 4px;
   font-weight: 700;
+}
+
+.looper-layer-val,
+.looper-opt-val {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--looper-fg);
+}
+
+.looper-opt-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.looper-opt-range input[type="range"] {
+  width: 84px;
+}
+
+.looper-tone-cue {
+  margin-left: 5px;
+  opacity: 0.65;
+}
+
+.looper-tone-chip:hover:not(:disabled) .looper-tone-cue {
+  opacity: 1;
+}
+
+.looper-badge {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--looper-dub);
+  vertical-align: middle;
 }

@@ -179,7 +179,7 @@ bool LooperEngine::Process(float* outL, float* outR, int numSamples, bool muted)
     {
         if (mState == LooperState::Recording)
         {
-            ApplyAction(LooperAction::Play, 0);
+            ApplyAction(mFirstBars ? LooperAction::Stop : LooperAction::Play, 0);
         }
         else if (mState == LooperState::Overdubbing)
         {

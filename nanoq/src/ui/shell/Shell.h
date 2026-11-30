@@ -1429,7 +1429,7 @@ class Shell
     std::string mLooperShape;
     std::shared_ptr<class Waveform> mLooperWave;
     std::shared_ptr<Button> mLooperMain;
-    std::shared_ptr<Text> mLooperStatus, mLooperTime, mLooperBar;
+    std::shared_ptr<Text> mLooperStatus, mLooperTime, mLooperBar, mLooperDirtyDot;
     std::shared_ptr<class LooperDisplayFace> mLooperFace; // the progress bar and the count-in
     bool mLooperLayersOpen = false;
     std::vector<guitarfx::uiclient::Subscription> mLooperLayerSubs; // the Layers panel's feed

@@ -20,7 +20,10 @@ using looper::SlotStatus;
 
 void LooperService::HandleExportLayer(const nlohmann::json& payload)
 {
-    const int s = FindSlot(payload.value("layerId", std::string{}));
+    const std::string layerId = payload.contains("layerId") && payload["layerId"].is_string()
+                                    ? payload["layerId"].get<std::string>()
+                                    : std::string{};
+    const int s = FindSlot(layerId);
 
     if (s < 0)
     {
@@ -40,7 +43,10 @@ void LooperService::HandleExportLayer(const nlohmann::json& payload)
     const LayerMeta meta = mLayers.count(slot.serial) ? mLayers.at(slot.serial) : LayerMeta{};
     lf::LayerCopy copy = lf::ExtractLayer(slot, length);
 
-    if (payload.value("as", std::string{}) == "riff")
+    const std::string as =
+        payload.contains("as") && payload["as"].is_string() ? payload["as"].get<std::string>() : std::string{};
+
+    if (as == "riff")
     {
         // Riffs are DI, replayed through the rig: the DI over the layer's span, a mono DI on both sides.
         auto take = std::make_shared<RiffTake>();
@@ -80,10 +86,22 @@ void LooperService::HandleExportLayer(const nlohmann::json& payload)
         wet[1][pos] = copy.wet[1][k];
     }
 
-    const std::string name = (meta.title.empty() ? std::string("Layer") : meta.title) + ".wav";
+    std::string safeTitle = meta.title.empty() ? std::string("Layer") : meta.title;
+
+    for (char& ch : safeTitle)
+    {
+        if (ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' ||
+            ch == '|')
+        {
+            ch = '_';
+        }
+    }
+
+    const std::string name = safeTitle + ".wav";
+    std::weak_ptr<bool> alive = mAlive;
     mHost.SaveFileAsync(BrowseFileType::AudioFile, "Export layer", name,
-                        [this, wet = std::move(wet), rate](const BrowseFileResult& result) {
-                            if (!result.success || result.path.empty())
+                        [this, alive, wet = std::move(wet), rate](const BrowseFileResult& result) {
+                            if (alive.expired() || !result.success || result.path.empty())
                             {
                                 return;
                             }

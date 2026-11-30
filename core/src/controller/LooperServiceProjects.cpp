@@ -48,6 +48,8 @@ void LooperService::SetProjectHooks(ProjectHooks hooks)
 
 void LooperService::Shutdown()
 {
+    mAlive.reset();
+
     if (mWorker)
     {
         mWorker->Stop();
@@ -357,6 +359,14 @@ void LooperService::ProjectsOnIdle(const LooperSnapshot& snapshot)
         mSessionKey = key;
         const bool empty = SavedLayerKeys().empty();
         nlohmann::json project = ProjectJson(mProjectId, mProjectTitle);
+        if (empty)
+        {
+            for (auto& entry : mLayers)
+            {
+                entry.second.sessionWritten = false;
+            }
+        }
+
         mWorker->Post([session, empty, project = std::move(project)] {
             std::error_code ec;
 
@@ -438,8 +448,72 @@ void LooperService::SendProjectList()
 
 void LooperService::HandleSaveProject(const nlohmann::json& payload)
 {
-    const std::vector<std::string> keys = SavedLayerKeys();
     const fs::path root = LoopsRoot();
+    const double rate = std::max(1.0, mSampleRate.load(std::memory_order_relaxed));
+    const fs::path session = root / lf::kSessionFolder;
+
+    // Ensure every visible layer with audio is queued into .session before PublishProject runs
+    // (the worker is FIFO, so writes posted here finish before PublishProject copies them).
+    if (mWorker && !root.empty() && mHaveSnapshot && mSnapshot.length > 0)
+    {
+        for (const auto& slot : mSnapshot.slots)
+        {
+            if (slot.status != SlotStatus::Visible || !slot.audio)
+            {
+                continue;
+            }
+
+            auto meta = mLayers.find(slot.serial);
+
+            if (meta == mLayers.end())
+            {
+                continue;
+            }
+
+            if (meta->second.key.empty())
+            {
+                meta->second.key = lf::NewKey();
+            }
+
+            if (!meta->second.sessionWritten)
+            {
+                const auto buffer = FindBuffer(slot.audio);
+
+                if (buffer)
+                {
+                    const std::string layerKey = meta->second.key;
+                    const std::int64_t length = mSnapshot.length;
+                    mWorker->Post([buffer, slot, length, rate, session, layerKey] {
+                        const lf::LayerCopy copy = lf::ExtractLayer(slot, length);
+                        (void)lf::WriteLayer(session, layerKey, copy.di, copy.wet, rate);
+                    });
+
+                    if (slot.final)
+                    {
+                        meta->second.sessionWritten = true;
+                    }
+                }
+            }
+        }
+    }
+
+    std::vector<std::string> keys;
+
+    if (mHaveSnapshot)
+    {
+        for (const auto& slot : mSnapshot.slots)
+        {
+            if (slot.status != SlotStatus::Visible || !slot.audio)
+            {
+                continue;
+            }
+
+            if (const auto meta = mLayers.find(slot.serial); meta != mLayers.end() && !meta->second.key.empty())
+            {
+                keys.push_back(meta->second.key);
+            }
+        }
+    }
 
     if (!mWorker || keys.empty() || root.empty())
     {
@@ -448,15 +522,27 @@ void LooperService::HandleSaveProject(const nlohmann::json& payload)
         return;
     }
 
-    std::string id = payload.value("projectId", std::string{});
-    std::string title = payload.value("title", std::string{});
+    std::string id = payload.contains("projectId") && payload["projectId"].is_string()
+                         ? payload["projectId"].get<std::string>()
+                         : std::string{};
+    std::string title = payload.contains("title") && payload["title"].is_string()
+                            ? payload["title"].get<std::string>()
+                            : std::string{};
+
+    if (!id.empty() && id.find_first_of("/\\.") != std::string::npos)
+    {
+        mPendingNotice = "saveFailed";
+        mLastState.clear();
+        return;
+    }
+
+    const std::string previousProjectId = mProjectId;
     id = !id.empty() ? id : (!mProjectId.empty() ? mProjectId : lf::NewKey());
     title = !title.empty() ? title.substr(0, 120)
                            : (!mProjectTitle.empty() ? mProjectTitle : "Loop " + lf::NowIso().substr(0, 10));
 
-    nlohmann::json project = ProjectJson(id, title);
+    nlohmann::json project = ProjectJson(id, title, false);
     project["modified"] = lf::NowIso();
-    const double rate = std::max(1.0, mSampleRate.load(std::memory_order_relaxed));
     nlohmann::json entry = {{"id", id},
                             {"title", title},
                             {"modified", project["modified"]},
@@ -474,12 +560,11 @@ void LooperService::HandleSaveProject(const nlohmann::json& payload)
     }
 
     const std::string key = ProjectKey();
-    const fs::path session = root / lf::kSessionFolder;
     const fs::path target = root / id;
     LooperWorker* worker = mWorker.get();
-    mWorker->Post([this, worker, session, target, keys, project, entry, id, title, key] {
+    mWorker->Post([this, worker, session, target, keys, project, entry, id, title, key, previousProjectId] {
         const bool saved = lf::PublishProject(session, target, keys, project);
-        worker->Deliver([this, saved, entry, id, title, key] {
+        worker->Deliver([this, saved, entry, id, title, key, previousProjectId] {
             if (!saved)
             {
                 mPendingNotice = "saveFailed";
@@ -487,9 +572,14 @@ void LooperService::HandleSaveProject(const nlohmann::json& payload)
                 return;
             }
 
-            mProjectId = id;
-            mProjectTitle = title;
-            mSavedKey = key;
+            // Only adopt the saved identity if the user did not clear or load another loop mid-save.
+            if (mHaveSnapshot && mSnapshot.length > 0 && mSnapshot.visibleLayers > 0 && mProjectId == previousProjectId)
+            {
+                mProjectId = id;
+                mProjectTitle = title;
+                mSavedKey = key;
+            }
+
             UpdateIndex(entry, "");
             mLastState.clear();
 
@@ -540,9 +630,28 @@ void LooperService::LoadFrom(const fs::path& folder, const std::string& projectI
             }
 
             const int diChannels = di->size() > 1 ? 2 : 1;
-            auto buffer = std::make_shared<Buffer>(length, diChannels, true);
+            std::shared_ptr<Buffer> buffer;
+
+            try
+            {
+                // Cap malformed/corrupt lengthSamples at ~10 minutes at 192 kHz.
+                constexpr std::int64_t kMaxLoadSamples = 192000LL * 600LL;
+
+                if (length <= 0 || length > kMaxLoadSamples)
+                {
+                    continue;
+                }
+
+                buffer = std::make_shared<Buffer>(length, diChannels, true);
+            }
+            catch (const std::bad_alloc&)
+            {
+                continue;
+            }
+
             const bool first = layer.value("firstLayer", false);
-            const std::int64_t start = scale(layer.value("startSample", std::int64_t{0})) % length;
+            const std::int64_t rawStart = scale(layer.value("startSample", std::int64_t{0}));
+            const std::int64_t start = ((rawStart % length) + length) % length;
             const std::int64_t span =
                 first ? length
                       : std::clamp<std::int64_t>(scale(layer.value("lengthSamples", std::int64_t{0})), 1, length);
@@ -604,6 +713,11 @@ void LooperService::LoadFrom(const fs::path& folder, const std::string& projectI
         auto shared = std::make_shared<std::unique_ptr<looper::LoopImage>>(std::move(image));
 
         worker->Deliver([this, shared, metas, buffers, details, projectId, recovering] {
+            if (!Active())
+            {
+                return;
+            }
+
             auto& loaded = *shared;
 
             if (!loaded || loaded->layerCount == 0)
@@ -611,6 +725,11 @@ void LooperService::LoadFrom(const fs::path& folder, const std::string& projectI
                 mPendingNotice = "loadFailed";
                 mLastState.clear();
                 return;
+            }
+
+            if (recovering)
+            {
+                HandleDismissRecovery();
             }
 
             const std::uint64_t applied = mEngine.BlocksProcessed() + 2;
@@ -695,7 +814,6 @@ void LooperService::HandleRecoverSession()
     }
 
     LoadFrom(root / lf::kRecoverFolder, {}, true);
-    HandleDismissRecovery();
 }
 
 void LooperService::HandleDismissRecovery()

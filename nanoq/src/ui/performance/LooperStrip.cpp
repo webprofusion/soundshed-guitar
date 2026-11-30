@@ -70,8 +70,10 @@ class LooperDisplayFace final : public el::element
         }
     }
 
-    /// The web's --looper-dub.
+    /// The web's --looper-rec, --looper-dub and --looper-play.
+    static constexpr el::color kRec = el::rgba(217, 68, 76, 255);
     static constexpr el::color kDub = el::rgba(224, 161, 42, 255);
+    static constexpr el::color kPlay = el::rgba(63, 168, 100, 255);
 
   private:
     const Theme& mTheme;
@@ -195,11 +197,13 @@ void Shell::ToggleLooper()
 std::string Shell::LooperShape() const
 {
     // What changes the strip's controls, as opposed to what moves while it plays.
+    // Note: l.dirty is updated in place via mLooperDirtyDot so dragging a layer slider on a clean
+    // saved loop does not rebuild the strip and abort the drag.
     const auto& l = mState.looper;
     const auto& s = l.settings;
     return std::string(mWide ? "w" : "c") + std::to_string(static_cast<int>(StageWidth() / 40.0f)) + "|" + l.state +
-           "|" + (l.canUndo ? "u" : "") + (l.canRedo ? "r" : "") + (l.dirty ? "d" : "") + (l.click ? "c" : "") +
-           (l.tempoLocked ? "t" : "") + "|" + std::to_string(l.layerCount) + "|" + s.start + s.length +
+           "|" + (l.canUndo ? "u" : "") + (l.canRedo ? "r" : "") + (l.click ? "c" : "") + (l.tempoLocked ? "t" : "") +
+           (l.recoverable ? "R" : "") + "|" + std::to_string(l.layerCount) + "|" + s.start + s.length +
            std::to_string(s.bars) + "|" + std::to_string(static_cast<int>(l.tempoBpm)) + "|" +
            std::to_string(static_cast<int>(mState.metronome.bpm)) + "|" + l.projectTitle +
            (mLooperLayersOpen ? "|L" + std::to_string(static_cast<int>(LooperLayersHeight())) : std::string());
@@ -215,22 +219,30 @@ Ptr Shell::BuildLooperStrip()
     mLooperMain = std::make_shared<Button>(
         mTheme, guitarfx::uiclient::LooperMainButtonLabel(l.state),
         [this] { mSession.Commands().LooperCommand("recPlayDub"); }, Button::Style::Primary);
-    mLooperMain->MinWidth(76);
+    mLooperMain->MinWidth(76).Tooltip("Record, play, overdub");
     auto stop =
         ToolButton(mTheme, mIcons, "ui-stop", [this] { mSession.Commands().LooperCommand("stop"); }, 28.0f, 13.0f);
     stop->Disabled(empty);
+    stop->Tooltip("Stop");
+    stop->AccessName("Stop");
     // Undo also cancels a take in progress.
     auto undo =
         ToolButton(mTheme, mIcons, "ui-undo", [this] { mSession.Commands().LooperCommand("undo"); }, 28.0f, 15.0f);
     undo->Disabled(!l.canUndo && !guitarfx::uiclient::LooperTaking(l.state));
+    undo->Tooltip("Undo");
+    undo->AccessName("Undo");
     auto redo =
         ToolButton(mTheme, mIcons, "ui-redo", [this] { mSession.Commands().LooperCommand("redo"); }, 28.0f, 15.0f);
     redo->Disabled(!l.canRedo);
+    redo->Tooltip("Redo");
+    redo->AccessName("Redo");
     auto clear = ToolButton(mTheme, mIcons, "ui-trash", [this] { ClearLooperWithConfirm(); }, 28.0f, 14.0f);
     clear->Disabled(empty && !l.canRedo);
+    clear->Tooltip("Clear the loop");
+    clear->AccessName("Clear the loop");
 
-    mLooperWave = std::make_shared<Waveform>(mTheme, 14.0f);
-    mLooperWave->Colour(el::rgba(122, 162, 200, 255));
+    mLooperWave = std::make_shared<Waveform>(mTheme, 13.0f);
+    mLooperWave->Colour(mTheme.Pick(el::rgba(122, 162, 200, 255), el::rgba(48, 98, 152, 255)));
     mLooperStatus = std::make_shared<Text>(mTheme, "", 11.0f, Weight::SemiBold);
     mLooperTime = std::make_shared<Text>(mTheme, "", 11.0f);
     mLooperTime->Colour(mTheme.TextSecondary());
@@ -239,29 +251,31 @@ Ptr Shell::BuildLooperStrip()
     mLooperFace = std::make_shared<LooperDisplayFace>(mTheme);
     // Narrower columns on the smallest strip, so the layer count after them is not cut short.
     const bool narrow = !mWide && StageWidth() < 680.0f;
-    // The readout, the waveform, and the progress bar the face draws along the foot.
+    // The readout, the waveform, and the progress bar the face draws along the foot (13+1+13+3 = 30 px).
     Ptr display = el::share(
         el::layer(el::hold(mLooperFace),
-                  el::hold(Col({FixedHeight(14, Row({FixedWidth(narrow ? 80.0f : 96.0f, mLooperStatus),
+                  el::hold(Col({FixedHeight(13, Row({FixedWidth(narrow ? 96.0f : 112.0f, mLooperStatus),
                                                      FixedWidth(narrow ? 90.0f : 100.0f, mLooperTime), mLooperBar})),
-                                VGap(2), mLooperWave, VGap(4)}))));
+                                VGap(1), mLooperWave, VGap(3)}))));
 
     const auto segment = [this](const char* text, bool on, std::function<void()> onClick) {
         auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
         b->MinWidth(48).TextSize(10.5f).Selected(on);
         return b;
     };
-    const auto tool = [this](const char* text, std::function<void()> onClick) {
+    const auto tool = [this](const std::string& text, std::function<void()> onClick) {
         auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
         b->MinWidth(58).TextSize(10.5f);
         return b;
     };
 
-    auto layers = tool("Layers", [this] { ToggleLooperLayers(); });
+    const std::string layersLabel = l.layerCount > 0 ? "Layers (" + std::to_string(l.layerCount) + ")" : "Layers";
+    auto layers = tool(layersLabel, [this] { ToggleLooperLayers(); });
     layers->Selected(mLooperLayersOpen);
     layers->AccessName(mLooperLayersOpen ? "Hide the loop's layers" : "Show the loop's layers");
     auto loops = tool("Loops", [this] { OpenLooperLoops(); });
-    loops->Tooltip("Saved loops");
+    loops->Dot(l.recoverable).On(l.recoverable);
+    loops->Tooltip(l.recoverable ? "Saved loops (unsaved session can be recovered)" : "Saved loops");
     auto options = tool("Options", [this] { OpenLooperOptions(); });
     options->Tooltip("Looper options");
     // Where the menus hang from.
@@ -319,20 +333,15 @@ Ptr Shell::BuildLooperStrip()
         });
         save->Enabled(l.layerCount > 0);
         faced.push_back(save);
-        row.insert(row.end(), {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField)))});
-
-        if (l.dirty)
-        {
-            auto dot = std::make_shared<Text>(mTheme, "\xE2\x80\xA2", 16.0f, Weight::SemiBold);
-            dot->Colour(LooperDisplayFace::kDub).Alignment(HAlign::Centre);
-            row.insert(row.end(), {FixedWidth(14, dot)});
-        }
-        else
-        {
-            row.push_back(HGap(6));
-        }
-
+        mLooperDirtyDot = std::make_shared<Text>(mTheme, l.dirty ? "\xE2\x80\xA2" : "", 16.0f, Weight::SemiBold);
+        mLooperDirtyDot->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)))
+            .Alignment(HAlign::Centre);
+        row.insert(row.end(), {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
         row.insert(row.end(), {save, HGap(4), loopsAt, HGap(12)});
+    }
+    else
+    {
+        mLooperDirtyDot.reset();
     }
 
     if (mWide && width >= 1120.0f)
@@ -437,6 +446,12 @@ Ptr Shell::BuildLooperStrip()
 
 void Shell::ToggleLooperLayers()
 {
+    // Close any open Loops/Options popover so expanding the strip upward doesn't detach it.
+    if (mLooperMenu != 0)
+    {
+        CloseLooperMenu(mLooperMenu);
+    }
+
     // After the press: the strip it is on is rebuilt.
     mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive)] {
         if (!alive.lock())
@@ -461,20 +476,71 @@ void Shell::SyncLooperLive()
     const double position = guitarfx::uiclient::LooperPositionNow(l, now);
 
     mLooperMain->Set(guitarfx::uiclient::LooperMainButtonLabel(l.state));
+
+    if (l.state == "recording" || l.state == "overdubbing" || l.state == "stopped")
+    {
+        mLooperMain->FillColour(LooperDisplayFace::kPlay);
+    }
+    else if (l.state == "playing" || l.state == "overdubArmed")
+    {
+        mLooperMain->FillColour(LooperDisplayFace::kDub);
+    }
+    else
+    {
+        mLooperMain->FillColour(LooperDisplayFace::kRec);
+    }
+
     mLooperStatus->Set(guitarfx::uiclient::LooperStatusLabel(l.state));
     mLooperFace->Set(l.lengthSec > 0.0 ? static_cast<float>(position / l.lengthSec) : 0.0f,
                      l.state == "countIn" ? l.countInBeatsLeft : 0);
-    mLooperStatus->Colour(l.state == "recording" || l.state == "overdubbing" ? mTheme.Error() : mTheme.Text());
-    mLooperTime->Set(guitarfx::uiclient::LooperTimeText(l, position));
+
+    if (l.state == "recording" || l.state == "overdubbing")
+    {
+        mLooperStatus->Colour(mTheme.Error());
+    }
+    else if (l.state == "armed" || l.state == "overdubArmed")
+    {
+        const float pulse = 0.65f + 0.35f * static_cast<float>(std::sin(now * 6.2831853));
+        mLooperStatus->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)).opacity(pulse));
+    }
+    else
+    {
+        mLooperStatus->Colour(mTheme.Text());
+    }
+
+    if ((l.state == "armed" || l.state == "overdubArmed") && l.armWaitingSec >= 0.0)
+    {
+        mLooperTime->Set("waiting " + Seconds(l.armWaitingSec));
+    }
+    else
+    {
+        mLooperTime->Set(guitarfx::uiclient::LooperTimeText(l, position));
+    }
+
     mLooperBar->Set(guitarfx::uiclient::LooperBarText(l));
+
+    if (mLooperDirtyDot)
+    {
+        mLooperDirtyDot->Set(l.dirty ? "\xE2\x80\xA2" : "");
+    }
 
     mLooperWave->Peaks(guitarfx::uiclient::LooperMixPeaks(l));
     mLooperWave->Overlay(l.livePeaks);
     std::vector<float> lines;
 
-    for (int bar = 1; l.bars > 1 && bar < l.bars; ++bar)
+    if (l.bars > 0)
     {
-        lines.push_back(static_cast<float>((bar - l.clickBar) / l.bars));
+        const double offset = l.clickBar > 0.0 && l.clickBar < 1.0 ? l.clickBar : 0.0;
+
+        for (int bar = 1; bar <= l.bars; ++bar)
+        {
+            const double at = (bar - offset) / l.bars;
+
+            if (at > 0.0 && at < 1.0)
+            {
+                lines.push_back(static_cast<float>(at));
+            }
+        }
     }
 
     mLooperWave->BarLines(std::move(lines));
@@ -505,6 +571,10 @@ void Shell::SyncLooper()
         {
             mLooperWave.reset();
             mLooperMain.reset();
+            mLooperStatus.reset();
+            mLooperTime.reset();
+            mLooperBar.reset();
+            mLooperDirtyDot.reset();
             mLooperFace.reset();
             mLooperLayerSubs.clear();
             CloseLooperMenu(mLooperMenu);
@@ -553,7 +623,8 @@ void Shell::SyncLooper()
 void Shell::RepaintLooperLive()
 {
     for (el::element* e : std::initializer_list<el::element*>{mLooperWave.get(), mLooperTime.get(), mLooperStatus.get(),
-                                                              mLooperBar.get(), mLooperMain.get(), mLooperFace.get()})
+                                                              mLooperBar.get(), mLooperDirtyDot.get(),
+                                                              mLooperMain.get(), mLooperFace.get()})
     {
         if (e != nullptr)
         {
@@ -564,11 +635,33 @@ void Shell::RepaintLooperLive()
 
 void Shell::TickLooper()
 {
-    // The engine reports the position a few times a second; between, the playhead runs on here.
-    if (mLooperWave && mState.looper.playing && mState.looper.lengthSec > 0.0)
+    // The engine reports the position a few times a second; between, the playhead runs on here,
+    // and Armed/OverdubArmed pulses its status text.
+    if (!mLooperWave)
     {
-        SyncLooperLive();
-        RepaintLooperLive();
+        return;
+    }
+
+    const auto& l = mState.looper;
+    const bool armed = l.state == "armed" || l.state == "overdubArmed";
+
+    if (l.playing && l.lengthSec > 0.0)
+    {
+        const double now = guitarfx::uiclient::LooperClockNow();
+        const double position = guitarfx::uiclient::LooperPositionNow(l, now);
+        mLooperFace->Set(static_cast<float>(position / l.lengthSec), 0);
+        mLooperTime->Set(guitarfx::uiclient::LooperTimeText(l, position));
+        mLooperWave->Playhead(static_cast<float>(position / l.lengthSec));
+        mSession.Repaint(*mLooperWave);
+        mSession.Repaint(*mLooperTime);
+        mSession.Repaint(*mLooperFace);
+    }
+    else if (armed && mLooperStatus)
+    {
+        const double now = guitarfx::uiclient::LooperClockNow();
+        const float pulse = 0.65f + 0.35f * static_cast<float>(std::sin(now * 6.2831853));
+        mLooperStatus->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)).opacity(pulse));
+        mSession.Repaint(*mLooperStatus);
     }
 }
 
@@ -590,7 +683,7 @@ Ptr Shell::BuildLooperLayers()
         for (const auto& layer : l.layers)
         {
             s += "|" + layer.id + layer.title + (layer.muted ? "m" : "") + (layer.solo ? "s" : "") +
-                 (layer.recording ? "r" : "") + layer.presetName + (layer.toneChanged ? "t" : "") +
+                 (layer.recording ? "r" : "") + layer.presetName + (layer.toneChanged ? "t" : "") + layer.wetSource +
                  (layer.canRevert ? "v" : "") + std::to_string(static_cast<int>(layer.retoneProgress * 20.0));
         }
 
@@ -608,10 +701,13 @@ Ptr Shell::BuildLooperLayers()
             }
             else
             {
+                const bool busy = std::any_of(l.layers.begin(), l.layers.end(), [](const auto& layer) {
+                    return layer.recording || layer.retoneProgress >= 0.0;
+                });
                 auto all = std::make_shared<Button>(
                     mTheme, "Re-amp all with the current rig", [this] { mSession.Commands().RetoneLooperLayers({}); },
                     Button::Style::Plain);
-                all->MinWidth(220).TextSize(10.5f);
+                all->MinWidth(220).TextSize(10.5f).Enabled(!busy);
                 rows.push_back(FixedHeight(34, Row({Middle(FixedHeight(28, all)), Stretch()})));
             }
 
@@ -630,25 +726,30 @@ Ptr Shell::BuildLooperLayers()
                         mSession.Commands().SetLooperLayer(id, {{"title", text.substr(0, 80)}});
                     });
                 });
-                title->MinWidth(110).Alignment(HAlign::Left);
+                title->Flexible(true).MinWidth(70).Alignment(HAlign::Left);
                 title->AccessName("Layer name");
                 const bool retoning = layer.retoneProgress >= 0.0;
+                const bool reamped = layer.wetSource == "reamp";
                 char retone[48];
                 std::snprintf(retone, sizeof(retone), "Re-amping %d%%",
                               static_cast<int>(std::lround(layer.retoneProgress * 100.0)));
                 auto tone = button(retoning ? std::string(retone)
                                             : (layer.presetName.empty() ? std::string("Tone") : layer.presetName) +
-                                                  (layer.toneChanged ? " \xE2\x80\xA2" : ""),
+                                                  (layer.toneChanged ? " \xE2\x80\xA2" : "") + " \xE2\x86\xBB",
                                    [this, id] { mSession.Commands().RetoneLooperLayers({id}); });
-                tone->MinWidth(120).Enabled(!layer.recording && !retoning);
-                tone->Tooltip("Played through this preset. Click to re-amp with the current rig.");
-                std::vector<Ptr> first{Middle(FixedWidth(10, FixedHeight(18, swatch))), HGap(8), title, HGap(6), tone};
+                tone->Flexible(true).MinWidth(80).Selected(reamped).Enabled(!layer.recording && !retoning);
+                tone->Tooltip(reamped ? "Re-amped through this preset. Click to re-amp with the current rig."
+                                      : "Played through this preset. Click to re-amp with the current rig.");
+                Ptr titleSlot = oneLine ? FixedWidth(120, title) : static_cast<Ptr>(title);
+                Ptr toneSlot = oneLine ? FixedWidth(140, tone) : static_cast<Ptr>(tone);
+                std::vector<Ptr> first{Middle(FixedWidth(10, FixedHeight(18, swatch))), HGap(8), titleSlot, HGap(6),
+                                       toneSlot};
 
                 if (layer.canRevert)
                 {
                     auto revert =
                         button("\xE2\x86\xBA", [this, id] { mSession.Commands().RetoneLooperLayers({id}, true); });
-                    revert->Tooltip("Back to the recorded tone");
+                    revert->Tooltip("Back to the recorded tone").AccessName("Back to the recorded tone");
                     first.insert(first.end(), {HGap(4), revert});
                 }
 
@@ -661,12 +762,10 @@ Ptr Shell::BuildLooperLayers()
 
                 auto mute = button(
                     "M", [this, id, on = layer.muted] { mSession.Commands().SetLooperLayer(id, {{"muted", !on}}); });
-                mute->Selected(layer.muted);
-                mute->Tooltip("Mute");
+                mute->Selected(layer.muted).Tooltip("Mute").AccessName("Mute layer");
                 auto solo = button(
                     "S", [this, id, on = layer.solo] { mSession.Commands().SetLooperLayer(id, {{"solo", !on}}); });
-                solo->Selected(layer.solo);
-                solo->Tooltip("Solo");
+                solo->Selected(layer.solo).Tooltip("Solo").AccessName("Solo layer");
                 std::vector<Ptr> flags{mute, HGap(2), solo};
 
                 if (!layer.recording)
@@ -683,17 +782,78 @@ Ptr Shell::BuildLooperLayers()
                 }
 
                 auto remove = button("\xC3\x97", [this, id] { mSession.Commands().RemoveLooperLayer(id); });
-                remove->Tooltip("Remove layer");
+                remove->Tooltip("Remove layer").AccessName("Remove layer");
                 flags.insert(flags.end(), {HGap(6), remove});
 
                 auto level = std::make_shared<ParamSlider>(mTheme, "Level");
-                level->onChange = [this, id](double v) {
-                    mSession.Commands().SetLooperLayer(id, {{"level", std::round(v * 200.0) / 100.0}});
+                std::weak_ptr<ParamSlider> weakLevel = level;
+                level->onChange = [this, id, weakLevel](double v) {
+                    const double lv = std::round(v * 200.0) / 100.0;
+
+                    if (auto s = weakLevel.lock())
+                    {
+                        char text[24];
+                        std::snprintf(text, sizeof(text), "%.0f%%", lv * 100.0);
+                        s->SetValueText(text);
+                        mSession.Repaint(*s);
+                    }
+
+                    mSession.Commands().SetLooperLayer(id, {{"level", lv}});
+                };
+                level->onRelease = [this, id, weakLevel] {
+                    if (auto s = weakLevel.lock())
+                    {
+                        for (const auto& cur : mState.looper.layers)
+                        {
+                            if (cur.id == id)
+                            {
+                                char text[24];
+                                std::snprintf(text, sizeof(text), "%.0f%%", cur.level * 100.0);
+                                s->Update(cur.level / 2.0, text);
+                                mSession.Repaint(*s);
+                                break;
+                            }
+                        }
+                    }
                 };
                 level->onReset = [this, id] { mSession.Commands().SetLooperLayer(id, {{"level", 1.0}}); };
+
                 auto balance = std::make_shared<ParamSlider>(mTheme, "Balance");
-                balance->onChange = [this, id](double v) {
-                    mSession.Commands().SetLooperLayer(id, {{"balance", std::round(v * 200.0) / 100.0 - 1.0}});
+                std::weak_ptr<ParamSlider> weakBalance = balance;
+                const auto fmtBal = [](double bal) {
+                    const int pct = static_cast<int>(std::lround(bal * 100.0));
+
+                    if (std::abs(pct) <= 1)
+                    {
+                        return std::string("C");
+                    }
+
+                    return (pct < 0 ? "L" : "R") + std::to_string(std::abs(pct));
+                };
+                balance->onChange = [this, id, weakBalance, fmtBal](double v) {
+                    const double bal = std::round(v * 200.0) / 100.0 - 1.0;
+
+                    if (auto s = weakBalance.lock())
+                    {
+                        s->SetValueText(fmtBal(bal));
+                        mSession.Repaint(*s);
+                    }
+
+                    mSession.Commands().SetLooperLayer(id, {{"balance", bal}});
+                };
+                balance->onRelease = [this, id, weakBalance, fmtBal] {
+                    if (auto s = weakBalance.lock())
+                    {
+                        for (const auto& cur : mState.looper.layers)
+                        {
+                            if (cur.id == id)
+                            {
+                                s->Update((cur.balance + 1.0) / 2.0, fmtBal(cur.balance));
+                                mSession.Repaint(*s);
+                                break;
+                            }
+                        }
+                    }
                 };
                 balance->onReset = [this, id] { mSession.Commands().SetLooperLayer(id, {{"balance", 0.0}}); };
                 sliders->push_back({id, {level, balance}});
@@ -708,7 +868,7 @@ Ptr Shell::BuildLooperLayers()
                 }
                 else
                 {
-                    first.push_back(Stretch());
+                    first.push_back(HGap(6));
                     first.insert(first.end(), flags.begin(), flags.end());
                     rows.push_back(FixedHeight(30, Row(first)));
                     rows.push_back(FixedHeight(52, Row({HGap(18), level, HGap(12), balance})));
@@ -747,17 +907,18 @@ Ptr Shell::BuildLooperLayers()
                 if (!pair.first->Dragging())
                 {
                     pair.first->Update(layer.level / 2.0, text);
+                    mSession.Repaint(*pair.first);
                 }
 
-                std::snprintf(text, sizeof(text), "%+.2f", layer.balance);
+                const int pct = static_cast<int>(std::lround(layer.balance * 100.0));
+                const std::string balText =
+                    std::abs(pct) <= 1 ? std::string("C") : (pct < 0 ? "L" : "R") + std::to_string(std::abs(pct));
 
                 if (!pair.second->Dragging())
                 {
-                    pair.second->Update((layer.balance + 1.0) / 2.0, text);
+                    pair.second->Update((layer.balance + 1.0) / 2.0, balText);
+                    mSession.Repaint(*pair.second);
                 }
-
-                mSession.Repaint(*pair.first);
-                mSession.Repaint(*pair.second);
             }
         }
     };
@@ -843,9 +1004,9 @@ void Shell::OpenLooperLoops()
 
         if (l.recoverable)
         {
-            // As the web's .looper-project-recover: the note in the dub colour, its buttons under it.
+            // As the web's .looper-project-recover: the note in high-contrast dub colour, its buttons under it.
             auto note = std::make_shared<Text>(mTheme, "The last session ended with an unsaved loop.", 12.0f);
-            note->Colour(LooperDisplayFace::kDub);
+            note->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)));
             rows.push_back(FixedHeight(22, note));
             rows.push_back(FixedHeight(
                 36,
@@ -952,7 +1113,7 @@ void Shell::OpenLooperLoops()
                 continue;
             }
 
-            auto title = std::make_shared<Text>(mTheme, riff.title, 12.0f);
+            auto title = std::make_shared<Text>(mTheme, riff.title.empty() ? std::string("Riff") : riff.title, 12.0f);
             auto add = button("Add", [this, takeId] {
                 mSession.Commands().AddRiffAsLooperLayer(takeId);
                 CloseOverlay();
@@ -960,7 +1121,7 @@ void Shell::OpenLooperLoops()
             rows.push_back(FixedHeight(32, Row({title, Stretch(), add})));
         }
 
-        Fill(*body, VScroll(Col(rows)));
+        Fill(*body, VScroll(Pad(0, 0, 14, 0, Col(rows))));
         mSession.View().layout();
         mSession.View().refresh();
     };
@@ -1050,11 +1211,26 @@ void Shell::OpenLooperOptions()
         };
         auto fewer = std::make_shared<Button>(mTheme, "-", [step] { step(-1); }, Button::Style::Plain);
         auto more = std::make_shared<Button>(mTheme, "+", [step] { step(1); }, Button::Style::Plain);
-        fewer->MinWidth(30);
-        more->MinWidth(30);
+        fewer->MinWidth(30).Tooltip("Fewer bars").AccessName("Fewer bars");
+        more->MinWidth(30).Tooltip("More bars").AccessName("More bars");
         page.push_back(
             FixedHeight(40, Row({label("Bars (a Bars loop)"), fewer, FixedWidth(70, count), more, Stretch()})));
         syncs.push_back([this, count] { count->Set(std::to_string(mState.looper.settings.bars)); });
+    }
+    {
+        // Tempo chip in Options so it remains reachable on narrow/compact windows.
+        auto tempoBtn = std::make_shared<Button>(
+            mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
+        tempoBtn->MinWidth(110).TextSize(11.0f);
+        page.push_back(FixedHeight(40, Row({label("Tempo"), tempoBtn, Stretch()})));
+        syncs.push_back([this, tempoBtn] {
+            const auto& l = mState.looper;
+            char bpm[32];
+            std::snprintf(bpm, sizeof(bpm), "%.0f BPM%s", l.tempoBpm > 0.0 ? l.tempoBpm : mState.metronome.bpm,
+                          l.tempoLocked ? " (locked)" : "");
+            tempoBtn->Set(bpm).Selected(l.tempoLocked);
+            tempoBtn->Tooltip(l.tempoLocked ? "Tempo locked to the loop" : "Open the metronome");
+        });
     }
     {
         // The strip's Click: the metronome, which a Bars loop counts against.
@@ -1087,6 +1263,44 @@ void Shell::OpenLooperOptions()
            [s] { return nlohmann::json(s().afterRecord); });
     choice("Longest loop", {{"30 s", 30}, {"60 s", 60}, {"120 s", 120}, {"300 s", 300}}, "maxSeconds",
            [s] { return nlohmann::json(s().maxSeconds); });
+    choice("Memory limit", {{"128 MB", 128}, {"256 MB", 256}, {"512 MB", 512}, {"1 GB", 1024}, {"2 GB", 2048}},
+           "memoryBudgetMb", [s] { return nlohmann::json(s().memoryBudgetMb); });
+    {
+        auto levelText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
+        levelText->Alignment(HAlign::Centre);
+        const auto stepLevel = [this](double by) {
+            const double next = std::clamp(std::round((mState.looper.settings.level + by) * 20.0) / 20.0, 0.0, 2.0);
+            mSession.Commands().SetLooper({{"level", next}});
+        };
+        auto quieter = std::make_shared<Button>(mTheme, "-", [stepLevel] { stepLevel(-0.05); }, Button::Style::Plain);
+        auto louder = std::make_shared<Button>(mTheme, "+", [stepLevel] { stepLevel(0.05); }, Button::Style::Plain);
+        quieter->MinWidth(30).Tooltip("Quieter").AccessName("Quieter loop level");
+        louder->MinWidth(30).Tooltip("Louder").AccessName("Louder loop level");
+        page.push_back(FixedHeight(40, Row({label("Loop level"), quieter, FixedWidth(70, levelText), louder, Stretch()})));
+        syncs.push_back([this, levelText] {
+            char text[24];
+            std::snprintf(text, sizeof(text), "%.0f%%", mState.looper.settings.level * 100.0);
+            levelText->Set(text);
+        });
+    }
+    {
+        auto thrText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
+        thrText->Alignment(HAlign::Centre);
+        const auto stepThr = [this](double by) {
+            const double next = std::clamp(std::round(mState.looper.settings.armThresholdDb + by), -80.0, -12.0);
+            mSession.Commands().SetLooper({{"armThresholdDb", next}});
+        };
+        auto lower = std::make_shared<Button>(mTheme, "-", [stepThr] { stepThr(-2.0); }, Button::Style::Plain);
+        auto higher = std::make_shared<Button>(mTheme, "+", [stepThr] { stepThr(2.0); }, Button::Style::Plain);
+        lower->MinWidth(30).Tooltip("Lower arm threshold").AccessName("Lower arm threshold");
+        higher->MinWidth(30).Tooltip("Higher arm threshold").AccessName("Higher arm threshold");
+        page.push_back(FixedHeight(40, Row({label("Arm threshold"), lower, FixedWidth(70, thrText), higher, Stretch()})));
+        syncs.push_back([this, thrText] {
+            char text[24];
+            std::snprintf(text, sizeof(text), "%.0f dB", mState.looper.settings.armThresholdDb);
+            thrText->Set(text);
+        });
+    }
 
     auto offset = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
     offset->Alignment(HAlign::Centre);
@@ -1096,8 +1310,8 @@ void Shell::OpenLooperOptions()
     };
     auto earlier = std::make_shared<Button>(mTheme, "-", [nudge] { nudge(-1.0); }, Button::Style::Plain);
     auto later = std::make_shared<Button>(mTheme, "+", [nudge] { nudge(1.0); }, Button::Style::Plain);
-    earlier->MinWidth(30);
-    later->MinWidth(30);
+    earlier->MinWidth(30).Tooltip("Earlier timing offset").AccessName("Earlier timing offset");
+    later->MinWidth(30).Tooltip("Later timing offset").AccessName("Later timing offset");
     page.push_back(FixedHeight(40, Row({label("Timing offset"), earlier, FixedWidth(70, offset), later, Stretch()})));
     auto memory = std::make_shared<Text>(mTheme, "", 11.0f);
     memory->Colour(mTheme.TextMuted());
@@ -1106,12 +1320,14 @@ void Shell::OpenLooperOptions()
         char text[48];
         std::snprintf(text, sizeof(text), "%+.0f ms", mState.looper.settings.alignOffsetMs);
         offset->Set(text);
-        std::snprintf(text, sizeof(text), "%.0f MB in use", mState.looper.memoryMb);
+        std::snprintf(text, sizeof(text), "%.0f / %d MB in use", mState.looper.memoryMb,
+                      mState.looper.settings.memoryBudgetMb);
         memory->Set(text);
     });
 
-    // Tall enough for every row; a shorter window scrolls it.
-    ShowLooperMenu(2, VScroll(Col(page)), mLooperOptionsRect, 480.0f, mWide ? 396.0f : 436.0f);
+    // Tall enough for every row; a shorter window scrolls it (with scrollbar gutter).
+    ShowLooperMenu(2, VScroll(Pad(0, 0, 14, 0, Col(page))), mLooperOptionsRect, 500.0f,
+                   std::min(std::floor(ViewSize().y * 0.7f), mWide ? 516.0f : 556.0f));
 
     // Redrawn only when an option, the memory or what the loop allows moved: the looper reports
     // several times a second while it plays.
@@ -1121,9 +1337,13 @@ void Shell::OpenLooperOptions()
         const auto& o = l.settings;
         const auto now = o.start + o.length + std::to_string(o.bars) + "|" + std::to_string(o.countInBars) +
                          (o.clickWhileRecording ? "c" : "") + o.afterRecord + std::to_string(o.maxSeconds) + "|" +
+                         std::to_string(o.memoryBudgetMb) + "|" + std::to_string(static_cast<int>(o.level * 100.0)) +
+                         "|" + std::to_string(static_cast<int>(o.armThresholdDb)) + "|" +
                          std::to_string(static_cast<int>(o.alignOffsetMs)) + "|" +
                          std::to_string(static_cast<int>(l.memoryMb)) + "|" + (l.click ? "k" : "") +
-                         (l.canRedo ? "r" : "") + (l.state == "empty" ? "e" : "") + (l.layerCount > 0 ? "l" : "");
+                         (l.tempoLocked ? "t" : "") + std::to_string(static_cast<int>(l.tempoBpm)) + "|" +
+                         std::to_string(static_cast<int>(mState.metronome.bpm)) + "|" + (l.canRedo ? "r" : "") +
+                         (l.state == "empty" ? "e" : "") + (l.layerCount > 0 ? "l" : "");
 
         if (now == *shown)
         {
@@ -1159,6 +1379,6 @@ void Shell::SaveLooperWithPrompt()
 {
     const auto& looper = mState.looper;
     OpenPrompt("Save loop", looper.projectTitle.empty() ? std::string("Loop") : looper.projectTitle, "Save",
-               [this](const std::string& title) { mSession.Commands().SaveLooperProject(title); });
+               [this](const std::string& title) { mSession.Commands().SaveLooperProject(Trimmed(title)); });
 }
 } // namespace nanoq::ui

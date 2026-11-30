@@ -274,7 +274,7 @@ void Button::draw(const el::context& ctx)
 
     // A theme that draws its own keys (Studio 1973's cream caps): its plain, latched or
     // confirming key, as the web UI's .btn, .btn.active and .btn-primary.
-    if (mStyle != Style::Flat)
+    if (mStyle != Style::Flat && !mHasFillColour)
     {
         const auto& skin = mTheme.Controls();
         const bool primary = mStyle == Style::Primary;
@@ -303,9 +303,9 @@ void Button::draw(const el::context& ctx)
     switch (mStyle)
     {
     case Style::Primary:
-        fill = mTheme.AccentFill();
+        fill = mHasFillColour ? mFillColour : mTheme.AccentFill();
         line = fill;
-        ink = mTheme.OnAccent();
+        ink = mHasFillColour ? el::rgba(255, 255, 255, 255) : mTheme.OnAccent();
         break;
     case Style::Flat:
         fill = lit ? mTheme.Input() : el::rgba(0, 0, 0, 0);

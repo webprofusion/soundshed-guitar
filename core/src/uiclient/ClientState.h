@@ -679,6 +679,7 @@ struct LooperLayer
     bool solo = false;
     std::string presetName;
     bool toneChanged = false;
+    std::string wetSource = "live"; // "live" or "reamp"
     bool canRevert = false;
     double retoneProgress = -1.0; // 0..1 while it is re-amped, else -1
     std::vector<float> peaksL;    // 256 buckets across the loop, once the layer is finished
@@ -689,12 +690,15 @@ struct LooperSettings
 {
     bool enabled = false;
     int maxSeconds = 60;
+    int memoryBudgetMb = 512;
+    double level = 1.0;
     std::string start = "press"; // "press" or "armed"
     std::string length = "free"; // "free" or "bars"
     int bars = 4;
     int countInBars = 1;
     bool clickWhileRecording = true;
     std::string afterRecord = "play"; // "play" or "overdub"
+    double armThresholdDb = -50.0;
     double alignOffsetMs = 0.0;
 };
 
@@ -729,6 +733,7 @@ struct LooperState
     int barIndex = 0; // 1-based
     double tempoBpm = 0.0;
     int countInBeatsLeft = 0;
+    double armWaitingSec = -1.0;
     double recordedSec = 0.0;
     LooperSettings settings;
     std::string projectId;

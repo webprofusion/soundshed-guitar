@@ -104,6 +104,7 @@ Shell::~Shell()
     // tuner left on with the window closed kept the output muted, with nothing left to turn it
     // off. The session, and so the engine, is still there (NanoQPresenter::on_detach).
     mInstrumentSubs.clear();
+    mLooperLayerSubs.clear();
 
     if (auto closed = std::move(mOnOverlayClosed))
     {

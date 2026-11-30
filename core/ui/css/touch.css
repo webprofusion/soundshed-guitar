@@ -33,7 +33,7 @@
     .preset-add-to-mixer-btn, .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
-    .looper-layers-toggle, .looper-more-btn, .looper-bars-btn,
+    .looper-layers-toggle, .looper-more-btn, .looper-step,
     .modal-close, .eq-modal-close, .metronome-close-btn, .metronome-bpm-btn,
     .tuner-close-btn, .tuner-mute-btn, .gate-learn-button) {
     position: relative;
@@ -50,7 +50,7 @@
     .preset-add-to-mixer-btn, .preset-rating-star, .fx-item-fav, .fx-selector-close,
     .tone-sharing-card-btn, .tone-sharing-layout-btn, .tone-sharing-account-chip,
     .looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
-    .looper-layers-toggle, .looper-more-btn, .looper-bars-btn,
+    .looper-layers-toggle, .looper-more-btn, .looper-step,
     .modal-close, .eq-modal-close, .metronome-close-btn, .metronome-bpm-btn,
     .tuner-close-btn, .tuner-mute-btn, .gate-learn-button,
     .signal-path-add-menu-trigger, .signal-path-wrap-btn, .signal-path-collapse-btn,
@@ -562,7 +562,7 @@
 
   /* Looper strip: 28px buttons 6px apart reach 40 tall within the strip. */
   html :is(.looper-btn, .looper-segment, .looper-click-toggle, .looper-tempo-chip,
-    .looper-layers-toggle, .looper-more-btn, .looper-bars-btn) {
+    .looper-layers-toggle, .looper-more-btn, .looper-step) {
     --hit: -6px -3px;
   }
 

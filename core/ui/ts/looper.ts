@@ -28,6 +28,7 @@ import {
 import { isCompact } from "./compactMode.js";
 import { showConfirm } from "./dialogs.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
+import { formatLayerBalance, formatLayerLevel } from "./looper/layers.js";
 import { registerLooperRenderer } from "./looper/refresh.js";
 import {
   getLooperLayers,
@@ -80,10 +81,11 @@ function shapeKey(): string {
     return "";
   }
 
-  const { positionSec: _p, armWaitingSec: _a, recordedSec: _r, barIndex: _b, memoryMb: _m, notice: _n, ...shape } = status;
+  const { positionSec: _p, armWaitingSec: _a, recordedSec: _r, barIndex: _b, memoryMb: _m, notice: _n, settings, ...shape } = status;
+  const { level: _lvl, armThresholdDb: _thr, ...settingsShape } = settings;
   const layers = getLooperLayers().map((l) => [l.id, l.title, l.muted, l.solo, l.recording, l.presetName, l.toneChanged, l.wetSource, l.canRevert, l.retoneProgress]);
   const projects = getLooperProjects().map((p) => [p.id, p.title, p.layerCount]);
-  return JSON.stringify([shape, isLooperLayersOpen() ? layers : layers.length, projects]);
+  return JSON.stringify([shape, settingsShape, isLooperLayersOpen() ? layers : layers.length, projects]);
 }
 
 function render(full: boolean): void {
@@ -126,21 +128,51 @@ function render(full: boolean): void {
   const shape = shapeKey();
 
   if (full || shape !== lastShape) {
-    // What a redraw would lose: which menus are open, and a loop name being typed.
+    // What a redraw would lose: open menus, layers scroll, and an input being typed in.
     const open = Array.from(strip.querySelectorAll<HTMLDetailsElement>("details")).filter((d) => d.open).map((d) => d.className);
-    const title = strip.querySelector<HTMLInputElement>("[data-looper-title]");
-    const typing = title && document.activeElement === title ? title.value : null;
+    const layersScroll = strip.querySelector<HTMLElement>(".looper-layers")?.scrollTop ?? 0;
+    const active = document.activeElement instanceof HTMLInputElement ? document.activeElement : null;
+    const typingProject = active?.matches("[data-looper-title]")
+      ? { value: active.value, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+    const typingLayerId = active?.matches("[data-looper-layer-title]") ? layerIdOf(active) : "";
+    const typingLayer = typingLayerId && active
+      ? { id: typingLayerId, value: active.value, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+
     renderLooperStrip(strip, isCompact());
 
     for (const details of Array.from(strip.querySelectorAll<HTMLDetailsElement>("details"))) {
       details.open = open.includes(details.className);
     }
 
+    strip.classList.toggle("has-open-popover", open.length > 0);
+    const nextLayers = strip.querySelector<HTMLElement>(".looper-layers");
+
+    if (nextLayers && layersScroll > 0) {
+      nextLayers.scrollTop = layersScroll;
+    }
+
     const nextTitle = strip.querySelector<HTMLInputElement>("[data-looper-title]");
 
-    if (typing !== null && nextTitle) {
-      nextTitle.value = typing;
+    if (typingProject && nextTitle) {
+      nextTitle.value = typingProject.value;
       nextTitle.focus();
+
+      if (typingProject.start !== null && typingProject.end !== null) {
+        nextTitle.setSelectionRange(typingProject.start, typingProject.end);
+      }
+    } else if (typingLayer) {
+      const nextLayerTitle = strip.querySelector<HTMLInputElement>(`.looper-layer-row[data-layer-id="${CSS.escape(typingLayer.id)}"] [data-looper-layer-title]`);
+
+      if (nextLayerTitle) {
+        nextLayerTitle.value = typingLayer.value;
+        nextLayerTitle.focus();
+
+        if (typingLayer.start !== null && typingLayer.end !== null) {
+          nextLayerTitle.setSelectionRange(typingLayer.start, typingLayer.end);
+        }
+      }
     }
 
     lastShape = shape;
@@ -171,18 +203,45 @@ function isMoreOpen(): boolean {
   return Boolean(strip?.classList.contains("is-more-open"));
 }
 
-/** A tap anywhere but the sheet, its button or a dialog it raised (Clear, Open) closes it. */
+function closeOpenDetails(): boolean {
+  if (!strip) {
+    return false;
+  }
+
+  let closed = false;
+
+  for (const details of Array.from(strip.querySelectorAll<HTMLDetailsElement>("details[open]"))) {
+    details.open = false;
+    closed = true;
+  }
+
+  strip.classList.remove("has-open-popover");
+  return closed;
+}
+
+/** A tap anywhere outside the compact sheet or open popovers closes them. */
 function closeMoreOnOutsideClick(event: MouseEvent): void {
-  if (!isMoreOpen() || !strip) {
+  if (!strip) {
     return;
   }
 
-  // The path as dispatched: a press that redrew the strip has already detached its target.
-  const inside = event.composedPath().some((node) =>
-    node instanceof HTMLElement && (node.matches(".looper-more-sheet, [data-looper-more]") || node.id === "dialog-modal"));
+  const path = event.composedPath();
 
-  if (!inside) {
-    setMoreOpen(false);
+  if (isMoreOpen()) {
+    // The path as dispatched: a press that redrew the strip has already detached its target.
+    const inside = path.some((node) =>
+      node instanceof HTMLElement && (node.matches(".looper-more-sheet, [data-looper-more]") || node.id === "dialog-modal"));
+
+    if (!inside) {
+      setMoreOpen(false);
+    }
+  } else if (strip.classList.contains("has-open-popover")) {
+    const insideDetails = path.some((node) =>
+      node instanceof HTMLElement && (node.matches(".looper-options, .looper-projects-menu") || node.id === "dialog-modal"));
+
+    if (!insideDetails) {
+      closeOpenDetails();
+    }
   }
 }
 
@@ -344,9 +403,77 @@ function handleInput(event: Event): void {
   const id = layerIdOf(input);
 
   if (id && input.matches("[data-looper-layer-level]")) {
-    sendLooperLayer(id, { level: Number(input.value) });
+    const value = Number(input.value);
+    const val = input.closest(".looper-layer-row")?.querySelector<HTMLElement>("[data-looper-layer-level-val]");
+
+    if (val) {
+      val.textContent = formatLayerLevel(value);
+    }
+
+    sendLooperLayer(id, { level: value });
   } else if (id && input.matches("[data-looper-layer-balance]")) {
-    sendLooperLayer(id, { balance: Number(input.value) });
+    const value = Number(input.value);
+    const val = input.closest(".looper-layer-row")?.querySelector<HTMLElement>("[data-looper-layer-balance-val]");
+
+    if (val) {
+      val.textContent = formatLayerBalance(value);
+    }
+
+    sendLooperLayer(id, { balance: value });
+  } else if (input.dataset.looperOption === "level") {
+    const value = Number(input.value);
+    const val = strip?.querySelector<HTMLElement>('[data-looper-option-val="level"]');
+
+    if (val) {
+      val.textContent = `${Math.round(value * 100)}%`;
+    }
+
+    sendLooperSettings({ level: value });
+  } else if (input.dataset.looperOption === "armThresholdDb") {
+    const value = Number(input.value);
+    const val = strip?.querySelector<HTMLElement>('[data-looper-option-val="armThresholdDb"]');
+
+    if (val) {
+      val.textContent = `${Math.round(value)} dB`;
+    }
+
+    sendLooperSettings({ armThresholdDb: value });
+  }
+}
+
+function handleDblClick(event: MouseEvent): void {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+
+  if (!input || input.type !== "range") {
+    return;
+  }
+
+  const id = layerIdOf(input);
+
+  if (id && input.matches("[data-looper-layer-level]")) {
+    input.value = "1";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (id && input.matches("[data-looper-layer-balance]")) {
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (input.dataset.looperOption === "level") {
+    input.value = "1";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  } else if (input.dataset.looperOption === "armThresholdDb") {
+    input.value = "-50";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+function handleKeyDown(event: KeyboardEvent): void {
+  if (event.key === "Enter" && event.target instanceof HTMLInputElement && event.target.matches("[data-looper-title]")) {
+    const status = getLooperStatus();
+
+    if (status && status.layerCount > 0) {
+      event.preventDefault();
+      sendSaveLooperProject(event.target.value.trim());
+      setMoreOpen(false);
+    }
   }
 }
 
@@ -405,19 +532,40 @@ export function initializeLooper(): void {
   }
 
   strip?.addEventListener("click", handleClick);
+  strip?.addEventListener("dblclick", handleDblClick);
+  strip?.addEventListener("keydown", handleKeyDown);
   strip?.addEventListener("input", handleInput);
   strip?.addEventListener("change", handleChange);
-  // The saved loops are asked for when their menu opens.
+  // The saved loops are asked for when their menu opens, and sibling popovers close cleanly.
   strip?.addEventListener("toggle", (event) => {
-    if (event.target instanceof HTMLDetailsElement && event.target.open && event.target.matches("[data-looper-projects]")) {
-      requestLooperProjects();
+    if (event.target instanceof HTMLDetailsElement && strip) {
+      if (event.target.open) {
+        if (!isMoreOpen()) {
+          for (const other of Array.from(strip.querySelectorAll<HTMLDetailsElement>("details[open]"))) {
+            if (other !== event.target) {
+              other.open = false;
+            }
+          }
+        }
+
+        if (event.target.matches("[data-looper-projects]")) {
+          requestLooperProjects();
+        }
+      }
+
+      const anyOpen = strip.querySelector("details[open]") !== null;
+      strip.classList.toggle("has-open-popover", anyOpen);
     }
   }, true);
   document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => render(true));
   document.addEventListener("click", closeMoreOnOutsideClick);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isMoreOpen()) {
-      setMoreOpen(false, true);
+    if (event.key === "Escape") {
+      if (isMoreOpen()) {
+        setMoreOpen(false, true);
+      } else {
+        closeOpenDetails();
+      }
     }
   });
   // The strip's markup differs by density (the sheet is compact-only), and the sheet goes with it.

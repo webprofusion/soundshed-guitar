@@ -194,6 +194,14 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
         return *this;
     }
 
+    /// Overrides the button's fill with a semantic state colour (e.g. looper Rec/Play/Dub).
+    Button& FillColour(el::color c)
+    {
+        mFillColour = c;
+        mHasFillColour = true;
+        return *this;
+    }
+
     [[nodiscard]] bool IsOn() const
     {
         return mOn;
@@ -211,6 +219,8 @@ class Button : public el::element, public Drawn, public Focusable, public TapTar
     bool mDot = false;
     bool mHover = false;
     bool mDown = false;
+    bool mHasFillColour = false;
+    el::color mFillColour = el::rgba(0, 0, 0, 0);
     float mMinWidth = 0.0f;
     float mSize = metrics::kTextSize;
     bool mFlexible = false;
@@ -276,6 +286,12 @@ class ParamSlider : public el::element, public Drawn, public Focusable
 
     /// Moves the thumb to a value the engine reports. Ignored while the user is dragging it.
     void Update(double normalised, std::string valueText);
+
+    /// Updates the displayed value text immediately (e.g. during a live drag).
+    void SetValueText(std::string valueText)
+    {
+        mValueText = std::move(valueText);
+    }
 
     /// Disabled, as a disabled range input: drawn faded, deaf to the pointer, the wheel and keys,
     /// skipped by Tab and read as unavailable.

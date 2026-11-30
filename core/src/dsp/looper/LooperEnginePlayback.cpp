@@ -160,6 +160,8 @@ bool LooperEngine::MixPlayback(float* outL, float* outR, int numSamples)
         if (!slot.audio || (slot.status != SlotStatus::Visible && slot.status != SlotStatus::Hidden) ||
             (slot.gainL <= 0.0f && slot.gainR <= 0.0f && tl <= 0.0f && tr <= 0.0f))
         {
+            slot.fadeFrom = nullptr;
+            slot.fadeLeft = 0;
             continue;
         }
 

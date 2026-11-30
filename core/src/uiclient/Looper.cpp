@@ -118,9 +118,26 @@ bool LooperTaking(const std::string& state)
 std::vector<float> LooperMixPeaks(const LooperState& looper)
 {
     constexpr std::size_t kBuckets = 256;
-    std::vector<float> sum(kBuckets, 0.0f);
     const bool anySolo =
         std::any_of(looper.layers.begin(), looper.layers.end(), [](const LooperLayer& l) { return l.solo; });
+    bool anyAudiblePeaks = false;
+
+    for (const auto& layer : looper.layers)
+    {
+        if (!layer.recording && !layer.muted && (!anySolo || layer.solo) &&
+            (!layer.peaksL.empty() || !layer.peaksR.empty()))
+        {
+            anyAudiblePeaks = true;
+            break;
+        }
+    }
+
+    if (!anyAudiblePeaks)
+    {
+        return {};
+    }
+
+    std::vector<float> sum(kBuckets, 0.0f);
 
     for (const auto& layer : looper.layers)
     {

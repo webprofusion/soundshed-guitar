@@ -156,6 +156,12 @@ PluginController::~PluginController()
     // Likewise the level meter's worker, whose graphs read the resource library.
     mPresetLevelMeter->Shutdown();
 
+    // Stop the looper worker before the riff library mutex/index declared after mLooper tear down.
+    if (mLooper)
+    {
+        mLooper->Shutdown();
+    }
+
     // Close after the workers are done, since they can still write through it.
     // This checkpoints the WAL so the -wal file does not grow across sessions.
     // Deliberately not Store(): a controller torn down without ever touching

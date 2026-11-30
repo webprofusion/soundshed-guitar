@@ -256,7 +256,10 @@ void LooperService::HandleCommand(const std::string& command)
 
 void LooperService::HandleSetLayer(const nlohmann::json& payload)
 {
-    const int slot = FindSlot(payload.value("layerId", std::string{}));
+    const std::string layerId = payload.contains("layerId") && payload["layerId"].is_string()
+                                    ? payload["layerId"].get<std::string>()
+                                    : std::string{};
+    const int slot = FindSlot(layerId);
 
     if (slot < 0)
     {
@@ -473,7 +476,7 @@ void LooperService::RegisterMessageHandlers(MessageHandlerRegistry& registry)
 
         for (auto& [serial, meta] : mLayers)
         {
-            meta.peaksSent = false;
+            meta.peaksFor = nullptr;
         }
     });
 }

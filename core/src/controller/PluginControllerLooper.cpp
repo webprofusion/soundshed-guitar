@@ -20,6 +20,18 @@ std::unique_ptr<looper_render::Graphs> PluginController::BuildLooperRenderGraphs
 {
     nlohmann::json request = {{"presetId", presetId.empty() ? mActivePresetId : presetId}};
 
+    // Re-toning through the active rig uses the live draft (including unsaved edits).
+    if ((presetId.empty() || presetId == mActivePresetId) && mActivePreset)
+    {
+        if (const auto serialized = PresetStorage::SerializeToJson(*mActivePreset); !serialized.empty())
+        {
+            if (auto parsed = nlohmann::json::parse(serialized, nullptr, false); parsed.is_object())
+            {
+                request["preset"] = std::move(parsed);
+            }
+        }
+    }
+
     if (!sceneId.empty() || presetId.empty())
     {
         request["sceneId"] = sceneId.empty() ? mActiveSceneId : sceneId;

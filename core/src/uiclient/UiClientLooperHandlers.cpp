@@ -37,12 +37,15 @@ LooperSettings ParseSettings(const nlohmann::json& m)
     LooperSettings s;
     s.enabled = m.value("enabled", s.enabled);
     s.maxSeconds = m.value("maxSeconds", s.maxSeconds);
+    s.memoryBudgetMb = m.value("memoryBudgetMb", s.memoryBudgetMb);
+    s.level = m.value("level", s.level);
     s.start = m.value("start", s.start);
     s.length = m.value("length", s.length);
     s.bars = m.value("bars", s.bars);
     s.countInBars = m.value("countInBars", s.countInBars);
     s.clickWhileRecording = m.value("clickWhileRecording", s.clickWhileRecording);
     s.afterRecord = m.value("afterRecord", s.afterRecord);
+    s.armThresholdDb = m.value("armThresholdDb", s.armThresholdDb);
     s.alignOffsetMs = m.value("alignOffsetMs", s.alignOffsetMs);
     return s;
 }
@@ -77,6 +80,8 @@ void UiClient::RegisterLooperHandlers()
         l.barIndex = m.value("barIndex", 0);
         l.tempoBpm = m.value("tempoBpm", 0.0);
         l.countInBeatsLeft = m.value("countInBeatsLeft", 0);
+        l.armWaitingSec =
+            m.contains("armWaitingSec") && m["armWaitingSec"].is_number() ? m["armWaitingSec"].get<double>() : -1.0;
         l.recordedSec = m.value("recordedSec", 0.0);
 
         if (m.contains("settings") && m["settings"].is_object())
@@ -107,8 +112,10 @@ void UiClient::RegisterLooperHandlers()
         // A notice comes once.
         const auto notice = m.value("notice", std::string{});
 
-        if (const auto text = LooperNoticeText(notice); !text.empty())
+        if (!notice.empty())
         {
+            const auto known = LooperNoticeText(notice);
+            const std::string text = !known.empty() ? std::string(known) : notice;
             PostNotification({notice == "exported" ? Notification::Kind::Info : Notification::Kind::Error, text,
                               m.value("noticeDetail", std::string{})});
         }
@@ -158,6 +165,7 @@ void UiClient::RegisterLooperHandlers()
                 }
 
                 layer.toneChanged = item.value("toneChanged", false);
+                layer.wetSource = item.value("wetSource", std::string("live"));
                 layer.canRevert = item.value("canRevert", false);
                 const auto retone = item.find("retone");
                 layer.retoneProgress =

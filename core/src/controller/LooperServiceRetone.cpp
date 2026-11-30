@@ -46,8 +46,23 @@ looper_render::Channels LoopDi(const SlotInfo& slot, std::int64_t length)
 
 std::shared_ptr<LooperService::Buffer> MakeBuffer(const looper_render::Channels& di, looper_render::Channels wet)
 {
+    if (wet.empty() || wet[0].empty())
+    {
+        return nullptr;
+    }
+
     const auto length = static_cast<std::int64_t>(wet[0].size());
-    auto buffer = std::make_shared<LooperService::Buffer>(length, di.size() > 1 ? 2 : 1, true);
+    std::shared_ptr<LooperService::Buffer> buffer;
+
+    try
+    {
+        buffer = std::make_shared<LooperService::Buffer>(length, di.size() > 1 ? 2 : 1, true);
+    }
+    catch (const std::bad_alloc&)
+    {
+        return nullptr;
+    }
+
     buffer->di0 = di[0];
 
     if (!buffer->di1.empty())
@@ -102,8 +117,13 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
         }
     }
 
+    if (slots.empty())
+    {
+        return;
+    }
+
     // Back to the tone it was recorded with.
-    if (payload.value("revert", false))
+    if (payload.contains("revert") && payload["revert"].is_boolean() && payload["revert"].get<bool>())
     {
         for (const int s : slots)
         {
@@ -116,6 +136,7 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
                 meta->second.tone = meta->second.recordedTone;
                 meta->second.reamped = false;
                 meta->second.recorded.reset();
+                meta->second.retoneProgress.reset();
                 meta->second.sessionWritten = false;
             }
         }
@@ -124,11 +145,13 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
         return;
     }
 
+    const std::string presetId =
+        payload.contains("presetId") && payload["presetId"].is_string() ? payload["presetId"].get<std::string>() : "";
+    const std::string sceneId =
+        payload.contains("sceneId") && payload["sceneId"].is_string() ? payload["sceneId"].get<std::string>() : "";
     std::string error;
     std::unique_ptr<looper_render::Graphs> graphs =
-        mHooks.buildRender ? mHooks.buildRender(payload.value("presetId", std::string{}),
-                                                payload.value("sceneId", std::string{}), error)
-                           : nullptr;
+        mHooks.buildRender ? mHooks.buildRender(presetId, sceneId, error) : nullptr;
 
     if (!graphs)
     {
@@ -180,7 +203,7 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
             worker->Deliver([this, item, tone, length, buffer] {
                 auto meta = mLayers.find(item.slot.serial);
 
-                if (meta == mLayers.end())
+                if (meta == mLayers.end() || meta->second.retoneProgress != item.progress)
                 {
                     return;
                 }
@@ -196,7 +219,8 @@ void LooperService::HandleRetone(const nlohmann::json& payload)
                 }
 
                 // The live recording is kept, once, so the recorded tone can come back.
-                if (!meta->second.reamped)
+                // Skip if still backed by the raw capture ring (head != 0), since ReplaceAudio resets head to 0.
+                if (!meta->second.reamped && slot->audio != mSnapshot.capture && slot->head == 0)
                 {
                     meta->second.recorded = FindBuffer(slot->audio);
                     meta->second.recordedRingOut = slot->ringOut;
@@ -270,6 +294,16 @@ void LooperService::HandleAddRiff(const std::string& takeId)
         }
 
         auto buffer = MakeBuffer(di, looper_render::RenderLoop(*shared, di, calibration));
+
+        if (!buffer)
+        {
+            worker->Deliver([this] {
+                mPendingNotice = "memory";
+                mLastState.clear();
+            });
+            return;
+        }
+
         auto image = std::make_shared<looper::LoopImage>();
         image->length = length;
         image->layerCount = 1;
@@ -282,6 +316,12 @@ void LooperService::HandleAddRiff(const std::string& takeId)
         layer.firstLayer = loopLength <= 0;
 
         worker->Deliver([this, buffer, image, title, tone, takeId] {
+            if (!Active())
+            {
+                return;
+            }
+
+            image->layers[0].firstLayer = !mHaveSnapshot || mSnapshot.length <= 0;
             const std::uint64_t applied = mEngine.BlocksProcessed() + 2;
             buffer->appliedAfter = applied;
             mBuffers.push_back(buffer);

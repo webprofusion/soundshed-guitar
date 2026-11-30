@@ -256,6 +256,55 @@ describe("the looper strip", () => {
     expect(vi.mocked(showNotification)).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves layer slider DOM across level/balance echoes, supports dblclick reset, recovery badge, and Enter-to-save", () => {
+    setFlag(true);
+    state({ state: "playing", playing: true, lengthSec: 8, layerCount: 1, recoverable: true });
+    if (strip.hidden) {
+      button.click();
+    }
+
+    expect(strip.querySelector(".looper-projects-menu .looper-badge")).not.toBeNull();
+    expect(strip.querySelector("[data-looper-layers]")?.textContent).toBe("Layers (1)");
+
+    onLooperLayers({
+      type: "looperLayers",
+      layers: [{ id: "L1", title: "Layer 1", order: 1, level: 1, balance: 0, muted: false, solo: false, tone: { presetName: "Clean" } }],
+    });
+    if (strip.querySelector(".looper-layers")?.hasAttribute("hidden")) {
+      strip.querySelector<HTMLButtonElement>("[data-looper-layers]")?.click();
+    }
+
+    const levelBefore = strip.querySelector<HTMLInputElement>("[data-looper-layer-level]");
+    const balanceBefore = strip.querySelector<HTMLInputElement>("[data-looper-layer-balance]");
+    expect(levelBefore).not.toBeNull();
+    expect(balanceBefore).not.toBeNull();
+
+    // Engine echoing a new level/balance must not rebuild the DOM mid-drag.
+    onLooperLayers({
+      type: "looperLayers",
+      layers: [{ id: "L1", title: "Layer 1", order: 1, level: 0.75, balance: -0.5, muted: false, solo: false, tone: { presetName: "Clean" } }],
+    });
+    expect(strip.querySelector<HTMLInputElement>("[data-looper-layer-level]")).toBe(levelBefore);
+    expect(strip.querySelector<HTMLElement>("[data-looper-layer-level-val]")?.textContent).toBe("75%");
+    expect(strip.querySelector<HTMLElement>("[data-looper-layer-balance-val]")?.textContent).toBe("L50");
+
+    // Double-click resets level to 1 and balance to 0.
+    sent = [];
+    levelBefore?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    balanceBefore?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(sent).toContainEqual({ type: "setLooperLayer", layerId: "L1", level: 1 });
+    expect(sent).toContainEqual({ type: "setLooperLayer", layerId: "L1", balance: 0 });
+
+    // Enter in the project title input saves.
+    sent = [];
+    const title = strip.querySelector<HTMLInputElement>("[data-looper-title]");
+    if (title) {
+      title.value = "Bridge";
+      title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }
+    expect(sent).toContainEqual({ type: "saveLooperProject", title: "Bridge" });
+  });
+
   it("switches the engine off and hides everything with the flag", () => {
     setFlag(false);
     state();

@@ -141,6 +141,8 @@ void LooperEngine::BeginClear()
 
     if (mPlaying)
     {
+        mHistoryCount = 0;
+        mRedoCount = 0;
         mClearing = true;
         mState = LooperState::Empty;
         return;

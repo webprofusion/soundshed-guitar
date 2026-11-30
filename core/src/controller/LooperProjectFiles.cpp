@@ -142,7 +142,8 @@ bool PublishProject(const fs::path& from, const fs::path& to, const std::vector<
                     const nlohmann::json& project)
 {
     std::error_code ec;
-    const fs::path staging = to.parent_path() / (to.filename().string() + ".saving");
+    fs::path staging = to;
+    staging += ".saving";
     fs::remove_all(staging, ec);
     fs::create_directories(staging / "layers", ec);
 
@@ -171,10 +172,11 @@ bool PublishProject(const fs::path& from, const fs::path& to, const std::vector<
         return false;
     }
 
-    const fs::path old = to.parent_path() / (to.filename().string() + ".old");
+    fs::path old = to;
+    old += ".old";
     fs::remove_all(old, ec);
 
-    if (fs::exists(to))
+    if (fs::exists(to, ec) && !ec)
     {
         fs::rename(to, old, ec);
 
@@ -190,6 +192,7 @@ bool PublishProject(const fs::path& from, const fs::path& to, const std::vector<
     if (ec)
     {
         std::error_code restore;
+        fs::remove_all(staging, restore);
         fs::rename(old, to, restore);
         return false;
     }

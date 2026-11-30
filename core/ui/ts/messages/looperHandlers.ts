@@ -23,7 +23,8 @@ export function onLooperState(payload: IncomingPayload): void {
 
 export function onLooperLayers(payload: IncomingPayload): void {
   setLooperLayers(parseLooperLayers(payload.layers));
-  requestLooperRender(true);
+  // Let shapeKey() decide whether a full DOM rebuild is needed so level/balance drags stay intact.
+  requestLooperRender(false);
 }
 
 export function onLooperWaveforms(payload: IncomingPayload): void {

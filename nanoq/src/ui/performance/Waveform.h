@@ -108,8 +108,8 @@ class Waveform final : public el::element, public Drawn
         cnv.fill_round_rect(b, 6.0f);
 
         const float mid = b.top + b.height() * 0.5f;
-        const float half = b.height() * 0.5f - 4.0f;
-        const auto bars = [&](const std::vector<float>& peaks, el::color colour, float limit) {
+        const float half = std::max(1.0f, b.height() * 0.5f - 2.0f);
+        const auto bars = [&](const std::vector<float>& peaks, el::color colour, float limit, bool skipZero) {
             if (peaks.empty())
             {
                 return;
@@ -127,6 +127,11 @@ class Waveform final : public el::element, public Drawn
                     break;
                 }
 
+                if (skipZero && peaks[i] <= 0.0f)
+                {
+                    continue;
+                }
+
                 const float a = std::max(0.5f, std::clamp(peaks[i], 0.0f, 1.0f) * half);
                 cnv.fill_rect(el::rect{x, mid - a, x + std::max(1.0f, step - 0.5f), mid + a});
             }
@@ -139,8 +144,8 @@ class Waveform final : public el::element, public Drawn
             FillText(cnv, mEmptyText, Font(Weight::Regular).size(11.0f), mTheme.TextMuted(), b, HAlign::Centre);
         }
 
-        bars(mPeaks, wave, mTrace);
-        bars(mOverlay, el::rgba(224, 82, 90, 220), 1.0f);
+        bars(mPeaks, wave, mTrace, false);
+        bars(mOverlay, el::rgba(224, 82, 90, 220), 1.0f, true);
 
         // The buffer not filled yet.
         if (mTrace < 1.0f && !mPeaks.empty())

@@ -98,10 +98,10 @@ std::size_t LooperService::HeldBytes() const noexcept
 
 std::shared_ptr<LooperService::Buffer> LooperService::Allocate(std::int64_t capacity, int diChannels)
 {
-    const auto budget = static_cast<std::size_t>(std::max(64, mSettings.memoryBudgetMb)) * 1024u * 1024u;
-    const auto bytes = static_cast<std::size_t>(capacity) * static_cast<std::size_t>(diChannels + 2) * sizeof(float);
+    const auto budget = static_cast<std::uint64_t>(std::max(64, mSettings.memoryBudgetMb)) * 1024ull * 1024ull;
+    const auto bytes = static_cast<std::uint64_t>(capacity) * static_cast<std::uint64_t>(diChannels + 2) * sizeof(float);
 
-    if (capacity <= 0 || HeldBytes() + bytes > budget)
+    if (capacity <= 0 || static_cast<std::uint64_t>(HeldBytes()) + bytes > budget)
     {
         return nullptr;
     }
@@ -187,8 +187,9 @@ void LooperService::OnIdle()
             return true;
         }
 
-        return std::any_of(snapshot.slots.begin(), snapshot.slots.end(),
-                           [audio](const looper::SlotInfo& slot) { return slot.audio == audio; });
+        return std::any_of(snapshot.slots.begin(), snapshot.slots.end(), [audio](const looper::SlotInfo& slot) {
+            return slot.audio == audio || slot.fadingFrom == audio;
+        });
     };
 
     // A re-toned layer's recorded tone is kept too, so it can come back.
@@ -352,6 +353,13 @@ void LooperService::TrackLayers(const LooperSnapshot& snapshot)
                                      now.sceneId != it->second.tone.sceneId;
         }
 
+        // A hidden (undone) slot is omitted from looperLayers, so clients drop its cached peaks;
+        // clearing peaksFor ensures Redo sends them again.
+        if (slot.status != SlotStatus::Visible)
+        {
+            it->second.peaksFor = nullptr;
+        }
+
         kept.insert(*it);
     }
 
@@ -467,7 +475,7 @@ void LooperService::SendWaveforms(const LooperSnapshot& snapshot)
             continue;
         }
 
-        if (slot.status != SlotStatus::Visible || !slot.final || meta->second.peaksSent || length <= 0)
+        if (slot.status != SlotStatus::Visible || !slot.final || meta->second.peaksFor == slot.audio || length <= 0)
         {
             continue;
         }
@@ -505,7 +513,7 @@ void LooperService::SendWaveforms(const LooperSnapshot& snapshot)
         }
 
         layers[LayerId(slot.serial)] = {{"peaksL", std::move(peaksL)}, {"peaksR", std::move(peaksR)}};
-        meta->second.peaksSent = true;
+        meta->second.peaksFor = slot.audio;
     }
 
     if (layers.empty() && live.is_null())

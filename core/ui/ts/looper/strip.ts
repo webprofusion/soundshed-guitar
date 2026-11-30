@@ -56,19 +56,25 @@ function renderOptions(status: LooperStatus): string {
   const s = status.settings;
   const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? "None" : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
   const maxSeconds = [30, 60, 120, 300].map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
+  const budgetOptions = [128, 256, 512, 1024, 2048].map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
   const after = option("play", "Play", s.afterRecord) + option("overdub", "Overdub", s.afterRecord);
   const click = `<input type="checkbox" data-looper-option="clickWhileRecording"${s.clickWhileRecording ? " checked" : ""} />`;
+  const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="Double-click to reset to 100%" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;
+  const threshold = `<input type="range" min="-80" max="-12" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="Double-click to reset to -50 dB" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
   const align = `<input type="number" min="-50" max="50" step="1" value="${s.alignOffsetMs}" data-looper-option="alignOffsetMs" />`;
   return `
     <details class="looper-options">
       <summary title="Looper options">Options</summary>
       <div class="looper-options-body">
+        <label>Loop level <span class="looper-opt-range">${level}</span></label>
         <label>Count-in <select data-looper-option="countInBars">${countIn}</select></label>
         <label>${click} Click while recording</label>
         <label>After a Bars take <select data-looper-option="afterRecord">${after}</select></label>
+        <label>Arm threshold <span class="looper-opt-range">${threshold}</span></label>
         <label>Longest loop <select data-looper-option="maxSeconds">${maxSeconds}</select></label>
+        <label>Memory limit <select data-looper-option="memoryBudgetMb">${budgetOptions}</select></label>
         <label>Timing offset (ms) ${align}</label>
-        <span class="looper-memory">${status.memoryMb.toFixed(0)} MB in use</span>
+        <span class="looper-memory">${status.memoryMb.toFixed(0)} / ${s.memoryBudgetMb} MB in use</span>
       </div>
     </details>`;
 }
@@ -126,9 +132,12 @@ function renderProjectMenu(status: LooperStatus): string {
       : "";
   }).join("");
   const riffs = riffRows ? `<p class="looper-projects-heading">Add a riff as a layer</p><ul class="looper-project-list">${riffRows}</ul>` : "";
+  const recoverBadge = status.recoverable
+    ? `<span class="looper-badge" title="Unsaved loop from last session can be recovered" aria-label="Recoverable loop"></span>`
+    : "";
   return `
     <details class="looper-projects-menu" data-looper-projects>
-      <summary title="Saved loops">Loops</summary>
+      <summary title="${status.recoverable ? "Saved loops (unsaved session can be recovered)" : "Saved loops"}">Loops${recoverBadge}</summary>
       <div class="looper-projects-body">${recover}${list}${riffs}</div>
     </details>`;
 }
@@ -163,7 +172,8 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
   const layersOpen = isLooperLayersOpen();
   const redoClear = `${command("redo", "Redo", "Redo", !status.canRedo)}
         ${command("clear", "Clear", "Clear the loop", empty && !status.canRedo)}`;
-  const layersToggle = `<button type="button" class="looper-layers-toggle" data-looper-layers aria-expanded="${layersOpen}">Layers</button>`;
+  const layersLabel = status.layerCount > 0 ? `Layers (${status.layerCount})` : "Layers";
+  const layersToggle = `<button type="button" class="looper-layers-toggle" data-looper-layers aria-expanded="${layersOpen}">${layersLabel}</button>`;
   const moreOpen = root.classList.contains("is-more-open");
   const tail = compact
     ? `${layersToggle}
@@ -186,7 +196,7 @@ export function renderLooperStrip(root: HTMLElement, compact = false): void {
       <div class="looper-transport">
         ${command("recPlayDub", mainButtonLabel(state), "Record, play, overdub")}
         ${command("stop", "Stop", "Stop", empty)}
-        ${command("undo", "Undo", "Undo the last layer", !status.canUndo && !["recording", "overdubbing", "countIn", "armed", "overdubArmed"].includes(state))}
+        ${command("undo", "Undo", "Undo", !status.canUndo && !["recording", "overdubbing", "countIn", "armed", "overdubArmed"].includes(state))}
         ${compact ? "" : redoClear}
       </div>
       <div class="looper-display">
@@ -216,28 +226,54 @@ export function updateLooperStrip(root: HTMLElement): void {
   const live = getLivePeaks();
   const time = root.querySelector<HTMLElement>(".looper-time");
   const bar = root.querySelector<HTMLElement>(".looper-bar");
-  const fill = root.querySelector<HTMLElement>(".looper-progress-fill");
+  const progress = root.querySelector<HTMLElement>(".looper-progress");
   const recordingFirst = status.state === "recording" && status.lengthSec === 0;
+  const armedWaiting = (status.state === "armed" || status.state === "overdubArmed") && status.armWaitingSec !== undefined;
 
   if (time) {
     time.textContent = recordingFirst
       ? formatTime(status.recordedSec ?? 0)
-      : `${formatTime(status.positionSec)} / ${formatTime(status.lengthSec)}`;
+      : armedWaiting
+        ? `waiting ${formatTime(status.armWaitingSec ?? 0)}`
+        : `${formatTime(status.positionSec)} / ${formatTime(status.lengthSec)}`;
   }
 
   if (bar) {
     bar.textContent = status.bars && status.barIndex ? `bar ${status.barIndex} of ${status.bars}` : "";
   }
 
-  if (fill) {
+  if (progress) {
     const ratio = status.lengthSec > 0 ? Math.min(1, status.positionSec / status.lengthSec) : 0;
-    fill.style.width = `${(ratio * 100).toFixed(2)}%`;
+    // Animate background-size (paint only) rather than child width (layout + relayerize).
+    progress.style.backgroundSize = `${(ratio * 100).toFixed(2)}% 100%`;
   }
 
   const canvas = root.querySelector<HTMLCanvasElement>(".looper-wave");
 
   if (canvas) {
     drawLooperWaveform(canvas, status, getLooperLayers(), getLayerPeaks, live);
+  }
+
+  const levelOpt = root.querySelector<HTMLInputElement>('[data-looper-option="level"]');
+
+  if (levelOpt && document.activeElement !== levelOpt && !levelOpt.matches(":active")) {
+    levelOpt.value = String(status.settings.level);
+    const val = root.querySelector<HTMLElement>('[data-looper-option-val="level"]');
+
+    if (val) {
+      val.textContent = `${Math.round(status.settings.level * 100)}%`;
+    }
+  }
+
+  const thrOpt = root.querySelector<HTMLInputElement>('[data-looper-option="armThresholdDb"]');
+
+  if (thrOpt && document.activeElement !== thrOpt && !thrOpt.matches(":active")) {
+    thrOpt.value = String(status.settings.armThresholdDb);
+    const val = root.querySelector<HTMLElement>('[data-looper-option-val="armThresholdDb"]');
+
+    if (val) {
+      val.textContent = `${Math.round(status.settings.armThresholdDb)} dB`;
+    }
   }
 
   updateLooperLayerControls(root, getLooperLayers());
