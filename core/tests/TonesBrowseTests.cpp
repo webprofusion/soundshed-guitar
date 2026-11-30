@@ -191,26 +191,6 @@ uic::tone3000::Tone Tone(const std::string& id, const std::string& gear = {}, co
 
 void TestDiscover()
 {
-    using std::chrono::sys_days;
-    const auto day = [](int y, unsigned m, unsigned d) {
-        return std::chrono::system_clock::time_point(sys_days(
-                   std::chrono::year_month_day(std::chrono::year(y), std::chrono::month(m), std::chrono::day(d)))) +
-               12h;
-    };
-
-    const auto& gears = uic::Tone3000SuggestionGears();
-    const auto first = uic::PickTone3000SuggestionGear(day(2026, 1, 1));
-    Expect(first == "cab", "the year starts on the first gear");
-    Expect(uic::PickTone3000SuggestionGear(day(2026, 1, 2)) == "pedal", "a step a day");
-    Expect(uic::PickTone3000SuggestionGear(day(2026, 1, 1 + static_cast<unsigned>(gears.size()))) == first,
-           "round again after every gear");
-
-    const auto ordered =
-        uic::OrderTone3000Suggestions({Tone("1"), Tone("2"), Tone("3"), Tone("4")},
-                                      [](const uic::tone3000::Tone& t) { return t.id == "2"; }, {Tone("3")});
-    Expect(ordered.size() == 3 && ordered[0].id == "1" && ordered[1].id == "4" && ordered[2].id == "2",
-           "not in the library first, the trending ones left out");
-
     Expect(uic::IsLoadableTone3000Tone(Tone("1", "amp", "nam")) && uic::IsLoadableTone3000Tone(Tone("1", "", "ir")) &&
                uic::IsLoadableTone3000Tone(Tone("1")),
            "NAM, IR and unknown tones load");
@@ -224,18 +204,16 @@ void TestDiscover()
         answers.trending->push_back(Tone(std::to_string(i), "amp", i == 0 ? "aida-x" : "nam"));
     }
 
-    answers.suggestions = std::vector<uic::tone3000::Tone>{Tone("s1", "cab", "ir"), Tone("s2", "cab", "aida-x")};
     Expect(!answers.Complete(), "the creators failed");
     const auto now = std::chrono::system_clock::now();
-    auto data = uic::BuildTone3000Discover(answers, "cab", now);
+    auto data = uic::BuildTone3000Discover(answers, now);
     Expect(data.trending.size() == 10 && data.trending[0].id == "1", "the loadable top ten");
-    Expect(data.suggestions.size() == 1 && data.creatorsFailed && data.suggestionGear == "cab",
-           "loadable suggestions, the creators marked failed");
+    Expect(data.creatorsFailed, "the creators marked failed");
     uic::tone3000::User nameless, named;
     named.username = "@amalgamaudio";
     answers.creators = std::vector<uic::tone3000::User>{nameless, named};
     Expect(answers.Complete(), "every request answered");
-    data = uic::BuildTone3000Discover(answers, "cab", now);
+    data = uic::BuildTone3000Discover(answers, now);
     Expect(!data.creatorsFailed && data.creators.size() == 1, "a creator with no username is left out");
 }
 
@@ -258,10 +236,6 @@ void TestLabels()
            "gear for people");
     Expect(uic::DescribeTone3000Gear("weird") == "Weird" && uic::DescribeTone3000Gear("") == "Tone",
            "an unknown gear capitalised, none a tone");
-    Expect(uic::DescribeTone3000GearPlural("cab") == "cab IRs" &&
-               uic::DescribeTone3000GearPlural("pedal") == "pedals" &&
-               uic::DescribeTone3000GearPlural("outboard") == "preamps",
-           "plurals");
 
     auto tone = Tone("1");
     tone.creatorName = "AmalgamAudio";

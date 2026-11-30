@@ -1,16 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  TONE3000_SUGGESTION_GEARS,
   clearTone3000DiscoverCache,
   describeTone3000Contents,
   describeTone3000Gear,
-  describeTone3000GearPlural,
   formatTone3000CompactCount,
   getCachedTone3000Discover,
   getTone3000CreatorLabel,
   isLoadableTone3000Tone,
-  orderTone3000Suggestions,
-  pickTone3000SuggestionGear,
   safeTone3000PictureUrl,
   storeTone3000Discover,
 } from "../ts/tone3000DiscoverModel.js";
@@ -26,8 +22,6 @@ const tone = (id: number, overrides: Partial<Tone3000Tone> = {}): Tone3000Tone =
 const discover = (overrides: Partial<Tone3000DiscoverData> = {}): Tone3000DiscoverData => ({
   trending: [tone(1)],
   creators: [{ id: "a", username: "amalgamaudio", downloads_count: 537_000, tones_count: 8 }],
-  suggestionGear: "cab",
-  suggestions: [tone(2, { gear: "cab", format: "ir" })],
   fetchedAt: NOW,
   ...overrides,
 });
@@ -58,25 +52,6 @@ describe("Discover cache", () => {
   });
 });
 
-describe("suggestions", () => {
-  it("rotates the gear one step a day", () => {
-    const first = pickTone3000SuggestionGear(new Date(Date.UTC(2026, 0, 1, 12)));
-    const second = pickTone3000SuggestionGear(new Date(Date.UTC(2026, 0, 2, 12)));
-    expect(TONE3000_SUGGESTION_GEARS).toContain(first);
-    expect(second).not.toBe(first);
-    expect(pickTone3000SuggestionGear(new Date(Date.UTC(2026, 0, 1 + TONE3000_SUGGESTION_GEARS.length, 12)))).toBe(first);
-  });
-
-  it("puts tones not in the library first and leaves out the trending ones", () => {
-    const ordered = orderTone3000Suggestions(
-      [tone(1), tone(2), tone(3), tone(4)],
-      (candidate) => candidate.id === 2,
-      [tone(3)],
-    );
-    expect(ordered.map((candidate) => candidate.id)).toEqual([1, 4, 2]);
-  });
-});
-
 describe("labels", () => {
   it("describes what a tone holds", () => {
     expect(describeTone3000Contents(tone(1, { models_count: 1, a2_models_count: 1 }))).toBe("1 model · A2");
@@ -88,8 +63,6 @@ describe("labels", () => {
     expect(describeTone3000Gear("amp-cab")).toBe("Full rig");
     expect(describeTone3000Gear("outboard")).toBe("Preamp");
     expect(describeTone3000Gear("weird")).toBe("Weird");
-    expect(describeTone3000GearPlural("cab")).toBe("cab IRs");
-    expect(describeTone3000GearPlural("pedal")).toBe("pedals");
   });
 
   it("formats counts compactly", () => {

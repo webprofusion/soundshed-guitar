@@ -1,7 +1,7 @@
 /* ── Tone 3000 → Discover ─────────────────────────────────────────────────────
  *
  * The Tone 3000 tab's landing view (ts/tone3000Discover.ts): a hero carousel of this
- * week's trending top 10 with the chart beside it, a "Something different" card and a strip of
+ * week's trending top 10 with the chart beside it, and a strip of
  * the top creators. Colours come from the theme's tokens; the hero's text sits on a
  * darkened photo, so it reads its own light tokens whatever the theme.
  */
@@ -312,49 +312,7 @@
   background: var(--t3k-hero-ink);
 }
 
-/* The carousel's clock: one run of this bar per slide, and its end moves to the next
-   (tone3000Discover.ts). Hover or keyboard focus pauses it; reduced motion has none. */
-.t3k-hero-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: color-mix(in srgb, var(--t3k-hero-ink) 10%, transparent);
-}
-
-.t3k-hero-progress-fill {
-  height: 100%;
-  background: var(--color-primary);
-  transform-origin: left center;
-  transform: scaleX(0);
-}
-
-.t3k-hero-progress-fill.is-running {
-  animation: t3k-hero-progress 8s linear forwards;
-}
-
-.t3k-hero:hover .t3k-hero-progress-fill,
-.t3k-hero:focus-visible .t3k-hero-progress-fill,
-.t3k-hero:has(:focus-visible) .t3k-hero-progress-fill {
-  animation-play-state: paused;
-}
-
-@keyframes t3k-hero-progress {
-  from {
-    transform: scaleX(0);
-  }
-
-  to {
-    transform: scaleX(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .t3k-hero-progress-fill.is-running {
-    animation: none;
-  }
-
   .t3k-hero-slide,
   .t3k-hero-slide.is-active {
     transition: none;

@@ -1,16 +1,14 @@
 /**
  * The Tone 3000 tab's Discover view: this week's trending top 10 as a hero carousel with the
- * chart beside it, a "Something different" suggestion, and the most downloaded creators.
+ * chart beside it, and the most downloaded creators.
  *
  * What it shows comes from tone3000DiscoverModel.ts, which keeps it for an hour; this module
  * fetches only on a miss, on stale data being shown again, or on Refresh/Retry. It knows
  * nothing about the search browser: tone3000Browser.ts owns it and passes in what a click on a
  * tone or a creator should do.
  *
- * The carousel has no timer. A progress bar's CSS animation runs for each slide and its
- * `animationend` moves to the next, so hovering or focusing the hero (which pauses the
- * animation), hiding the tab (which stops it) and reduced motion (no animation at all) all
- * hold the slide without any code for them.
+ * The carousel advances every 8 seconds via a timeout, paused while the pointer or keyboard
+ * focus is inside the hero, while the tab is hidden, or under reduced motion.
  */
 
 import { escapeHtml } from "./utils.js";
@@ -21,14 +19,11 @@ import type { Tone3000PublicUser, Tone3000Tone } from "./tone3000ApiTypes.js";
 import {
   describeTone3000Contents,
   describeTone3000Gear,
-  describeTone3000GearPlural,
   formatTone3000CompactCount,
   getCachedTone3000Discover,
   getTone3000CreatorLabel,
   getTone3000Initials,
   isLoadableTone3000Tone,
-  orderTone3000Suggestions,
-  pickTone3000SuggestionGear,
   storeTone3000Discover,
 } from "./tone3000DiscoverModel.js";
 import type { Tone3000DiscoverData } from "./tone3000DiscoverModel.js";
@@ -48,11 +43,15 @@ export interface Tone3000DiscoverHooks {
   onAgeChanged(fetchedAt: number | null): void;
 }
 
+const HERO_SLIDE_MS = 8_000;
+
 let root: HTMLElement | null = null;
 let hooks: Tone3000DiscoverHooks | null = null;
 let data: Tone3000DiscoverData | null = null;
 let heroIndex = 0;
-let suggestionIndex = 0;
+let heroTimer: number | null = null;
+let heroHovered = false;
+let heroFocused = false;
 let loadSequence = 0;
 let waitingForAccess = false;
 let loading = false;
@@ -61,7 +60,7 @@ function toneById(toneId: string | undefined): Tone3000Tone | undefined {
   if (!data || !toneId) {
     return undefined;
   }
-  return [...data.trending, ...data.suggestions].find((tone) => String(tone.id) === toneId);
+  return data.trending.find((tone) => String(tone.id) === toneId);
 }
 
 // ── Markup ──────────────────────────────────────────────────────────────────────
@@ -116,7 +115,6 @@ function heroMarkup(trending: Tone3000Tone[]): string {
     <section class="t3k-hero" aria-roledescription="carousel" aria-label="Tone3000 hot list" tabindex="0">
       ${trending.map((tone, index) => heroSlideMarkup(tone, index)).join("")}
       <div class="t3k-hero-dots">${dots}</div>
-      <div class="t3k-hero-progress" aria-hidden="true"><div class="t3k-hero-progress-fill"></div></div>
     </section>`;
 }
 
@@ -151,42 +149,6 @@ function chartMarkup(trending: Tone3000Tone[]): string {
       <ol class="t3k-chart-list">${rows}</ol>
       <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Popular in each category →</button>
     </aside>`;
-}
-
-function orderedSuggestions(): Tone3000Tone[] {
-  if (!data) {
-    return [];
-  }
-  return orderTone3000Suggestions(data.suggestions, (tone) => hooks?.importStatus(tone) !== "none", data.trending);
-}
-
-function suggestionMarkup(): string {
-  const suggestions = orderedSuggestions();
-  if (!data || !suggestions.length) {
-    return "";
-  }
-  const tone = suggestions[suggestionIndex % suggestions.length];
-  const picture = getTone3000ImageUrl(tone);
-  const toneId = escapeHtml(String(tone.id));
-  const inLibrary = hooks?.importStatus(tone) !== "none";
-  const loved = (tone.favorites_count ?? 0) > 0 ? `♥ ${(tone.favorites_count ?? 0).toLocaleString()} favourites` : "Fresh on Tone3000";
-  return `
-    <section class="t3k-suggest" aria-label="Something different">
-      <div class="t3k-suggest-art" aria-hidden="true">
-        <span>${escapeHtml(getTone3000Initials(tone.title ?? ""))}</span>
-        ${picture ? `<img src="${escapeHtml(picture)}" alt="" loading="lazy" />` : ""}
-      </div>
-      <div class="t3k-suggest-body">
-        <div class="t3k-eyebrow">Something different · popular ${escapeHtml(describeTone3000GearPlural(data.suggestionGear))}</div>
-        <h4 class="t3k-suggest-title">${escapeHtml(tone.title?.trim() || "Untitled tone")}</h4>
-        <div class="t3k-suggest-meta">by ${creatorButtonMarkup(tone.user, "t3k-suggest-creator")} · ${escapeHtml(describeTone3000Gear(tone.gear))} · ${escapeHtml(describeTone3000Contents(tone))}</div>
-        <div class="t3k-suggest-note">${escapeHtml(loved)} · ${inLibrary ? "you have this one" : "new to your library"}</div>
-      </div>
-      <div class="t3k-suggest-actions">
-        <button type="button" class="t3k-btn t3k-btn--outline" data-t3k-action="open" data-tone-id="${toneId}">Details</button>
-        <button type="button" class="t3k-btn t3k-btn--ghost" data-t3k-action="another"${suggestions.length < 2 ? " disabled" : ""}><span aria-hidden="true">↻</span> Another idea</button>
-      </div>
-    </section>`;
 }
 
 function creatorCardMarkup(user: Tone3000PublicUser): string {
@@ -240,8 +202,8 @@ function render(): void {
       ${heroMarkup(data.trending)}
       ${chartMarkup(data.trending)}
     </div>
-    ${suggestionMarkup()}
     ${creatorsMarkup()}`;
+  heroFocused = false;
   root.scrollTop = scroll;
   root.classList.toggle("is-loading", loading);
 }
@@ -250,6 +212,9 @@ function renderMessage(message: string, retry = false): void {
   if (!root) {
     return;
   }
+  stopHeroTimer();
+  heroHovered = false;
+  heroFocused = false;
   root.classList.remove("is-loading");
   root.innerHTML = `<div class="t3k-message t3k-message--page">${escapeHtml(message)}${retry ? ` <button type="button" class="t3k-text-btn" data-t3k-action="retry">Retry</button>` : ""}</div>`;
 }
@@ -258,18 +223,51 @@ function renderSkeleton(): void {
   if (!root) {
     return;
   }
+  stopHeroTimer();
+  heroHovered = false;
+  heroFocused = false;
   root.classList.add("is-loading");
   root.innerHTML = `
     <div class="t3k-top" aria-busy="true">
       <section class="t3k-hero t3k-skeleton"><div class="t3k-message">Discovering…</div></section>
       <aside class="t3k-chart t3k-skeleton"></aside>
-    </div>
-    <section class="t3k-suggest t3k-skeleton"></section>`;
+    </div>`;
 }
 
 // ── Behaviour ───────────────────────────────────────────────────────────────────
 
-/** Moves the hero to a slide without redrawing the rest, and restarts its progress bar. */
+function stopHeroTimer(): void {
+  if (heroTimer !== null) {
+    window.clearTimeout(heroTimer);
+    heroTimer = null;
+  }
+}
+
+function isHeroHeld(): boolean {
+  if (!root || document.hidden || root.offsetParent === null) {
+    return true;
+  }
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return true;
+  }
+  return heroHovered || heroFocused;
+}
+
+function scheduleHeroAdvance(): void {
+  stopHeroTimer();
+  if (!data || data.trending.length < 2 || isHeroHeld()) {
+    return;
+  }
+  heroTimer = window.setTimeout(() => {
+    heroTimer = null;
+    if (!data || data.trending.length < 2 || isHeroHeld()) {
+      return;
+    }
+    setHero(heroIndex + 1);
+  }, HERO_SLIDE_MS);
+}
+
+/** Moves the hero to a slide without redrawing the rest, and restarts its auto-advance timer. */
 function setHero(index: number): void {
   if (!root || !data?.trending.length) {
     return;
@@ -292,24 +290,14 @@ function setHero(index: number): void {
       }
     }
   });
-  const fill = root.querySelector<HTMLElement>(".t3k-hero-progress-fill");
-  if (fill) {
-    // Restarting a CSS animation: take its class off, make the browser notice, put it back.
-    fill.classList.remove("is-running");
-    void fill.offsetWidth;
-    fill.classList.add("is-running");
-  }
-}
-
-function startProgress(): void {
-  root?.querySelector<HTMLElement>(".t3k-hero-progress-fill")?.classList.add("is-running");
+  scheduleHeroAdvance();
 }
 
 function show(next: Tone3000DiscoverData): void {
   data = next;
   loading = false;
   render();
-  startProgress();
+  scheduleHeroAdvance();
   hooks?.onAgeChanged(next.fetchedAt);
 }
 
@@ -381,15 +369,13 @@ export async function loadTone3000Discover(options: { refresh?: boolean } = {}):
     renderSkeleton();
   }
 
-  const suggestionGear = pickTone3000SuggestionGear(new Date());
-  const [trending, creators, suggestions] = await Promise.all([
+  const [trending, creators] = await Promise.all([
     settle(fetchJson(buildTone3000TrendingUrl())),
     settle(fetchJson(buildTone3000UsersUrl("downloads", 10))),
-    settle(fetchJson(buildTone3000TrendingUrl(suggestionGear))),
   ]);
   if (isStale()) return;
 
-  if (trending.status === "rejected" && creators.status === "rejected" && suggestions.status === "rejected") {
+  if (trending.status === "rejected" && creators.status === "rejected") {
     loading = false;
     const reason = trending.reason instanceof Error ? trending.reason.message : String(trending.reason);
     if (data) {
@@ -402,23 +388,19 @@ export async function loadTone3000Discover(options: { refresh?: boolean } = {}):
   }
 
   const trendingTones = trending.status === "fulfilled" ? extractTone3000Tones(trending.value).filter(isLoadableTone3000Tone) : [];
-  const suggestionTones = suggestions.status === "fulfilled" ? extractTone3000Tones(suggestions.value).filter(isLoadableTone3000Tone) : [];
-  backfillTone3000ResourceImages([...trendingTones, ...suggestionTones]);
+  backfillTone3000ResourceImages(trendingTones);
 
   const next: Tone3000DiscoverData = {
     trending: trendingTones.slice(0, 10),
     creators: creators.status === "fulfilled" ? extractUsers(creators.value) : [],
     creatorsFailed: creators.status === "rejected",
-    suggestionGear,
-    suggestions: suggestionTones,
     fetchedAt: Date.now(),
   };
   // A partial answer is shown but not kept, so the next look asks again for what failed.
-  if (trending.status === "fulfilled" && creators.status === "fulfilled" && suggestions.status === "fulfilled") {
+  if (trending.status === "fulfilled" && creators.status === "fulfilled") {
     storeTone3000Discover(next);
   }
   heroIndex = 0;
-  suggestionIndex = 0;
   show(next);
 }
 
@@ -432,6 +414,7 @@ export function refreshTone3000DiscoverOnShow(): void {
     return;
   }
   if (data) {
+    scheduleHeroAdvance();
     hooks?.onAgeChanged(data.fetchedAt);
   }
 }
@@ -444,7 +427,7 @@ export function isTone3000DiscoverWaitingForAccess(): boolean {
 export function refreshTone3000DiscoverStatus(): void {
   if (data) {
     render();
-    startProgress();
+    scheduleHeroAdvance();
   }
 }
 
@@ -475,15 +458,6 @@ function handleClick(event: MouseEvent): void {
     case "import":
       if (tone && target instanceof HTMLButtonElement) hooks.importTone(target, tone);
       break;
-    case "another": {
-      suggestionIndex += 1;
-      const section = root.querySelector(".t3k-suggest");
-      if (section) {
-        section.outerHTML = suggestionMarkup();
-        root.querySelector<HTMLElement>("[data-t3k-action='another']")?.focus();
-      }
-      break;
-    }
     case "creator":
       if (target.dataset.username) hooks.browseCreator(target.dataset.username, target.dataset.label || target.dataset.username);
       break;
@@ -514,10 +488,39 @@ export function initTone3000Discover(element: HTMLElement, discoverHooks: Tone30
   root = element;
   hooks = discoverHooks;
   root.addEventListener("click", handleClick);
-  // The progress bar finishing is the carousel's clock.
-  root.addEventListener("animationend", (event) => {
-    if ((event.target as HTMLElement | null)?.classList.contains("t3k-hero-progress-fill")) {
-      setHero(heroIndex + 1);
+  root.addEventListener("pointerover", (event) => {
+    if ((event.target as HTMLElement | null)?.closest(".t3k-hero")) {
+      heroHovered = true;
+      stopHeroTimer();
+    }
+  });
+  root.addEventListener("pointerout", (event) => {
+    const hero = (event.target as HTMLElement | null)?.closest(".t3k-hero");
+    const related = event.relatedTarget as Node | null;
+    if (hero && (!related || !hero.contains(related))) {
+      heroHovered = false;
+      scheduleHeroAdvance();
+    }
+  });
+  root.addEventListener("focusin", (event) => {
+    if ((event.target as HTMLElement | null)?.closest(".t3k-hero")) {
+      heroFocused = true;
+      stopHeroTimer();
+    }
+  });
+  root.addEventListener("focusout", (event) => {
+    const hero = (event.target as HTMLElement | null)?.closest(".t3k-hero");
+    const related = event.relatedTarget as Node | null;
+    if (hero && (!related || !hero.contains(related))) {
+      heroFocused = false;
+      scheduleHeroAdvance();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopHeroTimer();
+    } else {
+      scheduleHeroAdvance();
     }
   });
   root.addEventListener("keydown", (event) => {

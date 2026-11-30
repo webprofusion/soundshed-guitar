@@ -56,8 +56,7 @@ struct Tone3000DiscoverView
     bool waitingForKey = false;
     std::string failure; // every request failed and there is nothing to show
     int sequence = 0;
-    int hero = 0;       // the slide showing
-    int suggestion = 0; // "Another idea" steps it
+    int hero = 0; // the slide showing
     // The carousel's clock: how long the slide has shown, unpaused (8 s to the next).
     double elapsed = 0.0;
     double lastTick = -1.0;

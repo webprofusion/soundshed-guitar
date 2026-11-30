@@ -1,8 +1,7 @@
 /**
  * What the Tone 3000 tab's Discover view shows, and how long it keeps it.
  *
- * Discover is three requests: this week's trending top 10, the most downloaded creators, and
- * the trending tones of one other kind of gear for the "Something different" card. They are
+ * Discover is two requests: this week's trending top 10 and the most downloaded creators. They are
  * fetched together, kept for an hour in memory and in localStorage (so a restart within the
  * hour sends nothing), and fetched again only when they are older than that or the user asks
  * (Refresh, Retry). Nothing here touches the DOM or the network; tone3000Discover.ts does.
@@ -19,9 +18,6 @@ export interface Tone3000DiscoverData {
   /** The most downloaded creators. Empty when that request failed (`creatorsFailed`). */
   creators: Tone3000PublicUser[];
   creatorsFailed?: boolean;
-  /** The gear the suggestions are trending tones of, e.g. "cab". */
-  suggestionGear: string;
-  suggestions: Tone3000Tone[];
   fetchedAt: number;
 }
 
@@ -40,8 +36,6 @@ function isDiscoverData(value: unknown): value is Tone3000DiscoverData {
   return Boolean(data)
     && Array.isArray(data?.trending)
     && Array.isArray(data?.creators)
-    && Array.isArray(data?.suggestions)
-    && typeof data?.suggestionGear === "string"
     && typeof data?.fetchedAt === "number" && Number.isFinite(data.fetchedAt);
 }
 
@@ -80,16 +74,6 @@ export function clearTone3000DiscoverCache(): void {
   }
 }
 
-/** The kinds of gear "Something different" rotates through, one a day. */
-export const TONE3000_SUGGESTION_GEARS: readonly string[] = ["cab", "pedal", "outboard", "space", "amp"];
-
-/** Today's gear for the suggestions, so the card changes from day to day without a timer. */
-export function pickTone3000SuggestionGear(date: Date): string {
-  const startOfYear = Date.UTC(date.getUTCFullYear(), 0, 1);
-  const day = Math.floor((date.getTime() - startOfYear) / 86_400_000);
-  return TONE3000_SUGGESTION_GEARS[((day % TONE3000_SUGGESTION_GEARS.length) + TONE3000_SUGGESTION_GEARS.length) % TONE3000_SUGGESTION_GEARS.length];
-}
-
 /** The app loads NAM models and IRs; a tone listing neither (AIDA-X) is left out. */
 export function isLoadableTone3000Tone(tone: Tone3000Tone): boolean {
   const format = String(tone.format ?? tone.platform ?? "").toLowerCase();
@@ -99,23 +83,6 @@ export function isLoadableTone3000Tone(tone: Tone3000Tone): boolean {
 export function isTone3000IrTone(tone: Tone3000Tone): boolean {
   const format = String(tone.format ?? tone.platform ?? "").toLowerCase();
   return format === "ir" || tone.gear === "cab" || tone.gear === "space";
-}
-
-/**
- * Suggestions to offer, the ones not in the library first (in trending order), then the rest.
- * A tone already in the trending top 10 is left out: the hero has it already.
- */
-export function orderTone3000Suggestions(
-  suggestions: readonly Tone3000Tone[],
-  isInLibrary: (tone: Tone3000Tone) => boolean,
-  exclude: readonly Tone3000Tone[] = [],
-): Tone3000Tone[] {
-  const excluded = new Set(exclude.map((tone) => String(tone.id)));
-  const candidates = suggestions.filter((tone) => !excluded.has(String(tone.id)));
-  return [
-    ...candidates.filter((tone) => !isInLibrary(tone)),
-    ...candidates.filter((tone) => isInLibrary(tone)),
-  ];
 }
 
 const GEAR_LABELS: Record<string, string> = {
@@ -133,23 +100,6 @@ const GEAR_LABELS: Record<string, string> = {
 export function describeTone3000Gear(gear: string | null | undefined): string {
   const key = String(gear ?? "").toLowerCase();
   return GEAR_LABELS[key] ?? (key ? key.charAt(0).toUpperCase() + key.slice(1) : "Tone");
-}
-
-/** What the suggestion card calls a gear in a sentence: "trending cab IRs". */
-export function describeTone3000GearPlural(gear: string): string {
-  switch (gear) {
-    case "cab":
-      return "cab IRs";
-    case "space":
-      return "room IRs";
-    case "outboard":
-      return "preamps";
-    case "amp-cab":
-    case "full-rig":
-      return "full rigs";
-    default:
-      return `${describeTone3000Gear(gear).toLowerCase()}s`;
-  }
 }
 
 function plural(count: number, noun: string): string {

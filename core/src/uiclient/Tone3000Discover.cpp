@@ -89,30 +89,6 @@ std::string FormatOf(const tone3000::Tone& tone)
 {
     return Lower(!tone.format.empty() ? tone.format : tone.platform);
 }
-
-/// The days since 1970-01-01 as a year and the day of that year (0 the first), by the civil
-/// calendar (H. Hinnant's days_from_civil, inverted).
-std::pair<int, int> YearAndDay(long long days)
-{
-    const auto daysFromCivil = [](long long y, unsigned m, unsigned d) {
-        y -= m <= 2 ? 1 : 0;
-        const long long era = (y >= 0 ? y : y - 399) / 400;
-        const auto yoe = static_cast<unsigned>(y - era * 400);
-        const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-        const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        return era * 146097 + static_cast<long long>(doe) - 719468;
-    };
-
-    const long long z = days + 719468;
-    const long long era = (z >= 0 ? z : z - 146096) / 146097;
-    const auto doe = static_cast<unsigned>(z - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp = (5 * doy + 2) / 153;
-    const unsigned m = mp < 10 ? mp + 3 : mp - 9;
-    const long long y = static_cast<long long>(yoe) + era * 400 + (m <= 2 ? 1 : 0);
-    return {static_cast<int>(y), static_cast<int>(days - daysFromCivil(y, 1, 1))};
-}
 } // namespace
 
 // ── Tone3000.h: listings, creators and paths ─────────────────────────────────────
@@ -231,11 +207,10 @@ Page<User> ParseUsers(const nlohmann::json& body)
 
 // ── TonesBrowse.h: Discover ──────────────────────────────────────────────────────
 
-Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answers, const std::string& suggestionGear,
+Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answers,
                                            std::chrono::system_clock::time_point now)
 {
     Tone3000DiscoverData data;
-    data.suggestionGear = suggestionGear;
     data.fetchedAt = now;
 
     if (answers.trending)
@@ -249,12 +224,6 @@ Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answer
         }
     }
 
-    if (answers.suggestions)
-    {
-        std::copy_if(answers.suggestions->begin(), answers.suggestions->end(), std::back_inserter(data.suggestions),
-                     IsLoadableTone3000Tone);
-    }
-
     data.creatorsFailed = !answers.creators;
 
     if (answers.creators)
@@ -266,21 +235,6 @@ Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answer
     return data;
 }
 
-const std::vector<std::string>& Tone3000SuggestionGears()
-{
-    static const std::vector<std::string> gears{"cab", "pedal", "outboard", "space", "amp"};
-    return gears;
-}
-
-std::string PickTone3000SuggestionGear(std::chrono::system_clock::time_point now)
-{
-    using Days = std::chrono::duration<long long, std::ratio<86400>>;
-    const long long day = std::chrono::floor<Days>(now.time_since_epoch()).count();
-    const auto& gears = Tone3000SuggestionGears();
-    const auto size = static_cast<int>(gears.size());
-    return gears[static_cast<std::size_t>(((YearAndDay(day).second % size) + size) % size)];
-}
-
 bool IsLoadableTone3000Tone(const tone3000::Tone& tone)
 {
     const auto format = FormatOf(tone);
@@ -290,31 +244,6 @@ bool IsLoadableTone3000Tone(const tone3000::Tone& tone)
 bool IsTone3000IrTone(const tone3000::Tone& tone)
 {
     return FormatOf(tone) == "ir" || tone.gear == "cab" || tone.gear == "space";
-}
-
-std::vector<tone3000::Tone> OrderTone3000Suggestions(const std::vector<tone3000::Tone>& suggestions,
-                                                     const std::function<bool(const tone3000::Tone&)>& isInLibrary,
-                                                     const std::vector<tone3000::Tone>& exclude)
-{
-    std::set<std::string> excluded;
-
-    for (const auto& tone : exclude)
-    {
-        excluded.insert(tone.id);
-    }
-
-    std::vector<tone3000::Tone> fresh, owned;
-
-    for (const auto& tone : suggestions)
-    {
-        if (excluded.count(tone.id) == 0)
-        {
-            (isInLibrary(tone) ? owned : fresh).push_back(tone);
-        }
-    }
-
-    fresh.insert(fresh.end(), owned.begin(), owned.end());
-    return fresh;
 }
 
 std::string DescribeTone3000Gear(const std::string& gear)
@@ -348,31 +277,6 @@ std::string DescribeTone3000Gear(const std::string& gear)
     auto label = key;
     label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
     return label;
-}
-
-std::string DescribeTone3000GearPlural(const std::string& gear)
-{
-    if (gear == "cab")
-    {
-        return "cab IRs";
-    }
-
-    if (gear == "space")
-    {
-        return "room IRs";
-    }
-
-    if (gear == "outboard")
-    {
-        return "preamps";
-    }
-
-    if (gear == "amp-cab" || gear == "full-rig")
-    {
-        return "full rigs";
-    }
-
-    return Lower(DescribeTone3000Gear(gear)) + "s";
 }
 
 std::string DescribeTone3000Contents(const tone3000::Tone& tone)

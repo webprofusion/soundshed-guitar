@@ -1,4 +1,4 @@
-/* ── Tone 3000 → Discover: the chart, the suggestion and the creators ─────────
+/* ── Tone 3000 → Discover: the chart and the creators ─────────────────────────
  *
  * The rest of the Discover view (ts/tone3000Discover.ts); tone3000-discover.css has its
  * container, buttons and hero, and the tokens these read (--t3k-glow).
@@ -79,7 +79,6 @@
 }
 
 .t3k-chart-thumb,
-.t3k-suggest-art,
 .t3k-avatar {
   position: relative;
   display: inline-flex;
@@ -101,7 +100,6 @@
 }
 
 .t3k-chart-thumb img,
-.t3k-suggest-art img,
 .t3k-avatar img {
   position: absolute;
   inset: 0;
@@ -149,64 +147,6 @@
   margin: auto 6px 0;
   padding-top: 8px;
   font-size: 11px;
-}
-
-/* ── Something different ── */
-
-.t3k-suggest {
-  display: grid;
-  flex: none;
-  grid-template-columns: 180px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 18px;
-  min-height: 130px;
-  padding: 14px 22px 14px 14px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, var(--border-browser));
-  border-radius: var(--radius-2xl);
-  background:
-    linear-gradient(100deg, color-mix(in srgb, var(--color-primary) 30%, transparent) 0%, color-mix(in srgb, var(--color-primary) 10%, transparent) 55%, transparent 100%),
-    var(--bg-browser-card);
-}
-
-.t3k-suggest-art {
-  height: 108px;
-  border-radius: var(--radius-lg);
-  font-size: 28px;
-}
-
-.t3k-suggest-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.t3k-suggest-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--text-primary);
-}
-
-.t3k-suggest-meta {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
-.t3k-suggest-note {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.t3k-suggest-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.t3k-suggest-actions .t3k-btn {
-  min-width: 150px;
 }
 
 /* A creator's name that opens their tones. */
@@ -459,25 +399,6 @@
 
   .t3k-chart-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .t3k-suggest {
-    grid-template-columns: 88px minmax(0, 1fr);
-    padding: 12px;
-  }
-
-  .t3k-suggest-art {
-    height: 88px;
-  }
-
-  .t3k-suggest-actions {
-    grid-column: 1 / -1;
-    flex-direction: row;
-  }
-
-  .t3k-suggest-actions .t3k-btn {
-    flex: 1 1 0;
-    min-width: 0;
   }
 }
 

@@ -1276,14 +1276,12 @@ Advanced.
   `retryTone3000BrowserAccess` runs it when they arrive.
 - **The Tone 3000 tab opens on Discover** (`tone3000Discover.ts`, `tone3000DiscoverModel.ts`,
   `css/tone3000-discover*.css`), with Search and Favourites beside it. Discover is a hero
-  carousel of this week's trending top 10 with the "Hot list" chart beside it, a "Something different" card
-  (trending tones of one other gear, rotating by day, not-yet-imported first, none from the top
-  10) and "Creators", the most downloaded creators. It is three requests (`tones/trending`, the same with
-  `gear=`, `users?sort=downloads`), kept together for an hour in memory and localStorage
-  (`guitarfx.tone3000Discover.v1`) and fetched again only when stale or on Refresh/Retry; an
-  answer with a failed part is shown but not kept. The carousel has no timer: a progress bar's
-  CSS animation runs per slide and its `animationend` advances, so hover or keyboard focus
-  pauses it and reduced motion stops it. A creator opens Search limited to them
+  carousel of this week's trending top 10 with the "Hot list" chart beside it, and "Creators",
+  the most downloaded creators. It is two requests (`tones/trending`, `users?sort=downloads`),
+  kept together for an hour in memory and localStorage (`guitarfx.tone3000Discover.v1`) and
+  fetched again only when stale or on Refresh/Retry; an answer with a failed part is shown but
+  not kept. The carousel advances every 8 seconds, paused on hover or keyboard focus and stopped
+  under reduced motion. A creator opens Search limited to them
   (`creators=<username>`, categories hidden, a "Tones by" chip clears it); the creator is part of
   the cached request's key. Typing a search on Discover moves to Search. The last search is
   restored behind Discover, so Search shows it again from the cache.

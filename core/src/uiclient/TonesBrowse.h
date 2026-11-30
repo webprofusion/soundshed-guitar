@@ -161,57 +161,40 @@ enum class Tone3000Mode
     Favourites
 };
 
-/// What Discover shows: this week's trending top 10, the most downloaded creators, and the
-/// trending tones of one other kind of gear for "Something different".
+/// What Discover shows: this week's trending top 10 and the most downloaded creators.
 struct Tone3000DiscoverData
 {
     std::vector<tone3000::Tone> trending; // best first, without the tones the app cannot load
     std::vector<tone3000::User> creators; // empty when that request failed (creatorsFailed)
     bool creatorsFailed = false;
-    std::string suggestionGear; // e.g. "cab"
-    std::vector<tone3000::Tone> suggestions;
     std::chrono::system_clock::time_point fetchedAt;
 };
 
-/// Discover's three answers, each nullopt when its request failed.
+/// Discover's two answers, each nullopt when its request failed.
 struct Tone3000DiscoverAnswers
 {
-    std::optional<std::vector<tone3000::Tone>> trending, suggestions;
+    std::optional<std::vector<tone3000::Tone>> trending;
     std::optional<std::vector<tone3000::User>> creators;
 
     /// Whether every request was answered: only then is it kept for the hour, so the next look
     /// asks again for what failed.
     [[nodiscard]] bool Complete() const
     {
-        return trending && suggestions && creators;
+        return trending && creators;
     }
 };
 
-/// What Discover shows from its answers: the loadable trending tones cut to ten, the loadable
-/// suggestions, and the creators with a username.
+/// What Discover shows from its answers: the loadable trending tones cut to ten, and the creators
+/// with a username.
 [[nodiscard]] Tone3000DiscoverData BuildTone3000Discover(const Tone3000DiscoverAnswers& answers,
-                                                         const std::string& suggestionGear,
                                                          std::chrono::system_clock::time_point now);
-
-/// The kinds of gear "Something different" rotates through, one a day.
-[[nodiscard]] const std::vector<std::string>& Tone3000SuggestionGears();
-/// Today's gear (by the UTC day of the year), so the card changes daily without a timer.
-[[nodiscard]] std::string PickTone3000SuggestionGear(std::chrono::system_clock::time_point now);
 
 /// The app loads NAM models and IRs; a tone of neither (AIDA-X) is left out.
 [[nodiscard]] bool IsLoadableTone3000Tone(const tone3000::Tone& tone);
 [[nodiscard]] bool IsTone3000IrTone(const tone3000::Tone& tone);
 
-/// Suggestions to offer: those not in the library first (in trending order), then the rest; a
-/// tone in `exclude` (the trending top 10, which the hero has already) is left out.
-[[nodiscard]] std::vector<tone3000::Tone> OrderTone3000Suggestions(
-    const std::vector<tone3000::Tone>& suggestions, const std::function<bool(const tone3000::Tone&)>& isInLibrary,
-    const std::vector<tone3000::Tone>& exclude);
-
 /// "Full rig", "Preamp", "Cab IR"; another gear capitalised; "Tone" for none.
 [[nodiscard]] std::string DescribeTone3000Gear(const std::string& gear);
-/// The suggestion card's plural: "cab IRs", "preamps", "pedals".
-[[nodiscard]] std::string DescribeTone3000GearPlural(const std::string& gear);
 /// What a tone holds: "3 IRs", "1 model · A2", "12 models · A1".
 [[nodiscard]] std::string DescribeTone3000Contents(const tone3000::Tone& tone);
 

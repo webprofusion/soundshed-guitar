@@ -1,15 +1,15 @@
 // Tones > Tone 3000 > Discover, as the web UI's tone3000Discover.ts with tone3000-discover.css and
 // tone3000-discover-sections.css: this week's trending top 10 as a hero carousel with the hot list
-// beside it (under it in a narrower window), "Something different" from one other kind of gear,
-// and the most downloaded creators, who open Search kept to their tones.
+// beside it (under it in a narrower window), and the most downloaded creators, who open Search kept
+// to their tones.
 //
-// The three requests go out together, and an answer to all three is kept for the hour
+// The two requests go out together, and an answer to both is kept for the hour
 // (uiclient/TonesBrowse.h), so coming back to Discover sends nothing until it goes stale.
 //
 // The carousel moves on every 8 seconds, held while the pointer is on it or the keyboard is in it,
-// and not at all with reduced motion. Its clock is a feed on the progress bar along its foot
-// (mLive), and the hero, the Import under it and the hot list are bound to the slide showing, so a
-// slide changing redraws them without rebuilding the page.
+// and not at all with reduced motion. Its clock is a feed on the hero (mLive), and the hero, the
+// Import under it and the hot list are bound to the slide showing, so a slide changing redraws
+// them without rebuilding the page.
 
 #include "ui/shell/Shell.h"
 
@@ -459,80 +459,15 @@ class HeroView final : public Pressable
     int mHoverRegion = kNone, mPressed = kNone;
 };
 
-/// The carousel's clock along the hero's foot (.t3k-hero-progress): how much of the slide's 8
-/// seconds has run.
-class HeroProgress final : public el::element, public Drawn
+/// A card's face drawn behind what lies on it (.t3k-chart, a skeleton).
+Ptr CardBackground(const Theme& theme)
 {
-  public:
-    explicit HeroProgress(const Theme& theme) : mTheme(theme)
-    {
-    }
-
-    /// True when it moved far enough to redraw.
-    bool Set(float fraction)
-    {
-        fraction = std::clamp(fraction, 0.0f, 1.0f);
-
-        if (std::abs(fraction - mFraction) < 0.002f && (fraction > 0.0f || mFraction == 0.0f))
-        {
-            return false;
-        }
-
-        mFraction = fraction;
-        return true;
-    }
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{0.0f, 3.0f}, {el::full_extent, 3.0f}};
-    }
-
-    el::element* hit_test(const el::context&, el::point, bool, bool) override
-    {
-        return nullptr;
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        auto state = cnv.new_state();
-        // Kept inside the hero's rounded corners.
-        cnv.begin_path();
-        cnv.add_round_rect(el::rect{b.left, b.bottom - 2.0f * t3k::kRadius2xl, b.right, b.bottom}, t3k::kRadius2xl);
-        cnv.clip();
-        cnv.fill_style(t3k::HeroInk().opacity(0.1f));
-        cnv.fill_rect(b);
-        cnv.fill_style(mTheme.Accent());
-        cnv.fill_rect(el::rect{b.left, b.top, b.left + b.width() * mFraction, b.bottom});
-    }
-
-  private:
-    const Theme& mTheme;
-    float mFraction = 0.0f;
-};
-
-/// A card's face drawn behind what lies on it (.t3k-chart, .t3k-suggest, a skeleton).
-Ptr CardBackground(const Theme& theme, bool suggestion = false)
-{
-    return std::make_shared<t3k::Painted>(0.0f, 0.0f, [&theme, suggestion](const el::context& ctx) {
+    return std::make_shared<t3k::Painted>(0.0f, 0.0f, [&theme](const el::context& ctx) {
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds.inset(0.5f, 0.5f);
         cnv.fill_style(theme.Card());
         cnv.fill_round_rect(b, t3k::kRadius2xl);
-
-        if (suggestion)
-        {
-            artist::canvas::linear_gradient wash{b.top_left(), el::point{b.right, b.top + b.height() * 0.18f}};
-            wash.add_color_stop(0.0f, theme.Accent().opacity(0.3f));
-            wash.add_color_stop(0.55f, theme.Accent().opacity(0.1f));
-            wash.add_color_stop(1.0f, theme.Accent().opacity(0.0f));
-            cnv.fill_style(wash);
-            cnv.fill_round_rect(b, t3k::kRadius2xl);
-        }
-
-        cnv.stroke_style(suggestion ? theme.Accent().opacity(0.4f) : theme.Border());
+        cnv.stroke_style(theme.Border());
         cnv.line_width(1.0f);
         cnv.stroke_round_rect(b, t3k::kRadius2xl);
     });
@@ -592,7 +527,6 @@ void Shell::LoadTone3000Discover(bool refresh)
         {
             d.data = d.cached;
             d.hero = 0;
-            d.suggestion = 0;
             d.elapsed = 0.0;
         }
 
@@ -616,18 +550,17 @@ void Shell::LoadTone3000Discover(bool refresh)
     d.loading = true;
     Mark(kPage);
 
-    // The three answers, each nullopt until it comes (or for good, when it fails); the last in
+    // The two answers, each nullopt until it comes (or for good, when it fails); the last in
     // shows them.
     struct Pending
     {
         Tone3000DiscoverAnswers answers;
         std::string trendingError;
-        int left = 3;
+        int left = 2;
     };
 
     auto pending = std::make_shared<Pending>();
-    const auto gear = PickTone3000SuggestionGear(now);
-    auto finish = [this, alive = std::weak_ptr<bool>(mAlive), state = std::weak_ptr(mT3), sequence, pending, gear] {
+    auto finish = [this, alive = std::weak_ptr<bool>(mAlive), state = std::weak_ptr(mT3), sequence, pending] {
         if (--pending->left > 0)
         {
             return;
@@ -645,7 +578,7 @@ void Shell::LoadTone3000Discover(bool refresh)
         view.loading = false;
         ++browse->version;
 
-        if (!answers.trending && !answers.creators && !answers.suggestions)
+        if (!answers.trending && !answers.creators)
         {
             // What was shown stays; with nothing shown, why.
             if (!view.data)
@@ -655,7 +588,7 @@ void Shell::LoadTone3000Discover(bool refresh)
         }
         else
         {
-            auto next = guitarfx::uiclient::BuildTone3000Discover(answers, gear, std::chrono::system_clock::now());
+            auto next = guitarfx::uiclient::BuildTone3000Discover(answers, std::chrono::system_clock::now());
 
             // A partial answer is shown but not kept, so the next look asks again for what failed.
             if (answers.Complete())
@@ -665,7 +598,6 @@ void Shell::LoadTone3000Discover(bool refresh)
 
             view.data = std::move(next);
             view.hero = 0;
-            view.suggestion = 0;
             view.elapsed = 0.0;
         }
 
@@ -689,14 +621,6 @@ void Shell::LoadTone3000Discover(bool refresh)
         if (error.empty())
         {
             pending->answers.creators = users;
-        }
-
-        finish();
-    });
-    service.Tone3000Trending(gear, [pending, finish](const t3::Page<t3::Tone>& page, const std::string& error) {
-        if (error.empty())
-        {
-            pending->answers.suggestions = page.items;
         }
 
         finish();
@@ -789,7 +713,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                               Row({heroBox, HGap(14),
                                    FixedWidth(std::max(250.0f, (width - 14.0f) / 2.85f), CardBackground(mTheme))}))
                 : Col({FixedHeight(heroHeight, heroBox), VGap(14), FixedHeight(130, CardBackground(mTheme))});
-        return scrolled(Col({top, VGap(16), FixedHeight(130, CardBackground(mTheme, true))}));
+        return scrolled(top);
     }
 
     const auto& data = *d.data;
@@ -890,14 +814,13 @@ Ptr Shell::BuildTone3000Discover(float width)
                 }
             });
 
-        auto progress = std::make_shared<HeroProgress>(mTheme);
-        mLive.Feed(progress, [view, heroWeak = std::weak_ptr(hero), detailsWeak = std::weak_ptr(details),
-                              importWeak = std::weak_ptr(import), still = ReducedMotion()](HeroProgress& bar) {
+        mLive.Feed(hero, [view, detailsWeak = std::weak_ptr(details), importWeak = std::weak_ptr(import),
+                          still = ReducedMotion()](HeroView& h) {
             const auto v = view.lock();
 
             if (!v || !v->data || v->data->trending.size() < 2)
             {
-                return bar.Set(0.0f);
+                return false;
             }
 
             const double now = UiSession::Now();
@@ -906,18 +829,17 @@ Ptr Shell::BuildTone3000Discover(float width)
 
             if (still)
             {
-                return bar.Set(0.0f);
+                return false;
             }
 
             // Held while the pointer is on the hero or its buttons, or the keyboard is in it.
-            const auto h = heroWeak.lock();
             const auto details = detailsWeak.lock();
             const auto import = importWeak.lock();
             const bool keyboard =
                 Focusable::FocusVisible() &&
-                ((h && h->HasFocus()) || (details && details->HasFocus()) || (import && import->HasFocus()));
+                (h.HasFocus() || (details && details->HasFocus()) || (import && import->HasFocus()));
             const bool held =
-                keyboard || (h && h->Hovered()) || (details && details->Hovered()) || (import && import->Hovered());
+                keyboard || h.Hovered() || (details && details->Hovered()) || (import && import->Hovered());
 
             if (!held)
             {
@@ -929,15 +851,14 @@ Ptr Shell::BuildTone3000Discover(float width)
                 SelectSlide(*v, v->hero + 1);
             }
 
-            return bar.Set(static_cast<float>(v->elapsed / kSlideSeconds));
+            return false;
         });
 
         const float actionsTop = layout.ActionsTop(heroHeight);
         auto actions = Col({FixedHeight(actionsTop, std::make_shared<NoHit>()),
                             FixedHeight(34, Row({HGap(layout.padX), FixedWidth(details->Width(), details), HGap(10),
                                                  FixedWidth(import->Width(), import), std::make_shared<NoHit>()})),
-                            FixedHeight(heroHeight - actionsTop - 34.0f - 3.0f, std::make_shared<NoHit>()),
-                            FixedHeight(3, progress)});
+                            FixedHeight(heroHeight - actionsTop - 34.0f, std::make_shared<NoHit>())});
         Ptr heroElement = FixedHeight(heroHeight, Over(actions, hero));
 
         // The hot list (.t3k-chart): a row per tone, the slide showing marked; a row shows its slide.
@@ -1054,114 +975,6 @@ Ptr Shell::BuildTone3000Discover(float width)
             sections.push_back(VGap(14));
             sections.push_back(FixedHeight(chartHeight, chart));
         }
-    }
-
-    // ── Something different (.t3k-suggest) ──
-    const auto suggestions = OrderTone3000Suggestions(
-        data.suggestions,
-        [this](const t3::Tone& tone) {
-            return Tone3000ToneImportStatus(mState, tone).kind != Tone3000ImportStatus::Kind::None;
-        },
-        data.trending);
-
-    if (!suggestions.empty())
-    {
-        const auto& tone = suggestions[static_cast<std::size_t>(d.suggestion) % suggestions.size()];
-        const bool inLibrary = Tone3000ToneImportStatus(mState, tone).kind != Tone3000ImportStatus::Kind::None;
-        const float artWidth = narrow ? 88.0f : 180.0f;
-        const float artHeight = narrow ? 88.0f : 108.0f;
-        auto art = std::make_shared<t3k::Painted>(artWidth, artHeight, [this, tone](const el::context& ctx) {
-            t3k::DrawPicture(ctx.canvas, mTheme, ctx.bounds, 8.0f, RemoteImage(tone.imageUrl),
-                             Tone3000Initials(tone.title), 28.0f);
-        });
-
-        auto details = std::make_shared<t3k::PillButton>(mTheme, "Details", t3k::PillLook::Outline, false, 150.0f);
-        details->onClick = [this, tone] { OpenTone3000TonePage(tone); };
-        auto another =
-            std::make_shared<t3k::PillButton>(mTheme, "\xE2\x86\xBB Another idea", t3k::PillLook::Ghost, false, 150.0f);
-        another->Disabled(suggestions.size() < 2);
-        another->onClick = [this] {
-            if (mT3)
-            {
-                ++mT3->discover.suggestion;
-                ++mT3->version;
-                Mark(kPage);
-            }
-        };
-
-        // The body: its eyebrow, title, "by <creator> · gear · contents" and a note.
-        const float actionsWidth = narrow ? 0.0f : 150.0f + 18.0f;
-        const float bodyWidth = width - 14.0f - (narrow ? 12.0f : 22.0f) - artWidth - 18.0f - actionsWidth;
-        const auto titleFont = Font(Weight::Title).size(20.0f);
-        const int titleLines = MeasureTextWidth(TitleOf(tone), titleFont) > bodyWidth ? 2 : 1;
-        auto eyebrow = std::make_shared<t3k::Painted>(
-            0.0f, 14.0f, [this, plural = DescribeTone3000GearPlural(data.suggestionGear)](const el::context& ctx) {
-                FillTrackedText(ctx.canvas,
-                                Ellipsize(ctx.canvas, Upper("Something different \xC2\xB7 popular " + plural),
-                                          Font(Weight::Title).size(10.0f), ctx.bounds.width()),
-                                Font(Weight::Title).size(10.0f), mTheme.Accent(), ctx.bounds, HAlign::Left, 0.14f);
-            });
-        auto title = std::make_shared<t3k::Painted>(
-            0.0f, static_cast<float>(titleLines) * 24.0f, [this, tone, titleFont](const el::context& ctx) {
-                float y = ctx.bounds.top;
-
-                for (const auto& line : WrapLines(ctx.canvas, TitleOf(tone), titleFont, ctx.bounds.width(), 2))
-                {
-                    FillText(ctx.canvas, line, titleFont, mTheme.Text(),
-                             el::rect{ctx.bounds.left, y, ctx.bounds.right, y + 24.0f}, HAlign::Left);
-                    y += 24.0f;
-                }
-            });
-        auto by = std::make_shared<Text>(mTheme, "by ", 12.0f);
-        by->Colour(mTheme.TextSecondary()).Fixed(true);
-        auto creator = std::make_shared<t3k::TextLink>(mTheme, Tone3000CreatorLabel(tone), 12.0f, mTheme.Text());
-        creator->MaxWidth(std::max(40.0f, bodyWidth * 0.5f));
-        creator->Disabled(Tone3000CreatorUsername(tone).empty());
-        creator->onClick = [browseCreator, tone] { browseCreator(tone); };
-        auto rest = std::make_shared<Text>(
-            mTheme, " \xC2\xB7 " + DescribeTone3000Gear(tone.gear) + " \xC2\xB7 " + DescribeTone3000Contents(tone),
-            12.0f);
-        rest->Colour(mTheme.TextSecondary());
-        const auto loved = tone.favorites > 0 ? std::string(kHeart) + " " + t3k::Count(tone.favorites) + " favourites"
-                                              : std::string("Fresh on Tone3000");
-        auto body = Col(
-            {FixedHeight(14, eyebrow), VGap(5), FixedHeight(static_cast<float>(titleLines) * 24.0f, title), VGap(5),
-             FixedHeight(
-                 18, Row({Middle(by),
-                          FixedWidth(std::min(creator->Width(), std::max(40.0f, bodyWidth * 0.5f)), Middle(creator)),
-                          Middle(rest)})),
-             VGap(5),
-             Line(mTheme, loved + " \xC2\xB7 " + (inLibrary ? "you have this one" : "new to your library"), 11.0f,
-                  Weight::Regular, mTheme.TextMuted(), 14.0f)});
-        const float bodyHeight = 14.0f + 5.0f + static_cast<float>(titleLines) * 24.0f + 5.0f + 18.0f + 5.0f + 14.0f;
-        Ptr card;
-
-        if (narrow)
-        {
-            const float top = std::max(artHeight, bodyHeight);
-            const float half = (width - 24.0f - 8.0f) * 0.5f;
-            const float height = 12.0f + top + 18.0f + 34.0f + 12.0f;
-            card = FixedHeight(
-                height,
-                Over(Pad(12, 12, 12, 12,
-                         Col({FixedHeight(top, Row({FixedWidth(artWidth, Middle(art)), HGap(18), Middle(body)})),
-                              VGap(18),
-                              FixedHeight(34, Row({FixedWidth(half, details), HGap(8), FixedWidth(half, another)}))})),
-                     CardBackground(mTheme, true)));
-        }
-        else
-        {
-            const float height = std::max(130.0f, std::max(artHeight, std::max(bodyHeight, 76.0f)) + 28.0f);
-            card =
-                FixedHeight(height, Over(Pad(14, 14, 22, 14,
-                                             Row({FixedWidth(artWidth, Middle(art)), HGap(18), Middle(body), HGap(18),
-                                                  FixedWidth(150, Middle(Col({FixedHeight(34, details), VGap(8),
-                                                                              FixedHeight(34, another)})))})),
-                                         CardBackground(mTheme, true)));
-        }
-
-        sections.push_back(VGap(16));
-        sections.push_back(card);
     }
 
     // ── Creators (.t3k-creators) ──
