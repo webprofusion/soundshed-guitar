@@ -259,6 +259,11 @@ merging, and verification of both saved data and the audio path.
   logs go to `juce/builds/validation/`. CI runs it in `build-windows.yml` (x64 legs)
   and `build-macos.yml`. Each pluginval test may take up to 10 minutes; change that with
   `--timeout-ms` or `SSG_PLUGINVAL_TIMEOUT_MS`.
+- **Plugin memory with the editor closed:** `node tools/plugin-memory/plugin-memory.mjs`
+  loads the Release CLAP in a headless host on a fresh profile. It never opens the editor. It runs
+  real-time audio through each instance and prints private bytes, threads and CPU at each stage
+  (load, init, activate, processing, destroy). Options and how to read the output:
+  `tools/plugin-memory/README.md`.
 - **Did the sound change between versions?** `node tools/audio-ab/audio-ab.mjs <base> [<target>]`
   (target defaults to the working tree, so `... HEAD` shows what uncommitted changes do and
   `... 1.5.0` compares against the public release). It builds `core/tests/AudioSnapshot` in
