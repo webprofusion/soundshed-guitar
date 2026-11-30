@@ -28,6 +28,7 @@
 #include "dsp/effects/AmbientReverbEffect.h"
 #include "dsp/effects/ReverbEffect.h"
 #include "dsp/effects/SpringReverbEffect.h"
+#include "dsp/reverb/PlateReverbEffect.h"
 #include "dsp/reverb/VerbalEffect.h"
 
 namespace
@@ -69,7 +70,8 @@ struct Reverb
 constexpr Reverb kReverbs[] = {
     {"Room", guitarfx::EffectGuids::kReverbRoom},         {"Chamber", guitarfx::EffectGuids::kReverbChamber},
     {"Advanced", guitarfx::EffectGuids::kReverbAdvanced}, {"Spring", guitarfx::EffectGuids::kReverbSpring},
-    {"Ambient", guitarfx::EffectGuids::kReverbAmbient},   {"Verbal", guitarfx::EffectGuids::kReverbVerbal}};
+    {"Ambient", guitarfx::EffectGuids::kReverbAmbient},   {"Plate", guitarfx::EffectGuids::kReverbPlate},
+    {"Verbal", guitarfx::EffectGuids::kReverbVerbal}};
 
 // Output is the player's level, so presets leave it alone.
 bool PresetSets(const std::string& id)
@@ -408,6 +410,7 @@ int main()
     guitarfx::RegisterReverbEffect();
     guitarfx::RegisterSpringReverbEffect();
     guitarfx::RegisterAmbientReverbEffect();
+    guitarfx::RegisterPlateReverbEffect();
     guitarfx::RegisterVerbalEffect();
 
     for (const auto& reverb : kReverbs)
@@ -421,9 +424,10 @@ int main()
 
     for (const auto& reverb : kReverbs)
     {
-        // Spring, Ambient and Verbal are their own effects, with no Mix-zero shortcut.
+        // Spring, Ambient, Plate and Verbal are their own effects, with no Mix-zero shortcut.
         if (std::string(reverb.type) != guitarfx::EffectGuids::kReverbSpring &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbAmbient &&
+            std::string(reverb.type) != guitarfx::EffectGuids::kReverbPlate &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbVerbal)
         {
             TestMixUpFromZeroStartsClean(reverb);

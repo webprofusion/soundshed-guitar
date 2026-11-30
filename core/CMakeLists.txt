@@ -782,6 +782,7 @@ set(GUITARFX_CORE_SOURCES
     src/dsp/reverb/VerbalVoicings.h
     src/dsp/reverb/VerbalPresets.h
     src/dsp/reverb/VerbalEffect.h
+    src/dsp/reverb/PlateReverbEffect.h
     src/dsp/effects/CompressorEffect.h
     src/dsp/effects/LimiterEffect.h
     src/dsp/effects/OptimizedNAMAmpEffect.h

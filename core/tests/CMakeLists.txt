@@ -52,6 +52,7 @@ set(TEST_SOURCES
     GuitarToMidiPolyphonicTests.cpp
     HarmonizerEffectTests.cpp
     ParamGlideTests.cpp
+    PlateReverbTests.cpp
     SplitterRoutingTests.cpp
     StartupPresetDeferralTests.cpp
     PresetRetirementTests.cpp

@@ -83,6 +83,7 @@ All UUID constants are defined in `core/src/dsp/EffectGuids.h`. The table below 
 | `kReverbAdvanced` | `92558944-f0da-4d97-ab75-bed8b63abc31` | `reverb_advanced` |
 | `kReverbIr` | `497d3c9d-ed6b-4c71-8e6d-0f9d61564dbc` | `reverb_ir` |
 | `kReverbAmbient` | `b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc` | `reverb_ambient` |
+| `kReverbPlate` | `7f26f70f-ba8f-4810-b68f-40d0f83bd389` | `reverb_plate` |
 | `kReverbVerbal` | `db5be015-42c7-4bc2-a890-cad6478a6c93` | `reverb_verbal` |
 | `kChorus` | `decdd132-029a-46a5-a362-edcde007a450` | `chorus` |
 | `kFlanger` | `1a3f3793-7e80-4e3d-ab7b-3ce3ce032fe7` | `flanger` |
@@ -1443,6 +1444,7 @@ Room, chamber, and advanced reverb share a common algorithmic engine. Spring and
 - `reverb_spring`
 - `reverb_advanced`
 - `reverb_ambient`
+- `reverb_plate` (dedicated studio plate on `FdnTank`, below)
 - `reverb_verbal` (twelve machines on its own engine, below)
 
 Each effect exposes the controls most relevant to that style rather than sharing one universal surface.
@@ -1597,6 +1599,25 @@ from there at the Decay setting. Map it to a footswitch.
 
 Factory presets: Wide Bloom (default), Tight Ambience, Lead Halo, Dark Swell, Cloud, Infinite Wash,
 Shimmer (an octave up), Fifth Halo and Deep Shimmer (an octave down, an organ-like swell).
+
+#### Plate Reverb (`reverb_plate`)
+
+Dedicated studio plate reverb (`core/src/dsp/reverb/PlateReverbEffect.h`): 6-stage stereo input allpass diffuser, 4-stage bending-wave dispersion (high frequencies lead lows), 16-line coprime Hadamard `FdnTank` with calibrated RT60, damper-pad high-frequency roll-off, and optional preamp drive into the plate coil (~0.3 MB at 48 kHz).
+
+| Parameter | Range | Default | Unit |
+|-----------|-------|---------|------|
+| `model` | Steel 140 / Gold Foil / Vintage Tube / Bright Modern | Steel 140 | — |
+| `decay` | 0.2–12.0, log taper | 2.4 | s |
+| `preDelay` | 0.0–200.0 | 8.0 | ms |
+| `damping` | 0.0–1.0 | 0.38 | — |
+| `lowCut` | 20–1000, log taper | 140 | Hz |
+| `mod` | 0.0–1.0 | 0.28 | — |
+| `drive` | 0.0–1.0 | 0.0 | — |
+| `mix` | 0.0–1.0 | 0.28 | — |
+| `width` (Advanced) | 0.0–1.25 | 1.0 | — |
+| `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
+
+Factory presets: Studio Plate (default), Gold Foil, Vintage Tube, Bright Modern, Short Plate, Lead Plate, Huge Plate.
 
 #### Verbal (`reverb_verbal`)
 

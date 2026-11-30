@@ -136,6 +136,10 @@
       "guid": "b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc",
       "aliases": ["reverb_ambient"]
     },
+    "kReverbPlate": {
+      "guid": "7f26f70f-ba8f-4810-b68f-40d0f83bd389",
+      "aliases": ["reverb_plate"]
+    },
     "kReverbVerbal": {
       "guid": "db5be015-42c7-4bc2-a890-cad6478a6c93",
       "aliases": ["reverb_verbal"]
