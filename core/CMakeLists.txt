@@ -341,9 +341,10 @@ endif()
 if(NOT TARGET guitarfx_minimp3)
     include(FetchContent)
     FetchContent_Declare(guitarfx_minimp3_src
-        # Pinned to master as of 2026-07-27.
+        # Pinned to master as of 2026-11-22: security fixes for uninitialized reads in
+        # ist_pos and qmf_state, and the allocator macros moved to minimp3_ex.h.
         GIT_REPOSITORY https://github.com/lieff/minimp3.git
-        GIT_TAG ea99364f61c14656440e8d77e9c233ccf3124633)
+        GIT_TAG 48e3a085f0e1a99446b34614e1e7f17f09dc2e82)
 
     if(POLICY CMP0169)
         cmake_policy(PUSH)
@@ -384,14 +385,14 @@ if(GUITARFX_CORE_ENABLE_WASM_EFFECTS AND NOT TARGET guitarfx_wasmtime)
     # Wasmtime runs modules shared by other people, so stay on a supported line: 48 is the LTS
     # (security fixes until 2028-08). Bumping the version means new hashes below; GitHub lists
     # each asset's SHA-256: gh api repos/bytecodealliance/wasmtime/releases/tags/v<ver>
-    set(GUITARFX_WASMTIME_VERSION "48.0.8")
-    set(_guitarfx_wasmtime_sha256_x86_64-windows "31c2d97399b2555c06233a5fe0d2ba7373d020dae584107b1e3f459dd1756c42")
-    set(_guitarfx_wasmtime_sha256_aarch64-windows "2dd5ec2f86b9d50da93e4f29985472c0520ee3545e5ab9e8771430f39011c269")
-    set(_guitarfx_wasmtime_sha256_i686-windows "3ebdad8029d60db09fde17735e1e732e2168274302f582a279a11904ab1a2a3c")
-    set(_guitarfx_wasmtime_sha256_x86_64-macos "07dc84f84debc1cca9f79c5b75200799296bb53d83f2e9d0e8dc83fe05245a63")
-    set(_guitarfx_wasmtime_sha256_aarch64-macos "2c7c4e75ca41f505867ef7c836c942c6b1190f708939753d10d1927585eaed59")
-    set(_guitarfx_wasmtime_sha256_x86_64-linux "6cd2e5a976d68932afb546c2d14d89ba9e5578127a9716a13500dde40fc1e0e6")
-    set(_guitarfx_wasmtime_sha256_aarch64-linux "3bb7d77fcbf0da214b7d56fc1f244e77b6dbb51b740c63ff7cbd8ece398308dc")
+    set(GUITARFX_WASMTIME_VERSION "48.0.10")
+    set(_guitarfx_wasmtime_sha256_x86_64-windows "2c5cd1a231c0b6aee80ecc700d68946bca4afaa09b728f6f8c43db64207ae682")
+    set(_guitarfx_wasmtime_sha256_aarch64-windows "accd2024f30de754cdd2fddd24bbad0eba502d6e85eb8100a56f19e9cfaefc24")
+    set(_guitarfx_wasmtime_sha256_i686-windows "a918b1efdd7913ef1164de40ade3d5389f93e8f552e6d694876b200fa964513b")
+    set(_guitarfx_wasmtime_sha256_x86_64-macos "3bd16df4a8beedb510e8b92a9a3063da8b4187a6ebbc4f363b25397d436ef232")
+    set(_guitarfx_wasmtime_sha256_aarch64-macos "868e59b586157b2497d5cd3004a588dde85c8542b4ff2366acc069a7da5d6927")
+    set(_guitarfx_wasmtime_sha256_x86_64-linux "5fc9a0b8c825ae7e2730f41f6260ec38556236f28bcd34fbb9b76e15c9f56e27")
+    set(_guitarfx_wasmtime_sha256_aarch64-linux "7be1929dd01708212668696cf55b224b4c82bd562bc231596122563e2eb32a3d")
 
     # Wasmtime publishes one C API bundle per architecture. A universal macOS build
     # (CMAKE_OSX_ARCHITECTURES "arm64;x86_64", as the released app is) takes both and joins

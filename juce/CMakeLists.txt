@@ -137,7 +137,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../core/cmake/GuitarfxSimdLevel.cmake")
 CPMAddPackage(
     NAME nlohmann_json
     GITHUB_REPOSITORY nlohmann/json
-    VERSION 3.11.3
+    VERSION 3.12.0
 )
 
 if (WIN32)
@@ -337,7 +337,7 @@ set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedd
 
 # JUCE is setup in the /JUCE folder and this build enforces a pinned JUCE version.
 # If your checkout drifts, configure will fail with an actionable message.
-set(GUITARFX_REQUIRED_JUCE_VERSION "9.0.5")
+set(GUITARFX_REQUIRED_JUCE_VERSION "9.0.6")
 set(_guitarfx_juce_core_header "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/modules/juce_core/juce_core.h")
 if(NOT EXISTS "${_guitarfx_juce_core_header}")
     message(FATAL_ERROR "Missing JUCE checkout at ${_guitarfx_juce_core_header}. Ensure JUCE is available in juce/JUCE.")
