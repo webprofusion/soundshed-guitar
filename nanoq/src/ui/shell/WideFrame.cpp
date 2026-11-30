@@ -11,6 +11,7 @@
 #include "ui/widgets/DragScroll.h"
 #include "ui/widgets/ControlSkin.h"
 
+#include "uiclient/Automation.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/PresetBrowse.h"
 
@@ -409,9 +410,21 @@ Ptr Shell::BuildHeader()
     auto prev = std::make_shared<IconButton>(mTheme, mIcons, "ui-prev", IconButton::Look::Soft);
     prev->Size(28, 28).IconSize(20);
     prev->onClick = [this] { StepPresetWithConfirm(-1); };
+    prev->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.previous"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
     auto next = std::make_shared<IconButton>(mTheme, mIcons, "ui-next", IconButton::Look::Soft);
     next->Size(28, 28).IconSize(20);
     next->onClick = [this] { StepPresetWithConfirm(1); };
+    next->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.next"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
 
     auto pill = std::make_shared<PresetPill>(mTheme, mIcons, PresetTitle(mState), favourite, dirty);
     pill->Height(36).Badge(summary != nullptr ? SourceLabel(summary->source) : std::string());

@@ -16,6 +16,7 @@ export function buildTargetOptions(registry: AutomationRegistryEntry[]): Automat
     let group = "Other";
     if (e.address.startsWith("global.")) group = "Global";
     else if (e.address.startsWith("setlist.")) group = "Setlist";
+    else if (e.address.startsWith("preset.")) group = "Presets";
     opts.push({ address: e.address, label: e.label, group });
   }
 

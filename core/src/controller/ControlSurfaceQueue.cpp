@@ -60,6 +60,11 @@ void ControlSurfaceQueue::RequestScene(int index)
     Park(Request::Kind::Scene, index, false);
 }
 
+void ControlSurfaceQueue::AddPresetDelta(int delta)
+{
+    Park(Request::Kind::PresetDelta, delta, true);
+}
+
 void ControlSurfaceQueue::Park(Request::Kind kind, int value, bool accumulate)
 {
     std::lock_guard<std::mutex> lock(mPendingMutex);

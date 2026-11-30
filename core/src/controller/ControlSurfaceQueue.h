@@ -45,13 +45,14 @@ class ControlSurfaceQueue
             SetlistBankDelta,  ///< value: how many banks to move, up or down
             SetlistBankSelect, ///< value: the bank number to select
             Scene,             ///< value: the scene of the active preset to switch to
+            PresetDelta,       ///< value: how many presets to step, next (+) or previous (-)
         };
 
         Kind kind = Kind::SetlistPreset;
         int value = 0;
     };
 
-    static constexpr std::size_t kRequestKinds = 4;
+    static constexpr std::size_t kRequestKinds = 5;
 
     /// Deferred requests, oldest first: at most one of each kind, at the place it was last
     /// asked for. A bank delta accumulates; every other kind keeps only its newest value.
@@ -83,6 +84,9 @@ class ControlSurfaceQueue
     void AddSetlistBankDelta(int delta);
     void RequestSetlistBankSelect(int bankNumber);
     void RequestScene(int index);
+    /// Accumulates rather than replaces: two next-preset presses before the
+    /// queue is drained step two presets, not one.
+    void AddPresetDelta(int delta);
 
     /// Message thread: takes everything parked, clearing it.
     [[nodiscard]] PendingRequests TakePending();

@@ -50,6 +50,8 @@ constexpr int kSceneTwoCc = 21;
 constexpr int kSetlistTwoCc = 22;
 constexpr int kBankUpCc = 23;
 constexpr int kBankDownCc = 24;
+constexpr int kNextPresetCc = 27;
+constexpr int kPrevPresetCc = 28;
 // An expression pedal on the gain node, and a footswitch bypassing it.
 constexpr int kGainCc = 25;
 constexpr int kGainBypassCc = 26;
@@ -226,6 +228,8 @@ bool Run(const fs::path& sandbox)
     MapFootswitch(controller, "default.setlistPreset2", kSetlistTwoCc);
     MapFootswitch(controller, "default.bankUp", kBankUpCc);
     MapFootswitch(controller, "default.bankDown", kBankDownCc);
+    MapFootswitch(controller, "default.nextPreset", kNextPresetCc);
+    MapFootswitch(controller, "default.previousPreset", kPrevPresetCc);
 
     bool passed = Check(ActivePresetId(controller) == kPresetA && controller.GetActiveSceneIndex() == 0 &&
                             controller.GetSetlistBankNumber() == 1,
@@ -322,6 +326,30 @@ bool Run(const fs::path& sandbox)
     PressFootswitch(controller, kBankDownCc);
     controller.OnIdle();
     passed = Check(controller.GetSetlistBankNumber() == 1, "OnIdle still drains them") && passed;
+
+    // MIDI Next / Previous preset stepping (with wrap-around and folder scope).
+    Send(controller, {{"type", "savePresetFolders"},
+                      {"folders", nlohmann::json::array({{{"id", "test-folder"},
+                                                          {"name", "Test"},
+                                                          {"presetIds", nlohmann::json::array({kPresetA, kPresetB})}}})},
+                      {"activeFolderId", "test-folder"}});
+    PressFootswitch(controller, kNextPresetCc);
+    host.Pump();
+    passed = Check(ActivePresetId(controller) == kPresetA, "MIDI next preset: parked") && passed;
+    Drain(controller);
+    passed = Check(ActivePresetId(controller) == kPresetB,
+                   "MIDI next preset: steps A -> B (" + ActivePresetId(controller) + ")") &&
+             passed;
+    PressFootswitch(controller, kNextPresetCc);
+    Drain(controller);
+    passed = Check(ActivePresetId(controller) == kPresetA,
+                   "MIDI next preset: wraps B -> A (" + ActivePresetId(controller) + ")") &&
+             passed;
+    PressFootswitch(controller, kPrevPresetCc);
+    Drain(controller);
+    passed = Check(ActivePresetId(controller) == kPresetB,
+                   "MIDI previous preset: wraps A -> B (" + ActivePresetId(controller) + ")") &&
+             passed;
 
     return passed;
 }

@@ -1171,6 +1171,7 @@ class PluginController
     void SetlistBankChangeDirect(int delta);
     void SelectSetlistBankDirect(int bankNumber);
     void SelectSceneByIndexDirect(int index);
+    void StepPresetDirect(int delta);
 
     // ── State ──────────────────────────────────────────────────────
     IPluginHost& mHost;

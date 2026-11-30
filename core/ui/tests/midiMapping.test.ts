@@ -33,6 +33,8 @@ const REGISTRY_LABELS: Record<string, string> = {
   "setlist.bankUp": "Bank Up",
   "setlist.bankDown": "Bank Down",
   "setlist.bankSelect": "Select Bank",
+  "preset.previous": "Previous Preset",
+  "preset.next": "Next Preset",
 };
 
 const registry: AutomationRegistryEntry[] = Object.entries(REGISTRY_LABELS).map(([address, label]) => ({
@@ -153,6 +155,19 @@ describe("resolveMidiLearnTarget", () => {
     expect(resolveAt("#out-gain")).toMatchObject({ address: "node.output.gainDb", label: "Output: Gain", nodeId: "__output__" });
     expect(allowsPresetMapping("node.input.gainDb")).toBe(true);
     expect(allowsPresetMapping("node.output.gainDb")).toBe(true);
+  });
+
+  it("maps the previous and next preset buttons to preset.previous and preset.next (global only)", () => {
+    document.body.innerHTML = `
+      <button class="nav-btn preset-nav-btn" id="prev-preset" type="button"><svg id="prev-icon"></svg></button>
+      <button class="nav-btn preset-nav-btn" id="next-preset" type="button"><svg id="next-icon"></svg></button>
+    `;
+    expect(resolveAt("#prev-preset")).toEqual({ address: "preset.previous", label: "Previous Preset" });
+    expect(resolveAt("#prev-icon")).toEqual({ address: "preset.previous", label: "Previous Preset" });
+    expect(resolveAt("#next-preset")).toEqual({ address: "preset.next", label: "Next Preset" });
+    expect(resolveAt("#next-icon")).toEqual({ address: "preset.next", label: "Next Preset" });
+    expect(allowsPresetMapping("preset.previous")).toBe(false);
+    expect(allowsPresetMapping("preset.next")).toBe(false);
   });
 
   it("maps an effect's on/off button to its enabled address, naming the node for a per-preset mapping", () => {

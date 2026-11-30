@@ -117,13 +117,13 @@ bool Run(const fs::path& sandbox)
     bool passed = true;
 
     // The layout. The adapter puts defaults past kLayoutStableDefaultSlots after the custom
-    // slots, in their order here, so the new one has to be last to move nothing.
-    passed = Check(std::string(std::prev(std::end(kDefaultSlots))->slotId) == kSceneSlotId &&
-                       std::string(std::prev(std::end(kDefaultSlots))->address) == kSceneSelectAddress,
-                   "layout: the Scene parameter is the last default slot") &&
+    // slots, in their order here, so Scene must remain at index 17 to move nothing before it.
+    passed = Check(std::string(kDefaultSlots[17].slotId) == kSceneSlotId &&
+                       std::string(kDefaultSlots[17].address) == kSceneSelectAddress,
+                   "layout: the Scene parameter stays at index 17") &&
              passed;
-    passed = Check(kLayoutStableDefaultSlots == 13 && std::size(kDefaultSlots) == 18,
-                   "layout: nothing before it moved (13 shipped, four triggers, then Scene)") &&
+    passed = Check(kLayoutStableDefaultSlots == 13 && std::size(kDefaultSlots) == 20,
+                   "layout: nothing before it moved (13 shipped, four triggers, Scene, prev/next preset)") &&
              passed;
 
     test::PumpedTestHost host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock);

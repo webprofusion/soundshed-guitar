@@ -279,7 +279,7 @@ void PluginController::Initialize()
         [this]() { return GetSetlistBankBase(); },
         [this](int bankNumber) { mControlSurface->RequestSetlistBankSelect(bankNumber); },
         [this]() { return GetSetlistBankNumber(); }, [this](int index) { mControlSurface->RequestScene(index); },
-        [this]() { return GetActiveSceneIndex(); });
+        [this]() { return GetActiveSceneIndex(); }, [this](int delta) { mControlSurface->AddPresetDelta(delta); });
 
     // Load automation.json
     const auto automationData = LoadUiStorageJson("automation.json", nlohmann::json::object());
@@ -724,6 +724,9 @@ void PluginController::DrainControlSurfaceRequests()
             break;
         case Kind::Scene:
             SelectSceneByIndexDirect(request.value);
+            break;
+        case Kind::PresetDelta:
+            StepPresetDirect(request.value);
             break;
         }
     }

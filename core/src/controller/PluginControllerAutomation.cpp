@@ -15,9 +15,13 @@
 #include "controller/HostStateRelay.h"
 
 #include "controller/internal/HostedPluginSupport.h"
+#include "controller/internal/PresetArchiveSupport.h"
 #include "controller/internal/SettingsKeys.h"
 
 #include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <unordered_set>
 #include <utility>
 
 using namespace guitarfx::controller_detail;
@@ -47,6 +51,133 @@ std::optional<int> FindActiveSetlistBank(const nlohmann::json& setlistsData)
     }
 
     return std::nullopt;
+}
+
+/// Case-insensitive natural comparison (numeric runs compared as numbers), matching
+/// `Intl.Collator(undefined, { sensitivity: "base", numeric: true })` in the web UI.
+int CompareNaturalCaseInsensitive(std::string_view a, std::string_view b)
+{
+    std::size_t i = 0;
+    std::size_t j = 0;
+
+    while (i < a.size() && j < b.size())
+    {
+        const auto ca = static_cast<unsigned char>(a[i]);
+        const auto cb = static_cast<unsigned char>(b[j]);
+
+        if (std::isdigit(ca) && std::isdigit(cb))
+        {
+            while (i < a.size() && a[i] == '0')
+            {
+                ++i;
+            }
+            while (j < b.size() && b[j] == '0')
+            {
+                ++j;
+            }
+
+            const std::size_t startA = i;
+            const std::size_t startB = j;
+            while (i < a.size() && std::isdigit(static_cast<unsigned char>(a[i])))
+            {
+                ++i;
+            }
+            while (j < b.size() && std::isdigit(static_cast<unsigned char>(b[j])))
+            {
+                ++j;
+            }
+
+            const std::size_t lenA = i - startA;
+            const std::size_t lenB = j - startB;
+            if (lenA != lenB)
+            {
+                return lenA < lenB ? -1 : 1;
+            }
+
+            for (std::size_t k = 0; k < lenA; ++k)
+            {
+                if (a[startA + k] != b[startB + k])
+                {
+                    return a[startA + k] < b[startB + k] ? -1 : 1;
+                }
+            }
+            continue;
+        }
+
+        const int la = std::tolower(ca);
+        const int lb = std::tolower(cb);
+        if (la != lb)
+        {
+            return la < lb ? -1 : 1;
+        }
+        ++i;
+        ++j;
+    }
+
+    if (i == a.size() && j == b.size())
+    {
+        return 0;
+    }
+
+    return i == a.size() ? -1 : 1;
+}
+
+void CollectFolderPresetIds(const nlohmann::json& folder, std::unordered_set<std::string>& out)
+{
+    if (!folder.is_object())
+    {
+        return;
+    }
+
+    if (const auto it = folder.find("presetIds"); it != folder.end() && it->is_array())
+    {
+        for (const auto& id : *it)
+        {
+            if (id.is_string())
+            {
+                out.insert(id.get<std::string>());
+            }
+        }
+    }
+
+    if (const auto it = folder.find("children"); it != folder.end() && it->is_array())
+    {
+        for (const auto& child : *it)
+        {
+            CollectFolderPresetIds(child, out);
+        }
+    }
+}
+
+const nlohmann::json* FindFolderById(const nlohmann::json& folders, const std::string& folderId)
+{
+    if (!folders.is_array())
+    {
+        return nullptr;
+    }
+
+    for (const auto& folder : folders)
+    {
+        if (!folder.is_object())
+        {
+            continue;
+        }
+
+        if (folder.value("id", "") == folderId)
+        {
+            return &folder;
+        }
+
+        if (const auto it = folder.find("children"); it != folder.end())
+        {
+            if (const auto* found = FindFolderById(*it, folderId))
+            {
+                return found;
+            }
+        }
+    }
+
+    return nullptr;
 }
 } // namespace
 
@@ -715,6 +846,186 @@ void PluginController::SelectSceneByIndexDirect(int index)
     loaded["activePresetIds"] = SnapshotActivePresetIds();
     loaded["sceneId"] = GetResolvedActiveSceneId();
     SendMessageToUI(loaded.dump());
+}
+
+void PluginController::StepPresetDirect(int delta)
+{
+    if (delta == 0)
+    {
+        return;
+    }
+
+    struct Entry
+    {
+        std::string id;
+        std::string name;
+    };
+
+    std::vector<Entry> entries;
+    std::unordered_set<std::string> seenIds;
+    const bool factoryArchiveLoadingEnabled = IsFactoryPresetArchiveLoadingEnabled();
+    const bool archiveSessionActive = IsPresetArchiveSessionActive();
+
+    auto addEntry = [&](const std::string& id, const std::string& name) {
+        if (!id.empty() && seenIds.insert(id).second)
+        {
+            entries.push_back({id, name.empty() ? id : name});
+        }
+    };
+
+    if (!archiveSessionActive)
+    {
+        const auto factoryPath = ResolveFactoryPresetDirectory(mHost, mResourceRoot);
+
+        if (std::filesystem::exists(factoryPath))
+        {
+            for (const auto& item : std::filesystem::directory_iterator(factoryPath))
+            {
+                if (item.path().extension() != ".json")
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (const auto presetOpt = PresetStorage::LoadFromFile(item.path()))
+                    {
+                        if (!factoryArchiveLoadingEnabled && mTrackedFactoryArchivePresetIds.contains(presetOpt->id))
+                        {
+                            continue;
+                        }
+
+                        addEntry(presetOpt->id, presetOpt->name);
+                    }
+                }
+                catch (...)
+                {
+                }
+            }
+        }
+    }
+
+    if (archiveSessionActive)
+    {
+        for (const auto& preset : LoadAllUserPresets())
+        {
+            addEntry(preset.id, preset.name);
+        }
+    }
+    else
+    {
+        for (const auto& preset : mPresetSummaryCache.Load(Store()))
+        {
+            if (!factoryArchiveLoadingEnabled && mTrackedFactoryArchivePresetIds.contains(preset.id))
+            {
+                continue;
+            }
+
+            addEntry(preset.id, preset.name);
+        }
+    }
+
+    if (!archiveSessionActive && factoryArchiveLoadingEnabled)
+    {
+        for (const auto& [presetId, preset] : mFactoryArchivePresets)
+        {
+            addEntry(preset.id, preset.name);
+        }
+    }
+
+    if (entries.empty())
+    {
+        return;
+    }
+
+    // Scope to the active folder or favorites when one is selected, falling back to all presets
+    // if the scope is empty.
+    const auto foldersData = LoadUiStorageJson("presetFolders.json", nlohmann::json::object());
+    const std::string activeFolderId = foldersData.value("activeFolderId", "__all__");
+    std::unordered_set<std::string> allowedIds;
+    bool hasScope = false;
+
+    if (activeFolderId == "__favorites__")
+    {
+        const auto favData = LoadUiStorageJson("presetFavorites.json", nlohmann::json::object());
+
+        if (const auto it = favData.find("favorites"); it != favData.end() && it->is_array())
+        {
+            for (const auto& id : *it)
+            {
+                if (id.is_string())
+                {
+                    allowedIds.insert(id.get<std::string>());
+                }
+            }
+        }
+
+        hasScope = !allowedIds.empty();
+    }
+    else if (!activeFolderId.empty() && activeFolderId != "__all__" && activeFolderId != "__recents__")
+    {
+        if (const auto* folder = FindFolderById(foldersData.value("folders", nlohmann::json::array()), activeFolderId))
+        {
+            CollectFolderPresetIds(*folder, allowedIds);
+            hasScope = !allowedIds.empty();
+        }
+    }
+
+    if (hasScope)
+    {
+        std::vector<Entry> scoped;
+        scoped.reserve(entries.size());
+
+        for (const auto& e : entries)
+        {
+            if (allowedIds.contains(e.id))
+            {
+                scoped.push_back(e);
+            }
+        }
+
+        if (!scoped.empty())
+        {
+            entries = std::move(scoped);
+        }
+    }
+
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        const int cmp = CompareNaturalCaseInsensitive(a.name, b.name);
+        return cmp != 0 ? cmp < 0 : CompareNaturalCaseInsensitive(a.id, b.id) < 0;
+    });
+
+    const int size = static_cast<int>(entries.size());
+    int currentIndex = -1;
+
+    for (int i = 0; i < size; ++i)
+    {
+        if (entries[static_cast<std::size_t>(i)].id == mActivePresetId)
+        {
+            currentIndex = i;
+            break;
+        }
+    }
+
+    int targetIndex = 0;
+
+    if (currentIndex < 0)
+    {
+        targetIndex = delta > 0 ? ((delta - 1) % size) : (((size + (delta % size)) % size));
+    }
+    else
+    {
+        targetIndex = ((currentIndex + delta) % size + size) % size;
+    }
+
+    const std::string& targetId = entries[static_cast<std::size_t>(targetIndex)].id;
+
+    if (mActivePreset && targetId == mActivePresetId)
+    {
+        return;
+    }
+
+    ApplyActivePresetById(targetId);
 }
 
 void PluginController::SetlistBankChangeDirect(int delta)

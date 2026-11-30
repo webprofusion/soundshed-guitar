@@ -70,7 +70,8 @@ export function resolveMidiLearnTarget(element: Element | null, context: MidiLea
   return resolveGlobalKnob(element, context)
     ?? resolveNodeBypass(element, context)
     ?? resolveNodeParam(element, context)
-    ?? resolveSetlistControl(element, context);
+    ?? resolveSetlistControl(element, context)
+    ?? resolvePresetNavControl(element, context);
 }
 
 /** The node selector that ties a per-preset mapping to one node: `id:<nodeId>`. */
@@ -194,6 +195,16 @@ function resolveSetlistControl(element: Element, context: MidiLearnTargetContext
   }
   if (element.closest(".performance-bank-current:not(.performance-bank-editor)")) {
     return registryTarget("setlist.bankSelect", context);
+  }
+  return null;
+}
+
+function resolvePresetNavControl(element: Element, context: MidiLearnTargetContext): MidiLearnTarget | null {
+  if (element.closest("#prev-preset")) {
+    return registryTarget("preset.previous", context);
+  }
+  if (element.closest("#next-preset")) {
+    return registryTarget("preset.next", context);
   }
   return null;
 }

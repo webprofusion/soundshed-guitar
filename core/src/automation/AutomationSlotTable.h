@@ -63,7 +63,8 @@ class AutomationSlotTable
                             const std::function<void(int)>& selectSetlistBank,
                             const std::function<int()>& getSetlistBankNumber,
                             const std::function<void(int)>& selectSceneByIndex,
-                            const std::function<int()>& getActiveSceneIndex);
+                            const std::function<int()>& getActiveSceneIndex,
+                            const std::function<void(int)>& stepPreset = {});
 
     /// Load custom slots + default overrides from automation.json JSON. Replaces the slots in
     /// place, so only where nothing else can be reading them; otherwise BuildSlotsFromJson and
@@ -416,6 +417,9 @@ class AutomationSlotTable
     // Callbacks for scene selection within the active preset
     std::function<void(int)> mSelectSceneByIndex;
     std::function<int()> mGetActiveSceneIndex;
+
+    // Callback for stepping to the previous (-1) or next (+1) preset
+    std::function<void(int)> mStepPreset;
 
     // MIDI learn state
     std::optional<std::string> mMidiLearnSlotId;

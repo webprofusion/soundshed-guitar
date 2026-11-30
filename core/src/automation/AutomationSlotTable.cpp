@@ -199,7 +199,7 @@ void AutomationSlotTable::InitializeRegistry(
     const std::function<void(int)>& bankDown, const std::function<int()>& getSetlistLength,
     const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
     const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
-    const std::function<int()>& getActiveSceneIndex)
+    const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset)
 {
     mMixer = &mixer;
     mGetSetlistCursor = getSetlistCursor;
@@ -212,6 +212,7 @@ void AutomationSlotTable::InitializeRegistry(
     mGetSetlistBankNumber = getSetlistBankNumber;
     mSelectSceneByIndex = selectSceneByIndex;
     mGetActiveSceneIndex = getActiveSceneIndex;
+    mStepPreset = stepPreset;
 
     // global.inputTrim
     {
@@ -443,6 +444,45 @@ void AutomationSlotTable::InitializeRegistry(
             if (mSelectSceneByIndex)
             {
                 mSelectSceneByIndex(static_cast<int>(std::round(v)));
+            }
+        };
+        mRegistry.Register(e);
+    }
+
+    // preset.previous / preset.next — step through the preset library by one.
+    // Parked for the message thread in the controller so a footswitch works
+    // even when the plugin editor is closed and no UI exists.
+    {
+        ParamRegistryEntry e;
+        e.address = "preset.previous";
+        e.label = "Previous Preset";
+        e.unit = "";
+        e.minValue = 0.0;
+        e.maxValue = 1.0;
+        e.isTrigger = true;
+        e.get = []() { return 0.0; };
+        e.apply = [this](double, bool) {
+            if (mStepPreset)
+            {
+                mStepPreset(-1);
+            }
+        };
+        mRegistry.Register(e);
+    }
+
+    {
+        ParamRegistryEntry e;
+        e.address = "preset.next";
+        e.label = "Next Preset";
+        e.unit = "";
+        e.minValue = 0.0;
+        e.maxValue = 1.0;
+        e.isTrigger = true;
+        e.get = []() { return 0.0; };
+        e.apply = [this](double, bool) {
+            if (mStepPreset)
+            {
+                mStepPreset(1);
             }
         };
         mRegistry.Register(e);

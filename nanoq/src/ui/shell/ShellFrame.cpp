@@ -9,6 +9,7 @@
 #include "ui/widgets/ControlSkin.h"
 
 #include "IPluginHost.h"
+#include "uiclient/Automation.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/PresetBrowse.h"
@@ -121,9 +122,21 @@ Ptr Shell::BuildTopBar()
     auto prev = std::make_shared<IconButton>(mTheme, mIcons, "ui-prev", IconButton::Look::Soft);
     prev->Size(28, 28).IconSize(16);
     prev->onClick = [this] { StepPresetWithConfirm(-1); };
+    prev->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.previous"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
     auto next = std::make_shared<IconButton>(mTheme, mIcons, "ui-next", IconButton::Look::Soft);
     next->Size(28, 28).IconSize(16);
     next->onClick = [this] { StepPresetWithConfirm(1); };
+    next->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "preset.next"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
 
     // The name opens the presets; the heart in it favourites the preset. The source badge
     // (Factory, User) says why Edit and Save are greyed; the pill shows it only where the name

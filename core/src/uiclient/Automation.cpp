@@ -713,6 +713,7 @@ std::vector<AutomationTargetOption> BuildTargetOptions(const ClientState& state)
     {
         const std::string group = entry.address.rfind("global.", 0) == 0    ? "Global"
                                   : entry.address.rfind("setlist.", 0) == 0 ? "Setlist"
+                                  : entry.address.rfind("preset.", 0) == 0  ? "Presets"
                                                                             : "Other";
         options.push_back({entry.address, entry.label, group});
     }

@@ -210,6 +210,8 @@ inline constexpr DefaultSlotDef kDefaultSlots[] = {
     {"default.scene3", "scene.select3", "Scene 3"},
     {"default.scene4", "scene.select4", "Scene 4"},
     {"default.scene", "scene.select", "Scene"},
+    {"default.previousPreset", "preset.previous", "Previous Preset"},
+    {"default.nextPreset", "preset.next", "Next Preset"},
 };
 
 /// Maximum number of custom slots (reserved in the DAW parameter layout).
