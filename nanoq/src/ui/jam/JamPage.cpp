@@ -526,10 +526,6 @@ Ptr Shell::BuildJamPlayer(float width, float besideWidth)
     const float videoHeight = std::floor(width * 9.0f / 16.0f);
     auto slot = std::make_shared<WebViewSlot>(mTheme, width, videoHeight, "Loading the player...");
     mJamPlayerSlot = slot;
-    auto hint = std::make_shared<Paragraph>(
-        mTheme, "It plays on while you use the rest of the app; a bar over the other pages stops it.",
-        besideWidth > 0.0f ? besideWidth : width, 10.5f);
-    hint->Colour(mTheme.TextMuted());
     auto header =
         FixedHeight(36, Row({Col({FixedHeight(18, title), FixedHeight(16, channel)}), HGap(4), star, youtube, close}));
 
@@ -538,10 +534,10 @@ Ptr Shell::BuildJamPlayer(float width, float besideWidth)
     {
         return FixedHeight(videoHeight,
                            Row({FixedWidth(width, slot), HGap(12),
-                                FixedWidth(besideWidth, Col({header, VGap(6), FixedHeight(44, hint), Stretch()}))}));
+                                FixedWidth(besideWidth, Col({header, Stretch()}))}));
     }
 
-    return Col({header, VGap(6), FixedHeight(videoHeight, slot), VGap(8), FixedHeight(30, hint), Stretch()});
+    return Col({header, VGap(6), FixedHeight(videoHeight, slot), Stretch()});
 }
 
 void Shell::SyncJamWebViews()
