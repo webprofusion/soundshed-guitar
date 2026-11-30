@@ -85,6 +85,7 @@ All UUID constants are defined in `core/src/dsp/EffectGuids.h`. The table below 
 | `kReverbAmbient` | `b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc` | `reverb_ambient` |
 | `kReverbPlate` | `7f26f70f-ba8f-4810-b68f-40d0f83bd389` | `reverb_plate` |
 | `kReverbHall` | `b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b` | `reverb_hall` |
+| `kReverbLoFi` | `1800d026-dcbe-4604-b93f-3db0c5d0aff7` | `reverb_lofi` |
 | `kReverbVerbal` | `db5be015-42c7-4bc2-a890-cad6478a6c93` | `reverb_verbal` |
 | `kChorus` | `decdd132-029a-46a5-a362-edcde007a450` | `chorus` |
 | `kFlanger` | `1a3f3793-7e80-4e3d-ab7b-3ce3ce032fe7` | `flanger` |
@@ -1447,6 +1448,7 @@ Room, chamber, and advanced reverb share a common algorithmic engine. Spring and
 - `reverb_ambient`
 - `reverb_plate` (dedicated studio plate on `FdnTank`, below)
 - `reverb_hall` (dedicated concert/cathedral/arena/scoring hall with ducking, below)
+- `reverb_lofi` (vintage early-digital / lo-fi reverb on a Dattorro figure-8 tank, below)
 - `reverb_verbal` (twelve machines on its own engine, below)
 
 Each effect exposes the controls most relevant to that style rather than sharing one universal surface.
@@ -1640,6 +1642,25 @@ Dedicated hall reverb (`core/src/dsp/reverb/HallReverbEffect.h`) with four acous
 | `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
 
 Factory presets: Concert Hall (default), Cathedral, Arena Lead, Scoring Stage, Warm Ballad, Ducked Solo, Vast Hall.
+
+#### Vintage Digital Reverb (`reverb_lofi`)
+
+Early-digital and lo-fi reverb (`core/src/dsp/reverb/LoFiReverbEffect.h`) built on a classic Dattorro (1997) figure-8 cross-coupled modulated tank with coupled internal sample-rate clock decimation (4–36 kHz) bracketed by 2-pole Butterworth anti-alias/reconstruction filters, DAC bit-depth quantization, and slow tape-style pitch drift.
+
+| Parameter | Range | Default | Unit |
+|-----------|-------|---------|------|
+| `model` | 224 Classic / Midiverb / 12-Bit Pedal / Worn Tape | 224 Classic | — |
+| `decay` | 0.3–15.0, log taper | 3.0 | s |
+| `preDelay` | 0.0–250.0 | 18.0 | ms |
+| `tone` | 0.0–1.0 | 0.5 | — |
+| `clock` | 4000–36000, log taper | 20000 | Hz |
+| `grit` | 0.0–1.0 | 0.35 | — |
+| `mod` | 0.0–1.0 | 0.45 | — |
+| `mix` | 0.0–1.0 | 0.3 | — |
+| `width` (Advanced) | 0.0–1.25 | 1.0 | — |
+| `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
+
+Factory presets: 224 Concert (default), Midiverb Bloom, 12-Bit Stompbox, Worn Cassette, Dark 80s Hall, Bitcrushed Wash, Short Vintage.
 
 #### Verbal (`reverb_verbal`)
 

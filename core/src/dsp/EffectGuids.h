@@ -70,6 +70,7 @@ constexpr const char* kReverbIr = "497d3c9d-ed6b-4c71-8e6d-0f9d61564dbc";
 constexpr const char* kReverbAmbient = "b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc";
 constexpr const char* kReverbPlate = "7f26f70f-ba8f-4810-b68f-40d0f83bd389";
 constexpr const char* kReverbHall = "b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b";
+constexpr const char* kReverbLoFi = "1800d026-dcbe-4604-b93f-3db0c5d0aff7";
 constexpr const char* kReverbVerbal = "db5be015-42c7-4bc2-a890-cad6478a6c93";
 
 // ── Modulation ────────────────────────────────────────────────────────

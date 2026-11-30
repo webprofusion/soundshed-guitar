@@ -57,6 +57,7 @@ export const EffectGuids = {
   kReverbAmbient:        "b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc",
   kReverbPlate:          "7f26f70f-ba8f-4810-b68f-40d0f83bd389",
   kReverbHall:           "b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b",
+  kReverbLoFi:           "1800d026-dcbe-4604-b93f-3db0c5d0aff7",
   kReverbVerbal:         "db5be015-42c7-4bc2-a890-cad6478a6c93",
 
   // Modulation
@@ -139,6 +140,7 @@ export const EFFECT_ALIAS_MAP: Record<string, string> = {
   reverb_ambient:        EffectGuids.kReverbAmbient,
   reverb_plate:          EffectGuids.kReverbPlate,
   reverb_hall:           EffectGuids.kReverbHall,
+  reverb_lofi:           EffectGuids.kReverbLoFi,
   reverb_verbal:         EffectGuids.kReverbVerbal,
   chorus:                EffectGuids.kChorus,
   flanger:               EffectGuids.kFlanger,

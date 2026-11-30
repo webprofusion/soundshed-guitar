@@ -29,6 +29,7 @@
 #include "dsp/effects/ReverbEffect.h"
 #include "dsp/effects/SpringReverbEffect.h"
 #include "dsp/reverb/HallReverbEffect.h"
+#include "dsp/reverb/LoFiReverbEffect.h"
 #include "dsp/reverb/PlateReverbEffect.h"
 #include "dsp/reverb/VerbalEffect.h"
 
@@ -72,7 +73,8 @@ constexpr Reverb kReverbs[] = {
     {"Room", guitarfx::EffectGuids::kReverbRoom},         {"Chamber", guitarfx::EffectGuids::kReverbChamber},
     {"Advanced", guitarfx::EffectGuids::kReverbAdvanced}, {"Spring", guitarfx::EffectGuids::kReverbSpring},
     {"Ambient", guitarfx::EffectGuids::kReverbAmbient},   {"Plate", guitarfx::EffectGuids::kReverbPlate},
-    {"Hall", guitarfx::EffectGuids::kReverbHall},         {"Verbal", guitarfx::EffectGuids::kReverbVerbal}};
+    {"Hall", guitarfx::EffectGuids::kReverbHall},         {"Vintage Digital", guitarfx::EffectGuids::kReverbLoFi},
+    {"Verbal", guitarfx::EffectGuids::kReverbVerbal}};
 
 // Output is the player's level, so presets leave it alone.
 bool PresetSets(const std::string& id)
@@ -413,6 +415,7 @@ int main()
     guitarfx::RegisterAmbientReverbEffect();
     guitarfx::RegisterPlateReverbEffect();
     guitarfx::RegisterHallReverbEffect();
+    guitarfx::RegisterLoFiReverbEffect();
     guitarfx::RegisterVerbalEffect();
 
     for (const auto& reverb : kReverbs)
@@ -426,11 +429,12 @@ int main()
 
     for (const auto& reverb : kReverbs)
     {
-        // Spring, Ambient, Plate, Hall and Verbal are their own effects, with no Mix-zero shortcut.
+        // Spring, Ambient, Plate, Hall, Lo-Fi and Verbal are their own effects, with no Mix-zero shortcut.
         if (std::string(reverb.type) != guitarfx::EffectGuids::kReverbSpring &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbAmbient &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbPlate &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbHall &&
+            std::string(reverb.type) != guitarfx::EffectGuids::kReverbLoFi &&
             std::string(reverb.type) != guitarfx::EffectGuids::kReverbVerbal)
         {
             TestMixUpFromZeroStartsClean(reverb);

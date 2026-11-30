@@ -54,6 +54,7 @@ set(TEST_SOURCES
     ParamGlideTests.cpp
     PlateReverbTests.cpp
     HallReverbTests.cpp
+    LoFiReverbTests.cpp
     SplitterRoutingTests.cpp
     StartupPresetDeferralTests.cpp
     PresetRetirementTests.cpp
