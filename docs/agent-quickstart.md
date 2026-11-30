@@ -354,7 +354,8 @@ paying for the module count: `scripts/assemble-html.js` writes a
 `<link rel="modulepreload">` for every module `dist/main.js` imports (requested at
 once, not one import level at a time), and the editor reads the page's files into
 memory on a background thread before it asks for them
-(`juce/source/editor/UiResourcePrefetch.h`). Neither needs anything from a new
+(`juce/source/editor/UiResourcePrefetch.h`; standalone only, and skipped or
+released when the window shows the native UI). Neither needs anything from a new
 module. A few rules keep the module layout tractable:
 
 - **A feature directory, behind the original module path.** A large feature lives

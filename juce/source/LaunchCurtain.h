@@ -34,9 +34,10 @@ class LaunchWebViewWarmup;
 // The app puts it up first thing, before the plugin holder initialises the engine and
 // opens the audio device, so a launch shows a window at once instead of nothing for the
 // second and a half that takes. On Windows it also carries the LaunchWebViewWarmup
-// (LaunchCurtain.cpp). It only goes always-on-top once MainWindow exists (coverMainWindow):
-// until then there is nothing of ours to hide, and an audio driver that puts up its own
-// message while the device opens must not end up behind it.
+// (LaunchCurtain.cpp), unless the app expects the native UI (warmUpWebView false). It
+// only goes always-on-top once MainWindow exists (coverMainWindow): until then there is
+// nothing of ours to hide, and an audio driver that puts up its own message while the
+// device opens must not end up behind it.
 class LaunchCurtain : public juce::Component, private juce::Timer
 {
   public:

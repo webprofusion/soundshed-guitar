@@ -74,6 +74,10 @@
   --border-dark-medium: #5a5048;
   --border-dark-strong: #6b5f4f;
 
+  /* The Windows frame round the standalone window (ts/windowChrome.ts): the line under the
+     header (classic-skin.css .icon-bar), named here so the native UI frames it the same. */
+  --window-border: #5a5048;
+
   /* Controls - flat knob surfaces, no gradients */
   --control-bg: #4a403a;
   --control-border: #6b5f4f;

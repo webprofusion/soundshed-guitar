@@ -57,7 +57,6 @@ import { initializePracticeToolPanel, setPracticeToolPresetRecaller } from "./pr
 import { initializeGlobalFileDrop, registerGlobalFileDropHandler } from "./fileDrop.js";
 import { initMultiRigTab } from "./multiPresetMixer.js";
 import { applyBuildFlags } from "./buildFlags.js";
-import { hideSplashScreen, initSplashScreen } from "./splash.js";
 import { FEATURE_FLAGS_CHANGED_EVENT } from "./featureFlags.js";
 import { initializePerformancePads } from "./performancePads.js";
 import { initializeLooper } from "./looper.js";
@@ -92,28 +91,30 @@ function describeError(error: unknown): string {
   }
 }
 
-// The startup cover is only the app logo, so a failed boot has to bring its own text --
-// otherwise the logo just sits there forever with nothing said. Both nodes are created
-// here rather than living in the markup, so the success path never carries them.
+// A failed boot says so over whatever of the UI got drawn (css/base.css #bootstrap-error),
+// rather than leaving a half-built page with nothing said. Made here rather than living in
+// the markup, so the success path never carries it.
 function showBootstrapError(details: string): void {
-  const splash = document.getElementById("splash-screen");
-  if (!splash) return;
+  let panel = document.getElementById("bootstrap-error");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "bootstrap-error";
+    panel.setAttribute("role", "alert");
 
-  if (!splash.querySelector(".splash-error-title")) {
     const title = document.createElement("p");
-    title.className = "splash-error-title";
+    title.className = "bootstrap-error-title";
     title.textContent = "Startup failed";
-    splash.appendChild(title);
+    panel.appendChild(title);
+
+    const detail = document.createElement("p");
+    detail.className = "bootstrap-error-detail";
+    panel.appendChild(detail);
+
+    document.body.appendChild(panel);
   }
 
-  let detailNode = splash.querySelector(".splash-error") as HTMLElement | null;
-  if (!detailNode) {
-    detailNode = document.createElement("p");
-    detailNode.className = "splash-error";
-    splash.appendChild(detailNode);
-  }
-
-  detailNode.textContent = details;
+  const detailNode = panel.querySelector(".bootstrap-error-detail");
+  if (detailNode) detailNode.textContent = details;
 }
 
 function reportBootstrapFailure(source: string, error: unknown): void {
@@ -209,8 +210,6 @@ async function bootstrap(): Promise<void> {
   // index.template.html has already set a density from the raw viewport, and this
   // takes ownership of it so zoom and the stored preference are accounted for.
   initCompactMode();
-
-  initSplashScreen();
 
   installFetchLogger();
   renderLogEntries();
@@ -374,8 +373,8 @@ async function bootstrap(): Promise<void> {
     signalTestButton.addEventListener("click", requestSignalPathTest);
   }
 
-  // Hide splash screen now that app is fully initialized
-  await hideSplashScreen();
+  // Booted: what the smoke test (tools/agent-ui-debug/smoke-test.mjs) waits for.
+  document.documentElement.dataset.uiReady = "true";
 }
 
 let bootstrapSettled = false;

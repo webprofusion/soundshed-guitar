@@ -55,6 +55,7 @@
 #include "uiclient/ScaleGuide.h"
 #include "uiclient/TonesBrowse.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -1502,7 +1503,8 @@ class Shell
     unsigned mDirty = kAll;
     bool mShowingStarting = false;
     std::string mAppliedTheme;
-    std::uint32_t mChromeCaption = 0xffffffffu; // the caption colour last applied, none yet
+    // The caption, text and frame colours last applied, and whether they went to the host's window.
+    std::array<std::uint32_t, 4> mChromeSent{0xffffffffu, 0u, 0u, 0u}; // none yet
     std::string mChainSignature;
     guitarfx::uiclient::SignalFlow mSignalFlow; // what lights the cables, updated per tick
     std::shared_ptr<chain::HitMap> mHitMap;     // where the chain's cards and cables are, for drops

@@ -5,8 +5,7 @@
  * WebKitGTK) runs its own and this module does nothing there.
  *
  * Imported first by main.ts, so that it runs before any module that uses them: on iOS 12 the
- * first missing one used to throw during bootstrap and leave the splash screen showing
- * "Startup failed".
+ * first missing one used to throw during bootstrap and leave the app showing "Startup failed".
  */
 
 type Global = Record<string, unknown>;

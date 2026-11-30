@@ -26,7 +26,6 @@ This directory contains the split HTML fragments for the Soundshed Guitar UI.
 
 ## Current extractions (full port in progress - index.template.html is the thin editable source with markers; run build to produce runtime index.html)
 Top-level:
-- splash-screen.html
 - header-icon-bar.html
 - control-bar.html (thin shell)
   - input-control-group.html

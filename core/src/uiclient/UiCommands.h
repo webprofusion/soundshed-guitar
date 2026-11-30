@@ -11,6 +11,7 @@
 
 #include "uiclient/UiClient.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -288,6 +289,10 @@ class UiCommands
     /// Takes the effect panel's picture away, and the engine's copy of it.
     void ClearUiBackgroundImage();
     void OpenUrl(const std::string& url);
+    /// The colours for the window's title bar and frame, each 0xRRGGBB, as the web UI sends them
+    /// from its header (core/ui/ts/windowChrome.ts). Soundshed Guitar's standalone window takes
+    /// them; anywhere else nothing does.
+    void SetWindowChrome(std::uint32_t caption, std::uint32_t text, std::uint32_t border);
 
     // ── Effect layouts ──────────────────────────────────────────────────────────
     /// Saves `layout` (its whole JSON) into the library as the default for its effect, answered

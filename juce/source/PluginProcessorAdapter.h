@@ -158,6 +158,12 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     /// first one is built. The first createEditor stores it as the setting, as Settings would,
     /// so it lasts. Call before the plugin holder exists.
     static void setLaunchEditorChoice(std::optional<bool> nativeEditor);
+    /// For the standalone's launch, before any adapter has read the settings: whether the first
+    /// editor will most likely be the native UI, so the WebView's browser process need not be
+    /// booted ahead of it. A copy that may only use the native UI, then the command line's
+    /// choice, then lastShowedNativeEditor (what the window showed when it last closed). Only
+    /// a guess: the setting decides, and a wrong guess only costs launch time.
+    [[nodiscard]] static bool expectsNativeEditorAtLaunch(bool lastShowedNativeEditor);
     /// Called after either UI changes guitarfx::kNativeEditorSettingKey. The standalone app's
     /// window installs this to swap its editor in place; in a plugin nothing is installed, and
     /// the host's next editor follows the setting. Message thread only; the handler must not
@@ -173,6 +179,9 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
 
   private:
     [[nodiscard]] std::filesystem::path locateAssetsRoot() const;
+    /// wantsNativeEditor() for the first editor, counting the command line's choice that
+    /// createEditor has not stored yet. After the controller has read the settings.
+    [[nodiscard]] bool firstEditorIsNative() const;
     void ensureStandaloneProtocolHandlerRegistration();
     /// `mayBlock` false on the audio thread: see PluginController::ApplyAutomationFromDAW.
     void applyPendingDAWParamChanges(bool mayBlock);

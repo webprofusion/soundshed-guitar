@@ -260,7 +260,7 @@ Two changes, both marked with `Soundshed patch` comments:
 
 1. **`setDomStorageEnabled(true)`.** Android WebView leaves DOM storage off by
    default, which makes `window.localStorage` *null* rather than empty. The UI
-   reads it during startup, so without this the app dies on its splash screen
+   reads it during startup, so without this the app shows "Startup failed"
    with `TypeError: Cannot read properties of null (reading 'getItem')`.
 
 2. **An `onSizeChanged` override that pins `LayoutParams` and measures.** JUCE

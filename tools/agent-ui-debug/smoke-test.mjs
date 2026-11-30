@@ -189,13 +189,12 @@ function killApp() {
 /** Boot assertions. Each returns null when it passes, or a failure string. */
 const CHECKS = [
   {
-    name: "bootstrap completed (splash removed)",
+    name: "bootstrap completed",
     expression: `(() => {
-      const splash = document.getElementById('splash-screen');
-      if (!splash) return null;
-      const error = splash.querySelector('.splash-error');
+      const error = document.querySelector('#bootstrap-error .bootstrap-error-detail');
       if (error) return 'startup failed: ' + error.textContent;
-      return 'splash still on screen after timeout — bootstrap did not finish';
+      if (document.documentElement.dataset.uiReady === 'true') return null;
+      return 'bootstrap did not finish before the timeout';
     })()`,
   },
   {
@@ -293,16 +292,15 @@ async function main() {
     console.log(`[smoke] reloading to observe a clean bootstrap${attempt > 1 ? ` (attempt ${attempt})` : ""}`);
     await send("Page.reload", { ignoreCache: true });
 
-    // Wait for the splash to be torn down, or for the timeout.
+    // Wait for the boot to finish or fail (main.ts), or for the timeout.
     let booted = false;
     const cycleDeadline = Date.now() + Math.min(args.timeoutMs, Math.max(5000, deadline - Date.now()));
     while (Date.now() < cycleDeadline) {
       await sleep(300);
       try {
         const state = await evaluate(send, `(() => {
-          const splash = document.getElementById('splash-screen');
-          if (!splash) return 'done';
-          return splash.querySelector('.splash-error') ? 'failed' : 'waiting';
+          if (document.getElementById('bootstrap-error')) return 'failed';
+          return document.documentElement.dataset.uiReady === 'true' ? 'done' : 'waiting';
         })()`);
         if (state === "done" || state === "failed") { booted = true; break; }
       } catch {

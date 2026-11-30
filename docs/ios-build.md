@@ -161,7 +161,7 @@ Its compiled scripts are already Safari 12 syntax (TypeScript targets ES2019).
 To check after a change, run each `core/ui/dist/*.js` through
 `esbuild --target=safari12 --supported:template-literal=true` and compare it
 with `--target=esnext`: any difference is syntax Safari 12 cannot parse. A
-failure at startup shows on the splash screen and is written to the session
+failure at startup shows as "Startup failed" over the page and is written to the session
 log as "UI bootstrap error"; `ios-deploy --download` (below) fetches it.
 
 **`std::filesystem` is built into the app.** It is the one thing the code needs

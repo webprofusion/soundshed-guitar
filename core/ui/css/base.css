@@ -757,3 +757,33 @@ body.fx-dragging .signal-connector {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* A boot that failed (main.ts showBootstrapError): said over whatever of the UI got drawn. */
+#bootstrap-error {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.bootstrap-error-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bootstrap-error-detail {
+  margin: 0;
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.92;
+}

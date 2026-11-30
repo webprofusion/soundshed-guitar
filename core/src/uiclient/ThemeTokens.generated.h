@@ -60,6 +60,7 @@ struct ThemeTokens
     std::uint32_t modalText;                 // --modal-text
     std::uint32_t modalTextSecondary;        // --modal-text-secondary
     std::uint32_t modalTextMuted;            // --modal-text-muted
+    std::uint32_t windowBorder;              // --window-border
     std::uint32_t buttonBg;                  // --button-bg
     std::uint32_t buttonBorder;              // --button-border
     std::uint32_t effectShellTitleInk;       // --effect-shell-title-ink
@@ -132,6 +133,7 @@ inline constexpr ThemeTokens kLight{
     0xff12171f, // modalText
     0xff3c434e, // modalTextSecondary
     0xff4f5662, // modalTextMuted
+    0xff9299ab, // windowBorder
     0xffeff1f8, // buttonBg
     0xffb6bdcd, // buttonBorder
     0xff243044, // effectShellTitleInk
@@ -204,6 +206,7 @@ inline constexpr ThemeTokens kDark{
     0xfff0f0f8, // modalText
     0xffd0d0e0, // modalTextSecondary
     0xffb0b0c0, // modalTextMuted
+    0xff4a4a55, // windowBorder
     0xff3a3a44, // buttonBg
     0xff4a4a58, // buttonBorder
     0xffeef2ff, // effectShellTitleInk
@@ -276,6 +279,7 @@ inline constexpr ThemeTokens kClassic{
     0xfff5f1e8, // modalText
     0xffe0dcd2, // modalTextSecondary
     0xffb8ad9f, // modalTextMuted
+    0xff5a5048, // windowBorder
     0xff4a403a, // buttonBg
     0xff6b5f4f, // buttonBorder
     0xfff5f1e8, // effectShellTitleInk
@@ -348,6 +352,7 @@ inline constexpr ThemeTokens kStage{
     0xfff0f0f0, // modalText
     0xffd0d0d0, // modalTextSecondary
     0xffababab, // modalTextMuted
+    0xff3c3c3c, // windowBorder
     0xff303030, // buttonBg
     0xff424242, // buttonBorder
     0xfff2f2f2, // effectShellTitleInk
@@ -420,6 +425,7 @@ inline constexpr ThemeTokens kHighGain{
     0xfff0f0f2, // modalText
     0xffcfd0d4, // modalTextSecondary
     0xffa9aab0, // modalTextMuted
+    0xff38393e, // windowBorder
     0xff26272b, // buttonBg
     0xff0a0a0b, // buttonBorder
     0xfff4f4f5, // effectShellTitleInk
@@ -492,6 +498,7 @@ inline constexpr ThemeTokens kStudio{
     0xff17181a, // modalText
     0xff333539, // modalTextSecondary
     0xff52555a, // modalTextMuted
+    0xffa6a6a1, // windowBorder
     0xfffafaf8, // buttonBg
     0xffb4b4af, // buttonBorder
     0xff1d1e21, // effectShellTitleInk
@@ -564,6 +571,7 @@ inline constexpr ThemeTokens kStudio2003{
     0xff1b1a18, // modalText
     0xff363431, // modalTextSecondary
     0xff4a4741, // modalTextMuted
+    0xff8f9193, // windowBorder
     0xffdfded9, // buttonBg
     0xff8a8881, // buttonBorder
     0xff2a2824, // effectShellTitleInk
@@ -636,6 +644,7 @@ inline constexpr ThemeTokens kStudio1973{
     0xfff6ead3, // modalText
     0xffe3cfad, // modalTextSecondary
     0xffc2a67e, // modalTextMuted
+    0xff4a3424, // windowBorder
     0xffebe1cb, // buttonBg
     0xffc9b894, // buttonBorder
     0xfff8eedb, // effectShellTitleInk

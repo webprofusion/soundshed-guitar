@@ -331,13 +331,15 @@ PluginProcessorAdapter::PluginProcessorAdapter()
 #endif
     mAssetRoot = locateAssetsRoot();
 
-    // The standalone's page loads once the engine and audio device are up; read its files meanwhile.
-    if (wrapperType == wrapperType_Standalone && !mAssetRoot.empty())
+    mController.Initialize();
+
+    // The standalone's page loads once the audio device is up; read its files meanwhile. After
+    // Initialize, which reads the setting that says whether the window shows the page at all
+    // (the native UI never asks for them, and they would stay in memory all session).
+    if (wrapperType == wrapperType_Standalone && !mAssetRoot.empty() && !firstEditorIsNative())
     {
         soundshed::editor::prefetchUiResources(soundshed::toJuceFile(mAssetRoot).getChildFile("ui"));
     }
-
-    mController.Initialize();
     registerAutomationParameters();
 
     // Metering off until an editor opens and turns it on (SoundshedEditorBase), or a DAW
@@ -848,11 +850,48 @@ bool webView2RuntimeInstalled()
     return installed;
 }
 #endif
+
+/// NativeEditorOnly, for callers that have no adapter yet.
+bool nativeEditorOnlyHere()
+{
+#if JUCE_WINDOWS && SOUNDSHED_NANOQ_UI
+    // Installed that way, or no WebView2 for the web UI to run in.
+    return installedNativeEditorOnly() || !webView2RuntimeInstalled();
+#else
+    return false;
+#endif
+}
 } // namespace
 
 void PluginProcessorAdapter::setLaunchEditorChoice(std::optional<bool> nativeEditor)
 {
     launchEditorChoice() = nativeEditor;
+}
+
+bool PluginProcessorAdapter::expectsNativeEditorAtLaunch(bool lastShowedNativeEditor)
+{
+#if SOUNDSHED_NANOQ_UI
+    if (nativeEditorOnlyHere())
+    {
+        return true;
+    }
+
+    return launchEditorChoice().value_or(lastShowedNativeEditor);
+#else
+    juce::ignoreUnused(lastShowedNativeEditor);
+    return false;
+#endif
+}
+
+bool PluginProcessorAdapter::firstEditorIsNative() const
+{
+    // createEditor stores the command line's choice as the setting before it asks.
+    if (const auto& choice = launchEditorChoice(); choice.has_value())
+    {
+        return SupportsNativeEditor() && (NativeEditorOnly() || *choice);
+    }
+
+    return wantsNativeEditor();
 }
 
 juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
@@ -887,6 +926,8 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
 
     if (wantsNativeEditor())
     {
+        // The web UI's files, read ahead for a page that this window will not load.
+        soundshed::editor::releasePrefetchedUiResources();
         return new NanoQUiEditor(*this);
     }
 #endif
@@ -1499,12 +1540,7 @@ bool PluginProcessorAdapter::SupportsNativeEditor() const
 
 bool PluginProcessorAdapter::NativeEditorOnly() const
 {
-#if JUCE_WINDOWS && SOUNDSHED_NANOQ_UI
-    // Installed that way, or no WebView2 for the web UI to run in.
-    return installedNativeEditorOnly() || !webView2RuntimeInstalled();
-#else
-    return false;
-#endif
+    return nativeEditorOnlyHere();
 }
 
 bool PluginProcessorAdapter::wantsNativeEditor() const

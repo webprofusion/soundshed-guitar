@@ -219,10 +219,6 @@
     "literals": 40,
     "themeSelectors": 0
   },
-  "splash.css": {
-    "literals": 3,
-    "themeSelectors": 0
-  },
   "theme-flyout.css": {
     "literals": 1,
     "themeSelectors": 17

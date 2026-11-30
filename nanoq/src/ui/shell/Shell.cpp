@@ -306,14 +306,27 @@ void Shell::SyncWindowChrome()
     };
     // The compact preset bar or the full layout's tab row: what sits under the caption.
     const auto caption = rgb(mWide ? mTheme.Background() : mTheme.Tertiary());
+    // Soundshed Guitar's window (environment.nativeEditor): the app owns it, keeps its colours
+    // with the window's state, and takes them from either UI as it takes the web UI's.
+    const bool hostWindow = mState.environment.nativeEditor;
+    const std::array<std::uint32_t, 4> chrome{caption, rgb(mTheme.Text()), rgb(mTheme.WindowBorder()),
+                                              hostWindow ? 1u : 0u};
 
-    if (caption == mChromeCaption)
+    if (chrome == mChromeSent)
     {
         return;
     }
 
-    mChromeCaption = caption;
-    nanoq::ThemeStandaloneWindow(static_cast<void*>(mSession.View().host()), caption, rgb(mTheme.Text()), caption);
+    mChromeSent = chrome;
+
+    if (hostWindow)
+    {
+        mSession.Commands().SetWindowChrome(chrome[0], chrome[1], chrome[2]);
+    }
+    else
+    {
+        nanoq::ThemeStandaloneWindow(static_cast<void*>(mSession.View().host()), chrome[0], chrome[1], chrome[2]);
+    }
 }
 
 void Shell::Rebuild()

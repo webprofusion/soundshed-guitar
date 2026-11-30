@@ -86,6 +86,9 @@ const TOKENS = [
   ['modalText', ['--modal-text']],
   ['modalTextSecondary', ['--modal-text-secondary']],
   ['modalTextMuted', ['--modal-text-muted']],
+  // The standalone window's frame (core/ui/ts/windowChrome.ts): a theme's own, else the line
+  // under the header (css/navigation.css .icon-bar).
+  ['windowBorder', ['--window-border', '--icon-bar-rule', '--border-dark']],
   // Parts Nano Q draws as the web UI does (component tokens and the parts' own properties).
   ['buttonBg', ['--button-bg']],
   ['buttonBorder', ['--button-border']],

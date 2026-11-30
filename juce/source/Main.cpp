@@ -580,6 +580,9 @@ class MainWindow : public juce::DocumentWindow
         int width = soundshed::product::defaultWindowWidth;
         int height = soundshed::product::defaultWindowHeight;
         bool maximized = false;
+        // The editor shown when the window last closed: the launch's guess at the next one,
+        // made before the controller has read the setting (launchWarmsUpWebView).
+        bool nativeEditor = false;
         std::optional<soundshed::WindowChromeColours> chrome;
     };
 
@@ -609,6 +612,14 @@ class MainWindow : public juce::DocumentWindow
         }
 
         return juce::Rectangle<int>(state.width, state.height).withCentre(primary->userArea.getCentre());
+    }
+
+    // Whether the curtain should boot the WebView's browser process: not for a native UI,
+    // which would leave six browser processes (~145 MB, measured) running through the launch
+    // for nothing. If the guess is wrong either way, the launch just takes a little longer.
+    static bool launchWarmsUpWebView()
+    {
+        return !PluginProcessorAdapter::expectsNativeEditorAtLaunch(loadWindowState().nativeEditor);
     }
 #endif
 
@@ -730,6 +741,8 @@ class MainWindow : public juce::DocumentWindow
                     state.maximized = static_cast<bool>(obj->getProperty(maximizedId));
                 }
 
+                state.nativeEditor = static_cast<bool>(obj->getProperty("nativeEditor"));
+
                 state.chrome = soundshed::WindowChromeColours::fromVar(obj->getProperty("chrome"));
             }
         }
@@ -765,6 +778,7 @@ class MainWindow : public juce::DocumentWindow
         state->setProperty("width", mLastNonMaximizedBounds.getWidth());
         state->setProperty("height", mLastNonMaximizedBounds.getHeight());
         state->setProperty("maximized", isFullScreen());
+        state->setProperty("nativeEditor", mShowsNativeEditor);
 
         if (mWindowChrome.has_value())
         {
@@ -896,8 +910,9 @@ class SoundshedGuitarApplication : public juce::JUCEApplication
 #if !SOUNDSHED_MOBILE
         // Before the plugin holder, whose constructor initialises the engine and opens the
         // audio device on this thread: a window now, and (Windows) the WebView's browser
-        // process booting meanwhile.
-        auto launchCurtain = std::make_unique<LaunchCurtain>(MainWindow::launchCurtainBounds(), true);
+        // process booting meanwhile, unless the window will show the native UI.
+        auto launchCurtain =
+            std::make_unique<LaunchCurtain>(MainWindow::launchCurtainBounds(), MainWindow::launchWarmsUpWebView());
         mMainWindow =
             std::make_unique<MainWindow>(getApplicationName(), createPluginHolder(), std::move(launchCurtain));
 #else

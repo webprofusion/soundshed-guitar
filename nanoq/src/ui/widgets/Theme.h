@@ -157,6 +157,13 @@ class Theme
         return Argb(T().bgHeader);
     }
 
+    /// The standalone window's frame on Windows 11 (--window-border, else the line under the
+    /// web UI's header): set off from the caption so the window's edge shows on a dark desktop.
+    [[nodiscard]] el::color WindowBorder() const noexcept
+    {
+        return Argb(T().windowBorder);
+    }
+
     [[nodiscard]] el::color TextOnDark() const noexcept
     {
         return Argb(T().textOnDark);
