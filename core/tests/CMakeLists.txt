@@ -53,6 +53,7 @@ set(TEST_SOURCES
     HarmonizerEffectTests.cpp
     ParamGlideTests.cpp
     PlateReverbTests.cpp
+    HallReverbTests.cpp
     SplitterRoutingTests.cpp
     StartupPresetDeferralTests.cpp
     PresetRetirementTests.cpp

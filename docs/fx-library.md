@@ -84,6 +84,7 @@ All UUID constants are defined in `core/src/dsp/EffectGuids.h`. The table below 
 | `kReverbIr` | `497d3c9d-ed6b-4c71-8e6d-0f9d61564dbc` | `reverb_ir` |
 | `kReverbAmbient` | `b3f5445e-0cb9-43a3-ac2f-9216fb8e42dc` | `reverb_ambient` |
 | `kReverbPlate` | `7f26f70f-ba8f-4810-b68f-40d0f83bd389` | `reverb_plate` |
+| `kReverbHall` | `b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b` | `reverb_hall` |
 | `kReverbVerbal` | `db5be015-42c7-4bc2-a890-cad6478a6c93` | `reverb_verbal` |
 | `kChorus` | `decdd132-029a-46a5-a362-edcde007a450` | `chorus` |
 | `kFlanger` | `1a3f3793-7e80-4e3d-ab7b-3ce3ce032fe7` | `flanger` |
@@ -1445,6 +1446,7 @@ Room, chamber, and advanced reverb share a common algorithmic engine. Spring and
 - `reverb_advanced`
 - `reverb_ambient`
 - `reverb_plate` (dedicated studio plate on `FdnTank`, below)
+- `reverb_hall` (dedicated concert/cathedral/arena/scoring hall with ducking, below)
 - `reverb_verbal` (twelve machines on its own engine, below)
 
 Each effect exposes the controls most relevant to that style rather than sharing one universal surface.
@@ -1618,6 +1620,26 @@ Dedicated studio plate reverb (`core/src/dsp/reverb/PlateReverbEffect.h`): 6-sta
 | `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
 
 Factory presets: Studio Plate (default), Gold Foil, Vintage Tube, Bright Modern, Short Plate, Lead Plate, Huge Plate.
+
+#### Hall Reverb (`reverb_hall`)
+
+Dedicated hall reverb (`core/src/dsp/reverb/HallReverbEffect.h`) with four acoustic hall voicings, stage early reflections, a 4-stage stereo input diffuser, single 16-line Hadamard `FdnTank` with calibrated RT60, and input-driven Ducking (~1.1 MB at 48 kHz).
+
+| Parameter | Range | Default | Unit |
+|-----------|-------|---------|------|
+| `hall` | Concert / Cathedral / Arena / Scoring Stage | Concert | — |
+| `decay` | 0.4–20.0, log taper | 3.2 | s |
+| `size` | 0.0–1.0 | 0.5 | — |
+| `preDelay` | 0.0–250.0 | 22.0 | ms |
+| `damping` | 0.0–1.0 | 0.42 | — |
+| `lowEnd` | 0.0–1.0 | 0.5 | — |
+| `mod` | 0.0–1.0 | 0.35 | — |
+| `ducking` | 0.0–1.0 | 0.0 | — |
+| `mix` | 0.0–1.0 | 0.28 | — |
+| `width` (Advanced) | 0.0–1.25 | 1.0 | — |
+| `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
+
+Factory presets: Concert Hall (default), Cathedral, Arena Lead, Scoring Stage, Warm Ballad, Ducked Solo, Vast Hall.
 
 #### Verbal (`reverb_verbal`)
 

@@ -140,6 +140,10 @@
       "guid": "7f26f70f-ba8f-4810-b68f-40d0f83bd389",
       "aliases": ["reverb_plate"]
     },
+    "kReverbHall": {
+      "guid": "b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b",
+      "aliases": ["reverb_hall"]
+    },
     "kReverbVerbal": {
       "guid": "db5be015-42c7-4bc2-a890-cad6478a6c93",
       "aliases": ["reverb_verbal"]

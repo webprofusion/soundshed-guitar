@@ -397,6 +397,7 @@ const EFFECT_STUBS: EffectStub[] = [
   { type: EffectGuids.kReverbIr },
   { type: EffectGuids.kReverbAmbient },
   { type: EffectGuids.kReverbPlate },
+  { type: EffectGuids.kReverbHall },
   { type: EffectGuids.kReverbVerbal },
   // Modulation
   { type: EffectGuids.kChorus },
