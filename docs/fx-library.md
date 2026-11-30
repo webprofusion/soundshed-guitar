@@ -1566,7 +1566,7 @@ Factory presets: Wide Room (default), Concert Hall, Bright Plate, Ducked Lead, L
 
 #### Ambient Reverb (`reverb_ambient`)
 
-Long, diffuse late reverb with soft early reflections, slow modulation, and a wide stereo bloom.
+Long, diffuse late reverb built on a 6-stage modulated stereo input diffuser (`DiffuserChain`) feeding a 16-line coprime Hadamard `FdnTank`, with soft early reflections off a glided pre-delay line, slow modulation, and wide stereo bloom.
 
 | Parameter | Range | Default | Unit |
 |-----------|-------|---------|------|
