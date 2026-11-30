@@ -105,6 +105,26 @@ endif()
 # For simplicity, the name of the CMake project is also the name of the target
 project(${PROJECT_NAME} VERSION ${CURRENT_VERSION})
 
+# Static libraries do not link against each other; allow MSBuild and Ninja to compile
+# SoundshedGuitarCore, SoundshedUiClient, SoundshedNanoQUi, and SharedCode concurrently
+# instead of waiting serially for each upstream .lib to archive.
+set(CMAKE_OPTIMIZE_DEPENDENCIES ON)
+
+if(MSVC)
+    # Parallel compilation across every target in the JUCE tree (SoundshedNanoQUi,
+    # Elements, Artist, libwebp, clap-juce-extensions, and format wrappers), not just core.
+    add_compile_options(
+        "$<$<COMPILE_LANG_AND_ID:C,MSVC>:/MP>"
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/MP>")
+
+    # Embed debug info (/Z7, sccache-compatible) only in Debug and RelWithDebInfo.
+    # Release builds do not emit PDBs; setting Embedded unconditionally bloated the
+    # Release static libraries to >2 GB of CodeView records that link.exe discarded.
+    cmake_policy(SET CMP0141 NEW)
+    set(CMAKE_POLICY_DEFAULT_CMP0141 NEW CACHE STRING "" FORCE)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>" CACHE STRING "" FORCE)
+endif()
+
 # Modern concise way to add dependencies to your project
 include (CPM)
 include(FetchContent)
@@ -311,10 +331,9 @@ else()
     set(_guitarfx_asio_external_include_dirs "")
 endif()
 
-# Force JUCE to work with sccache
-# instruct MSVC to embed debug info (/Z7) instead of emitting a .pdb
-set(CMAKE_POLICY_DEFAULT_CMP0141        NEW      CACHE STRING "" FORCE)
-set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded CACHE STRING "" FORCE)
+# Keep sccache-compatible /Z7 in Debug and RelWithDebInfo only (no debug bloat in Release).
+set(CMAKE_POLICY_DEFAULT_CMP0141        NEW                                            CACHE STRING "" FORCE)
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>" CACHE STRING "" FORCE)
 
 # JUCE is setup in the /JUCE folder and this build enforces a pinned JUCE version.
 # If your checkout drifts, configure will fail with an actionable message.
@@ -339,11 +358,14 @@ message(STATUS "Using pinned JUCE version ${_guitarfx_detected_juce_version}")
 # On Github Actions, JUCE checkout provisioning is handled by the workflow checkout step.
 add_subdirectory(JUCE)
 
-# JUCE's recommended LTO flags, except for MSVC ARM64. There, link-time code generation
-# (/GL + /LTCG) of the Standalone fails with internal compiler error C1001 in
-# juce_Path.h under MSVC 14.51 (VS 2026), so ARM64 links without it. x64 keeps LTO.
+# JUCE's recommended LTO flags (/GL + /LTCG on MSVC, -flto on Clang/GCC).
+# On MSVC, only JUCE's SharedCode wrapper links this (SoundshedGuitarCore, NAM,
+# FusedWaveNet, and PolyNotes do not compile with /GL), so /GL adds no DSP
+# optimization while forcing link.exe to run full LTCG over JUCE once per format
+# (~60 s each) and hitting ICE C1001 on MSVC ARM64. Keep it opt-in on MSVC.
+option(GUITARFX_ENABLE_MSVC_LTO "Enable MSVC /GL + /LTCG on JUCE wrapper code" OFF)
 add_library(guitarfx_lto_flags INTERFACE)
-if(NOT (MSVC AND _guitarfx_windows_target_arch MATCHES "^(arm64|arm64ec|aarch64)$"))
+if(NOT MSVC OR (GUITARFX_ENABLE_MSVC_LTO AND NOT _guitarfx_windows_target_arch MATCHES "^(arm64|arm64ec|aarch64)$"))
     target_link_libraries(guitarfx_lto_flags INTERFACE juce::juce_recommended_lto_flags)
 endif()
 
@@ -667,6 +689,9 @@ function(soundshed_copy_ui_resources FORMAT_TARGET)
         # Only what ships, as Android's stageUiAssets does: the whole of core/ui
         # includes node_modules, the TypeScript sources and the tests, which an app
         # bundle has to carry to the device and sign file by file.
+        if(TARGET SoundshedGuitarCoreUiBuild)
+            add_dependencies(${FORMAT_TARGET} SoundshedGuitarCoreUiBuild)
+        endif()
         set(_copy_commands)
         foreach(_dir IN LISTS GUITARFX_IOS_UI_DIRS)
             list(APPEND _copy_commands
@@ -690,6 +715,9 @@ function(soundshed_copy_ui_resources FORMAT_TARGET)
                 -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/cmake/SyncUiResources.cmake"
         )
     else()
+        if(TARGET SoundshedGuitarCoreUiBuild)
+            add_dependencies(${FORMAT_TARGET} SoundshedGuitarCoreUiBuild)
+        endif()
         add_custom_command(TARGET ${FORMAT_TARGET} POST_BUILD
             COMMENT "Copying core UI resources for ${FORMAT_TARGET}"
             COMMAND ${CMAKE_COMMAND} -E copy_directory "${_UI_SRC_DIR}" "${_dst_base}"
@@ -718,6 +746,35 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     soundshed_copy_ui_resources(${PROJECT_NAME}_AU)
     soundshed_copy_ui_resources(${PROJECT_NAME}_CLAP)
     soundshed_copy_ui_resources(${PROJECT_NAME}_LV2)
+endif()
+
+# Umbrella targets so MSBuild builds and links all requested formats in parallel.
+# Passing multiple --target arguments to `cmake --build` emits `/t:A;B;C` on Visual
+# Studio generators, which MSBuild executes strictly serially.
+if(NOT SSG_MOBILE)
+    set(_guitarfx_desktop_format_targets)
+    foreach(_fmt Standalone VST3 CLAP AU AAX LV2)
+        if(TARGET ${PROJECT_NAME}_${_fmt})
+            list(APPEND _guitarfx_desktop_format_targets ${PROJECT_NAME}_${_fmt})
+        endif()
+    endforeach()
+    if(_guitarfx_desktop_format_targets)
+        add_custom_target(${PROJECT_NAME}_DesktopFormats
+            DEPENDS ${_guitarfx_desktop_format_targets})
+        set_target_properties(${PROJECT_NAME}_DesktopFormats PROPERTIES FOLDER "GuitarFX")
+    endif()
+
+    set(_guitarfx_plugin_format_targets)
+    foreach(_fmt VST3 CLAP)
+        if(TARGET ${PROJECT_NAME}_${_fmt})
+            list(APPEND _guitarfx_plugin_format_targets ${PROJECT_NAME}_${_fmt})
+        endif()
+    endforeach()
+    if(_guitarfx_plugin_format_targets)
+        add_custom_target(${PROJECT_NAME}_PluginFormats
+            DEPENDS ${_guitarfx_plugin_format_targets})
+        set_target_properties(${PROJECT_NAME}_PluginFormats PROPERTIES FOLDER "GuitarFX")
+    endif()
 endif()
 
 # Propagate IPP availability to the JUCE shared code and core DSP library.

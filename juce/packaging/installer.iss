@@ -80,6 +80,12 @@ AppVersion={#Version}
 VersionInfoVersion={#Version}
 DefaultDirName="{#CommonFiles}\VST3\{#ProductName}.vst3"
 DisableDirPage=yes
+; Parallelise LZMA2 block compression across cores (8 MB blocks so each ~38 MB binary
+; splits across threads); separate 64-bit process avoids 32-bit ISCC memory limits.
+Compression=lzma2
+LZMANumBlockThreads=8
+LZMABlockSize=8192
+LZMAUseSeparateProcess=yes
 
 ; MAKE SURE YOU READ/MODIFY THE EULA BEFORE USING IT
 LicenseFile="resources\EULA"

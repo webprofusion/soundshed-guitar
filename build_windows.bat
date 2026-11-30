@@ -4,13 +4,14 @@ setlocal EnableExtensions EnableDelayedExpansion
 :: ---------------------------------------------------------------------------
 :: Full release build: JUCE Standalone + VST3 + CLAP, then installer
 :: Run from the workspace root.
-:: Usage: build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps]
+:: Usage: build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure]
 ::   --simd=avx2  (default) /arch:AVX2 - Intel Haswell 2013+, AMD Excavator 2015+
 ::   --simd=avx   /arch:AVX  - Intel Sandy Bridge / AMD Bulldozer 2011+; keeps
 ::                every 256-bit kernel in core/src/dsp/simd/SimdMath.h
 ::   --simd=sse2  no /arch: flag - CPUs with no AVX at all
 ::   --no-avx2 is an alias for --simd=avx, --no-avx an alias for --simd=sse2
 ::   --refresh-deps forces npm ci; otherwise an unchanged lockfile reuses node_modules
+::   --reconfigure  forces CMake configure; otherwise an existing tree relies on ZERO_CHECK
 ::
 :: arm64 builds the plugins twice: native ARM64 in a variant-specific build
 :: directory with the Standalone, and ARM64EC in juce\builds-arm64ec. An ARM64EC
@@ -36,6 +37,7 @@ set "INSTALLER_SCRIPT=%WORKSPACE_ROOT%juce\packaging\build-installer.bat"
 set "UI_DIR=%WORKSPACE_ROOT%core\ui"
 set "CORE_SIMD_LEVEL=avx2"
 set "REFRESH_DEPS="
+set "FORCE_RECONFIGURE="
 set "AAX_CMAKE_FLAG=-DGUITARFX_ENABLE_AAX=OFF"
 if "%GUITARFX_ENABLE_AAX%"=="1" set "AAX_CMAKE_FLAG=-DGUITARFX_ENABLE_AAX=ON"
 
@@ -57,6 +59,11 @@ if /I "%~1"=="--refresh-deps" (
     shift
     goto :parse_args
 )
+if /I "%~1"=="--reconfigure" (
+    set "FORCE_RECONFIGURE=1"
+    shift
+    goto :parse_args
+)
 :: cmd.exe splits on "=" as well as spaces, so "--simd=avx" arrives here as two
 :: separate tokens; consuming the next token handles both spellings.
 if /I "%~1"=="--simd" (
@@ -71,7 +78,7 @@ if not defined ARCH_INPUT (
     goto :parse_args
 )
 echo ERROR: Too many arguments.
-echo Usage: %~nx0 [x86^|x64^|arm64] [--simd=avx2^|avx^|sse2] [--refresh-deps]
+echo Usage: %~nx0 [x86^|x64^|arm64] [--simd=avx2^|avx^|sse2] [--refresh-deps] [--reconfigure]
 exit /b 1
 
 :args_done
@@ -142,14 +149,33 @@ echo [0/4] Configuring CMake...
 echo       Generator: %CMAKE_GENERATOR%
 echo       Architecture: %ARCH_LABEL% ^(CMake platform: %ARCH%^)
 echo       SIMD baseline: %CORE_SIMD_LEVEL%
+set "CONFIGURE_STAMP=%JUCE_BUILDS%\.soundshed-configure.stamp"
+set "CONFIGURE_SIG=%CMAKE_GENERATOR%;%ARCH%;%CORE_SIMD_LEVEL%;%AAX_CMAKE_FLAG%"
+set "CACHED_CONFIGURE_SIG="
+if exist "!CONFIGURE_STAMP!" set /p "CACHED_CONFIGURE_SIG="<"!CONFIGURE_STAMP!"
+set "NEED_CONFIGURE=1"
+if not defined FORCE_RECONFIGURE if not defined GUITARFX_JAM_YOUTUBE_API_KEY (
+    if exist "%JUCE_BUILDS%\CMakeCache.txt" (
+        if exist "%JUCE_BUILDS%\SoundshedGuitar_DesktopFormats.vcxproj" (
+            if exist "%JUCE_BUILDS%\SoundshedGuitar_artefacts\JuceLibraryCode\SoundshedGuitar_resources.rc" (
+                if "!CACHED_CONFIGURE_SIG!"=="!CONFIGURE_SIG!" set "NEED_CONFIGURE="
+            )
+        )
+    )
+)
 :: GUITARFX_CORE_ENABLE_AVX2 is passed ON so a build tree last configured by the old
 :: --no-avx2 (which cached it OFF) cannot force this level down to sse2.
-cmake -G "%CMAKE_GENERATOR%" -A "%ARCH%" -S juce -B "%JUCE_BUILDS%" -DGUITARFX_CORE_SIMD_LEVEL=%CORE_SIMD_LEVEL% -DGUITARFX_CORE_ENABLE_AVX2=ON %AAX_CMAKE_FLAG%
-if !ERRORLEVEL! neq 0 (
-    echo ERROR: CMake configure failed.
-    goto :fail
+if defined NEED_CONFIGURE (
+    cmake -G "%CMAKE_GENERATOR%" -A "%ARCH%" -S juce -B "%JUCE_BUILDS%" -DGUITARFX_CORE_SIMD_LEVEL=%CORE_SIMD_LEVEL% -DGUITARFX_CORE_ENABLE_AVX2=ON %AAX_CMAKE_FLAG%
+    if !ERRORLEVEL! neq 0 (
+        echo ERROR: CMake configure failed.
+        goto :fail
+    )
+    >"!CONFIGURE_STAMP!" echo(!CONFIGURE_SIG!
+    echo CMake configure succeeded.
+) else (
+    echo CMake tree is already configured; skipping reconfigure ^(pass --reconfigure to force^).
 )
-echo CMake configure succeeded.
 echo.
 
 :: --- Build UI ---------------------------------------------------------------
@@ -182,14 +208,14 @@ echo UI dependencies are ready. CMake will build the bundle once from its stamp 
 echo.
 
 :: --- Build desktop formats --------------------------------------------------
-set "DESKTOP_TARGETS=SoundshedGuitar_Standalone SoundshedGuitar_VST3 SoundshedGuitar_CLAP"
+:: Build through one umbrella target so MSBuild links all formats in parallel
+:: instead of running /t:A;B;C strictly serially.
 set "DESKTOP_FORMATS=Standalone, VST3 and CLAP"
 if /I "%ARCH%"=="x64" if "%GUITARFX_ENABLE_AAX%"=="1" (
-    set "DESKTOP_TARGETS=!DESKTOP_TARGETS! SoundshedGuitar_AAX"
     set "DESKTOP_FORMATS=Standalone, VST3, CLAP and AAX"
 )
 echo [2/4] Building !DESKTOP_FORMATS! (Release)...
-cmake --build "%JUCE_BUILDS%" --config Release --target !DESKTOP_TARGETS! --parallel
+cmake --build "%JUCE_BUILDS%" --config Release --target SoundshedGuitar_DesktopFormats --parallel
 if !ERRORLEVEL! neq 0 (
     echo ERROR: Desktop format build failed.
     goto :fail
@@ -223,12 +249,31 @@ echo.
 if /I not "%ARCH%"=="ARM64" goto :arm64ec_done
 
 echo [3/4] Configuring and building the ARM64EC plugins (Release)...
-cmake -G "%CMAKE_GENERATOR%" -A ARM64EC -S juce -B "%JUCE_BUILDS_ARM64EC%" %AAX_CMAKE_FLAG%
-if !ERRORLEVEL! neq 0 (
-    echo ERROR: ARM64EC CMake configure failed.
-    goto :fail
+set "ARM64EC_CONFIGURE_STAMP=%JUCE_BUILDS_ARM64EC%\.soundshed-configure.stamp"
+set "ARM64EC_CONFIGURE_SIG=%CMAKE_GENERATOR%;ARM64EC;%AAX_CMAKE_FLAG%"
+set "CACHED_ARM64EC_SIG="
+if exist "!ARM64EC_CONFIGURE_STAMP!" set /p "CACHED_ARM64EC_SIG="<"!ARM64EC_CONFIGURE_STAMP!"
+set "NEED_ARM64EC_CONFIGURE=1"
+if not defined FORCE_RECONFIGURE if not defined GUITARFX_JAM_YOUTUBE_API_KEY (
+    if exist "%JUCE_BUILDS_ARM64EC%\CMakeCache.txt" (
+        if exist "%JUCE_BUILDS_ARM64EC%\SoundshedGuitar_PluginFormats.vcxproj" (
+            if exist "%JUCE_BUILDS_ARM64EC%\SoundshedGuitar_artefacts\JuceLibraryCode\SoundshedGuitar_resources.rc" (
+                if "!CACHED_ARM64EC_SIG!"=="!ARM64EC_CONFIGURE_SIG!" set "NEED_ARM64EC_CONFIGURE="
+            )
+        )
+    )
 )
-cmake --build "%JUCE_BUILDS_ARM64EC%" --config Release --target SoundshedGuitar_VST3 SoundshedGuitar_CLAP --parallel
+if defined NEED_ARM64EC_CONFIGURE (
+    cmake -G "%CMAKE_GENERATOR%" -A ARM64EC -S juce -B "%JUCE_BUILDS_ARM64EC%" %AAX_CMAKE_FLAG%
+    if !ERRORLEVEL! neq 0 (
+        echo ERROR: ARM64EC CMake configure failed.
+        goto :fail
+    )
+    >"!ARM64EC_CONFIGURE_STAMP!" echo(!ARM64EC_CONFIGURE_SIG!
+) else (
+    echo ARM64EC CMake tree is already configured; skipping reconfigure.
+)
+cmake --build "%JUCE_BUILDS_ARM64EC%" --config Release --target SoundshedGuitar_PluginFormats --parallel
 if !ERRORLEVEL! neq 0 (
     echo ERROR: ARM64EC plugin build failed.
     goto :fail

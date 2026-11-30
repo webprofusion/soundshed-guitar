@@ -58,6 +58,11 @@ add_subdirectory("${cycfi_elements_SOURCE_DIR}" "${cycfi_elements_BINARY_DIR}" E
 # them un-inlined (notably in debug builds). Artist owns the warning-producing TUs.
 if(MSVC AND TARGET artist)
     target_compile_options(artist PRIVATE /wd4714)
+    if(NOT GUITARFX_ENABLE_MSVC_LTO)
+        # artist/lib/CMakeLists.txt appends /GL to CMAKE_CXX_FLAGS_RELEASE; even one /GL
+        # object in artist.lib forces link.exe to restart into /LTCG for every format.
+        target_compile_options(artist PRIVATE $<$<CONFIG:Release>:/GL->)
+    endif()
 endif()
 
 # The UI and the platform helpers it uses (the file picker's folder listing, paths, the log, the
