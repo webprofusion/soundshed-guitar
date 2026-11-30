@@ -285,15 +285,8 @@ class Shell
     /// page (Tones, Jam, Pads). `height` 0 takes what its column gives it.
     Ptr EmptyState(const std::string& title, const std::string& hint, float height = 0.0f);
 
-    /// The row under the split stage's chain that holds its round add button.
-    [[nodiscard]] float AddRowHeight() const
-    {
-        // Touch sizes in a compact split: the + is in the scene row (AddInSceneRow), so no row.
-        return AddInSceneRow() ? 0.0f : metrics::Touch() ? 46.0f : 30.0f;
-    }
-
     /// The compact split with touch sizes puts the chain's + at the end of the scene row, hit
-    /// over 44 px, as the web UI does, and gives the chain the row it had.
+    /// over 44 px, as the web UI does, instead of floating it over the chain's bottom right.
     [[nodiscard]] bool AddInSceneRow() const
     {
         return metrics::Touch() && mSplit && !mWide;

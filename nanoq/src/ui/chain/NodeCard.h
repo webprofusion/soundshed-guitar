@@ -121,6 +121,12 @@ constexpr float kPowerSize = 16.0f;
 // 48 px row.
 constexpr float kIconCardSize = 40.0f;
 constexpr float kIconRowHeight = 48.0f;
+// Vertical padding around the chain's lines: clears a card's overhanging artwork (-5 px) or a
+// tile's proud corner buttons (-1 px) at the top, and leaves room for the card shadow below.
+constexpr float kChainFullPadTop = 6.0f;
+constexpr float kChainFullPadBottom = 8.0f;
+constexpr float kChainIconPadTop = 2.0f;
+constexpr float kChainIconPadBottom = 6.0f;
 
 /// The card's name, its detail and its model's badge: 10, 8 and 8 px, or with touch sizes 11, 10
 /// and 10.

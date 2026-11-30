@@ -520,15 +520,9 @@ Ptr Shell::BuildPlayStage()
     }
 
     // The chain, as tall as its lines (BuildChain), with the scene chips over it and the add
-    // button at its right; the selected effect's editor takes the rest. The compact frame's
-    // split stage is this one too, between its rail, preset bar and footer.
-    auto add = std::make_shared<RoundAdd>(mTheme, 24.0f);
-    add->onClick = [this, a = add.get()] { OpenAddMenu(a->Bounds()); };
-    auto chain =
-        Over(AddInSceneRow() ? Col({mSceneSlot, mChainSlot})
-                             : Col({mSceneSlot, mChainSlot,
-                                    FixedHeight(AddRowHeight(), Pad(0, 0, 0, 6, Row({Stretch(), add, HGap(14)})))}),
-             std::make_shared<StageBackdrop>(mTheme));
+    // button floated at its bottom right; the selected effect's editor takes the rest. The compact
+    // frame's split stage is this one too, between its rail, preset bar and footer.
+    auto chain = Over(Col({mSceneSlot, mChainSlot}), std::make_shared<StageBackdrop>(mTheme));
     // The bar between them is dragged to give the chain more room or less (kept in Nano Q's
     // own UI settings, as chainAreaHeight). Dragged 12 px past the cards' least height the
     // chain turns to icon tiles, and 12 px down from them back to cards, as the web UI's
@@ -539,12 +533,13 @@ Ptr Shell::BuildPlayStage()
 
         if (mChainDragStart < 0.0f)
         {
-            mChainDragStart = mChainAreaHeight - SceneRowHeight() - AddRowHeight();
+            mChainDragStart = mChainAreaHeight - SceneRowHeight();
             mChainDragIcons = IconChain();
         }
 
         const float wanted = mChainDragStart + dy;
-        const bool icons = mChainDragIcons ? dy < kModeGesture : wanted < kCardHeight + 24.0f - kModeGesture;
+        const bool icons = mChainDragIcons ? dy < kModeGesture
+                                           : wanted < kCardHeight + kChainFullPadTop + kChainFullPadBottom - kModeGesture;
         mChainIcons = icons ? 1 : 0;
 
         if (!icons)

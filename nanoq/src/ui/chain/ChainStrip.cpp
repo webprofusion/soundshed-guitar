@@ -650,7 +650,11 @@ Ptr Shell::BuildChain()
     // ── Lines: as many segments as fit the width, never fewer than one; one line, scrolling
     // sideways, with the wrap switched off ──
     const float viewWidth = StageWidth();
-    const float room = mWrapChain ? std::max(200.0f, viewWidth - 2.0f * kSidePad - 2.0f * kWireEndWidth) : 1e9f;
+    // Touch sizes (when the + is not in the scene row): keep the last node clear of the 40 px +
+    // floated at the bottom right (touch.css).
+    const float touchRightPad = metrics::Touch() && !AddInSceneRow() ? 48.0f : 0.0f;
+    const float room =
+        mWrapChain ? std::max(200.0f, viewWidth - 2.0f * kSidePad - 2.0f * kWireEndWidth - touchRightPad) : 1e9f;
 
     struct Line
     {
@@ -747,14 +751,44 @@ Ptr Shell::BuildChain()
         }
     }
 
-    // The block sits in the middle of the stage, between the scene chips and the add button; it
-    // scrolls when taller than that, and sideways when the wrap is off.
+    const float padTop = icons ? kChainIconPadTop : kChainFullPadTop;
+    const float padBottom = icons ? kChainIconPadBottom : kChainFullPadBottom;
+    const float padY = padTop + padBottom;
+    // Unwrapped horizontal scroll: when the chain overflows, leave room past the Output card so it
+    // can scroll clear of the floated + at the bottom right.
+    const float hScrollExtra =
+        (!AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
+            ? (metrics::Touch() ? 48.0f : 36.0f)
+            : 0.0f;
+
+    // The round + floats over the bottom right of the chain (.signal-path-add-menu) without taking
+    // a vertical row of its own; compact split with touch sizes puts it in the scene row instead.
+    const auto withFloatingAdd = [this](Ptr content) -> Ptr {
+        if (AddInSceneRow())
+        {
+            return content;
+        }
+
+        auto add = std::make_shared<RoundAdd>(mTheme, 24.0f);
+        add->onClick = [this, a = add.get()] { OpenAddMenu(a->Bounds()); };
+        const bool touch = metrics::Touch();
+        const float hit = metrics::Hit(24.0f, metrics::kTouchFloor);
+        const float right = touch ? 4.0f : 12.0f;
+        const float bottom = touch ? 4.0f : 10.0f;
+        auto overlay = Col({std::make_shared<NoHit>(),
+                            FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})),
+                            VGap(bottom)});
+        return Over(std::move(overlay), std::move(content));
+    };
+
+    // The block sits under the scene chips with the add button floated at its bottom right; it
+    // scrolls when taller than its share, and sideways when the wrap is off.
     if (Split())
     {
         // The split stage's chain is as tall as its lines, up to half the window (45% of the
         // stage in the compact split), so the editor under it keeps the rest; past that it
         // scrolls (signalPath/layout.ts SIGNAL_PATH_WRAP_MAX_SHARE, SIGNAL_PATH_SPLIT_MAX_SHARE).
-        const float wanted = total + 24.0f;
+        const float wanted = total + padY;
         // Unless the bar under it was dragged (chainAreaHeight), up to that share;
         // never less than a line, nor so much that the editor has no room.
         // As tiles it is as tall as its lines again: the drag that made them only chose them.
@@ -774,7 +808,7 @@ Ptr Shell::BuildChain()
             limit = 0.0f;
         }
 
-        const float floor = rowHeight + 24.0f;
+        const float floor = rowHeight + padY;
         // Dragged, it leaves the stage 146 px for the rest (the full layout's window less 360 px,
         // as it was, with the bars taken out, so it holds for the compact frame's too).
         const float most = limit > 0.0f ? std::clamp(limit, floor, std::max(floor, StageHeight() - 146.0f))
@@ -793,7 +827,7 @@ Ptr Shell::BuildChain()
 
         // Dragged, the chain gets that room whatever it holds (centred in it, or scrolling).
         const float area = limit > 0.0f ? most : std::min(wanted, most);
-        mChainAreaHeight = area + SceneRowHeight() + AddRowHeight(); // the scene chips (and rig tabs), the add button
+        mChainAreaHeight = area + SceneRowHeight(); // the scene chips (and rig tabs)
         const auto centred = [area](Ptr block, float height) -> Ptr {
             if (height >= area)
             {
@@ -806,34 +840,37 @@ Ptr Shell::BuildChain()
 
         if (!mWrapChain)
         {
-            const float lineWidth = 2.0f * indent + 2.0f * kWireEndWidth + widest;
-            return centred(HScroll(PadXY(0, 12, FixedWidth(lineWidth, Col(rows)))), wanted);
+            const float lineWidth = 2.0f * indent + 2.0f * kWireEndWidth + widest + hScrollExtra;
+            return withFloatingAdd(
+                centred(HScroll(Pad(0, padTop, 0, padBottom, FixedWidth(lineWidth, Col(rows)))), wanted));
         }
 
         if (wanted > area)
         {
-            return FixedHeight(area, VScroll(PadXY(0, 12, Col(rows))));
+            return withFloatingAdd(FixedHeight(area, VScroll(Pad(0, padTop, 0, padBottom, Col(rows)))));
         }
 
-        return centred(PadXY(0, 12, Col(rows)), wanted);
+        return withFloatingAdd(centred(Pad(0, padTop, 0, padBottom, Col(rows)), wanted));
     }
 
-    // Staged: the stage less the scene chips (and rig tabs) and the add button's row under it.
-    const float stageHeight = StageHeight() - SceneRowHeight() - (metrics::Touch() ? 48.0f : 44.0f);
+    // Staged: the stage less the scene chips (and rig tabs); the add button floats over it.
+    const float stageHeight = StageHeight() - SceneRowHeight();
 
     if (!mWrapChain)
     {
-        const float lineWidth = 2.0f * indent + 2.0f * kWireEndWidth + widest;
+        const float lineWidth = 2.0f * indent + 2.0f * kWireEndWidth + widest + hScrollExtra;
         auto block = FixedWidth(lineWidth, Col(rows));
-        return Col({std::make_shared<el::element>(), FixedHeight(total + 24.0f, HScroll(PadXY(0, 12, block))),
-                    std::make_shared<el::element>()});
+        return withFloatingAdd(Col({std::make_shared<el::element>(),
+                                    FixedHeight(total + padY, HScroll(Pad(0, padTop, 0, padBottom, block))),
+                                    std::make_shared<el::element>()}));
     }
 
-    if (total + 24.0f > stageHeight)
+    if (total + padY > stageHeight)
     {
-        return VScroll(PadXY(0, 12, Col(rows)));
+        return withFloatingAdd(VScroll(Pad(0, padTop, 0, padBottom, Col(rows))));
     }
 
-    return Col({std::make_shared<el::element>(), FixedHeight(total, Col(rows)), std::make_shared<el::element>()});
+    return withFloatingAdd(
+        Col({std::make_shared<el::element>(), FixedHeight(total, Col(rows)), std::make_shared<el::element>()}));
 }
 } // namespace nanoq::ui
