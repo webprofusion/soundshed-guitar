@@ -133,7 +133,17 @@ class DispersalEffect : public EffectProcessor
             return;
         }
 
-        mValues[index] = NormaliseParamValue(dispersal::kParams[index], value);
+        const double next = NormaliseParamValue(dispersal::kParams[index], value);
+
+        if (next != mValues[index])
+        {
+            mValues[index] = next;
+
+            if (index == dispersal::kFrequency || index == dispersal::kFocus || index == dispersal::kStereo)
+            {
+                mCoeffsSettled = false;
+            }
+        }
     }
 
     void SetConfig(const std::string&, const std::string&) override
@@ -203,7 +213,7 @@ class DispersalEffect : public EffectProcessor
     {
         const double samplesPerMs = mSampleRate / 1000.0;
         mControlGlide = 1.0 - std::exp(-dispersal::kControlInterval / (dispersal::kGlideMs * samplesPerMs));
-        mMixGlide = static_cast<float>(1.0 - std::exp(-1.0 / (dispersal::kMixGlideMs * samplesPerMs)));
+        mMixGlide = 1.0 - std::exp(-1.0 / (dispersal::kMixGlideMs * samplesPerMs));
         mFadeLength = std::max(1, static_cast<int>(std::lround(dispersal::kStageFadeMs * samplesPerMs)));
     }
 
@@ -229,7 +239,7 @@ class DispersalEffect : public EffectProcessor
         mLogFrequency = std::log2(mValues[dispersal::kFrequency]);
         mLogFocus = std::log2(mValues[dispersal::kFocus]);
         mStereo = mValues[dispersal::kStereo];
-        mMix = static_cast<float>(mValues[dispersal::kMix]);
+        mMix = mValues[dispersal::kMix];
         mStages = TargetStages();
         mFadeRemaining = 0;
         mTickRemaining = 0;
@@ -241,6 +251,7 @@ class DispersalEffect : public EffectProcessor
             mRamps[side].step = {};
         }
 
+        mCoeffsSettled = true;
         mStarted = true;
     }
 
@@ -253,12 +264,16 @@ class DispersalEffect : public EffectProcessor
     /// Moves the glides one control interval on and sets each side's ramp toward the new design.
     void StartTick()
     {
-        mLogFrequency = Glide(mLogFrequency, std::log2(mValues[dispersal::kFrequency]), mControlGlide, 1.0e-6);
-        mLogFocus = Glide(mLogFocus, std::log2(mValues[dispersal::kFocus]), mControlGlide, 1.0e-6);
-        mStereo = Glide(mStereo, mValues[dispersal::kStereo], mControlGlide, 1.0e-5);
+        const double targetLogFreq = std::log2(mValues[dispersal::kFrequency]);
+        const double targetLogFocus = std::log2(mValues[dispersal::kFocus]);
+        const double targetStereo = mValues[dispersal::kStereo];
+        mLogFrequency = Glide(mLogFrequency, targetLogFreq, mControlGlide, 1.0e-6);
+        mLogFocus = Glide(mLogFocus, targetLogFocus, mControlGlide, 1.0e-6);
+        mStereo = Glide(mStereo, targetStereo, mControlGlide, 1.0e-5);
         constexpr float kInvInterval = 1.0f / static_cast<float>(dispersal::kControlInterval);
 
-        for (std::size_t side = 0; side < 2; ++side)
+        const std::size_t designSides = mLinked ? 1 : 2;
+        for (std::size_t side = 0; side < designSides; ++side)
         {
             Ramp& ramp = mRamps[side];
             ramp.target = Design(side);
@@ -268,6 +283,12 @@ class DispersalEffect : public EffectProcessor
             ramp.step.twoK = (ramp.target.twoK - ramp.current.twoK) * kInvInterval;
         }
 
+        if (mLinked)
+        {
+            mRamps[1] = mRamps[0];
+        }
+
+        mGlidesAtTarget = (mLogFrequency == targetLogFreq && mLogFocus == targetLogFocus && mStereo == targetStereo);
         mTickRemaining = dispersal::kControlInterval;
     }
 
@@ -305,6 +326,11 @@ class DispersalEffect : public EffectProcessor
                 coefficients[side].a2[static_cast<std::size_t>(i)] = ramp.current.a2;
                 coefficients[side].a3[static_cast<std::size_t>(i)] = ramp.current.a3;
                 coefficients[side].twoK[static_cast<std::size_t>(i)] = ramp.current.twoK;
+            }
+
+            if (mTickRemaining == 0 && mGlidesAtTarget)
+            {
+                mCoeffsSettled = true;
             }
         }
     }
@@ -400,6 +426,71 @@ class DispersalEffect : public EffectProcessor
         }
     }
 
+    /// Constant-coefficient fast path when parameters are settled (keeps coefficients in registers).
+    [[nodiscard]] static bool RunChainConst(Chain& chain, const dispersal::StageCoefficients& c, Buffer& wet,
+                                            Buffer& tap, int stages, int tapAt, int count) noexcept
+    {
+        bool finite = true;
+        const float a1 = c.a1, a2 = c.a2, a3 = c.a3, twoK = c.twoK;
+
+        for (int s = 0; s < stages; ++s)
+        {
+            const auto stage = static_cast<std::size_t>(s);
+            float ic1 = chain.ic1[stage];
+            float ic2 = chain.ic2[stage];
+
+            for (int i = 0; i < count; ++i)
+            {
+                const auto n = static_cast<std::size_t>(i);
+                wet[n] = StageTick(wet[n], ic1, ic2, a1, a2, a3, twoK);
+            }
+
+            finite = Store(chain, stage, ic1, ic2) && finite;
+
+            if (s + 1 == tapAt)
+            {
+                tap = wet;
+            }
+        }
+
+        return finite;
+    }
+
+    static void RunChainPairConst(std::array<Chain, 2>& chains, const dispersal::StageCoefficients& cl,
+                                  const dispersal::StageCoefficients& cr, std::array<Buffer, 2>& wet,
+                                  std::array<Buffer, 2>& tap, int stages, int tapAt, int count,
+                                  std::array<bool, 2>& finite) noexcept
+    {
+        Buffer& wetL = wet[0];
+        Buffer& wetR = wet[1];
+        const float la1 = cl.a1, la2 = cl.a2, la3 = cl.a3, ltwoK = cl.twoK;
+        const float ra1 = cr.a1, ra2 = cr.a2, ra3 = cr.a3, rtwoK = cr.twoK;
+
+        for (int s = 0; s < stages; ++s)
+        {
+            const auto stage = static_cast<std::size_t>(s);
+            float l1 = chains[0].ic1[stage];
+            float l2 = chains[0].ic2[stage];
+            float r1 = chains[1].ic1[stage];
+            float r2 = chains[1].ic2[stage];
+
+            for (int i = 0; i < count; ++i)
+            {
+                const auto n = static_cast<std::size_t>(i);
+                wetL[n] = StageTick(wetL[n], l1, l2, la1, la2, la3, ltwoK);
+                wetR[n] = StageTick(wetR[n], r1, r2, ra1, ra2, ra3, rtwoK);
+            }
+
+            finite[0] = Store(chains[0], stage, l1, l2) && finite[0];
+            finite[1] = Store(chains[1], stage, r1, r2) && finite[1];
+
+            if (s + 1 == tapAt)
+            {
+                tap = wet;
+            }
+        }
+    }
+
     [[nodiscard]] bool ChainsAgree(int stages) const noexcept
     {
         for (int s = 0; s < stages; ++s)
@@ -428,11 +519,11 @@ class DispersalEffect : public EffectProcessor
     void RenderChunk(const float* inL, const float* inR, float* outL, float* outR, int count)
     {
         const auto n = static_cast<std::size_t>(count);
-        std::array<Buffer, 2> dry;
+        std::array<Buffer, 2> dry{};
         std::copy_n(inL, n, dry[0].begin());
         std::copy_n(inR, n, dry[1].begin());
         std::array<Buffer, 2> wet = dry;
-        std::array<Buffer, 2> tap;
+        std::array<Buffer, 2> tap{};
 
         // The sides can share one chain when they would compute the same thing: the same design
         // (Stereo at 0 and settled there) and the same input.
@@ -444,9 +535,6 @@ class DispersalEffect : public EffectProcessor
             mChains[1] = mChains[0];
             mLinked = false;
         }
-
-        std::array<ChunkCoefficients, 2> coefficients;
-        FillCoefficients(coefficients, count);
 
         if (mFadeRemaining == 0 && TargetStages() != mStages)
         {
@@ -460,13 +548,31 @@ class DispersalEffect : public EffectProcessor
         const int tapAt = fading ? std::min(mFadeFrom, mFadeTo) : 0;
         std::array<bool, 2> finite = {true, true};
 
-        if (mLinked)
+        if (mCoeffsSettled)
         {
-            finite[0] = RunChain(mChains[0], coefficients[0], wet[0], tap[0], stages, tapAt, count);
+            if (mLinked)
+            {
+                finite[0] = RunChainConst(mChains[0], mRamps[0].current, wet[0], tap[0], stages, tapAt, count);
+            }
+            else
+            {
+                RunChainPairConst(mChains, mRamps[0].current, mRamps[1].current, wet, tap, stages, tapAt, count,
+                                  finite);
+            }
         }
         else
         {
-            RunChainPair(mChains, coefficients, wet, tap, stages, tapAt, count, finite);
+            std::array<ChunkCoefficients, 2> coefficients;
+            FillCoefficients(coefficients, count);
+
+            if (mLinked)
+            {
+                finite[0] = RunChain(mChains[0], coefficients[0], wet[0], tap[0], stages, tapAt, count);
+            }
+            else
+            {
+                RunChainPair(mChains, coefficients, wet, tap, stages, tapAt, count, finite);
+            }
         }
 
         const std::size_t sides = mLinked ? 1 : 2;
@@ -509,19 +615,20 @@ class DispersalEffect : public EffectProcessor
             }
         }
 
-        const auto targetMix = static_cast<float>(mValues[dispersal::kMix]);
+        const double targetMix = mValues[dispersal::kMix];
 
         for (std::size_t i = 0; i < n; ++i)
         {
             mMix += (targetMix - mMix) * mMixGlide;
 
-            if (std::fabs(targetMix - mMix) < 1.0e-6f)
+            if (std::abs(targetMix - mMix) < 1.0e-6)
             {
                 mMix = targetMix;
             }
 
-            const float left = dry[0][i] * (1.0f - mMix) + wet[0][i] * mMix;
-            const float right = mLinked ? left : dry[1][i] * (1.0f - mMix) + wet[1][i] * mMix;
+            const auto mix = static_cast<float>(mMix);
+            const float left = dry[0][i] * (1.0f - mix) + wet[0][i] * mix;
+            const float right = mLinked ? left : dry[1][i] * (1.0f - mix) + wet[1][i] * mix;
 
             if (outL)
             {
@@ -558,7 +665,7 @@ class DispersalEffect : public EffectProcessor
     double mLogFrequency = 0.0;
     double mLogFocus = 0.0;
     double mStereo = 0.0;
-    float mMix = 1.0f;
+    double mMix = 1.0;
 
     int mStages = 1;
     int mFadeFrom = 1;
@@ -568,10 +675,12 @@ class DispersalEffect : public EffectProcessor
     int mTickRemaining = 0;
 
     double mControlGlide = 1.0;
-    float mMixGlide = 1.0f;
+    double mMixGlide = 1.0;
 
     /// The right chain is not being run: its state is the left's, and so is its output.
     bool mLinked = true;
+    bool mCoeffsSettled = false;
+    bool mGlidesAtTarget = false;
     bool mStarted = false;
 };
 

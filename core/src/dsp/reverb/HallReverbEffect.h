@@ -228,6 +228,11 @@ class HallReverbEffect : public EffectProcessor
         }
 
         mDuckEnv = 0.0f;
+        mEarlyFadeLeft = 0;
+        mEarlyQueued = false;
+        mFilterRamp = 0;
+        mLowShelf.Finish();
+        mLowPass.Finish();
         mPreDelay.Snap(mPreDelay.Target());
         SnapSmoothers();
     }
@@ -238,8 +243,6 @@ class HallReverbEffect : public EffectProcessor
         {
             return;
         }
-
-        numSamples = std::min(numSamples, mMaxBlockSize);
 
         if (!mEnabled || !mPrepared)
         {
@@ -364,6 +367,26 @@ class HallReverbEffect : public EffectProcessor
         }
 
         mValues[index] = normalised;
+
+        if (mPrepared && mHasProcessed && !mDirty)
+        {
+            if (index == hall_reverb::kMix)
+            {
+                mMix.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == hall_reverb::kWidth)
+            {
+                mWidth.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == hall_reverb::kOutputGain)
+            {
+                mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));
+                return;
+            }
+        }
+
         mDirty = true;
     }
 

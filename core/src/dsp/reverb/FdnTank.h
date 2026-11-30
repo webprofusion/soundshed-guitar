@@ -123,9 +123,15 @@ class FdnTank
     /// in over about 50 ms: stepped, every line would jump in the same sample.
     void SetModulation(double depthSamples, double rateHz) noexcept
     {
-        mModTarget = static_cast<float>(std::clamp(depthSamples, 0.0, kMaxModMs * 0.001 * mSampleRate));
+        SetModDepth(depthSamples);
         mLfo.SetRate(rateHz, mSampleRate);
         mLfo2.SetRate(rateHz * 0.37, mSampleRate);
+    }
+
+    /// Updates only the modulation depth without recomputing LFO phase increments.
+    void SetModDepth(double depthSamples) noexcept
+    {
+        mModTarget = static_cast<float>(std::clamp(depthSamples, 0.0, kMaxModMs * 0.001 * mSampleRate));
     }
 
     /// The most a line may hold while held. Decaying, it may hold twice that: a very long decay

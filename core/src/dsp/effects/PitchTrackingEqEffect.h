@@ -77,10 +77,48 @@ class PitchTrackingEqEffect : public EffectProcessor
 
         mPitch = 0.0;
         mEngage = 0.0;
+        mLowPassMix = 0.0;
+        mTickRemaining = 0;
 
         // The first block snaps every smoothed value onto its target, so parameters set before
         // any audio (a preset loading) start there rather than gliding in from the defaults.
         mStarted = false;
+    }
+
+    [[nodiscard]] bool CanWiden() const override
+    {
+        return false;
+    }
+
+    [[nodiscard]] bool SupportsMonoProcessing() const override
+    {
+        return true;
+    }
+
+    void SetInputLayout(ChannelLayout layout) override
+    {
+        if (layout == ChannelLayout::Stereo && mLastLayout == ChannelLayout::Mono)
+        {
+            mStates[1] = mStates[0];
+        }
+
+        mLastLayout = layout;
+    }
+
+    void ProcessMono(float* input, float* output, int numSamples) override
+    {
+        if (!output || numSamples <= 0)
+        {
+            return;
+        }
+
+        if (!input)
+        {
+            std::fill_n(output, numSamples, 0.0f);
+            return;
+        }
+
+        Render(input, nullptr, output, nullptr, numSamples);
     }
 
     void Process(float** inputs, float** outputs, int numSamples) override
@@ -151,12 +189,17 @@ class PitchTrackingEqEffect : public EffectProcessor
         if (key == "bandFrequency1" || key == "bandFrequency2" || key == "bandFrequency3")
         {
             const auto band = static_cast<std::size_t>(key.back() - '1');
-            return mEngage > 0.0 ? BandHz(mSmoothed[pitch_eq::kHarmonic1 + band * pitch_eq::kBandStride]) : 0.0;
+            return mEngage > 0.0
+                       ? std::clamp(BandHz(mSmoothed[pitch_eq::kHarmonic1 + band * pitch_eq::kBandStride]),
+                                    pitch_eq::kMinBandHz, mMaxHz)
+                       : 0.0;
         }
 
         if (key == "lowPassFrequency")
         {
-            return mEngage > 0.0 && mLowPassOn ? BandHz(mSmoothed[pitch_eq::kCutoff]) : 0.0;
+            return mEngage > 0.0 && mLowPassOn
+                       ? std::clamp(BandHz(mSmoothed[pitch_eq::kCutoff]), pitch_eq::kMinBandHz, mMaxHz)
+                       : 0.0;
         }
 
         return 0.0;
@@ -180,9 +223,10 @@ class PitchTrackingEqEffect : public EffectProcessor
     using ChannelState = std::array<biquad::State, kSections>;
 
     /// The knobs that glide, by Param index; the enums and Glide itself are read as they are.
-    static constexpr std::array<std::size_t, 10> kSmoothedParams = {
-        pitch_eq::kHarmonic1, pitch_eq::kGain1,     pitch_eq::kWidth1, pitch_eq::kHarmonic2, pitch_eq::kGain2,
-        pitch_eq::kWidth2,    pitch_eq::kHarmonic3, pitch_eq::kGain3,  pitch_eq::kWidth3,    pitch_eq::kCutoff};
+    static constexpr std::array<std::size_t, 11> kSmoothedParams = {
+        pitch_eq::kHarmonic1, pitch_eq::kGain1,     pitch_eq::kWidth1, pitch_eq::kHarmonic2,
+        pitch_eq::kGain2,     pitch_eq::kWidth2,    pitch_eq::kHarmonic3, pitch_eq::kGain3,
+        pitch_eq::kWidth3,    pitch_eq::kCutoff,    pitch_eq::kLevel};
 
     [[nodiscard]] static double Glide(double current, double target, double coefficient)
     {
@@ -218,9 +262,12 @@ class PitchTrackingEqEffect : public EffectProcessor
     void ComputeTargets()
     {
         mLowPassOn = mValues[pitch_eq::kLowPass] >= 0.5;
-        mLevel = static_cast<float>(std::pow(10.0, mValues[pitch_eq::kLevel] / 20.0));
-        mGlideMs = mValues[pitch_eq::kGlide];
-        mPitchGlide = mGlideMs > 0.0 ? SmoothingCoefficient(mGlideMs, pitch_eq::kControlInterval) : 1.0;
+        const double glideMs = mValues[pitch_eq::kGlide];
+        if (glideMs != mGlideMs)
+        {
+            mGlideMs = glideMs;
+            mPitchGlide = mGlideMs > 0.0 ? SmoothingCoefficient(mGlideMs, pitch_eq::kControlInterval) : 1.0;
+        }
         mTracker.SetLowestFrequency(pitch_tracker::LowestNoteHz(static_cast<int>(mValues[pitch_eq::kLowestNote])));
     }
 
@@ -248,7 +295,8 @@ class PitchTrackingEqEffect : public EffectProcessor
 
     [[nodiscard]] BiquadCoefficients DesignLowPass() const
     {
-        if (!mLowPassOn || mEngage <= 0.0)
+        const double weight = mEngage * mLowPassMix;
+        if (weight <= 0.0)
         {
             return {};
         }
@@ -257,19 +305,21 @@ class PitchTrackingEqEffect : public EffectProcessor
         const BiquadCoefficients design = biquad::LowPass(hz, biquad::kButterworthQ, mSampleRate);
 
         // Between the identity and the design: every point on that line is a stable section.
-        return BiquadCoefficients{} + (design - BiquadCoefficients{}) * mEngage;
+        return BiquadCoefficients{} + (design - BiquadCoefficients{}) * weight;
     }
 
-    /// The control-rate work for the next `samples` samples: the knobs' glides, the pitch, the
-    /// engage fade, and each section's coefficient ramp.
-    void UpdateControl(int samples)
+    /// The control-rate work for the next fixed control interval: the knobs' glides, the pitch,
+    /// the engage fade, and each section's coefficient ramp.
+    void UpdateControl()
     {
-        const double controlGlide = TickCoefficient(mControlGlide, pitch_eq::kControlSmoothingMs, samples);
+        constexpr int kInterval = pitch_eq::kControlInterval;
 
         for (const std::size_t index : kSmoothedParams)
         {
-            mSmoothed[index] = Glide(mSmoothed[index], mValues[index], controlGlide);
+            mSmoothed[index] = Glide(mSmoothed[index], mValues[index], mControlGlide);
         }
+
+        mLowPassMix = Glide(mLowPassMix, mLowPassOn ? 1.0 : 0.0, mControlGlide);
 
         if (const double tracked = mTracker.FrequencyHz(); tracked > 0.0)
         {
@@ -281,11 +331,11 @@ class PitchTrackingEqEffect : public EffectProcessor
             }
             else
             {
-                const double glide = mGlideMs > 0.0 ? TickCoefficient(mPitchGlide, mGlideMs, samples) : 1.0;
+                const double glide = mGlideMs > 0.0 ? mPitchGlide : 1.0;
                 mPitch = Glide(mPitch, target, glide);
             }
 
-            mEngage = Glide(mEngage, 1.0, TickCoefficient(mEngageGlide, pitch_eq::kEngageMs, samples));
+            mEngage = Glide(mEngage, 1.0, mEngageGlide);
         }
 
         for (std::size_t band = 0; band < pitch_eq::kBandCount; ++band)
@@ -297,8 +347,12 @@ class PitchTrackingEqEffect : public EffectProcessor
 
         for (auto& ramp : mRamps)
         {
-            ramp.Begin(samples);
+            ramp.Begin(kInterval);
         }
+
+        mLevelTarget = static_cast<float>(std::pow(10.0, mSmoothed[pitch_eq::kLevel] / 20.0));
+        mLevelStep = (mLevelTarget - mLevel) / static_cast<float>(kInterval);
+        mTickRemaining = kInterval;
     }
 
     void SnapToTargets()
@@ -307,6 +361,12 @@ class PitchTrackingEqEffect : public EffectProcessor
         {
             mSmoothed[index] = mValues[index];
         }
+
+        mLowPassMix = mLowPassOn ? 1.0 : 0.0;
+        mLevel = static_cast<float>(std::pow(10.0, mSmoothed[pitch_eq::kLevel] / 20.0));
+        mLevelTarget = mLevel;
+        mLevelStep = 0.0f;
+        mTickRemaining = 0;
     }
 
     [[nodiscard]] float ProcessSample(ChannelState& state, float input) const
@@ -334,48 +394,57 @@ class PitchTrackingEqEffect : public EffectProcessor
 
         const bool stereo = inR != nullptr;
 
-        for (int start = 0; start < numSamples; start += pitch_eq::kControlInterval)
+        for (int i = 0; i < numSamples; ++i)
         {
-            const int end = std::min(numSamples, start + pitch_eq::kControlInterval);
-            UpdateControl(end - start);
+            if (mTickRemaining == 0)
+            {
+                UpdateControl();
+            }
 
-            for (int i = start; i < end; ++i)
+            --mTickRemaining;
+
+            if (mTickRemaining == 0)
+            {
+                for (auto& ramp : mRamps)
+                {
+                    ramp.Finish();
+                }
+
+                mLevel = mLevelTarget;
+            }
+            else
             {
                 for (auto& ramp : mRamps)
                 {
                     ramp.Advance();
                 }
 
-                // Read both inputs before writing: a host may process in place.
-                const float left = inL[i];
-                const float right = stereo ? inR[i] : left;
-                mTracker.Push(stereo ? 0.5f * (left + right) : left);
-                const float wetL = ProcessSample(mStates[0], left);
-
-                if (outL)
-                {
-                    outL[i] = wetL;
-                }
-
-                if (stereo)
-                {
-                    const float wetR = ProcessSample(mStates[1], right);
-
-                    if (outR)
-                    {
-                        outR[i] = wetR;
-                    }
-                }
-                else if (outR)
-                {
-                    outR[i] = wetL;
-                }
+                mLevel += mLevelStep;
             }
 
-            // Land exactly on the designs, however the steps rounded.
-            for (auto& ramp : mRamps)
+            // Read both inputs before writing: a host may process in place.
+            const float left = inL[i];
+            const float right = stereo ? inR[i] : left;
+            mTracker.Push(stereo ? 0.5f * (left + right) : left);
+            const float wetL = ProcessSample(mStates[0], left);
+
+            if (outL)
             {
-                ramp.Finish();
+                outL[i] = wetL;
+            }
+
+            if (stereo)
+            {
+                const float wetR = ProcessSample(mStates[1], right);
+
+                if (outR)
+                {
+                    outR[i] = wetR;
+                }
+            }
+            else if (outR)
+            {
+                outR[i] = wetL;
             }
         }
 
@@ -403,11 +472,16 @@ class PitchTrackingEqEffect : public EffectProcessor
 
     double mPitch = 0.0;  ///< log2 of the fundamental the bands follow
     double mEngage = 0.0; ///< 0 until a first note, then fades to 1
+    double mLowPassMix = 0.0;
     bool mLowPassOn = false;
     float mLevel = 1.0f;
+    float mLevelTarget = 1.0f;
+    float mLevelStep = 0.0f;
+    int mTickRemaining = 0;
+    ChannelLayout mLastLayout = ChannelLayout::Stereo;
     bool mStarted = false;
 
-    double mGlideMs = 0.0;
+    double mGlideMs = -1.0;
     double mPitchGlide = 1.0;
     double mControlGlide = 1.0;
     double mEngageGlide = 1.0;

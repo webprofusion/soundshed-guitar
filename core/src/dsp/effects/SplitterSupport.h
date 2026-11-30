@@ -186,9 +186,6 @@ inline constexpr int kControlSamples = 16;
 /// before it was on keeps it, unless the new pick is already over the threshold.
 inline constexpr double kPickWindowSeconds = 0.005;
 
-/// A gain within this of its target is put on it, so a settled split runs on fixed gains.
-inline constexpr float kSettledGain = 1.0e-4f;
-
 /// The share of the signal each branch gets, as a gain. Equal power keeps the sum's loudness
 /// steady when the branches sound different (two rigs), linear when they sound alike.
 [[nodiscard]] inline float ShareToGain(double share, Curve curve) noexcept

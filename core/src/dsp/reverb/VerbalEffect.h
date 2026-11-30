@@ -92,6 +92,8 @@ class VerbalEffect : public EffectProcessor
         mLookR.Clear();
         mTailActive = false;
         mTailFading = false;
+        mActiveQuiet = mTailQuietLimit;
+        mTailQuiet = 0;
         // A queued machine change has nothing to wait for now; ApplySettings makes it.
         mDirty = mDirty || mChangeQueued;
         mChangeQueued = false;
@@ -104,8 +106,6 @@ class VerbalEffect : public EffectProcessor
         {
             return;
         }
-
-        numSamples = std::min(numSamples, mMaxBlockSize);
 
         if (!mEnabled || !mPrepared)
         {
@@ -167,10 +167,10 @@ class VerbalEffect : public EffectProcessor
             const float swellGain = mSwell.Process(0.5f * (rawL + rawR)) - 1.0f;
             const float swellDry = mSwellDry.Next();
             const float swellWet = mSwellWet.Next();
-            mLookL.Write(rawL);
-            mLookR.Write(rawR);
             const float inL = rawL + (mLookL.ReadLinear(mLookSamples) - rawL) * swellDry;
             const float inR = rawR + (mLookR.ReadLinear(mLookSamples) - rawR) * swellDry;
+            mLookL.Write(rawL);
+            mLookR.Write(rawR);
             // Swell Dry rocks a volume pedal ahead of everything; Swell Wet only behind the tank,
             // and not over a held tail, which is there to sit under what is played.
             const float feedGain = 1.0f + swellGain * swellDry;
@@ -254,6 +254,21 @@ class VerbalEffect : public EffectProcessor
         }
 
         mValues[index] = normalised;
+
+        if (mPrepared && !mDirty && !mChangeQueued)
+        {
+            if (index == verbal::kMix)
+            {
+                mMix.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == verbal::kOutputGain)
+            {
+                mOutput.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));
+                return;
+            }
+        }
+
         mDirty = true;
     }
 
@@ -304,7 +319,8 @@ class VerbalEffect : public EffectProcessor
         if (mix < 0.1f)
         {
             // Linear in gain from silence, so the very bottom of the knob fades out cleanly.
-            return mix * 10.0f * std::pow(10.0f, kDb[1] / 20.0f);
+            static constexpr float kMinus24DbGain = 0.0630957344f; // 10^(-24/20)
+            return mix * 10.0f * kMinus24DbGain;
         }
 
         std::size_t k = 1;

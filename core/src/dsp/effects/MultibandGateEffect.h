@@ -240,8 +240,8 @@ class MultibandGateEffect : public EffectProcessor, public NoiseLearnHost
         {
             for (int band = 0; band < kBands; ++band)
             {
-                if (!guitarfx::IsFinite(level[static_cast<std::size_t>(band)]) ||
-                    !guitarfx::IsFinite(gain[static_cast<std::size_t>(band)]))
+                const auto b = static_cast<std::size_t>(band);
+                if (!guitarfx::IsFinite(level[b]) || !guitarfx::IsFinite(gain[b]) || !guitarfx::IsFinite(target[b]))
                 {
                     return false;
                 }
@@ -327,7 +327,7 @@ class MultibandGateEffect : public EffectProcessor, public NoiseLearnHost
                 continue;
             }
 
-            const double levelDb = 10.0 * std::log10(std::max(level[band], 1.0e-30));
+            const double levelDb = 10.0 * std::log10(std::max(1.0e-30, level[band]));
             const double gainDb = multiband_gate::GainDb(settings.thresholdDb[band] - levelDb, settings.rangeDb);
             target[band] = static_cast<float>(std::pow(10.0, gainDb / 20.0));
         }
@@ -355,7 +355,8 @@ class MultibandGateEffect : public EffectProcessor, public NoiseLearnHost
             {
                 Channel& channel = mChannels[static_cast<std::size_t>(ch)];
                 auto& split = bands[static_cast<std::size_t>(ch)];
-                channel.crossover.Split(mDesign, inputs[static_cast<std::size_t>(ch)][i], split);
+                const float raw = inputs[static_cast<std::size_t>(ch)][i];
+                channel.crossover.Split(mDesign, IsFinite(raw) ? static_cast<double>(raw) : 0.0, split);
 
                 for (std::size_t band = 0; band < kBands; ++band)
                 {
@@ -412,7 +413,8 @@ class MultibandGateEffect : public EffectProcessor, public NoiseLearnHost
 
                 for (std::size_t band = 0; band < kBands; ++band)
                 {
-                    mLearners[band].Feed(static_cast<float>(std::sqrt(level[band])));
+                    const double lv = IsFinite(level[band]) && level[band] > 0.0 ? level[band] : 0.0;
+                    mLearners[band].Feed(static_cast<float>(std::sqrt(lv)));
                 }
             }
         }

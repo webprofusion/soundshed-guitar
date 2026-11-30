@@ -78,8 +78,8 @@ class Engine
         mEchoTime.SetMaxStep(delay_line::kMaxGlideStep);
         mHighCut = biquad::HighPass(25.0, biquad::kButterworthQ, sampleRate);
         mReflectionLfo.SetRate(0.43, sampleRate);
-        mEarlyFadeSamples = static_cast<int>(kEarlyFadeMs * 0.001 * sampleRate);
-        mFilterRampSamples = static_cast<int>(kFilterRampMs * 0.001 * sampleRate);
+        mEarlyFadeSamples = std::max(1, static_cast<int>(kEarlyFadeMs * 0.001 * sampleRate));
+        mFilterRampSamples = std::max(1, static_cast<int>(kFilterRampMs * 0.001 * sampleRate));
         mEase = static_cast<float>(1.0 - std::exp(-1.0 / (0.03 * sampleRate)));
         Configure(mSettings, true);
         Reset();
@@ -114,6 +114,13 @@ class Engine
 
         mRegenL = mRegenR = 0.0f;
         mBloomFbL = mBloomFbR = 0.0f;
+        mLastOut = 0.0f;
+        mEarlyFadeLeft = 0;
+        mEarlyQueued = false;
+        mFilterRamp = 0;
+        mLowShelf.Finish();
+        mMidBell.Finish();
+        mToneLp.Finish();
         mReflectionLfo.Reset();
         mLateTapLp = {};
         mPreDelay.Snap(mPreDelay.Target());
@@ -294,10 +301,10 @@ class Engine
         mTank.SetHold(hold);
 
         // Held, the modulation eases off: it would otherwise smear the held tail away.
-        if (hold != mLastHold)
+        if (std::fabs(hold - mLastHold) > 1.0e-5f)
         {
             mLastHold = hold;
-            mTank.SetModulation(mModDepthSamples * (1.0 - 0.7 * hold), mModRateHz);
+            mTank.SetModDepth(mModDepthSamples * (1.0 - 0.7 * hold));
         }
 
         if (m == Machine::Reflections)

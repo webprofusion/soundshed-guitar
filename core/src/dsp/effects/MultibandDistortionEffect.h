@@ -123,6 +123,9 @@ class MultibandDistortionEffect : public EffectProcessor
             mPeak[band] = 0.0;
             mMeterDriveDb[band].store(0.0f, std::memory_order_relaxed);
             mMeterLevelDb[band].store(-120.0f, std::memory_order_relaxed);
+            const double kneeDb = GetNominalOperatingLevelDbfs() + multiband_distortion::kKneeAboveNominalDb -
+                                  Value(multiband_distortion::BandParam(static_cast<int>(band), 0));
+            mMeterKneeDb[band].store(static_cast<float>(kneeDb), std::memory_order_relaxed);
         }
     }
 
@@ -371,17 +374,19 @@ class MultibandDistortionEffect : public EffectProcessor
         }
     }
 
-    /// Redesigns any crossover that has moved since the last block.
+    /// Redesigns any crossover that has moved since the last block, ramping coefficients smoothly.
     void UpdateSplits()
     {
         const auto splits = CurrentSplits();
+        const int rampSamples = std::max(1, static_cast<int>(std::lround(0.015 * mSampleRate)));
         bool moved = false;
 
         for (std::size_t split = 0; split < kSplits; ++split)
         {
             if (splits[split] != mSplitHz[split])
             {
-                mDesign.PrepareSplit(static_cast<int>(split), splits[split], mOversampledRate);
+                mDesign.StartSplitRamp(static_cast<int>(split), splits[split], mOversampledRate,
+                                       mPrimed ? rampSamples : 1);
                 moved = true;
             }
         }
@@ -410,6 +415,7 @@ class MultibandDistortionEffect : public EffectProcessor
             mCharacter[band] = wanted;
             mFade[band] = mPrimed ? 0.0 : 1.0;
             mGains[band].wet[1] = mGains[band].wet[0];
+            mControlCountdown = 0;
 
             for (auto& channel : mChannels)
             {
@@ -464,6 +470,11 @@ class MultibandDistortionEffect : public EffectProcessor
 
         for (int i = 0; i < numSamples; ++i)
         {
+            if (mDesign.IsRamping())
+            {
+                mDesign.AdvanceRamp();
+            }
+
             if (--mControlCountdown <= 0)
             {
                 mControlCountdown = multiband_distortion::kControlInterval;
@@ -500,19 +511,23 @@ class MultibandDistortionEffect : public EffectProcessor
                     {
                         const double x = bands[band];
                         const BandGains& gains = mGains[band];
-                        const double driven = x * gains.in.value;
-                        double shaped =
-                            multiband_distortion::kCurves[static_cast<std::size_t>(mCharacter[band])].Antialiased(
-                                driven, channel.clip[band][0]) *
-                            gains.wet[0].value;
+                        double shaped = 0.0;
 
-                        if (fading && mFade[band] < 1.0)
+                        if (gains.wet[0].value > 0.0 || (fading && gains.wet[1].value > 0.0))
                         {
-                            const double old =
-                                multiband_distortion::kCurves[static_cast<std::size_t>(mPreviousCharacter[band])]
-                                    .Antialiased(driven, channel.clip[band][1]) *
-                                gains.wet[1].value;
-                            shaped = old + mFade[band] * (shaped - old);
+                            const double driven = x * gains.in.value;
+                            shaped = multiband_distortion::kCurves[static_cast<std::size_t>(mCharacter[band])]
+                                         .Antialiased(driven, channel.clip[band][0]) *
+                                     gains.wet[0].value;
+
+                            if (fading && mFade[band] < 1.0)
+                            {
+                                const double old =
+                                    multiband_distortion::kCurves[static_cast<std::size_t>(mPreviousCharacter[band])]
+                                        .Antialiased(driven, channel.clip[band][1]) *
+                                    gains.wet[1].value;
+                                shaped = old + mFade[band] * (shaped - old);
+                            }
                         }
 
                         sum += shaped + x * gains.dry.value;

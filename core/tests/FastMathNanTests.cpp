@@ -789,6 +789,36 @@ bool TestRecursiveEffectsRecoverFromNonFiniteInput()
     MultibandDistortionEffect multibandDistortion;
     multibandDistortion.Prepare(kSampleRate, kBlock);
 
+    // New reverbs (100% wet so a poisoned tank cannot hide behind dry), Dispersal, and Pitch Tracking EQ.
+    VerbalEffect verbal;
+    verbal.SetParam("mix", 1.0);
+    verbal.Prepare(kSampleRate, kBlock);
+
+    PlateReverbEffect plateReverb;
+    plateReverb.SetParam("mix", 1.0);
+    plateReverb.Prepare(kSampleRate, kBlock);
+
+    HallReverbEffect hallReverb;
+    hallReverb.SetParam("mix", 1.0);
+    hallReverb.Prepare(kSampleRate, kBlock);
+
+    LoFiReverbEffect lofiReverb;
+    lofiReverb.SetParam("mix", 1.0);
+    lofiReverb.Prepare(kSampleRate, kBlock);
+
+    ReverseReverbEffect reverseReverb;
+    reverseReverb.SetParam("mix", 1.0);
+    reverseReverb.Prepare(kSampleRate, kBlock);
+
+    DispersalEffect dispersal;
+    dispersal.SetParam("mix", 1.0);
+    dispersal.Prepare(kSampleRate, kBlock);
+
+    PitchTrackingEqEffect pitchTrackingEq;
+    pitchTrackingEq.SetParam("gain1", 6.0);
+    pitchTrackingEq.SetParam("lowPass", 1.0);
+    pitchTrackingEq.Prepare(kSampleRate, kBlock);
+
     // The built-in amp's stages are recursive filters with a sag envelope. One bad sample
     // from upstream (a hosted plugin on a bad day) held them until the node was rebuilt.
     BuiltinAmpEffect builtinAmp;
@@ -844,6 +874,13 @@ bool TestRecursiveEffectsRecoverFromNonFiniteInput()
     passed = ExpectRecoversFromNonFiniteInput("multi-band gate", multibandGate) && passed;
     passed = ExpectRecoversFromNonFiniteInput("multi-band compressor", multibandCompressor) && passed;
     passed = ExpectRecoversFromNonFiniteInput("multi-band distortion", multibandDistortion) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("Verbal reverb", verbal) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("plate reverb", plateReverb) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("hall reverb", hallReverb) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("lo-fi reverb", lofiReverb) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("reverse reverb", reverseReverb) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("dispersal", dispersal) && passed;
+    passed = ExpectRecoversFromNonFiniteInput("pitch tracking EQ", pitchTrackingEq) && passed;
     passed = ExpectRecoversFromNonFiniteInput("VCA compressor", vcaCompressor) && passed;
     passed = ExpectRecoversFromNonFiniteInput("Opto compressor", optoCompressor) && passed;
     return passed;

@@ -337,17 +337,19 @@ class MultibandCompressorEffect : public EffectProcessor
         }
     }
 
-    /// Redesigns any crossover that has moved since the last block.
+    /// Redesigns any crossover that has moved since the last block, ramping coefficients smoothly.
     void UpdateSplits()
     {
         const auto splits = CurrentSplits();
+        const int rampSamples = std::max(1, static_cast<int>(std::lround(0.015 * mSampleRate)));
         bool moved = false;
 
         for (std::size_t split = 0; split < kSplits; ++split)
         {
             if (splits[split] != mSplitHz[split])
             {
-                mDesign.PrepareSplit(static_cast<int>(split), splits[split], mSampleRate);
+                mDesign.StartSplitRamp(static_cast<int>(split), splits[split], mSampleRate,
+                                       mLevelsPrimed ? rampSamples : 1);
                 moved = true;
             }
         }
@@ -412,7 +414,7 @@ class MultibandCompressorEffect : public EffectProcessor
         for (std::size_t band = 0; band < kBands; ++band)
         {
             const bool on = settings.on[band] > 0.0;
-            const double levelDb = 10.0 * std::log10(std::max(level[band], 1.0e-12));
+            const double levelDb = 10.0 * std::log10(std::max(1.0e-12, level[band]));
             const double target =
                 on ? multiband_compressor::GainReductionDb(levelDb - settings.thresholdDb[band], settings.ratio[band],
                                                            settings.kneeDb[band])
@@ -489,11 +491,17 @@ class MultibandCompressorEffect : public EffectProcessor
 
         for (int i = 0; i < numSamples; ++i)
         {
+            if (mDesign.IsRamping())
+            {
+                mDesign.AdvanceRamp();
+            }
+
             for (int ch = 0; ch < kChannels; ++ch)
             {
                 Channel& channel = mChannels[static_cast<std::size_t>(ch)];
                 auto& split = bands[static_cast<std::size_t>(ch)];
-                channel.crossover.Split(mDesign, inputs[static_cast<std::size_t>(ch)][i], split);
+                const float raw = inputs[static_cast<std::size_t>(ch)][i];
+                channel.crossover.Split(mDesign, IsFinite(raw) ? static_cast<double>(raw) : 0.0, split);
 
                 for (std::size_t band = 0; band < kBands; ++band)
                 {
@@ -509,10 +517,13 @@ class MultibandCompressorEffect : public EffectProcessor
                 if (linked)
                 {
                     UpdateReduction(settings, LinkedLevel<kChannels>(), mChannels[0].reductionDb, blockReductionDb);
+                    SetRamps(mChannels[0]);
 
                     if constexpr (kChannels == 2)
                     {
                         mChannels[1].reductionDb = mChannels[0].reductionDb;
+                        mChannels[1].gain = mChannels[0].gain;
+                        mChannels[1].step = mChannels[0].step;
                     }
                 }
                 else
@@ -521,12 +532,8 @@ class MultibandCompressorEffect : public EffectProcessor
                     {
                         Channel& channel = mChannels[static_cast<std::size_t>(ch)];
                         UpdateReduction(settings, channel.level, channel.reductionDb, blockReductionDb);
+                        SetRamps(channel);
                     }
-                }
-
-                for (int ch = 0; ch < kChannels; ++ch)
-                {
-                    SetRamps(mChannels[static_cast<std::size_t>(ch)]);
                 }
 
                 mLevelsPrimed = true;
@@ -569,7 +576,7 @@ class MultibandCompressorEffect : public EffectProcessor
             {
             }
 
-            mMeterLevelDb[band].store(static_cast<float>(10.0 * std::log10(std::max(level[band], 1.0e-12))),
+            mMeterLevelDb[band].store(static_cast<float>(10.0 * std::log10(std::max(1.0e-12, level[band]))),
                                       std::memory_order_relaxed);
         }
     }

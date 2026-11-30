@@ -373,6 +373,10 @@ class ReverseReverbEffect : public EffectProcessor
 
         mReverseFbL = 0.0f;
         mReverseFbR = 0.0f;
+        mTankActive = false;
+        mReverseActive = false;
+        mFilterRamp = 0;
+        mToneLp.Finish();
         mTimeGlide.Snap(mTimeGlide.Target());
         SnapSmoothers();
     }
@@ -383,8 +387,6 @@ class ReverseReverbEffect : public EffectProcessor
         {
             return;
         }
-
-        numSamples = std::min(numSamples, mMaxBlockSize);
 
         if (!mEnabled || !mPrepared)
         {
@@ -454,19 +456,9 @@ class ReverseReverbEffect : public EffectProcessor
             }
 
             // 2. Dense diffuser + FDN tank (feeds True Reverse, Gated, and Bloom Gate).
-            float diffL = inL;
-            float diffR = inR;
-
-            if (wSwell > 1.0e-4f && wRev + wGate + wBloom < 1.0e-4f)
-            {
-                diffL = swellL;
-                diffR = swellR;
-            }
-            else if (wBloom > 1.0e-4f)
-            {
-                diffL = swellL * wBloom + inL * (1.0f - wBloom);
-                diffR = swellR * wBloom + inR * (1.0f - wBloom);
-            }
+            const float swellBlend = std::clamp(wSwell + wBloom, 0.0f, 1.0f);
+            float diffL = swellL * swellBlend + inL * (1.0f - swellBlend);
+            float diffR = swellR * swellBlend + inR * (1.0f - swellBlend);
 
             if (wRev > 1.0e-4f)
             {
@@ -481,7 +473,13 @@ class ReverseReverbEffect : public EffectProcessor
 
             if (wRev + wGate + wBloom > 1.0e-4f)
             {
+                mTankActive = true;
                 mTank.Process(diffL, diffR, tankL, tankR);
+            }
+            else if (mTankActive)
+            {
+                mTank.Reset();
+                mTankActive = false;
             }
 
             // 3. True time-reversed dual-head window reader over the diffused/tank wash.
@@ -490,6 +488,7 @@ class ReverseReverbEffect : public EffectProcessor
 
             if (wRev > 1.0e-4f)
             {
+                mReverseActive = true;
                 const float revInL = 0.55f * diffL + 0.65f * tankL;
                 const float revInR = 0.55f * diffR + 0.65f * tankR;
                 mReverse.Process(revInL, revInR, winSamples, revL, revR);
@@ -498,6 +497,12 @@ class ReverseReverbEffect : public EffectProcessor
             }
             else
             {
+                if (mReverseActive)
+                {
+                    mReverse.Reset();
+                    mReverseActive = false;
+                }
+
                 mReverseFbL = 0.0f;
                 mReverseFbR = 0.0f;
             }
@@ -576,6 +581,26 @@ class ReverseReverbEffect : public EffectProcessor
         }
 
         mValues[index] = normalised;
+
+        if (mPrepared && mHasProcessed && !mDirty)
+        {
+            if (index == reverse_reverb::kMix)
+            {
+                mMix.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == reverse_reverb::kWidth)
+            {
+                mWidth.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == reverse_reverb::kOutputGain)
+            {
+                mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));
+                return;
+            }
+        }
+
         mDirty = true;
     }
 
@@ -761,6 +786,8 @@ class ReverseReverbEffect : public EffectProcessor
     bool mHasProcessed = false;
     bool mDirty = true;
     bool mHeld = false;
+    bool mTankActive = false;
+    bool mReverseActive = false;
 };
 
 inline void RegisterReverseReverbEffect()

@@ -33,6 +33,7 @@
 #include "dsp/effects/ChorusEffect.h"
 #include "dsp/effects/CompressorEffect.h"
 #include "dsp/effects/DelayEffect.h"
+#include "dsp/effects/DispersalEffect.h"
 #include "dsp/effects/FlangerEffect.h"
 #include "dsp/effects/HarmonizerEffect.h"
 #include "dsp/effects/MultibandCompressorEffect.h"
@@ -121,6 +122,7 @@ const std::vector<Effect>& Effects()
         {"Tremolo", EffectGuids::kTremolo, {"syncDivision"}, {kDivisionWhenSynced}},
         {"Rotary", EffectGuids::kRotary, {}, {}},
         {"Vibe", EffectGuids::kVibe, {"syncDivision"}, {kDivisionWhenSynced}},
+        {"Dispersal", EffectGuids::kDispersal, {}, {}},
         {"Synth Voice", EffectGuids::kSynthSaw, {"outputGain", "gate"}, {}},
         {"Auto Arpeggiator", EffectGuids::kAutoArp, {"pitchMode", "pitchThreshold"}, {}},
         {"Pitch Shift", EffectGuids::kPitchShift, {}, {}},
@@ -379,6 +381,7 @@ int main()
     guitarfx::RegisterTremoloEffect();
     guitarfx::RegisterRotaryEffect();
     guitarfx::RegisterVibeEffect();
+    guitarfx::RegisterDispersalEffect();
     guitarfx::RegisterSynthSawEffect();
     guitarfx::RegisterAutoArpEffect();
     guitarfx::RegisterPitchShiftEffect();

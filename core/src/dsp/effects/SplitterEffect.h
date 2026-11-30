@@ -164,9 +164,8 @@ class SplitterEffect : public EffectProcessor
     {
         mRouted = false;
         const int count = std::clamp(branches, 1, splitter::kMaxBranches);
-        numSamples = std::min(numSamples, static_cast<int>(mPorts[0].left.size()));
 
-        if (!left || !right || numSamples <= 0)
+        if (!left || !right || numSamples <= 0 || numSamples > static_cast<int>(mPorts[0].left.size()))
         {
             return false;
         }
@@ -180,11 +179,39 @@ class SplitterEffect : public EffectProcessor
             mLastMode = mode;
         }
 
+        const double rampPerSample = 1.0 / std::max(1.0, mValues[splitter::kCrossfade] * 0.001 * mSampleRate);
+
         if (mode == splitter::Mode::Stereo)
         {
             RouteChannels(left, right, count, numSamples);
-            mPowers.fill(1.0f);
-            mStarted = true;
+
+            if (!mStarted)
+            {
+                mPowers.fill(1.0f);
+                mStarted = true;
+            }
+            else
+            {
+                const auto step = static_cast<float>(rampPerSample);
+                for (int branch = 0; branch < count; ++branch)
+                {
+                    float power = mPowers[static_cast<std::size_t>(branch)];
+                    if (power < 1.0f)
+                    {
+                        float* outL = mPorts[static_cast<std::size_t>(branch)].left.data();
+                        float* outR = mPorts[static_cast<std::size_t>(branch)].right.data();
+                        for (int i = 0; i < numSamples; ++i)
+                        {
+                            power = std::min(1.0f, power + step);
+                            const float gain = std::sqrt(power);
+                            outL[i] *= gain;
+                            outR[i] *= gain;
+                        }
+                        mPowers[static_cast<std::size_t>(branch)] = power;
+                    }
+                }
+            }
+
             mRouted = true;
             return true;
         }
@@ -196,8 +223,10 @@ class SplitterEffect : public EffectProcessor
             return false;
         }
 
-        ApplyLowestNote();
-        const double rampPerSample = 1.0 / std::max(1.0, mValues[splitter::kCrossfade] * 0.001 * mSampleRate);
+        if (mode == splitter::Mode::Pitch)
+        {
+            ApplyLowestNote();
+        }
 
         for (int start = 0; start < numSamples; start += splitter::kControlSamples)
         {
@@ -338,10 +367,19 @@ class SplitterEffect : public EffectProcessor
 
         if (power == targetPower)
         {
+            if (target == 0.0f)
+            {
+                std::fill_n(outLeft, n, 0.0f);
+                std::fill_n(outRight, n, 0.0f);
+                return;
+            }
+
             for (int i = 0; i < n; ++i)
             {
-                outLeft[i] = left[i] * target;
-                outRight[i] = right[i] * target;
+                const float l = IsFinite(left[i]) ? left[i] : 0.0f;
+                const float r = IsFinite(right[i]) ? right[i] : 0.0f;
+                outLeft[i] = l * target;
+                outRight[i] = r * target;
             }
 
             return;
@@ -351,8 +389,10 @@ class SplitterEffect : public EffectProcessor
         {
             power = power < targetPower ? std::min(targetPower, power + step) : std::max(targetPower, power - step);
             const float gain = std::sqrt(power);
-            outLeft[i] = left[i] * gain;
-            outRight[i] = right[i] * gain;
+            const float l = IsFinite(left[i]) ? left[i] : 0.0f;
+            const float r = IsFinite(right[i]) ? right[i] : 0.0f;
+            outLeft[i] = l * gain;
+            outRight[i] = r * gain;
         }
 
         mPowers[branch] = power;

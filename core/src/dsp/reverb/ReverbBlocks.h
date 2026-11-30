@@ -357,7 +357,7 @@ class Smoothed
 
     [[nodiscard]] float Next() noexcept
     {
-        mValue += (mTarget - mValue) * mCoeff;
+        mValue = delay_line::FlushDenormal(mValue + (mTarget - mValue) * mCoeff);
         return mValue;
     }
 

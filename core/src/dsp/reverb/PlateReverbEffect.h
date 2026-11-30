@@ -248,6 +248,10 @@ class PlateReverbEffect : public EffectProcessor
             side = {};
         }
 
+        mFilterRamp = 0;
+        mHighPass.Finish();
+        mPresence.Finish();
+        mLowPass.Finish();
         mPreDelay.Snap(mPreDelay.Target());
         SnapSmoothers();
     }
@@ -258,8 +262,6 @@ class PlateReverbEffect : public EffectProcessor
         {
             return;
         }
-
-        numSamples = std::min(numSamples, mMaxBlockSize);
 
         if (!mEnabled || !mPrepared)
         {
@@ -380,6 +382,26 @@ class PlateReverbEffect : public EffectProcessor
         }
 
         mValues[index] = normalised;
+
+        if (mPrepared && mHasProcessed && !mDirty)
+        {
+            if (index == plate_reverb::kMix)
+            {
+                mMix.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == plate_reverb::kWidth)
+            {
+                mWidth.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == plate_reverb::kOutputGain)
+            {
+                mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));
+                return;
+            }
+        }
+
         mDirty = true;
     }
 

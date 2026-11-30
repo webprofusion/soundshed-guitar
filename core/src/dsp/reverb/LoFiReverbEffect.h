@@ -147,7 +147,6 @@ class DattorroTank
             mDecayAp2[s].Reset();
             mDelay2[s].Clear();
             mDampState[s] = 0.0f;
-            mDcPrev[s] = 0.0f;
             mDcState[s] = 0.0f;
             mTankFb[s] = 0.0f;
         }
@@ -161,14 +160,16 @@ class DattorroTank
     {
         const double fs = mSampleRate;
         mSizeTarget = static_cast<float>(v.sizeScale);
-        mInDiff1 = v.inputDiff1;
-        mInDiff2 = v.inputDiff2;
-        mDecayDiff1 = v.decayDiff1;
-        mDecayDiff2 = v.decayDiff2;
+        mInDiff1Target = v.inputDiff1;
+        mInDiff2Target = v.inputDiff2;
+        mDecayDiff1Target = v.decayDiff1;
+        mDecayDiff2Target = v.decayDiff2;
 
-        // One figure-8 loop traverses Delay1 + Delay2 + DecayAp1 + DecayAp2 of one side (~0.37 s at scale 1).
-        const double halfLoopS = 0.365 * v.sizeScale;
-        const double decayGain = std::clamp(reverb::Rt60LoopGain(halfLoopS, std::max(0.2, rt60S)), 0.15, 0.965);
+        // One figure-8 half-loop traverses Delay1 + Delay2 + DecayAp1 + DecayAp2 (~0.365 s at scale 1)
+        // and attenuates by mDecay twice (at cross-feed injection and before DecayAp2), so each
+        // attenuation covers one quarter-loop.
+        const double quarterLoopS = 0.5 * 0.365 * v.sizeScale;
+        const double decayGain = std::clamp(reverb::Rt60LoopGain(quarterLoopS, std::max(0.2, rt60S)), 0.15, 0.985);
         mDecayTarget = static_cast<float>(decayGain);
 
         // One-pole damping cutoff inside each half of the tank.
@@ -178,24 +179,40 @@ class DattorroTank
 
         mModTarget = static_cast<float>((0.12 + v.modMs * mod * (0.4 + 0.6 * mod)) * 0.001 * fs);
         mLfo.SetRate(v.modHz * (0.6 + 0.8 * mod), fs);
-        mTransport.SetWow(static_cast<float>(v.tapeWow * mod));
-        mTransport.SetFlutter(static_cast<float>(v.tapeWow * 0.55f * mod));
+        mWowTarget = static_cast<float>(v.tapeWow * mod);
+        mFlutterTarget = static_cast<float>(v.tapeWow * 0.55f * mod);
 
         if (snap)
         {
             mSize = mSizeTarget;
+            mInDiff1 = mInDiff1Target;
+            mInDiff2 = mInDiff2Target;
+            mDecayDiff1 = mDecayDiff1Target;
+            mDecayDiff2 = mDecayDiff2Target;
             mDecay = mDecayTarget;
             mDampCoeff = mDampCoeffTarget;
             mModDepth = mModTarget;
+            mWow = mWowTarget;
+            mFlutter = mFlutterTarget;
+            mTransport.SetWow(mWow);
+            mTransport.SetFlutter(mFlutter);
         }
     }
 
     void Process(float inL, float inR, float& outL, float& outR) noexcept
     {
         mSize += (mSizeTarget - mSize) * mLengthEase;
+        mInDiff1 += (mInDiff1Target - mInDiff1) * mEase;
+        mInDiff2 += (mInDiff2Target - mInDiff2) * mEase;
+        mDecayDiff1 += (mDecayDiff1Target - mDecayDiff1) * mEase;
+        mDecayDiff2 += (mDecayDiff2Target - mDecayDiff2) * mEase;
         mDecay += (mDecayTarget - mDecay) * mEase;
         mDampCoeff += (mDampCoeffTarget - mDampCoeff) * mEase;
         mModDepth += (mModTarget - mModDepth) * mEase;
+        mWow = delay_line::FlushDenormal(mWow + (mWowTarget - mWow) * mEase);
+        mFlutter = delay_line::FlushDenormal(mFlutter + (mFlutterTarget - mFlutter) * mEase);
+        mTransport.SetWow(mWow);
+        mTransport.SetFlutter(mFlutter);
 
         mLfo.Advance();
         const double fsMs = 0.001 * mSampleRate * static_cast<double>(mSize);
@@ -273,19 +290,23 @@ class DattorroTank
     std::array<reverb::FractionalAllpass, 2> mDecayAp2;
     std::array<delay_line::FractionalDelayLine, 2> mDelay2;
     std::array<float, 2> mDampState{};
-    std::array<float, 2> mDcPrev{};
     std::array<float, 2> mDcState{};
     std::array<float, 2> mTankFb{};
 
     reverb::RotatingPhasor mLfo;
     delay_line::TapeTransport mTransport;
 
-    float mInDiff1 = 0.72f, mInDiff2 = 0.62f, mDecayDiff1 = 0.68f, mDecayDiff2 = 0.52f;
+    float mInDiff1 = 0.72f, mInDiff1Target = 0.72f;
+    float mInDiff2 = 0.62f, mInDiff2Target = 0.62f;
+    float mDecayDiff1 = 0.68f, mDecayDiff1Target = 0.68f;
+    float mDecayDiff2 = 0.52f, mDecayDiff2Target = 0.52f;
     float mSize = 1.0f, mSizeTarget = 1.0f;
     float mDecay = 0.75f, mDecayTarget = 0.75f;
     float mDampCoeff = 0.3f, mDampCoeffTarget = 0.3f;
     float mDcCoeff = 0.004f;
     float mModDepth = 0.0f, mModTarget = 0.0f;
+    float mWow = 0.0f, mWowTarget = 0.0f;
+    float mFlutter = 0.0f, mFlutterTarget = 0.0f;
     float mEase = 0.001f, mLengthEase = 0.001f;
     float mEnergy = 0.0f;
 };
@@ -421,6 +442,11 @@ class LoFiReverbEffect : public EffectProcessor
         mClockPhase = 0.0f;
         mHeldL = 0.0f;
         mHeldR = 0.0f;
+        mFilterRamp = 0;
+        mInputHp.Finish();
+        mAntiAlias.Finish();
+        mReconLp.Finish();
+        mToneLp.Finish();
         mPreDelay.Snap(mPreDelay.Target());
         SnapSmoothers();
     }
@@ -431,8 +457,6 @@ class LoFiReverbEffect : public EffectProcessor
         {
             return;
         }
-
-        numSamples = std::min(numSamples, mMaxBlockSize);
 
         if (!mEnabled || !mPrepared)
         {
@@ -522,8 +546,9 @@ class LoFiReverbEffect : public EffectProcessor
                 if (mClockPhase >= 1.0f)
                 {
                     mClockPhase -= std::floor(mClockPhase);
-                    mHeldL = Quantize(wetL, grit);
-                    mHeldR = Quantize(wetR, grit);
+                    UpdateQuantizeCache(grit);
+                    mHeldL = QuantizeCached(wetL, grit);
+                    mHeldR = QuantizeCached(wetR, grit);
                 }
 
                 wetL = mHeldL;
@@ -531,8 +556,12 @@ class LoFiReverbEffect : public EffectProcessor
             }
             else
             {
-                wetL = Quantize(wetL, grit);
-                wetR = Quantize(wetR, grit);
+                UpdateQuantizeCache(grit);
+                wetL = QuantizeCached(wetL, grit);
+                wetR = QuantizeCached(wetR, grit);
+                mHeldL = wetL;
+                mHeldR = wetR;
+                mClockPhase = 0.0f;
             }
 
             wetL = static_cast<float>(mPostFilterState[0][0].Process(
@@ -584,6 +613,26 @@ class LoFiReverbEffect : public EffectProcessor
         }
 
         mValues[index] = normalised;
+
+        if (mPrepared && mHasProcessed && !mDirty)
+        {
+            if (index == lofi_reverb::kMix)
+            {
+                mMix.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == lofi_reverb::kWidth)
+            {
+                mWidth.SetTarget(static_cast<float>(normalised));
+                return;
+            }
+            if (index == lofi_reverb::kOutputGain)
+            {
+                mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));
+                return;
+            }
+        }
+
         mDirty = true;
     }
 
@@ -610,21 +659,31 @@ class LoFiReverbEffect : public EffectProcessor
   private:
     static constexpr double kMaxPreDelayMs = 250.0;
 
+    void UpdateQuantizeCache(float grit) noexcept
+    {
+        if (grit <= 1.0e-4f || grit == mCachedGrit)
+        {
+            return;
+        }
+
+        mCachedGrit = grit;
+        const float bits = 15.0f - 8.5f * grit;
+        mQuantLevels = std::pow(2.0f, bits - 1.0f);
+        mQuantInvLevels = 1.0f / mQuantLevels;
+        mQuantBlend = std::min(1.0f, grit * 3.0f);
+    }
+
     /// Smoothly blends from clean float (grit = 0) to 12-bit (0.45) down to ~6.5-bit (1.0).
     /// Zero maps strictly to zero so digital silence stays silent.
-    [[nodiscard]] static float Quantize(float sample, float grit) noexcept
+    [[nodiscard]] float QuantizeCached(float sample, float grit) const noexcept
     {
         if (grit <= 1.0e-4f || sample == 0.0f)
         {
             return sample;
         }
 
-        // Effective bit depth spans 15 bits down to 6.5 bits across grit.
-        const float bits = 15.0f - 8.5f * grit;
-        const float levels = std::pow(2.0f, bits - 1.0f);
-        const float q = std::round(sample * levels) / levels;
-        const float blend = std::min(1.0f, grit * 3.0f);
-        return sample + blend * (q - sample);
+        const float q = std::round(sample * mQuantLevels) * mQuantInvLevels;
+        return sample + mQuantBlend * (q - sample);
     }
 
     void ApplySettings(bool snap) noexcept
@@ -733,6 +792,10 @@ class LoFiReverbEffect : public EffectProcessor
     float mClockPhase = 0.0f;
     float mHeldL = 0.0f;
     float mHeldR = 0.0f;
+    float mCachedGrit = -1.0f;
+    float mQuantLevels = 16384.0f;
+    float mQuantInvLevels = 1.0f / 16384.0f;
+    float mQuantBlend = 0.0f;
 
     reverb::Smoothed mMix, mWidth, mOutputGain, mGrit, mClockStep, mMakeup, mDriveBias;
     bool mPrepared = false;

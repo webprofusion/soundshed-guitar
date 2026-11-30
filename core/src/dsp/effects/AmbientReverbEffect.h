@@ -103,8 +103,6 @@ class AmbientReverbEffect : public EffectProcessor
             return;
         }
 
-        numSamples = std::min(numSamples, mMaxBlockSize);
-
         if (!mPrepared)
         {
             CopyInputToOutput(inputs, outputs, numSamples);
@@ -147,12 +145,14 @@ class AmbientReverbEffect : public EffectProcessor
             const float inL = reverb::ScrubNonFinite(inputs && inputs[0] ? inputs[0][sampleIndex] : 0.0f);
             const float inR = reverb::ScrubNonFinite(inputs && inputs[1] ? inputs[1][sampleIndex] : inL);
 
-            mToneCoeff += (mToneCoeffTarget - mToneCoeff) * mSmoothCoeff;
-            mMixSmoothed += (static_cast<float>(mMix) - mMixSmoothed) * mSmoothCoeff;
-            mWidthSmoothed += (static_cast<float>(mWidth) - mWidthSmoothed) * mSmoothCoeff;
-            mOutputGainSmoothed += (mOutputGainTarget - mOutputGainSmoothed) * mSmoothCoeff;
-            mFreezeSmoothed += ((mFreeze ? 1.0f : 0.0f) - mFreezeSmoothed) * mFreezeCoeff;
-            mShimmerSmoothed += (mShimmerTarget - mShimmerSmoothed) * mSmoothCoeff;
+            mToneCoeff = FlushNearZero(mToneCoeff + (mToneCoeffTarget - mToneCoeff) * mSmoothCoeff);
+            mMixSmoothed = FlushNearZero(mMixSmoothed + (static_cast<float>(mMix) - mMixSmoothed) * mSmoothCoeff);
+            mWidthSmoothed = FlushNearZero(mWidthSmoothed + (static_cast<float>(mWidth) - mWidthSmoothed) * mSmoothCoeff);
+            mOutputGainSmoothed =
+                FlushNearZero(mOutputGainSmoothed + (mOutputGainTarget - mOutputGainSmoothed) * mSmoothCoeff);
+            mFreezeSmoothed =
+                FlushNearZero(mFreezeSmoothed + ((mFreeze ? 1.0f : 0.0f) - mFreezeSmoothed) * mFreezeCoeff);
+            mShimmerSmoothed = FlushNearZero(mShimmerSmoothed + (mShimmerTarget - mShimmerSmoothed) * mSmoothCoeff);
 
             // Frozen, the tank holds its energy and takes nothing new (neither dry input nor shimmer).
             const float intake = 1.0f - mFreezeSmoothed;
@@ -161,7 +161,7 @@ class AmbientReverbEffect : public EffectProcessor
             if (std::fabs(mFreezeSmoothed - mLastFreezeForMod) > 1.0e-4f)
             {
                 mLastFreezeForMod = mFreezeSmoothed;
-                mTank.SetModulation(mModDepthSamples * (1.0 - 0.7 * mFreezeSmoothed), mModRateHz);
+                mTank.SetModDepth(mModDepthSamples * (1.0 - 0.7 * mFreezeSmoothed));
             }
 
             const float wetMix = mMixSmoothed;

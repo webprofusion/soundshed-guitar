@@ -686,6 +686,58 @@ void TestNoAllocations()
 
 // ── What the editors say ──────────────────────────────────────────────────────────────────
 
+void TestEdgeCasesAndNonFinite()
+{
+    std::cout << "\nEdge cases and non-finite inputs" << std::endl;
+
+    // Oversized block returns false rather than claiming to have routed truncated port buffers.
+    {
+        auto fx = Prepared({{"mode", 2.0}, {"branch", 0.0}});
+        std::vector<float> big(256, 0.25f);
+        Check(!fx.Route(big.data(), big.data(), 2, 256), "Route returns false when numSamples > maxBlockSize");
+        Check(!fx.RoutedThisBlock(), "RoutedThisBlock is false after oversized block");
+    }
+
+    // Muted branch never receives NaN/Inf, and detectors in Dynamics/Pitch recover cleanly.
+    const float nanVal = std::bit_cast<float>(0x7FC00000u);
+    const float infVal = std::bit_cast<float>(0x7F800000u);
+
+    for (const double mode : {2.0, 3.0, 4.0})
+    {
+        auto fx = Prepared({{"mode", mode}, {"branch", 0.0}});
+        std::vector<float> poisonL(64, nanVal), poisonR(64, infVal);
+        fx.Route(poisonL.data(), poisonR.data(), 2, 64);
+
+        bool finitePoison = true;
+        for (int b = 0; b < 2; ++b)
+        {
+            for (int i = 0; i < 64; ++i)
+            {
+                if (!guitarfx::IsFinite(fx.PortLeft(b)[i]) || !guitarfx::IsFinite(fx.PortRight(b)[i]))
+                {
+                    finitePoison = false;
+                }
+            }
+        }
+        Check(finitePoison, "mode " + std::to_string(static_cast<int>(mode)) + ": NaN/Inf scrubbed from routed ports");
+
+        std::vector<float> clean(64, 0.25f);
+        fx.Route(clean.data(), clean.data(), 2, 64);
+        bool finiteClean = true;
+        for (int b = 0; b < 2; ++b)
+        {
+            for (int i = 0; i < 64; ++i)
+            {
+                if (!guitarfx::IsFinite(fx.PortLeft(b)[i]) || !guitarfx::IsFinite(fx.PortRight(b)[i]))
+                {
+                    finiteClean = false;
+                }
+            }
+        }
+        Check(finiteClean, "mode " + std::to_string(static_cast<int>(mode)) + ": recovers cleanly after NaN/Inf");
+    }
+}
+
 void TestRoutingWords()
 {
     std::cout << "\nRouting line" << std::endl;
@@ -723,6 +775,7 @@ int main()
     TestRealRiffs();
     TestStereo();
     TestNoAllocations();
+    TestEdgeCasesAndNonFinite();
     TestRoutingWords();
 
     std::cout << "\n" << (gChecks - gFailures) << " of " << gChecks << " checks passed" << std::endl;
