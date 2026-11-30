@@ -880,12 +880,12 @@ bool TestAlgorithmicReverbsStaySilentOnSilence()
 {
     std::cout << "\n--- Algorithmic Reverb Silence Test ---\n";
 
-    const std::array<const char*, 9> reverbTypes = {
+    const std::array<const char*, 10> reverbTypes = {
         guitarfx::EffectGuids::kReverbRoom,    guitarfx::EffectGuids::kReverbChamber,
         guitarfx::EffectGuids::kReverbSpring,  guitarfx::EffectGuids::kReverbAdvanced,
         guitarfx::EffectGuids::kReverbAmbient, guitarfx::EffectGuids::kReverbPlate,
         guitarfx::EffectGuids::kReverbHall,    guitarfx::EffectGuids::kReverbLoFi,
-        guitarfx::EffectGuids::kReverbVerbal};
+        guitarfx::EffectGuids::kReverbReverse, guitarfx::EffectGuids::kReverbVerbal};
 
     auto& registry = guitarfx::EffectRegistry::Instance();
     constexpr int kBlocksToProcess = 12;

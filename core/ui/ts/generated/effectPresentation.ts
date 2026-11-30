@@ -164,6 +164,7 @@ export const EFFECTS: Readonly<Record<string, EffectPresentation>> = {
   [EffectGuids.kReverbPlate]: { icon: "reverb" },
   [EffectGuids.kReverbHall]: { icon: "reverb" },
   [EffectGuids.kReverbLoFi]: { icon: "reverb" },
+  [EffectGuids.kReverbReverse]: { icon: "reverb" },
   [EffectGuids.kReverbVerbal]: { icon: "reverb-advanced" },
   [EffectGuids.kSynthSaw]: { icon: "note" },
   [EffectGuids.kGain]: { icon: "megaphone" },

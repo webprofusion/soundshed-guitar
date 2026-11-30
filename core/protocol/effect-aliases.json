@@ -148,6 +148,10 @@
       "guid": "1800d026-dcbe-4604-b93f-3db0c5d0aff7",
       "aliases": ["reverb_lofi"]
     },
+    "kReverbReverse": {
+      "guid": "b3f90fcc-a925-4717-ab32-fa31367ca9e7",
+      "aliases": ["reverb_reverse"]
+    },
     "kReverbVerbal": {
       "guid": "db5be015-42c7-4bc2-a890-cad6478a6c93",
       "aliases": ["reverb_verbal"]

@@ -86,6 +86,7 @@ All UUID constants are defined in `core/src/dsp/EffectGuids.h`. The table below 
 | `kReverbPlate` | `7f26f70f-ba8f-4810-b68f-40d0f83bd389` | `reverb_plate` |
 | `kReverbHall` | `b2958c2f-ef9e-4ea6-8af6-4b9eb652f33b` | `reverb_hall` |
 | `kReverbLoFi` | `1800d026-dcbe-4604-b93f-3db0c5d0aff7` | `reverb_lofi` |
+| `kReverbReverse` | `b3f90fcc-a925-4717-ab32-fa31367ca9e7` | `reverb_reverse` |
 | `kReverbVerbal` | `db5be015-42c7-4bc2-a890-cad6478a6c93` | `reverb_verbal` |
 | `kChorus` | `decdd132-029a-46a5-a362-edcde007a450` | `chorus` |
 | `kFlanger` | `1a3f3793-7e80-4e3d-ab7b-3ce3ce032fe7` | `flanger` |
@@ -1449,6 +1450,7 @@ Room, chamber, and advanced reverb share a common algorithmic engine. Spring and
 - `reverb_plate` (dedicated studio plate on `FdnTank`, below)
 - `reverb_hall` (dedicated concert/cathedral/arena/scoring hall with ducking, below)
 - `reverb_lofi` (vintage early-digital / lo-fi reverb on a Dattorro figure-8 tank, below)
+- `reverb_reverse` (tempo-synced reverse swell, true reverse and dynamic gated reverb, below)
 - `reverb_verbal` (twelve machines on its own engine, below)
 
 Each effect exposes the controls most relevant to that style rather than sharing one universal surface.
@@ -1661,6 +1663,28 @@ Early-digital and lo-fi reverb (`core/src/dsp/reverb/LoFiReverbEffect.h`) built 
 | `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
 
 Factory presets: 224 Concert (default), Midiverb Bloom, 12-Bit Stompbox, Worn Cassette, Dark 80s Hall, Bitcrushed Wash, Short Vintage.
+
+#### Reverse & Gated Reverb (`reverb_reverse`)
+
+Tempo-synced nonlinear reverb (`core/src/dsp/reverb/ReverseReverbEffect.h`) for pre-fuzz shoegaze walls, true time-reversed reverb tails, and 80s dynamic gated reverbs. Offers four modes: **Reverse Swell** (48-tap rising envelope through a 4-stage diffuser), **True Reverse** (dual sin²-windowed reverse heads reading a diffused tank wash backwards), **Gated** (true dynamic envelope-triggered gate with Threshold, Hold = Time, and Release over a dense FDN burst), and **Bloom Gate**. Supports host Tempo Sync (`syncMode`, `syncDivision`).
+
+| Parameter | Range | Default | Unit |
+|-----------|-------|---------|------|
+| `mode` | Reverse Swell / True Reverse / Gated / Bloom Gate | Reverse Swell | — |
+| `time` | 50–2000, log taper | 420 | ms |
+| `syncMode` | Free / Tempo | Free | — |
+| `syncDivision` | 1/1 … 1/32T (shown when Sync = Tempo) | 1/4 | — |
+| `diffusion` | 0.0–1.0 | 0.72 | — |
+| `feedback` | 0.0–1.0 | 0.15 | — |
+| `threshold` | -60..-6 (shown in Gated / Bloom Gate) | -34 | dB |
+| `release` | 5–500, log taper (shown in Gated / Bloom Gate) | 45 | ms |
+| `tone` | 0.0–1.0 | 0.58 | — |
+| `mod` | 0.0–1.0 | 0.25 | — |
+| `mix` | 0.0–1.0 | 0.55 | — |
+| `width` (Advanced) | 0.0–1.25 | 1.0 | — |
+| `outputGain` (Advanced) | -18..+12 | 0.0 | dB |
+
+Factory presets: Shoegaze Reverse (default), True Reverse, Synced Reverse, 80s Gated, Tight Riff Gate, Pre-Fuzz Wall, Bloom Gate.
 
 #### Verbal (`reverb_verbal`)
 
