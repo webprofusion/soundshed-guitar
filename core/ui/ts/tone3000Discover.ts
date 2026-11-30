@@ -149,7 +149,7 @@ function chartMarkup(trending: Tone3000Tone[]): string {
         <span>The most downloaded captures right now</span>
       </header>
       <ol class="t3k-chart-list">${rows}</ol>
-      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Most popular in each category →</button>
+      <button type="button" class="t3k-text-btn t3k-chart-more" data-t3k-action="trending-all">Popular in each category →</button>
     </aside>`;
 }
 
