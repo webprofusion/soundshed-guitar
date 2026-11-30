@@ -70,6 +70,7 @@ class SpringReverbEffect : public EffectProcessor
         mTensionScale = mTensionScaleTarget;
         mMixSmoothed = static_cast<float>(mMix);
         mDriveSmoothed = static_cast<float>(mDrive);
+        mInputDelaySmoothed = mInputDelayTarget;
 
         Reset();
     }
@@ -134,8 +135,16 @@ class SpringReverbEffect : public EffectProcessor
 
         if (!mEnabled)
         {
+            // Clear the tank before resuming so re-enabling does not replay the old tail.
+            mTankHeld = true;
             CopyInputToOutput(inputs, outputs, numSamples);
             return;
+        }
+
+        if (mTankHeld)
+        {
+            Reset();
+            mTankHeld = false;
         }
 
         for (int sampleIndex = 0; sampleIndex < numSamples; ++sampleIndex)
@@ -150,6 +159,7 @@ class SpringReverbEffect : public EffectProcessor
             mTensionScale += (mTensionScaleTarget - mTensionScale) * mTensionSmoothCoeff;
             mMixSmoothed += (static_cast<float>(mMix) - mMixSmoothed) * mSmoothCoeff;
             mDriveSmoothed += (static_cast<float>(mDrive) - mDriveSmoothed) * mSmoothCoeff;
+            mInputDelaySmoothed += (mInputDelayTarget - mInputDelaySmoothed) * mSmoothCoeff;
 
             const float dryMix = 1.0f - mMixSmoothed;
             const float driveAmount = mDriveSmoothed;
@@ -167,8 +177,9 @@ class SpringReverbEffect : public EffectProcessor
 
             mInputDelayL[mInputDelayWrite] = drivenL;
             mInputDelayR[mInputDelayWrite] = drivenR;
-            const float delayedInL = ReadFromDelay(mInputDelayL, mInputDelayWrite, mInputDelaySamples);
-            const float delayedInR = ReadFromDelay(mInputDelayR, mInputDelayWrite, mInputDelaySamples);
+            const float inputDelay = std::clamp(mInputDelaySmoothed, 1.0f, static_cast<float>(mInputDelayL.size() - 2));
+            const float delayedInL = ReadFromDelayFractional(mInputDelayL, mInputDelayWrite, inputDelay);
+            const float delayedInR = ReadFromDelayFractional(mInputDelayR, mInputDelayWrite, inputDelay);
 
             if (++mInputDelayWrite >= mInputDelayL.size())
             {
@@ -565,8 +576,10 @@ class SpringReverbEffect : public EffectProcessor
 
         if (!mInputDelayL.empty())
         {
-            mInputDelaySamples = std::min(mInputDelaySamples, mInputDelayL.size() - 1);
+            mInputDelaySamples = std::min(mInputDelaySamples, mInputDelayL.size() - 2);
         }
+
+        mInputDelayTarget = static_cast<float>(std::max<size_t>(1, mInputDelaySamples));
 
         mTensionScaleTarget =
             static_cast<float>(std::clamp(0.88 + mTone * 0.30 - mDrive * 0.05, 0.82, kMaxTensionScale));
@@ -622,6 +635,9 @@ class SpringReverbEffect : public EffectProcessor
     std::vector<float> mInputDelayR;
     size_t mInputDelayWrite = 0;
     size_t mInputDelaySamples = 1;
+    float mInputDelayTarget = 1.0f;
+    float mInputDelaySmoothed = 1.0f;
+    bool mTankHeld = false;
 
     std::array<std::vector<float>, kTankCount> mTankDelayL;
     std::array<std::vector<float>, kTankCount> mTankDelayR;

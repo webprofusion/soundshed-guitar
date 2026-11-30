@@ -222,9 +222,14 @@ class Engine
         const auto shift2 = static_cast<std::size_t>(std::clamp(s.shift2 - 1, 0, 27));
         mVoices[2].SetSemitones(kShiftSemitones[shift2]);
         mVoices[3].SetSemitones(kShiftSemitones[shift2]);
-        mShimmerAmount = static_cast<float>(s.shimmerAmount);
+        mShimmerAmountTarget = static_cast<float>(s.shimmerAmount);
+        mLateLevelTarget = static_cast<float>(s.lateLevel);
+        mTapeDiffusionTarget = static_cast<float>(s.diffusion);
 
         mEchoTime.SetTarget(std::clamp(s.echoTimeMs, 200.0, kMaxEchoMs) * 0.001 * fs);
+
+        mShape.Configure(s.shape, std::clamp(s.shapeTimeMs, 50.0, kMaxShapeMs), s.modSpeed, s.mod, snap);
+        mShapeFeedbackTarget = kShapeFeedbackMax * static_cast<float>(s.shapeFeedback);
 
         if (snap)
         {
@@ -234,6 +239,10 @@ class Engine
             mDiffuser.SnapControls();
             mBloom.SnapControls();
             mReflectionMod = mReflectionModTarget;
+            mShimmerAmount = mShimmerAmountTarget;
+            mShapeFeedback = mShapeFeedbackTarget;
+            mLateLevel = mLateLevelTarget;
+            mTapeDiffusion = mTapeDiffusionTarget;
         }
 
         mTransport.SetWow(static_cast<float>(0.8 * s.mod));
@@ -244,9 +253,6 @@ class Engine
         mTapeLpCoeff = reverb::BandDamping::OnePoleCoeff(2000.0 * std::pow(4.5, s.tone), fs);
         mTapeHpCoeff = reverb::BandDamping::OnePoleCoeff(250.0 * std::pow(0.2, s.lowEnd), fs);
         ConfigureHeads(s.heads, s.spacing, snap);
-
-        mShape.Configure(s.shape, std::clamp(s.shapeTimeMs, 50.0, kMaxShapeMs), s.modSpeed, s.mod, snap);
-        mShapeFeedback = kShapeFeedbackMax * static_cast<float>(s.shapeFeedback);
 
         // Output EQ: Low End as a shelf, Tone as a low-pass, the Hall's Mid EQ as a bell. A new
         // design ramps in: stepped, the filters' state no longer fits and the output clicks.
@@ -377,9 +383,11 @@ class Engine
             mRegenR = lateR;
         }
 
-        const float lateLevel = m == Machine::Nonlinear     ? static_cast<float>(mSettings.lateLevel)
+        mLateLevel += (mLateLevelTarget - mLateLevel) * mEase;
+        mTapeDiffusion += (mTapeDiffusionTarget - mTapeDiffusion) * mEase;
+        const float lateLevel = m == Machine::Nonlinear     ? mLateLevel
                                 : m == Machine::Reflections ? 0.6f
-                                : m == Machine::TapeEcho    ? static_cast<float>(0.25 + 0.75 * mSettings.diffusion)
+                                : m == Machine::TapeEcho    ? 0.25f + 0.75f * mTapeDiffusion
                                                             : 1.0f;
         outL = wetL + lateL * lateLevel;
         outR = wetR + lateR * lateLevel;
@@ -514,6 +522,7 @@ class Engine
 
         l = delay_line::RailClip(mVoiceHp[0].Process(mVoiceLp[0].Process(l)), 0.25f, 0.5f);
         r = delay_line::RailClip(mVoiceHp[1].Process(mVoiceLp[1].Process(r)), 0.25f, 0.5f);
+        mShimmerAmount += (mShimmerAmountTarget - mShimmerAmount) * mEase;
         // In the loop the shifted voices must lose more than they gain, or the climb runs away.
         const float gain = mode == 0 ? 1.4f * mShimmerAmount : 0.9f * mShimmerAmount;
         tankL += gain * r; // crossed, so each pass also moves across the image
@@ -596,7 +605,7 @@ class Engine
         const float gain = mEchoFeedback + (1.0f - mEchoFeedback) * hold;
         mTape.Write(delay_line::FlushDenormal(0.5f * (inL + inR) + gain * fb));
 
-        const auto diffusion = static_cast<float>(mSettings.diffusion);
+        const float diffusion = mTapeDiffusion;
         wetL = l * (1.0f - 0.55f * diffusion);
         wetR = r * (1.0f - 0.55f * diffusion);
         tankL = l;
@@ -609,6 +618,7 @@ class Engine
         float genL = 0.0f;
         float genR = 0.0f;
         mShape.Process(mShapeLine, genL, genR);
+        mShapeFeedback += (mShapeFeedbackTarget - mShapeFeedback) * mEase;
         // Feedback is one read at Time, so the shape repeats every Time. It must not come off the
         // taps: their sum peaks well above unity at some frequencies, and the loop then sings.
         const float repeat = mShapeLine.ReadLinear(mShape.TimeSamples());
@@ -701,7 +711,7 @@ class Engine
     std::array<GrainPitchShifter, 4> mVoices;
     std::array<delay_line::OnePoleHp, 2> mVoiceHp{};
     std::array<delay_line::OnePoleLp, 2> mVoiceLp{};
-    float mRegenL = 0.0f, mRegenR = 0.0f, mShimmerAmount = 0.6f;
+    float mRegenL = 0.0f, mRegenR = 0.0f, mShimmerAmount = 0.6f, mShimmerAmountTarget = 0.6f;
     bool mSecondVoice = false;
 
     delay_line::FractionalDelayLine mTape;
@@ -714,11 +724,13 @@ class Engine
     std::size_t mHeadCount = 3;
     float mUneven = 0.0f, mUnevenNow = 0.0f;
     float mEchoFeedback = 0.5f, mTapeLpCoeff = 0.3f, mTapeHpCoeff = 0.03f;
+    float mTapeDiffusion = 0.6f, mTapeDiffusionTarget = 0.6f;
     std::array<float, 2> mTapeLoopLp{};
 
     delay_line::FractionalDelayLine mShapeLine;
     reverb::ShapeGenerator mShape;
-    float mShapeFeedback = 0.0f;
+    float mShapeFeedback = 0.0f, mShapeFeedbackTarget = 0.0f;
+    float mLateLevel = 0.45f, mLateLevelTarget = 0.45f;
 
     std::array<float, 2> mLateTapIn{};
     std::array<float, 2> mLateTapLp{};

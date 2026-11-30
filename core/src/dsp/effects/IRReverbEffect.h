@@ -62,6 +62,9 @@ class IRReverbEffect : public EffectProcessor
         // when stale filter state is processed with new sample-rate-dependent coefficients.
         mToneStateL = 0.0f;
         mToneStateR = 0.0f;
+        mSmoothCoeff = static_cast<float>(1.0 - std::exp(-1.0 / (std::max(1.0, mSampleRate) * 0.015)));
+        mHasProcessed = false;
+        mHeld = false;
 
         ApplyPendingRebuildSettings();
         UpdateToneFilter();
@@ -120,6 +123,11 @@ class IRReverbEffect : public EffectProcessor
         // Bypassed, or before Prepare, when the buffers are empty: pass the input through.
         if (!mEnabled || !mPrepared)
         {
+            if (mPrepared)
+            {
+                mHeld = true;
+            }
+
             // Bypass: copy input to output, falling back L→R if R is null
             if (outputs[0])
             {
@@ -150,6 +158,13 @@ class IRReverbEffect : public EffectProcessor
             }
 
             return;
+        }
+
+        if (mHeld)
+        {
+            Reset();
+            mHasProcessed = false;
+            mHeld = false;
         }
 
         for (int i = 0; i < numSamples; ++i)
@@ -216,13 +231,27 @@ class IRReverbEffect : public EffectProcessor
             }
         }
 
-        const double mix = mMix.load(std::memory_order_relaxed);
-        const float wetGain = static_cast<float>(mix * mOutputGain.load(std::memory_order_relaxed));
-        const float dryGain = static_cast<float>(1.0 - mix);
-        const float toneCoef = mToneCoef.load(std::memory_order_relaxed);
+        const float mixTarget = static_cast<float>(mMix.load(std::memory_order_relaxed));
+        const float outTarget = static_cast<float>(mOutputGain.load(std::memory_order_relaxed));
+        const float toneTarget = mToneCoef.load(std::memory_order_relaxed);
+
+        if (!mHasProcessed)
+        {
+            mMixSmoothed = mixTarget;
+            mOutputGainSmoothed = outTarget;
+            mToneCoefSmoothed = toneTarget;
+            mHasProcessed = true;
+        }
 
         for (int i = 0; i < numSamples; ++i)
         {
+            mMixSmoothed += (mixTarget - mMixSmoothed) * mSmoothCoeff;
+            mOutputGainSmoothed += (outTarget - mOutputGainSmoothed) * mSmoothCoeff;
+            mToneCoefSmoothed += (toneTarget - mToneCoefSmoothed) * mSmoothCoeff;
+            const float wetGain = mMixSmoothed * mOutputGainSmoothed;
+            const float dryGain = 1.0f - mMixSmoothed;
+            const float toneCoef = mToneCoefSmoothed;
+
             const float dryL = dryInL[i];
             const float dryR = dryInR[i];
 
@@ -930,6 +959,12 @@ class IRReverbEffect : public EffectProcessor
     std::atomic<float> mToneCoef{1.0f};
     float mToneStateL = 0.0f;
     float mToneStateR = 0.0f;
+    float mSmoothCoeff = 1.0f;
+    float mMixSmoothed = 0.3f;
+    float mOutputGainSmoothed = 1.0f;
+    float mToneCoefSmoothed = 1.0f;
+    bool mHasProcessed = false;
+    bool mHeld = false;
 
     // Keeps the shared second lane running while this effect exists; taken in Prepare().
     rtparallel::DualLaneExecutor::Lease mDualLaneLease;

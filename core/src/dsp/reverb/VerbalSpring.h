@@ -74,7 +74,13 @@ class VerbalSpring
     {
         mActive = static_cast<std::size_t>(std::clamp(springs, 1, 3));
         // Each extra spring adds its own echoes; scale so the total stays level.
-        mOutScale = 1.0f / std::sqrt(static_cast<float>(mActive));
+        mOutScaleTarget = 1.0f / std::sqrt(static_cast<float>(mActive));
+
+        for (std::size_t i = 0; i < kSprings; ++i)
+        {
+            mSpringGainTarget[i] = i < mActive ? 1.0f : 0.0f;
+        }
+
         const double dampHz = 3000.0 * std::pow(4.0, tone);
         mDampFilter.target = biquad::LowPass(dampHz, biquad::kButterworthQ, mSampleRate);
 
@@ -95,17 +101,21 @@ class VerbalSpring
         mHpCoeff = BandDamping::OnePoleCoeff(hpHz, mSampleRate);
         mModTarget = static_cast<float>(0.5 * mod * 0.001 * mSampleRate);
 
-        if (snap)
-        {
-            mModDepth = mModTarget;
-        }
-
         // Clean only rounds off the loudest peaks; Overdrive squashes everything from a light pick up.
         static constexpr std::array<float, 4> kDrive = {1.0f, 1.4f, 2.6f, 5.5f};
         static constexpr std::array<float, 4> kCeiling = {1.2f, 0.6f, 0.33f, 0.17f};
         const auto d = static_cast<std::size_t>(std::clamp(dwell, 0, 3));
-        mDrive = kDrive[d];
-        mCeiling = kCeiling[d];
+        mDriveTarget = kDrive[d];
+        mCeilingTarget = kCeiling[d];
+
+        if (snap)
+        {
+            mModDepth = mModTarget;
+            mDrive = mDriveTarget;
+            mCeiling = mCeilingTarget;
+            mOutScale = mOutScaleTarget;
+            mSpringGain = mSpringGainTarget;
+        }
 
         for (std::size_t i = 0; i < kSprings; ++i)
         {
@@ -130,6 +140,10 @@ class VerbalSpring
 
     void Process(float inL, float inR, float& outL, float& outR) noexcept
     {
+        mDrive += (mDriveTarget - mDrive) * mEase;
+        mCeiling += (mCeilingTarget - mCeiling) * mEase;
+        mOutScale += (mOutScaleTarget - mOutScale) * mEase;
+
         // The tank preamp: mono-ish, low-cut twice over, then driven into its rail.
         float mono = 0.5f * (inL + inR);
         const float side = 0.5f * (inL - inR);
@@ -181,11 +195,12 @@ class VerbalSpring
 
         for (std::size_t i = 0; i < kSprings; ++i)
         {
+            mSpringGain[i] += (mSpringGainTarget[i] - mSpringGain[i]) * mEase;
+            const float sg = mSpringGain[i];
             const float gL = mGainL[i] + (1.0f - mGainL[i]) * mHold;
             const float gR = mGainR[i] + (1.0f - mGainR[i]) * mHold;
-            const bool active = i < mActive;
-            const float feedL = active ? l * kInject[i] : 0.0f;
-            const float feedR = active ? r * kInject[i] : 0.0f;
+            const float feedL = l * kInject[i] * sg;
+            const float feedR = r * kInject[i] * sg;
             // A little of each side crosses to the other, as the two ends of a tank couple. A
             // rotation, so the coupling itself loses nothing: a plain 0.97/0.03 blend cost a
             // quarter of a decibel a pass and capped the tail near 6 s.
@@ -194,11 +209,8 @@ class VerbalSpring
             mLoopL[i].Write(delay_line::FlushDenormal(delay_line::RailClip(wl, 0.64f * rail, rail)));
             mLoopR[i].Write(delay_line::FlushDenormal(delay_line::RailClip(wr, 0.64f * rail, rail)));
 
-            if (active)
-            {
-                sumL += loopL[i];
-                sumR += loopR[i];
-            }
+            sumL += loopL[i] * sg;
+            sumR += loopR[i] * sg;
         }
 
         outL = sumL * mOutScale;
@@ -256,7 +268,10 @@ class VerbalSpring
     std::array<std::array<float, 2>, 2> mHpState{};
     RotatingPhasor mLfo;
     std::size_t mActive = 2;
+    std::array<float, kSprings> mSpringGain{1.0f, 1.0f, 0.0f};
+    std::array<float, kSprings> mSpringGainTarget{1.0f, 1.0f, 0.0f};
     float mOutScale = 0.707f;
+    float mOutScaleTarget = 0.707f;
     float mDcCoeff = 0.004f;
     int mDampRamp = 0;
     int mDampRampSamples = 1;
@@ -265,7 +280,9 @@ class VerbalSpring
     float mModTarget = 0.0f;
     float mEase = 0.001f;
     float mDrive = 1.6f;
+    float mDriveTarget = 1.6f;
     float mCeiling = 0.8f;
+    float mCeilingTarget = 0.8f;
     float mHold = 0.0f;
     float mRail = 1.4f;
 };

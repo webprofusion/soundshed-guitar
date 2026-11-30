@@ -109,8 +109,21 @@ class VerbalEffect : public EffectProcessor
 
         if (!mEnabled || !mPrepared)
         {
+            if (mPrepared)
+            {
+                mHeld = true;
+            }
+
             CopyStereoInputToOutput(inputs, outputs, numSamples);
             return;
+        }
+
+        if (mHeld)
+        {
+            Reset();
+            ApplySettings(true);
+            mDirty = false;
+            mHeld = false;
         }
 
         if (mDirty)
@@ -184,7 +197,14 @@ class VerbalEffect : public EffectProcessor
             }
 
             const float dryGain = DryGain(mix) * feedGain;
-            const float wetGain = WetGain(mix) * mOutput.Next();
+
+            if (mix != mLastMixForGain)
+            {
+                mLastMixForGain = mix;
+                mCachedWetGain = WetGain(mix);
+            }
+
+            const float wetGain = mCachedWetGain * mOutput.Next();
             const float dryL = mDryL.Next();
             const float dryR = mDryR.Next();
 
@@ -503,6 +523,9 @@ class VerbalEffect : public EffectProcessor
     bool mChangeQueued = false;
     bool mDirty = true;
     bool mPrepared = false;
+    bool mHeld = false;
+    float mLastMixForGain = -1.0f;
+    float mCachedWetGain = 0.0f;
     float mTailFade = 1.0f;
     float mTailFadeStep = 0.001f;
     int mTailQuiet = 0;

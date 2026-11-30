@@ -157,8 +157,16 @@ class AmbientReverbEffect : public EffectProcessor
 
         if (!mEnabled)
         {
+            // Clear the tank before resuming so re-enabling does not replay a stale or frozen tail.
+            mTankHeld = true;
             CopyInputToOutput(inputs, outputs, numSamples);
             return;
+        }
+
+        if (mTankHeld)
+        {
+            Reset();
+            mTankHeld = false;
         }
 
         for (int sampleIndex = 0; sampleIndex < numSamples; ++sampleIndex)
@@ -727,6 +735,7 @@ class AmbientReverbEffect : public EffectProcessor
     float mShimmerSmoothed = 0.0f;
     float mFreezeSmoothed = 0.0f;
     float mFreezeCoeff = 1.0f;
+    bool mTankHeld = false;
 
     // Precomputed sin/cos of per-comb LFO phase offsets — avoids kCombCount sin() calls per sample.
     std::array<float, kCombCount> mCombPrecompSinOffsets{};

@@ -385,6 +385,21 @@ void TestMixUpFromZeroStartsClean(const Reverb& reverb)
     const double replayed = RunEnergy(*effect, 0.5);
     Check(replayed < 1e-12, "silence in, silence out", "energy " + std::to_string(replayed));
 }
+
+/// Bypassing a reverb mid-tail and re-enabling it later must start clean instead of replaying the
+/// old tank contents.
+void TestBypassResumeStartsClean(const Reverb& reverb)
+{
+    std::cout << "\n" << reverb.name << " Reverb: bypass resume starts clean" << std::endl;
+    auto effect = MakeAtDefaults(reverb.type);
+    effect->SetParam("mix", 1.0);
+    RunEnergy(*effect, 0.25, 0.05);
+    effect->SetEnabled(false);
+    RunEnergy(*effect, 0.5);
+    effect->SetEnabled(true);
+    const double replayed = RunEnergy(*effect, 0.5);
+    Check(replayed < 1e-12, "silence in, silence out after bypass", "energy " + std::to_string(replayed));
+}
 } // namespace
 
 int main()
@@ -399,6 +414,7 @@ int main()
     {
         TestWellFormed(reverb);
         TestPresetsRun(reverb);
+        TestBypassResumeStartsClean(reverb);
     }
 
     TestSameCharacterKeepsTheTail();

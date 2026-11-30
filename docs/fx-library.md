@@ -181,7 +181,7 @@ panel (`core/ui/ts/signalPath/paramsPanel/paramVisibility.ts`) draws such a cont
 condition fails and re-checks on every change, from the panel, a picker or the engine (MIDI, host
 automation), hiding a group block left with nothing to show. It is display only: the parameter
 keeps its value, and presets and automation still set it. Verbal's machine-only controls use it;
-the native UI shows every control.
+both the web UI and Nano Q honour it.
 
 ### Effect pickers
 An enum with too many choices to dial through can ask to be drawn as a picker. It sets

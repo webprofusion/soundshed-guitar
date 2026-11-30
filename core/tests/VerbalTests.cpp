@@ -617,11 +617,13 @@ void TestControlMoves()
     };
 
     static constexpr Move kMoves[] = {
-        {1, "tone", 0.2, 0.9},       {1, "mod", 0.1, 0.9},       {1, "lowEnd", 0.2, 0.9},
-        {1, "midEq", 0.2, 0.9},      {3, "tone", 0.2, 0.9},      {3, "mod", 0.1, 0.9},
-        {6, "mod", 0.1, 0.9},        {6, "diffusion", 0.2, 0.9}, {5, "bloomLength", 0.2, 0.8},
-        {9, "heads", 0.0, 2.0},      {9, "spacing", 0.0, 1.0},   {10, "shapeTime", 800.0, 300.0},
-        {10, "shape", 3.0, 1.0},     {11, "size", 0.8, 0.3},     {11, "listenerX", 0.2, 0.8},
+        {1, "tone", 0.2, 0.9},           {1, "mod", 0.1, 0.9},         {1, "lowEnd", 0.2, 0.9},
+        {1, "midEq", 0.2, 0.9},          {3, "tone", 0.2, 0.9},        {3, "mod", 0.1, 0.9},
+        {3, "springs", 0.0, 2.0},        {3, "dwell", 0.0, 3.0},       {6, "mod", 0.1, 0.9},
+        {6, "diffusion", 0.2, 0.9},      {5, "bloomLength", 0.2, 0.8}, {8, "shimmerAmount", 0.0, 1.0},
+        {9, "heads", 0.0, 2.0},          {9, "spacing", 0.0, 1.0},     {9, "diffusion", 0.0, 1.0},
+        {10, "shapeTime", 800.0, 300.0}, {10, "shape", 3.0, 1.0},      {10, "shapeFeedback", 0.0, 1.0},
+        {10, "lateLevel", 0.0, 1.0},     {11, "size", 0.8, 0.3},       {11, "listenerX", 0.2, 0.8},
         {11, "roomShape", 0.0, 2.0},
     };
 
