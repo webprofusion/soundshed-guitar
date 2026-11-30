@@ -1960,8 +1960,12 @@ Ptr Shell::BuildEffectPage()
     const auto subtitleText = Upper(shownCategory + " \xC2\xB7 " + kind);
     const auto badgeText = boundary ? std::string() : NodeArchitectureBadge(mState, *node);
 
+    // The controls at the right, in the web UI's order (.default-effect-shell-meta): the meter,
+    // Presets, the calibration badge, the channel mode, the power switch, then the layout toggle.
+    // The effect menu, which the web UI has no button for, leads them.
     std::vector<Ptr> rightSide;
     float channelsWidth = 0.0f;
+    Ptr channelsControl, layoutControl;
 
     // Which channels the effect takes, where Settings shows the choice (paramsPanel/channelMode.ts).
     if (!boundary && !IsSplitterType(node->type) && !IsMixerType(node->type) &&
@@ -1991,8 +1995,7 @@ Ptr Shell::BuildEffectPage()
 
             OpenDropdown(c->Bounds(), std::move(items), 160.0f);
         };
-        rightSide.push_back(channels);
-        rightSide.push_back(HGap(8));
+        channelsControl = channels;
         channelsWidth = 84.0f + 8.0f;
     }
 
@@ -2001,10 +2004,8 @@ Ptr Shell::BuildEffectPage()
     {
         float chooserWidth = 0.0f;
 
-        if (auto chooser = BuildLayoutChooser(*node, layout != nullptr, chooserWidth))
+        if ((layoutControl = BuildLayoutChooser(*node, layout != nullptr, chooserWidth)))
         {
-            rightSide.push_back(chooser);
-            rightSide.push_back(HGap(8));
             channelsWidth += chooserWidth + 8.0f;
         }
     }
@@ -2012,6 +2013,16 @@ Ptr Shell::BuildEffectPage()
     // The meter shows the effect's status readout under the header, as the web UI's meter badge.
     if (!boundary)
     {
+        // The node's menu (move, replace, turn off, rename, remove), which is otherwise only a
+        // right click or a held press on its card away: a visible way to every one of them.
+        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Ghost);
+        more->Size(28, 26).IconSize(14).Ink(mTheme.TextSecondary());
+        more->AccessName("Effect menu");
+        more->onClick = [this, nodeId] { OpenNodeMenu(nodeId, true); };
+        rightSide.push_back(more);
+        rightSide.push_back(HGap(8));
+        channelsWidth += metrics::Hit(28.0f) + 8.0f;
+
         // The meter icon (.default-effect-shell-dsp-toggle), lit while the readout shows.
         auto dsp = std::make_shared<IconButton>(mTheme, mIcons, "meter", IconButton::Look::Ghost);
         dsp->Size(28, 26).IconSize(16).Ink(mShowDspStatus ? mTheme.Accent() : mTheme.TextSecondary());
@@ -2021,16 +2032,6 @@ Ptr Shell::BuildEffectPage()
             Mark(kPage);
         };
         rightSide.push_back(dsp);
-        rightSide.push_back(HGap(8));
-        channelsWidth += metrics::Hit(28.0f) + 8.0f;
-
-        // The node's menu (move, replace, turn off, rename, remove), which is otherwise only a
-        // right click or a held press on its card away: a visible way to every one of them.
-        auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more", IconButton::Look::Ghost);
-        more->Size(28, 26).IconSize(14).Ink(mTheme.TextSecondary());
-        more->AccessName("Effect menu");
-        more->onClick = [this, nodeId] { OpenNodeMenu(nodeId, true); };
-        rightSide.push_back(more);
         rightSide.push_back(HGap(8));
         channelsWidth += metrics::Hit(28.0f) + 8.0f;
     }
@@ -2054,6 +2055,12 @@ Ptr Shell::BuildEffectPage()
             rightSide.push_back(std::make_shared<ArchBadge>(text, 9.0f, 22.0f));
             rightSide.push_back(HGap(8));
             channelsWidth += MeasureTextWidth(text, Font(Weight::SemiBold).size(9.0f)) + 21.0f + 8.0f;
+        }
+
+        if (channelsControl)
+        {
+            rightSide.push_back(channelsControl);
+            rightSide.push_back(HGap(8));
         }
 
         auto bypass = std::make_shared<PowerSwitch>(mTheme, node->enabled);
@@ -2085,6 +2092,12 @@ Ptr Shell::BuildEffectPage()
             },
             &PowerSwitch::Set);
         rightSide.push_back(bypass);
+
+        if (layoutControl)
+        {
+            rightSide.push_back(HGap(8));
+            rightSide.push_back(layoutControl);
+        }
     }
 
     float rightWidth = 0.0f;
