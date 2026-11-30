@@ -353,7 +353,8 @@ float WebView::PixelScale(void* window)
 {
     return window != nullptr ? static_cast<float>(GetDpiForWindow(static_cast<HWND>(window))) / 96.0f : 1.0f;
 }
-#else
+#elif !defined(NANOQ_WEBVIEW_NATIVE)
+// macOS has its own (WebView_mac.mm); NANOQ_WEBVIEW_NATIVE says it is in the build.
 std::unique_ptr<WebView> WebView::Create(void*, Options)
 {
     return nullptr;

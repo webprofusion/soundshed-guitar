@@ -84,6 +84,29 @@ if(APPLE)
         TARGET_DIRECTORY SoundshedNanoQUi PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     target_link_libraries(SoundshedNanoQUi PRIVATE "-framework Cocoa")
 endif()
+if(APPLE)
+    # And the Jam tab's web pages in a WKWebView, as in Nano Q.
+    target_sources(SoundshedNanoQUi PRIVATE "${_nanoq_dir}/src/WebView_mac.mm")
+    set_source_files_properties("${_nanoq_dir}/src/WebView_mac.mm"
+        TARGET_DIRECTORY SoundshedNanoQUi PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(SoundshedNanoQUi PRIVATE "-framework WebKit")
+    target_compile_definitions(SoundshedNanoQUi PRIVATE NANOQ_WEBVIEW_NATIVE=1)
+endif()
+# Windows: the Jam tab's YouTube player and scale explorer show in a WebView2 child window
+# (nanoq/src/WebView.cpp), from the SDK the WebView editor already uses (cmake/FindWebView2.cmake,
+# static loader). Without NANOQ_WEBVIEW2 WebView::Create gives nothing and those pages open in
+# the browser.
+if(WIN32)
+    if(NOT TARGET juce_webview2)
+        find_package(WebView2 QUIET)
+    endif()
+    if(TARGET juce_webview2)
+        target_link_libraries(SoundshedNanoQUi PRIVATE juce_webview2 version)
+        target_compile_definitions(SoundshedNanoQUi PRIVATE NANOQ_WEBVIEW2=1)
+    else()
+        message(WARNING "SOUNDSHED_NANOQ_UI: no WebView2 SDK, so the Nano UI's Jam tab opens its web pages in the browser")
+    endif()
+endif()
 target_include_directories(SoundshedNanoQUi PUBLIC "${_nanoq_dir}/src")
 target_compile_definitions(SoundshedNanoQUi PRIVATE
     ELEMENTS_CLASS_PREFIX=SoundshedGuitar

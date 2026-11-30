@@ -341,9 +341,12 @@ if(NANOQ_IOS)
     list(APPEND NANOQ_SOURCES ${NANOQ_APPLE_SOURCES})
 elseif(APPLE)
     enable_language(OBJCXX)
-    set(NANOQ_APPLE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/FileDialogs_mac.mm")
+    # And the Jam tab's web pages in a WKWebView (src/WebView_mac.mm).
+    set(NANOQ_APPLE_SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/FileDialogs_mac.mm"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/WebView_mac.mm")
     set_source_files_properties(${NANOQ_APPLE_SOURCES} PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    set(NANOQ_APPLE_FRAMEWORKS "-framework AppKit" "-framework UniformTypeIdentifiers")
+    set(NANOQ_APPLE_FRAMEWORKS "-framework AppKit" "-framework UniformTypeIdentifiers" "-framework WebKit")
     list(APPEND NANOQ_SOURCES ${NANOQ_APPLE_SOURCES})
 endif()
 # Android: QPlug's view glue for the activity's window (the Elements host is added below).
@@ -404,6 +407,11 @@ if(WIN32)
     else()
         message(WARNING "WebView2 SDK not found: the Jam tab opens its web pages in the browser")
     endif()
+endif()
+# macOS has a web view of its own (src/WebView_mac.mm), so src/WebView.cpp leaves out its stand-in
+# that has none.
+if(APPLE AND NOT NANOQ_IOS)
+    target_compile_definitions(nanoq_impl PRIVATE NANOQ_WEBVIEW_NATIVE=1)
 endif()
 # iOS: Elements has no UIKit host of its own. QPlug compiles the host layer from this property, so
 # pointing it at Nano Q's (nanoq/ios/elements_host) is all it takes.

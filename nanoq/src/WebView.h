@@ -2,8 +2,9 @@
 
 // WebView - a web page in a native child window over the editor, for the few things Nano Q shows
 // that are web content: the Jam tab's YouTube player (through the Soundshed API's wrapper page)
-// and the scale explorer. Windows has it (WebView2, WebView_win in WebView.cpp); elsewhere Create
-// gives nothing and the Jam tab opens those pages in the browser.
+// and the scale explorer. Windows has WebView2 (WebView.cpp) and macOS a WKWebView
+// (WebView_mac.mm). Elsewhere, or when WebView2 is missing, Create gives nothing and the Jam tab
+// opens those pages in the browser.
 //
 // The window sits above everything Elements draws, so its owner places it over an empty area of
 // the layout and hides it while a dialog or a drop-down is open. UI thread only.
@@ -32,7 +33,8 @@ class WebView
     /// this platform or machine has none (no WebView2 Runtime installed, say).
     [[nodiscard]] static std::unique_ptr<WebView> Create(void* parentWindow, Options options);
 
-    /// The window's pixels per layout unit before any zoom: its DPI over 96 on Windows, else 1.
+    /// The window's pixels per layout unit before any zoom: its DPI over 96 on Windows, else 1
+    /// (macOS places in points).
     [[nodiscard]] static float PixelScale(void* window);
 
     virtual ~WebView() = default;
