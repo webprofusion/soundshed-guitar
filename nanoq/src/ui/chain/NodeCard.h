@@ -416,9 +416,9 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
         // and its own alpha faded rather than mixed toward the tray.
         const auto dim = [&](el::color c) { return on ? c : Saturate(c, 0.35f).opacity(c.alpha * fade); };
 
-        // A theme that draws its own modules (Studio 1973's cream caps): the cap as its web UI's,
-        // standing its wall proud of the tray, its border the category's unless the theme sets
-        // its own. Otherwise the shared look below.
+        // A theme that draws its own modules (the light themes' pale boxes, Studio 1973's cream
+        // caps): the cap as its web UI's, standing its wall proud of the tray, its border the
+        // category's unless the theme sets its own. Otherwise the shared look below.
         const auto& skin = mTheme.Controls();
         const NodeSkin& nodeSkin = mLook.selected ? skin.nodes.selected : skin.nodes.plain;
         const bool skinned = nodeSkin.face.drawn;
@@ -431,21 +431,45 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
             const el::color capFace = (faceArgb >> 24) != 0 ? Theme::Argb(faceArgb) : face;
             const el::color category = mLook.missing    ? el::rgba(232, 76, 76, 153)
                                        : mLook.selected ? tint
-                                                        : Mix(tint, capFace, mHover ? 0.12f : 0.28f);
+                                                        : Mix(tint, capFace, mHover ? 0.88f : 0.72f);
             const bool own = !nodeSkin.fixedBorder || mLook.missing;
             const std::uint32_t border = own ? Theme::ArgbOf(ghost(category)) : 0u;
             const std::uint32_t ring =
                 own ? Theme::ArgbOf(tint.opacity(Theme::Argb(nodeSkin.face.box.ringColour).alpha)) : 0u;
             const el::rect cap{r.left, r.top, r.right, r.bottom + nodeSkin.face.wall};
-            DrawKey(cnv, mTheme, cap, nodeSkin.face,
-                    mLook.selected ? skin.backdrops.nodeSelected : skin.backdrops.nodePlain, mHover && !mLook.selected,
-                    false, border, ring);
+            // Bypassed, its border is dashed (.signal-node.bypassed): drawn after the fade below.
+            KeySkin capSkin = nodeSkin.face;
+
+            if (!on)
+            {
+                capSkin.box.border = 0.0f;
+            }
+
+            const el::rect top = DrawKey(cnv, mTheme, cap, capSkin,
+                                         mLook.selected ? skin.backdrops.nodeSelected : skin.backdrops.nodePlain,
+                                         mHover && !mLook.selected, false, border, ring);
+            const float capRadius = std::min(nodeSkin.face.box.radius, std::min(top.width(), top.height()) * 0.5f);
 
             if (!on)
             {
                 // Bypassed: faded toward the tray, as the web UI's opacity.
                 cnv.fill_style(mTheme.Bar().opacity(1.0f - fade));
                 cnv.fill_round_rect(cap, nodeSkin.face.box.radius);
+                // At 72% chosen or not (.signal-node.bypassed comes after :hover and .selected).
+                const el::color edgeColour = mLook.missing ? category : Mix(tint, capFace, 0.72f);
+                const el::color dashed =
+                    ghost(own ? edgeColour : Theme::Argb(nodeSkin.face.box.borderColour));
+                cnv.stroke_style(dashed);
+                cnv.line_width(1.0f);
+                StrokeDashedRoundRect(cnv, top.inset(0.5f, 0.5f), std::max(0.0f, capRadius - 0.5f), 4.0f, 3.0f);
+            }
+
+            if (mLook.missing && !mLook.selected)
+            {
+                // Its file is missing: a red line just outside it, as the shared look's.
+                cnv.stroke_style(el::rgba(232, 76, 76, 89));
+                cnv.line_width(1.0f);
+                cnv.stroke_round_rect(top.inset(-0.5f, -0.5f), capRadius + 0.5f);
             }
         }
         else

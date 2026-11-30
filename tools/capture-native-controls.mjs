@@ -307,7 +307,9 @@ const READ = String.raw`async (classes) => {
   const NONE = { colour: [0, 0, 0, 0], layers: [] };
   // A key: its box, the side wall it stands on (its box-shadow's hard bands straight down, top
   // to bottom: how far it stands proud), its legend's ink and its background's layers. \`look\`
-  // is what it computes to, for telling a theme's own keys from its base theme's.
+  // is what it computes to, for telling a theme's own keys from its base theme's. Of two or more
+  // bands, the last is the wall's edge (nodes.css's --node-wall-edge, a key's dark foot): a hard
+  // line of its own, so the wall reads as a box's side and not as a shadow fading out.
   const key = (el) => {
     const s = cs(el);
     const all = shadows(s.boxShadow);
@@ -315,8 +317,12 @@ const READ = String.raw`async (classes) => {
       .sort((a, b) => a.y - b.y);
     const b = box(el);
     b.shadows = all.filter((w) => !walls.includes(w));
-    return { box: b, wall: walls.length ? walls[walls.length - 1].y : 0, wallTop: walls[0]?.colour ?? [0, 0, 0, 0],
-      wallBottom: walls[walls.length - 1]?.colour ?? [0, 0, 0, 0], press: px(words(s.translate || '')[1] || '0'),
+    const n = walls.length;
+    const none = [0, 0, 0, 0];
+    return { box: b, wall: n ? walls[n - 1].y : 0, wallTop: walls[0]?.colour ?? none,
+      wallBottom: (n > 1 ? walls[n - 2] : walls[0])?.colour ?? none,
+      wallEdge: n > 1 ? walls[n - 1].y - walls[n - 2].y : 0, wallEdgeColour: n > 1 ? walls[n - 1].colour : none,
+      press: px(words(s.translate || '')[1] || '0'),
       ink: colour(s.color), backdrop: backdrop(el),
       look: [s.backgroundImage, s.backgroundColor, s.boxShadow, s.borderTopColor, s.borderTopLeftRadius, s.color].join('|') };
   };
@@ -557,7 +563,9 @@ function withPieceBackdrops(c) {
 /**
  * Marks each key, module and display a theme draws its own way: one that computes to something
  * other than its base theme's (the theme its first class names: Studio 1973's is the dark
- * theme). The base themes' own are left to the native UI's plain look.
+ * theme). The base themes' own are left to the native UI's plain look, except the light theme's
+ * modules: the native UI's own module is a dark theme's, whose dark wall and heavy shadow read
+ * as a smudge under a pale card, where the web UI's is a pale box.
  */
 function markDrawn(captured) {
   for (const theme of MANIFEST.THEMES) {
@@ -565,7 +573,10 @@ function markDrawn(captured) {
     const c = captured[theme.id];
     const drawn = (mine, theirs) => (mine.drawn = !!base && base !== c && mine.look !== theirs.look);
     for (const k of ['plain', 'on', 'primary', 'tool', 'nav']) drawn(c.keys[k], base?.keys[k] ?? c.keys[k]);
-    for (const k of ['plain', 'selected']) drawn(c.nodes[k], base?.nodes[k] ?? c.nodes[k]);
+    for (const k of ['plain', 'selected']) {
+      drawn(c.nodes[k], base?.nodes[k] ?? c.nodes[k]);
+      if (base === c && theme.scheme === 'light') c.nodes[k].drawn = true;
+    }
     drawn(c.presetDisplay, base?.presetDisplay ?? c.presetDisplay);
     drawn(c.tempo, base?.tempo ?? c.tempo);
   }
@@ -603,7 +614,7 @@ const backdropInit = (id, name, b) =>
   b.layers.length ? `{${hex(b.colour)}, ${ident(id, name)}, ${b.layers.length}}` : `{${hex(b.colour)}, nullptr, 0}`;
 
 const keyInit = (k) =>
-  `{${!!k.drawn}, ${boxInit(k.box)}, ${num(k.wall)}, ${hex(k.wallTop)}, ${hex(k.wallBottom)}, ${num(k.press)}, ${hex(k.ink)}}`;
+  `{${!!k.drawn}, ${boxInit(k.box)}, ${num(k.wall)}, ${hex(k.wallTop)}, ${hex(k.wallBottom)}, ${num(k.wallEdge)}, ${hex(k.wallEdgeColour)}, ${num(k.press)}, ${hex(k.ink)}}`;
 const nodeInit = (n) => `{${keyInit(n)}, ${textInit(n.name)}, ${hex(n.detail)}, ${boxInit(n.icon)}, ${n.fixedBorder}}`;
 const displayInit = (d) =>
   `{${keyInit(d)}, ${textInit(d.text)}, ${hex(d.glow)}, ${num(d.glowX)}, ${num(d.glowY)}, ${num(d.glowBlur)}}`;
@@ -825,9 +836,9 @@ struct Backdrops
 
 /// A key as a theme draws it, where \`drawn\` (one the theme restyles from its base theme's; the
 /// native UI keeps its own look for the rest): its box (its face's layers are a Backdrops
-/// entry), the side wall it stands on (\`wall\` pixels of bands, \`wallTop\` down to
-/// \`wallBottom\`: how far it stands proud), how far down it is pressed (a latched key), and
-/// its legend's ink.
+/// entry), the side wall it stands on (\`wall\` pixels: how far it stands proud; \`wallTop\` down
+/// to \`wallBottom\`, then its last \`wallEdge\` pixels a hard line of \`wallEdgeColour\` along its
+/// foot), how far down it is pressed (a latched key), and its legend's ink.
 struct KeySkin
 {
     bool drawn;
@@ -835,6 +846,8 @@ struct KeySkin
     float wall;
     std::uint32_t wallTop;
     std::uint32_t wallBottom;
+    float wallEdge;
+    std::uint32_t wallEdgeColour;
     float press;
     std::uint32_t ink;
 };

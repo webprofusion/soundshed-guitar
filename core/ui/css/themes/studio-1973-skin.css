@@ -156,7 +156,6 @@ body.theme-studio-1973 .signal-path-bar {
     0 5px 3px rgb(40 22 6 / 0.5),
     0 8px 12px color-mix(in srgb, var(--node-shadow) 55%, transparent),
     0 20px 40px -10px var(--node-shadow);
-  border-radius: 3px;
   background:
     linear-gradient(180deg, rgba(255, 252, 244, 0.6) 0%, rgba(255, 252, 244, 0) 40%, rgba(90, 60, 20, 0.1) 100%),
     linear-gradient(180deg, var(--s73-ivory) 0%, var(--s73-ivory-low) 100%),
@@ -255,10 +254,13 @@ body.theme-studio-1973 #panel-visualizer .effect-visualization {
  * no room from the controls.
  * The panel is the frame and its shadow; the face is the shell inside it, which fills it, so
  * the native UI (Nano Q), which reads the shell's background and the cheeks' (the panel's
- * ::before and ::after, tools/capture-native-controls.mjs), draws the same unit. */
+ * ::before and ::after, tools/capture-native-controls.mjs), draws the same unit.
+ * Corners are Studio's: the unit's outer ones round 14px. With the cheeks on, those are the
+ * cheeks' and the face meets them square; without them (compact) the panel rounds 14px and
+ * the face inside it 13px. */
 .theme-studio-1973 .effect-visualization .node-params-panel {
   border: 1px solid #050302;
-  border-radius: 4px;
+  border-radius: 0;
   background: #1a110b;
   box-shadow:
     0 0 0 1px rgba(255, 230, 190, 0.05),
@@ -284,12 +286,12 @@ body.theme-studio-1973 #panel-visualizer .effect-visualization {
 
 .theme-studio-1973 .effect-visualization .node-params-panel::before {
   left: -17px;
-  border-radius: 6px 0 0 6px;
+  border-radius: 14px 0 0 14px;
 }
 
 .theme-studio-1973 .effect-visualization .node-params-panel::after {
   right: -17px;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 14px 14px 0;
   background:
     linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0) 35%, rgba(255, 228, 190, 0) 65%, rgba(255, 228, 190, 0.14) 100%),
     var(--s73-walnut-fine-v) 96px 0 / 256px 512px repeat,
@@ -302,10 +304,15 @@ html[data-density="compact"] .theme-studio-1973 .effect-visualization .node-para
   content: none;
 }
 
+html[data-density="compact"] .theme-studio-1973 .effect-visualization .node-params-panel {
+  --s73-face-radius: 13px;
+  border-radius: 14px;
+}
+
 /* Elsewhere (a dialog's effect, say) the shell is a plain dark card. */
 .theme-studio-1973 .default-effect-shell {
   border: 1px solid #050302;
-  border-radius: 4px;
+  border-radius: 13px;
   background:
     linear-gradient(180deg, rgba(255, 236, 205, 0.05) 0%, rgba(255, 236, 205, 0) 120px),
     var(--s73-card);
@@ -315,7 +322,7 @@ html[data-density="compact"] .theme-studio-1973 .effect-visualization .node-para
 /* In the sleeve it is the black face, with its polished trims. */
 .theme-studio-1973 .effect-visualization .node-params-panel .default-effect-shell {
   border-color: transparent;
-  border-radius: 3px;
+  border-radius: var(--s73-face-radius, 0);
   background:
     linear-gradient(180deg, rgba(255, 236, 205, 0.06) 0%, rgba(255, 236, 205, 0) 120px),
     linear-gradient(180deg, rgba(22, 14, 9, 0.93), rgba(16, 10, 6, 0.95)),
@@ -328,24 +335,19 @@ html[data-density="compact"] .theme-studio-1973 .effect-visualization .node-para
 
 .theme-studio-1973 .default-effect-shell .default-effect-section {
   border: 1px solid var(--panel-inset-border);
-  border-radius: 4px;
+  border-radius: 11px;
   background: var(--panel-inset-bg);
   box-shadow: var(--panel-inset-shadow);
 }
 
-/* The groups of controls are wells too, cut as square as the rest of the face. */
-.theme-studio-1973 .default-effect-shell .node-param-group-block {
-  border-radius: 5px;
-}
-
 .theme-studio-1973 .default-effect-shell-equipment-panel {
-  border-radius: 4px;
+  border-radius: 11px;
   border-color: #050302;
   background: #0d0805;
 }
 
 .theme-studio-1973 .default-effect-shell-equipment-image {
-  border-radius: 3px;
+  border-radius: 10px;
 }
 
 .theme-studio-1973 .default-effect-shell .node-param-tabs,
@@ -714,7 +716,7 @@ body.theme-studio-1973 .footer-bar {
 .theme-studio-1973 .preset-selector,
 body.theme-studio-1973 .footer-bar .bpm-display {
   border: 1px solid #050302;
-  border-radius: 3px;
+  border-radius: 6px;
   background:
     /* The reflection across the glass. */
     linear-gradient(180deg, rgba(255, 245, 230, 0.09) 0%, rgba(255, 245, 230, 0.02) 46%, rgba(255, 245, 230, 0) 50%),
@@ -756,6 +758,7 @@ body.theme-studio-1973 .footer-bar .bpm-display {
 }
 
 body.theme-studio-1973 .footer-bar .bpm-display {
+  border-radius: 4px;
   font-weight: 700;
   text-shadow: 0 0 6px rgb(255 160 50 / 0.7);
 }

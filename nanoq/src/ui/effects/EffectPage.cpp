@@ -196,18 +196,21 @@ bool WantsPicker(const EffectParamInfo& info)
 class EffectPanel final : public el::element
 {
   public:
-    explicit EffectPanel(const Theme& theme) : mTheme(theme)
+    /// `radius` replaces the shell's own when not negative: a theme whose cheeks round the unit's
+    /// outer corners meets them square, and takes their rounding itself when they are left out.
+    explicit EffectPanel(const Theme& theme, float radius = -1.0f) : mTheme(theme), mRadius(radius)
     {
     }
 
     void draw(const el::context& ctx) override
     {
         const auto& skin = mTheme.Controls();
-        DrawControlBox(ctx.canvas, mTheme, ctx.bounds, skin.shell, skin.backdrops.shell);
+        DrawControlBox(ctx.canvas, mTheme, ctx.bounds, skin.shell, skin.backdrops.shell, 1.0f, mRadius);
     }
 
   private:
     const Theme& mTheme;
+    float mRadius;
 };
 
 /// A cheek beside the panel, outside it (Studio 1973's walnut: the web UI's ::before and ::after
@@ -1329,10 +1332,8 @@ Ptr Shell::BuildEffectPage()
             NoteDrawn(ctx);
             auto& cnv = ctx.canvas;
             const auto b = ctx.bounds;
-            // --radius-sm: 4, and 2 in the square-cut Stage, Eleven and Studio 1973 themes.
-            const float radius =
-                mTheme.Name() == "stage" || mTheme.Name() == "high-gain" || mTheme.Name() == "studio-1973" ? 2.0f
-                                                                                                           : 4.0f;
+            // --radius-sm: 4, and 2 in the square-cut Stage and Eleven themes.
+            const float radius = mTheme.Name() == "stage" || mTheme.Name() == "high-gain" ? 2.0f : 4.0f;
             cnv.fill_style(mOn ? mTheme.Accent().opacity(0.22f) : mTheme.Input());
             cnv.fill_round_rect(b, radius);
             cnv.stroke_style(mOn || mHover ? mTheme.Accent() : mTheme.BorderStrong());
@@ -2835,8 +2836,10 @@ Ptr Shell::BuildEffectPage()
     }
 
     auto body = Col({FixedHeight(kHeaderHeight, Row(header)), VGap(10), FixedHeight(sectionBox, sectionElement)});
+    // Without its cheeks (no room for them), the panel rounds as they would have.
+    const float panelRadius = cheek == 0.0f && cheekSkin > 0.0f ? mTheme.Controls().cheekRadius : -1.0f;
     auto panel =
-        Over(Pad(kPanelPad, kPanelPad, kPanelPad, kPanelPad, body), std::make_shared<EffectPanel>(mTheme));
+        Over(Pad(kPanelPad, kPanelPad, kPanelPad, kPanelPad, body), std::make_shared<EffectPanel>(mTheme, panelRadius));
 
     Ptr unit = FixedWidth(panelWidth, FixedHeight(panelHeight, panel));
 

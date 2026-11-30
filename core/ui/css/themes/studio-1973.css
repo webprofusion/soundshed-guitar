@@ -86,13 +86,6 @@
 
   --window-border: #4a3424;
 
-  /* Turned and machined: corners of a few pixels. */
-  --radius-sm: 2px;
-  --radius-md: 3px;
-  --radius-lg: 5px;
-  --radius-xl: 6px;
-  --radius-2xl: 8px;
-
   /* Knobs: the rendered aluminium knob inside an amber arc on a dark track. */
   --control-bg: #3a281b;
   --control-knob-bg: #c9c3b6;

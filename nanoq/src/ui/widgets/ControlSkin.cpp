@@ -563,27 +563,51 @@ el::rect DrawKey(canvas& cnv, const Theme& theme, el::rect bounds, const KeySkin
     const float standing = std::max(0.0f, wall - press);
     const float rad = std::min(key.box.radius, std::min(r.width(), r.height()) * 0.5f);
 
-    // The wall: the face's shape again, `standing` lower, banded down to its foot; the drop shadow
-    // falls from it.
-    if (standing > 0.0f && (Visible(key.wallTop) || Visible(key.wallBottom)))
+    // The wall: the face's shape again, `standing` lower. Its edge is a hard line of its own along
+    // the foot (the last band); the rest is banded from the top colour down to the bottom one. The
+    // drop shadow falls from the wall's body, as CSS paints it under every band.
+    if (standing > 0.0f && (Visible(key.wallTop) || Visible(key.wallBottom) || Visible(key.wallEdgeColour)))
     {
-        auto state = cnv.new_state();
         const el::rect base = r.move(0.0f, standing);
+        const float edge = Visible(key.wallEdgeColour) ? std::clamp(key.wallEdge, 0.0f, standing) : 0.0f;
+        const float body = standing - edge;
+        // CSS casts the shadow from the face, which stands `lift` above whatever casts it here.
+        const auto castFrom = [&](float lift) {
+            if (Visible(key.box.dropColour))
+            {
+                cnv.shadow_style(el::point{0.0f, std::max(0.0f, key.box.dropY - lift)}, key.box.dropBlur,
+                                 Argb(key.box.dropColour));
+            }
+        };
 
-        if (Visible(key.box.dropColour))
+        if (edge > 0.0f)
         {
-            // CSS casts it from the face, which stands `standing` above the wall's foot.
-            cnv.shadow_style(el::point{0.0f, std::max(0.0f, key.box.dropY - standing)}, key.box.dropBlur,
-                             Argb(key.box.dropColour));
+            auto state = cnv.new_state();
+
+            if (body <= 0.0f)
+            {
+                castFrom(standing);
+            }
+
+            cnv.fill_style(Argb(key.wallEdgeColour));
+            cnv.begin_path();
+            AddShape(cnv, base, rad);
+            cnv.fill();
         }
 
-        canvas::linear_gradient bands{el::point{base.left, r.bottom}, el::point{base.left, base.bottom}};
-        bands.add_color_stop(0.0f, Argb(key.wallTop));
-        bands.add_color_stop(1.0f, Argb(key.wallBottom));
-        cnv.fill_style(bands);
-        cnv.begin_path();
-        AddShape(cnv, base, rad);
-        cnv.fill();
+        if (body > 0.0f)
+        {
+            auto state = cnv.new_state();
+            const el::rect foot = r.move(0.0f, body);
+            castFrom(body);
+            canvas::linear_gradient bands{el::point{foot.left, r.bottom}, el::point{foot.left, foot.bottom}};
+            bands.add_color_stop(0.0f, Argb(key.wallTop));
+            bands.add_color_stop(1.0f, Argb(key.wallBottom));
+            cnv.fill_style(bands);
+            cnv.begin_path();
+            AddShape(cnv, foot, rad);
+            cnv.fill();
+        }
     }
 
     ControlBox box = key.box;
