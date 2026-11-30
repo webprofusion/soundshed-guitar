@@ -256,6 +256,35 @@ void TestAutoArpRandomPatternIsRepeatable()
               std::to_string(leak.rightIntoLeft) + ", left into right " + std::to_string(leak.leftIntoRight));
 }
 
+/// Pickup Match's String Comb following the pitch, and on a fixed string. It once tracked the two
+/// sides' average to pick one string for both, so the right input moved the left side's comb; the
+/// sweep above only reaches the comb by chance. Fed identical sides, dual mono still matches
+/// stereo, which tracks the pair as one guitar.
+void TestPickupMatchStringCombKeepsSidesApart()
+{
+    using namespace guitarfx::EffectGuids;
+    static const auto guitar = Tone(196.0, 0.3, 0x1111u);
+
+    for (const double combString : {0.0, 3.0})
+    {
+        GraphNode node{"fx", kPickupMatch, "eq", "Pickup Match", true};
+        node.params = {{"source", 2.0}, {"target", 4.0}, {"amount", 1.0}, {"comb", 1.0}, {"combString", combString}};
+        const std::string label = "Pickup Match, String Comb on string " + std::to_string(combString);
+
+        const auto leak = LeakBetweenSides(node);
+        Check(leak.rightIntoLeft <= kNoLeak && leak.leftIntoRight <= kNoLeak,
+              label + ": nothing crosses in dual mono; right into left " + std::to_string(leak.rightIntoLeft) +
+                  ", left into right " + std::to_string(leak.leftIntoRight));
+
+        const auto graph = SingleNode(node);
+        const auto dual = Run(graph, guitar, guitar, true);
+        const auto stereo = Run(graph, guitar, guitar, false);
+        const double apart = std::max(MaxDifference(dual.left, stereo.left), MaxDifference(dual.right, stereo.right));
+        Check(apart <= 1.0e-6,
+              label + ": dual mono matches stereo on identical sides; apart by " + std::to_string(apart));
+    }
+}
+
 /// At its defaults, one node fed the same signal on both sides puts out in dual mono exactly what
 /// it puts out in stereo: each side is what a mono input of its own would make.
 void TestIdenticalSidesMatchStereo()
@@ -402,6 +431,7 @@ int main()
 
     TestNoTypeLeaksBetweenSides();
     TestAutoArpRandomPatternIsRepeatable();
+    TestPickupMatchStringCombKeepsSidesApart();
     TestIdenticalSidesMatchStereo();
     TestSecondInstanceStaysInStep();
     TestStagingInstallsSecondInstances();

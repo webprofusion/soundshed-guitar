@@ -521,6 +521,29 @@ class PickupMatchEffect : public EffectProcessor
         return true;
     }
 
+    /// String Comb following the pitch tracks the two sides together, as one guitar; in dual mono
+    /// each side tracks its own input to its own string. Under the DSP lock once running, so it
+    /// may set the right side's comb level with the left's.
+    void SetDualMono(bool dualMono) override
+    {
+        if (dualMono == mDualMono)
+        {
+            return;
+        }
+
+        mDualMono = dualMono;
+
+        if (dualMono)
+        {
+            auto& right = mSides[1];
+            right.tracker.Reset();
+            right.trackedString = mSides[0].trackedString;
+            right.seenDetections = 0;
+            right.comb.Clear();
+            right.comb.SetGoal(CombGoal(right));
+        }
+    }
+
     PickupMatchEffect()
     {
         Configure(mSampleRate);
@@ -554,11 +577,15 @@ class PickupMatchEffect : public EffectProcessor
 
         mGain.Finish();
         mRampSamplesRemaining = 0;
-        mTracker.Reset();
-        mTrackedString = pickup_match::kFallbackString;
-        mSeenDetections = 0;
-        mComb.Clear();
-        mComb.SetGoal(CombGoal());
+
+        for (auto& side : mSides)
+        {
+            side.tracker.Reset();
+            side.trackedString = pickup_match::kFallbackString;
+            side.seenDetections = 0;
+            side.comb.Clear();
+            side.comb.SetGoal(CombGoal(side));
+        }
     }
 
     void Process(float** inputs, float** outputs, int numSamples) override
@@ -574,22 +601,54 @@ class PickupMatchEffect : public EffectProcessor
             return;
         }
 
+        if (mDualMono)
+        {
+            // Each side follows its own pitch with its own comb, so nothing of one reaches the other.
+            for (int i = 0; i < numSamples; ++i)
+            {
+                AdvanceRamp();
+
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    if (inputs[ch] && outputs[ch])
+                    {
+                        auto& side = mSides[static_cast<std::size_t>(ch)];
+                        const bool comb = side.comb.Engaged();
+
+                        if (comb)
+                        {
+                            AdvanceComb(side, inputs[ch][i]);
+                        }
+
+                        outputs[ch][i] =
+                            ProcessSample(inputs[ch][i], mState[ch], side.comb, static_cast<std::size_t>(ch), comb);
+                    }
+                }
+            }
+
+            return;
+        }
+
+        // One guitar: both sides share the string the pair's pitch is played on.
+        auto& side = mSides[0];
+
         for (int i = 0; i < numSamples; ++i)
         {
             AdvanceRamp();
-            const bool comb = mComb.Engaged();
+            const bool comb = side.comb.Engaged();
 
             if (comb)
             {
                 const float left = inputs[0] ? inputs[0][i] : 0.0f;
-                AdvanceComb(inputs[0] && inputs[1] ? 0.5f * (left + inputs[1][i]) : left);
+                AdvanceComb(side, inputs[0] && inputs[1] ? 0.5f * (left + inputs[1][i]) : left);
             }
 
             for (int ch = 0; ch < 2; ++ch)
             {
                 if (inputs[ch] && outputs[ch])
                 {
-                    outputs[ch][i] = ProcessSample(inputs[ch][i], mState[ch], static_cast<std::size_t>(ch), comb);
+                    outputs[ch][i] =
+                        ProcessSample(inputs[ch][i], mState[ch], side.comb, static_cast<std::size_t>(ch), comb);
                 }
             }
         }
@@ -614,17 +673,19 @@ class PickupMatchEffect : public EffectProcessor
             return;
         }
 
+        auto& side = mSides[0];
+
         for (int i = 0; i < numSamples; ++i)
         {
             AdvanceRamp();
-            const bool comb = mComb.Engaged();
+            const bool comb = side.comb.Engaged();
 
             if (comb)
             {
-                AdvanceComb(input[i]);
+                AdvanceComb(side, input[i]);
             }
 
-            output[i] = ProcessSample(input[i], mState[0], 0, comb);
+            output[i] = ProcessSample(input[i], mState[0], side.comb, 0, comb);
         }
     }
 
@@ -759,8 +820,13 @@ class PickupMatchEffect : public EffectProcessor
     {
         mSampleRate = sampleRate;
         mRampSamples = std::max(1, static_cast<int>(std::lround(sampleRate * kRampSeconds)));
-        mComb.Prepare(sampleRate);
-        mTracker.Prepare(sampleRate);
+
+        for (auto& side : mSides)
+        {
+            side.comb.Prepare(sampleRate);
+            side.tracker.Prepare(sampleRate);
+        }
+
         UpdateDesign();
         Reset();
     }
@@ -779,16 +845,20 @@ class PickupMatchEffect : public EffectProcessor
         mRampSamplesRemaining = mRampSamples;
         mGain.Begin(mRampSamples);
 
-        // Coming on, the comb starts from the fallback string with nothing tracked.
-        if (!mComb.Engaged() && design.comb.strength > 0.0)
-        {
-            mTracker.Reset();
-            mTrackedString = pickup_match::kFallbackString;
-            mSeenDetections = 0;
-        }
-
         mCombSettings = design.comb;
-        mComb.SetGoal(CombGoal());
+
+        for (auto& side : mSides)
+        {
+            // Coming on, the comb starts from the fallback string with nothing tracked.
+            if (!side.comb.Engaged() && design.comb.strength > 0.0)
+            {
+                side.tracker.Reset();
+                side.trackedString = pickup_match::kFallbackString;
+                side.seenDetections = 0;
+            }
+
+            side.comb.SetGoal(CombGoal(side));
+        }
     }
 
     /// The string Comb String fixes, or kOpenStringHz.size() while it follows the pitch.
@@ -798,38 +868,48 @@ class PickupMatchEffect : public EffectProcessor
         return choice >= 1 ? static_cast<std::size_t>(choice - 1) : pickup_match::kOpenStringHz.size();
     }
 
-    [[nodiscard]] pickup_match::CombValues CombGoal() const noexcept
+    /// One comb and the pitch it follows. The left side's serves both channels unless dual mono
+    /// gives each its own.
+    struct CombSide
+    {
+        pickup_match::StringComb comb;
+        PitchTracker tracker; ///< fed only while the comb follows the pitch
+        std::size_t trackedString = pickup_match::kFallbackString;
+        std::uint64_t seenDetections = 0;
+    };
+
+    [[nodiscard]] pickup_match::CombValues CombGoal(const CombSide& side) const noexcept
     {
         const std::size_t fixed = FixedString();
         return pickup_match::CombValuesFor(
-            mCombSettings, fixed < pickup_match::kOpenStringHz.size() ? fixed : mTrackedString, mSampleRate);
+            mCombSettings, fixed < pickup_match::kOpenStringHz.size() ? fixed : side.trackedString, mSampleRate);
     }
 
     /// Once per sample while the comb runs: follows the pitch to its string, and glides the comb.
-    void AdvanceComb(float monitor) noexcept
+    void AdvanceComb(CombSide& side, float monitor) noexcept
     {
         if (FixedString() == pickup_match::kOpenStringHz.size())
         {
-            mTracker.Push(IsFinite(monitor) ? monitor : 0.0f);
+            side.tracker.Push(IsFinite(monitor) ? monitor : 0.0f);
 
-            if (const auto detections = mTracker.DetectionCount(); detections != mSeenDetections)
+            if (const auto detections = side.tracker.DetectionCount(); detections != side.seenDetections)
             {
-                mSeenDetections = detections;
+                side.seenDetections = detections;
 
-                if (const double hz = mTracker.FrequencyHz(); hz > 0.0)
+                if (const double hz = side.tracker.FrequencyHz(); hz > 0.0)
                 {
-                    const std::size_t string = pickup_match::StringForPitch(hz, mTrackedString);
+                    const std::size_t string = pickup_match::StringForPitch(hz, side.trackedString);
 
-                    if (string != mTrackedString)
+                    if (string != side.trackedString)
                     {
-                        mTrackedString = string;
-                        mComb.SetGoal(CombGoal());
+                        side.trackedString = string;
+                        side.comb.SetGoal(CombGoal(side));
                     }
                 }
             }
         }
 
-        mComb.Advance();
+        side.comb.Advance();
     }
 
     void AdvanceRamp() noexcept
@@ -860,7 +940,8 @@ class PickupMatchEffect : public EffectProcessor
 
     using ChannelState = std::array<biquad::State, pickup_match::kSectionCount>;
 
-    [[nodiscard]] float ProcessSample(float input, ChannelState& states, std::size_t channel, bool comb) noexcept
+    [[nodiscard]] float ProcessSample(float input, ChannelState& states, pickup_match::StringComb& stringComb,
+                                      std::size_t channel, bool comb) noexcept
     {
         // A NaN or infinity would stay in the filters' memory, so it plays as silence.
         // IsFinite, because the fast-math builds fold std::isfinite away.
@@ -873,7 +954,7 @@ class PickupMatchEffect : public EffectProcessor
 
         if (comb)
         {
-            wet = mComb.Process(channel, wet);
+            wet = stringComb.Process(channel, wet);
         }
 
         wet *= mGain.current;
@@ -898,11 +979,9 @@ class PickupMatchEffect : public EffectProcessor
     int mRampSamples = 1;
     int mRampSamplesRemaining = 0;
 
-    pickup_match::StringComb mComb;
     pickup_match::CombSettings mCombSettings;
-    PitchTracker mTracker; ///< fed only while the comb follows the pitch
-    std::size_t mTrackedString = pickup_match::kFallbackString;
-    std::uint64_t mSeenDetections = 0;
+    std::array<CombSide, 2> mSides;
+    bool mDualMono = false;
 };
 
 namespace pickup_match
