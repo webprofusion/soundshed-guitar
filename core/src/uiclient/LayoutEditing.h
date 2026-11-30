@@ -218,6 +218,103 @@ struct ElementName
 
 [[nodiscard]] ElementName NameOf(const nlohmann::json& layout, const Ref& ref, const EffectTypeInfo* type);
 
+// ── Align, shadows, image controls, assets & import ────────────────────────────────────
+
+enum class AlignEdge
+{
+    Left,
+    Center,
+    Right,
+    Top,
+    Middle,
+    Bottom,
+};
+
+/// Aligns a control, label or rectangle to the canvas using its rendered size (alignTools.ts).
+bool AlignElement(nlohmann::json& layout, const Ref& ref, LayoutSize elementSize, AlignEdge edge);
+
+/// Default light for layout.controlShadow (layoutShadows.ts).
+[[nodiscard]] nlohmann::json ControlShadowDefaults();
+void SetControlShadowEnabled(nlohmann::json& layout, bool enabled);
+void SetControlShadowField(nlohmann::json& layout, const std::string& field, double value);
+void SetControlCastShadow(nlohmann::json& layout, const std::string& paramKey, bool cast);
+
+struct StripGrid
+{
+    int frames = 0;
+    int columns = 1;
+};
+
+/// Frames and columns of a square-frame filmstrip (layoutKnobImages.ts squareFrameStrip).
+[[nodiscard]] std::optional<StripGrid> SquareFrameStrip(int width, int height);
+/// A LayoutImageStrip JSON for `imageId` holding `frames` frames (layoutKnobImages.ts stripFor).
+[[nodiscard]] nlohmann::json StripFor(const std::string& imageId, int width, int height, int frames);
+
+/// Edits `owner["knobImage"]` where `owner` is either the layout JSON or a control's style JSON.
+void SetKnobImageMode(nlohmann::json& owner, const std::string& mode,
+                      const std::map<std::string, LayoutImageRef>& images);
+void SetKnobImageId(nlohmann::json& owner, const std::string& imageId,
+                    const std::map<std::string, LayoutImageRef>& images);
+
+/// Edits `owner[key]` ("switchImage" on layout, or "toggleImage" on control style):
+/// field is "offImageId", "onImageId", or "strip". Empty `imageId` clears that field.
+void SetSwitchImageField(nlohmann::json& owner, const char* key, const std::string& field, const std::string& imageId,
+                         const std::map<std::string, LayoutImageRef>& images, int defaultFrames = 2);
+void SetSwitchStripFrames(nlohmann::json& owner, const char* key, int frames,
+                          const std::map<std::string, LayoutImageRef>& images);
+
+/// Edits `style["sliderImage"]`: field is "trackImageId", "thumbImageId", or "strip".
+void SetSliderImageField(nlohmann::json& style, const std::string& field, const std::string& imageId,
+                         const std::map<std::string, LayoutImageRef>& images, int defaultFrames = 64);
+void SetSliderStripFrames(nlohmann::json& style, int frames, const std::map<std::string, LayoutImageRef>& images);
+
+struct ImageLicenseOption
+{
+    const char* id;
+    const char* label;
+};
+
+[[nodiscard]] const std::vector<ImageLicenseOption>& ImageLicenses();
+[[nodiscard]] bool IsValidImageLicense(const std::string& id);
+/// Single-line, collapsed spaces, trimmed, <= 300 UTF-8 bytes (layoutImageCredits.ts cleanCredit).
+[[nodiscard]] std::string CleanCredit(const std::string& text);
+
+/// Category of `image`: its stored category when set, else inferred from usage across `rawLayouts`
+/// (background -> knob -> switch -> general), matching layoutImageCategories.ts.
+[[nodiscard]] std::string InferImageCategory(const LayoutImageRef& image,
+                                             const std::map<std::string, nlohmann::json>& rawLayouts);
+
+struct LayoutAssetEntry
+{
+    std::string imageId;
+    std::vector<std::string> uses;
+    std::vector<std::string> warnings;
+    std::uint64_t decodedBytes = 0;
+};
+
+/// Ordered unique images referenced by `layout`, with where each is used and any hi-res warnings.
+[[nodiscard]] std::vector<LayoutAssetEntry> CollectLayoutAssets(const nlohmann::json& layout,
+                                                                const std::map<std::string, LayoutImageRef>& images);
+
+/// Replaces every reference to `fromId` with `toId` across the layout; returns replacement count.
+int ReplaceImageId(nlohmann::json& layout, const std::string& fromId, const std::string& toId);
+
+[[nodiscard]] std::string FormatByteSize(std::uint64_t bytes);
+
+struct PreparedImport
+{
+    nlohmann::json layout;
+    int unmatchedControls = 0;
+};
+
+/// Normalizes and retargets an imported layout to the open designer slot (layoutImport.ts).
+[[nodiscard]] PreparedImport PrepareImportedLayout(const nlohmann::json& rawImported, const std::string& openEffectType,
+                                                   const std::string& openBlendId, const std::string& openLayoutId,
+                                                   const std::string& fallbackName,
+                                                   const std::vector<std::string>& validParamKeys,
+                                                   const std::vector<std::string>& validResourceKeys,
+                                                   const std::string& nowIso);
+
 // ── Undo ────────────────────────────────────────────────────────────────────────────────
 
 /// The editor's undo and redo stacks: whole layouts, at most kMaxSteps of them. A step recorded

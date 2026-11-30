@@ -162,6 +162,12 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "importEffectLayout")
+    {
+        c.HandleImportEffectLayoutRequest(msg);
+        return true;
+    }
+
     if (type == "browseLayoutImage")
     {
         c.HandleBrowseLayoutImageRequest(msg);

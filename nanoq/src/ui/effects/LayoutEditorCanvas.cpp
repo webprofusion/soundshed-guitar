@@ -147,21 +147,46 @@ const LayoutEditorItem* LayoutEditorCanvas::ItemAt(const LayoutEditorState& stat
     return nullptr;
 }
 
-bool LayoutEditorCanvas::OnHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const
+LayoutEditorCanvas::HandleKind LayoutEditorCanvas::HitHandle(const LayoutEditorState& state, el::rect bounds,
+                                                             el::point p) const
 {
     const auto* item = state.FindItem(state.selected);
 
     if (item == nullptr || item->resize == LayoutEditorItem::Resize::None)
     {
-        return false;
+        return HandleKind::None;
     }
 
     const auto r = ToView(bounds, item->box);
-    const el::point handle = item->resize == LayoutEditorItem::Resize::Corner
-                                 ? el::point{r.right, r.bottom}
-                                 : el::point{r.right, (r.top + r.bottom) * 0.5f};
     const float reach = kHandle * 0.5f + 3.0f;
-    return std::abs(p.x - handle.x) <= reach && std::abs(p.y - handle.y) <= reach;
+    const auto isNear = [&](el::point pt) { return std::abs(p.x - pt.x) <= reach && std::abs(p.y - pt.y) <= reach; };
+
+    if (item->resize == LayoutEditorItem::Resize::Width)
+    {
+        return isNear({r.right, (r.top + r.bottom) * 0.5f}) ? HandleKind::RightEdge : HandleKind::None;
+    }
+
+    if (isNear({r.right, r.bottom}))
+    {
+        return HandleKind::BottomRight;
+    }
+
+    if (isNear({r.left, r.top}))
+    {
+        return HandleKind::TopLeft;
+    }
+
+    if (isNear({r.right, r.top}))
+    {
+        return HandleKind::TopRight;
+    }
+
+    if (isNear({r.left, r.bottom}))
+    {
+        return HandleKind::BottomLeft;
+    }
+
+    return HandleKind::None;
 }
 
 void LayoutEditorCanvas::draw(const el::context& ctx)
@@ -268,6 +293,22 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
                      mTheme.Text().opacity(0.8f), box.inset(6.0f, 4.0f), HAlign::Centre);
         }
 
+        if (item.hiddenOverlay && !item.placeholder)
+        {
+            cnv.stroke_style(mTheme.TextMuted().opacity(0.45f));
+            cnv.line_width(1.0f);
+            cnv.stroke_rect(box.inset(0.5f, 0.5f));
+        }
+
+        if (item.powerBadge && box.width() >= 20.0f && box.height() >= 14.0f)
+        {
+            const el::rect pill{box.left + 3.0f, box.top + 3.0f, std::min(box.right - 3.0f, box.left + 35.0f),
+                                std::min(box.bottom - 3.0f, box.top + 17.0f)};
+            cnv.fill_style(el::rgba(20, 20, 24, 195));
+            cnv.fill_round_rect(pill, 3.0f);
+            FillText(cnv, "PWR", Font(Weight::SemiBold).size(9.0f), accent, pill, HAlign::Centre);
+        }
+
         if (&item == hovered && !(item.ref == st->selected))
         {
             cnv.stroke_style(accent.opacity(0.55f));
@@ -276,7 +317,7 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
         }
     }
 
-    // The selection: an outline, and the handle it resizes from.
+    // The selection: an outline, and the handle(s) it resizes from.
     if (st->selected.kind == Kind::Background)
     {
         cnv.stroke_style(accent);
@@ -292,16 +333,27 @@ void LayoutEditorCanvas::draw(const el::context& ctx)
 
         if (item->resize != LayoutEditorItem::Resize::None)
         {
-            const el::point at = item->resize == LayoutEditorItem::Resize::Corner
-                                     ? el::point{box.right, box.bottom}
-                                     : el::point{box.right, (box.top + box.bottom) * 0.5f};
-            const el::rect handle{at.x - kHandle * 0.5f, at.y - kHandle * 0.5f, at.x + kHandle * 0.5f,
-                                  at.y + kHandle * 0.5f};
-            cnv.fill_style(mTheme.Panel());
-            cnv.fill_rect(handle);
-            cnv.stroke_style(accent);
-            cnv.line_width(1.5f);
-            cnv.stroke_rect(handle);
+            const auto drawHandle = [&](el::point at) {
+                const el::rect handle{at.x - kHandle * 0.5f, at.y - kHandle * 0.5f, at.x + kHandle * 0.5f,
+                                      at.y + kHandle * 0.5f};
+                cnv.fill_style(mTheme.Panel());
+                cnv.fill_rect(handle);
+                cnv.stroke_style(accent);
+                cnv.line_width(1.5f);
+                cnv.stroke_rect(handle);
+            };
+
+            if (item->resize == LayoutEditorItem::Resize::Corner)
+            {
+                drawHandle({box.left, box.top});
+                drawHandle({box.right, box.top});
+                drawHandle({box.left, box.bottom});
+                drawHandle({box.right, box.bottom});
+            }
+            else
+            {
+                drawHandle({box.right, (box.top + box.bottom) * 0.5f});
+            }
         }
     }
 
@@ -410,9 +462,10 @@ bool LayoutEditorCanvas::click(const el::context& ctx, el::mouse_button btn)
         mGuides.clear();
         mBefore = st->draft;
 
-        if (OnHandle(*st, ctx.bounds, btn.pos))
+        if (const auto handle = HitHandle(*st, ctx.bounds, btn.pos); handle != HandleKind::None)
         {
             mGesture = Gesture::Resize;
+            mResizeHandle = handle;
             mStartBox = st->FindItem(st->selected)->box;
         }
         else if (const auto* item = ItemAt(*st, at))
@@ -585,20 +638,47 @@ void LayoutEditorCanvas::drag(const el::context& ctx, el::mouse_button btn)
     }
     else if (mGesture == Gesture::Resize)
     {
-        double right = mStartBox.x + mStartBox.width + dx, bottom = mStartBox.y + mStartBox.height + dy;
-
-        if (!free && st->grid)
-        {
-            right = layout_edit::Snap(right, grid);
-            bottom = layout_edit::Snap(bottom, grid);
-        }
-
         const auto* item = st->FindItem(st->selected);
         const bool widthOnly = item != nullptr && item->resize == LayoutEditorItem::Resize::Width;
+        double left = mStartBox.x;
+        double top = mStartBox.y;
+        double right = mStartBox.x + mStartBox.width;
+        double bottom = mStartBox.y + mStartBox.height;
+        const auto maybeSnap = [&](double v) { return (!free && st->grid) ? layout_edit::Snap(v, grid) : v; };
 
-        if (layout_edit::SetSize(st->draft, st->selected, right - mStartBox.x,
-                                 widthOnly ? mStartBox.height : bottom - mStartBox.y) &&
-            mHooks.changed)
+        if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::BottomLeft)
+        {
+            left = std::clamp(maybeSnap(left + dx), 0.0, right - layout_edit::kMinOverlaySize);
+        }
+        else
+        {
+            right = maybeSnap(right + dx);
+        }
+
+        if (!widthOnly)
+        {
+            if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::TopRight)
+            {
+                top = std::clamp(maybeSnap(top + dy), 0.0, bottom - layout_edit::kMinOverlaySize);
+            }
+            else
+            {
+                bottom = maybeSnap(bottom + dy);
+            }
+        }
+
+        bool moved = false;
+
+        if (mResizeHandle == HandleKind::TopLeft || mResizeHandle == HandleKind::TopRight ||
+            mResizeHandle == HandleKind::BottomLeft)
+        {
+            moved = layout_edit::SetPosition(st->draft, st->selected, left, top);
+        }
+
+        const bool resized =
+            layout_edit::SetSize(st->draft, st->selected, right - left, widthOnly ? mStartBox.height : bottom - top);
+
+        if ((moved || resized) && mHooks.changed)
         {
             mHooks.changed();
         }

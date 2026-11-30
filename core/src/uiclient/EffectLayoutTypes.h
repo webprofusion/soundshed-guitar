@@ -51,6 +51,11 @@ struct LayoutImageRef
     std::string version; // the file's write time, which changes when the image does
     int width = 0;       // 0 when the engine could not read the size
     int height = 0;
+    std::uint64_t bytes = 0; // file size on disk in bytes
+    std::string category;    // "background", "knob", "switch", "general", or "" if unfiled
+    bool factory = false;    // shipped with the app (read-only category and credit)
+    std::string license;     // SPDX / custom licence id, empty when unset
+    std::string credit;      // attribution line, empty when unset
     /// The copies the engine keeps for this version of the file, smallest first.
     std::vector<LayoutImageRendition> renditions;
 };
@@ -278,11 +283,36 @@ struct LayoutState
     {
         int serial = 0;
         std::string imageId;
-        std::string purpose; // "background", "knob"...
+        std::string purpose; // "background", "knob", "switch", "general"...
         int layerIndex = -1;
         std::string paramKey;
+        std::string pickerId;
     };
 
     ImagePick lastImagePick;
+
+    /// The engine's answer to the last exportEffectLayout (layoutExportSaved / layoutExportFailed).
+    struct ExportReply
+    {
+        int serial = 0;
+        bool ok = false;
+        std::string path;
+        std::string message;
+    };
+
+    ExportReply lastExport;
+
+    /// The engine's answer to the last importEffectLayout (layoutImported / layoutImportFailed).
+    struct ImportReply
+    {
+        int serial = 0;
+        bool ok = false;
+        nlohmann::json layout;
+        int importedImages = 0;
+        int skippedImages = 0;
+        std::string message;
+    };
+
+    ImportReply lastImport;
 };
 } // namespace guitarfx::uiclient

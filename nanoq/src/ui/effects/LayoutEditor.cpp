@@ -151,6 +151,9 @@ void Shell::OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start,
     st->savedDump = st->draft.dump();
     st->layoutsRevision = mState.layouts.revision;
     st->imageSerial = mState.layouts.lastImagePick.serial;
+    st->exportSerial = mState.layouts.lastExport.serial;
+    st->importSerial = mState.layouts.lastImport.serial;
+    st->lastNodeEnabled = node != nullptr ? node->enabled : true;
     mSession.Client().RequestLayoutImages();
 
     CloseOverlay();
@@ -259,13 +262,30 @@ void Shell::SyncLayoutEditor()
         st->canvasDirty = st->panelDirty = true;
     }
 
-    // A picture chosen with the host's file dialog, for the layer or rectangle that asked.
+    // Node bypass changed (e.g. clicking a bypass overlay in Preview mode): redraw conditional overlays.
+    const bool nodeEnabled = node != nullptr ? node->enabled : true;
+
+    if (nodeEnabled != st->lastNodeEnabled)
+    {
+        st->lastNodeEnabled = nodeEnabled;
+        st->canvasDirty = true;
+    }
+
+    // A picture chosen with the host's file dialog: route to the active picker callback first,
+    // else fall back to legacy background/overlay purpose routing.
     if (layouts.lastImagePick.serial != st->imageSerial)
     {
         st->imageSerial = layouts.lastImagePick.serial;
         const auto pick = layouts.lastImagePick;
 
-        if (pick.purpose == "background")
+        if (st->onImagePicked && (st->pendingPickerId.empty() || pick.pickerId == st->pendingPickerId))
+        {
+            auto cb = std::move(st->onImagePicked);
+            st->onImagePicked = nullptr;
+            st->pendingPickerId.clear();
+            cb(pick.imageId);
+        }
+        else if (pick.purpose == "background")
         {
             EditLayoutDraft(
                 "background-image",
@@ -287,10 +307,114 @@ void Shell::SyncLayoutEditor()
                         return false;
                     }
 
-                    (*overlay)["style"]["imageId"] = pick.imageId;
+                    auto& style = (*overlay)["style"];
+
+                    if (!style.is_object())
+                    {
+                        style = nlohmann::json::object();
+                    }
+
+                    if (!style.contains("imageId") || style["imageId"].get<std::string>().empty())
+                    {
+                        style["backgroundOpacity"] = 0.0;
+                        style["borderWidth"] = 0.0;
+                    }
+
+                    style["imageId"] = pick.imageId;
                     return true;
                 },
                 true);
+        }
+    }
+
+    // The engine's answer to an export.
+    if (layouts.lastExport.serial != st->exportSerial)
+    {
+        st->exportSerial = layouts.lastExport.serial;
+        const auto& exp = layouts.lastExport;
+
+        if (exp.ok)
+        {
+            ShowToast("Layout exported", exp.path, false);
+        }
+        else if (exp.message != "Export cancelled")
+        {
+            ShowToast("Export failed", exp.message.empty() ? "Could not export layout" : exp.message, true);
+        }
+    }
+
+    // The engine's answer to an import.
+    if (layouts.lastImport.serial != st->importSerial)
+    {
+        st->importSerial = layouts.lastImport.serial;
+        const auto& imp = layouts.lastImport;
+
+        if (imp.ok && imp.layout.is_object())
+        {
+            const auto* type = mState.FindEffectType(st->effectType);
+            std::vector<std::string> validParams;
+
+            if (type != nullptr)
+            {
+                for (const auto& p : type->parameters)
+                {
+                    validParams.push_back(p.key);
+                }
+            }
+
+            std::vector<std::string> validResources;
+
+            for (const auto& r : layout_edit::ResourceCandidates(type, {}))
+            {
+                validResources.push_back(r.controlKey);
+            }
+
+            const auto prepared = layout_edit::PrepareImportedLayout(
+                imp.layout, st->effectType, st->blendId, st->draft.value("layoutId", layout_edit::NewId("layout")),
+                st->draft.value("name", st->effectName), validParams, validResources, LayoutNowIso());
+
+            EditLayoutDraft(
+                {},
+                [&](nlohmann::json& d) {
+                    d = prepared.layout;
+                    return true;
+                },
+                true);
+            SelectLayoutElement({});
+
+            std::string detail;
+
+            if (imp.importedImages > 0)
+            {
+                detail = std::to_string(imp.importedImages) + (imp.importedImages == 1 ? " image" : " images");
+            }
+
+            if (imp.skippedImages > 0)
+            {
+                if (!detail.empty())
+                {
+                    detail += " \xC2\xB7 ";
+                }
+
+                detail += std::to_string(imp.skippedImages) + " skipped";
+            }
+
+            if (prepared.unmatchedControls > 0)
+            {
+                if (!detail.empty())
+                {
+                    detail += " \xC2\xB7 ";
+                }
+
+                detail += std::to_string(prepared.unmatchedControls) + " unmatched control" +
+                          (prepared.unmatchedControls == 1 ? "" : "s");
+            }
+
+            ShowToast("Layout imported", detail, false);
+        }
+        else if (imp.message != "Import cancelled")
+        {
+            ShowToast("Import failed", imp.message.empty() ? "Could not import layout archive" : imp.message, true);
         }
     }
 
@@ -420,6 +544,8 @@ void Shell::RebuildLayoutEditorCanvas()
         item.ref = Ref::Overlay(overlay.id);
         item.box = {overlay.position.x, overlay.position.y, overlay.size.width, overlay.size.height};
         item.resize = LayoutEditorItem::Resize::Corner;
+        item.powerBadge = overlay.toggleBypassOnClick;
+        item.hiddenOverlay = !LayoutOverlayVisible(overlay, !st->lastNodeEnabled);
         items.push_back(item);
     }
 

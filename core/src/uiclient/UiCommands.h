@@ -298,7 +298,18 @@ class UiCommands
     /// The host's file dialog for a picture for layout `layoutId`; the pick arrives as
     /// LayoutState::lastImagePick, its image in LayoutState::images.
     void BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex = 0,
-                           const std::string& paramKey = {});
+                           const std::string& paramKey = {}, const std::string& pickerId = {});
+    /// Files a non-factory layout image under a category ("background", "knob", "switch", "general").
+    void SetLayoutImageCategory(const std::string& imageId, const std::string& category);
+    /// Records licence and credit metadata on a non-factory layout image.
+    void SetLayoutImageCredit(const std::string& imageId, const std::string& license, const std::string& credit);
+    /// Exports `layout` and its referenced images as a .sgfxlayout.zip through a save dialog;
+    /// answered by layoutExportSaved or layoutExportFailed (LayoutState::lastExport).
+    void ExportEffectLayout(const nlohmann::json& layout, const std::string& fileName);
+    /// Opens a file dialog to import a .sgfxlayout.zip into `layoutId`; answered by
+    /// layoutImported or layoutImportFailed (LayoutState::lastImport).
+    void ImportEffectLayout(const std::string& layoutId, const std::string& effectType,
+                            const std::string& blendId = {});
 
     // ── Tone sharing ────────────────────────────────────────────────────────────
     /// Installs downloaded tone sharing archives as one entry of the installedPacks setting.

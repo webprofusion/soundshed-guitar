@@ -24,6 +24,7 @@
 #include <ctime>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,8 @@ struct LayoutEditorItem
     /// Drawn by the canvas itself, as the effect cannot draw it: a control for a parameter the
     /// effect no longer has, a slot it does not offer, the standard controls (drawn by the page).
     bool placeholder = false;
+    bool powerBadge = false;    // overlay has toggleBypassOnClick
+    bool hiddenOverlay = false; // conditional overlay currently hidden in normal play
     std::string caption;
 };
 
@@ -110,11 +113,21 @@ struct LayoutEditorState
     guitarfx::uiclient::EffectLayout parsed;
     std::vector<LayoutEditorItem> items; // drawing order: bottom first
 
-    // Saving.
+    // Saving, importing, exporting & browsing.
     int saveSerial = -1;       // the lastSave serial before the save sent; -1: none waiting
     double saveDeadline = 0.0; // give up waiting for the engine's answer then
     std::string savedLayoutId; // the save answered: once it is in the library, show it on the node
     int imageSerial = 0;       // the lastImagePick serial last taken
+    int exportSerial = 0;      // the lastExport serial last taken
+    int importSerial = 0;      // the lastImport serial last taken
+    std::string pendingPickerId;
+    std::function<void(const std::string& imageId)> onImagePicked;
+    bool lastNodeEnabled = true;
+
+    // Collapsible sidebar sections and panel-size preview dialog.
+    std::set<std::string> collapsedGroups;
+    bool sizePreviewOpen = false;
+    int sizePreviewPreset = 1; // Laptop (760x520), matching sizePreview.ts
 
     // What needs building again on the next tick.
     bool canvasDirty = true;
@@ -220,11 +233,27 @@ class LayoutEditorCanvas final : public el::element, public Focusable
         double at = 0.0; // in the layout's pixels
     };
 
+    enum class HandleKind
+    {
+        None,
+        TopLeft,
+        TopRight,
+        BottomLeft,
+        BottomRight,
+        RightEdge,
+    };
+
     [[nodiscard]] el::rect LayoutRect(el::rect bounds) const;
     [[nodiscard]] el::point ToLayout(el::rect bounds, el::point p) const;
     [[nodiscard]] el::rect ToView(el::rect bounds, const layout_edit::Box& box) const;
     [[nodiscard]] const LayoutEditorItem* ItemAt(const LayoutEditorState& state, el::point layoutPoint) const;
-    [[nodiscard]] bool OnHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const;
+    [[nodiscard]] HandleKind HitHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const;
+
+    [[nodiscard]] bool OnHandle(const LayoutEditorState& state, el::rect bounds, el::point p) const
+    {
+        return HitHandle(state, bounds, p) != HandleKind::None;
+    }
+
     void ClampPan(el::rect bounds);
     void SetZoom(double zoom, el::rect bounds, el::point anchor);
     /// Snaps a box being moved to the other elements' edges and centres and the canvas's, within
@@ -242,6 +271,7 @@ class LayoutEditorCanvas final : public el::element, public Focusable
     el::point mPan{0.0f, 0.0f}; // how far the canvas is scrolled when bigger than its space
 
     Gesture mGesture = Gesture::None;
+    HandleKind mResizeHandle = HandleKind::BottomRight;
     el::point mPressAt;     // view coordinates
     el::point mStartCorner; // the element's top left (or size, resizing) as the press found it
     layout_edit::Box mStartBox;

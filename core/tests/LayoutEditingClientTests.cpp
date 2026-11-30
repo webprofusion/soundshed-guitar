@@ -22,6 +22,7 @@ using json = nlohmann::json;
 namespace
 {
 int gFailures = 0;
+constexpr const char* kNow = "2026-11-29T00:00:00Z";
 
 void Expect(bool condition, const std::string& what)
 {
@@ -275,26 +276,162 @@ void TestClientReplies()
                state.lastImagePick.layerIndex == 1 && state.images.count("img1") == 1,
            "a picked image is drawn at once");
 
-    client.Enqueue(json{{"type", "layoutImageSelected"}, {"imageId", "img2"}, {"pickerId", "web"}}.dump());
+    client.Enqueue(json{{"type", "layoutImageSelected"},
+                        {"imageId", "img2"},
+                        {"pickerId", "pick-1"},
+                        {"category", "knob"},
+                        {"factory", false},
+                        {"bytes", 4096},
+                        {"width", 128},
+                        {"height", 128}}
+                       .dump());
     client.DrainPending();
-    Expect(state.lastImagePick.serial == 1, "another picker's image is not this editor's");
-    Expect(notified == 4, "each answer notifies");
+    Expect(state.lastImagePick.serial == 2 && state.lastImagePick.pickerId == "pick-1",
+           "pickerId is preserved for image picker callbacks");
+    Expect(state.images.count("img2") == 1 && state.images.at("img2").category == "knob" &&
+               state.images.at("img2").bytes == 4096,
+           "image metadata is parsed");
+
+    client.Enqueue(json{{"type", "layoutExportSaved"}, {"path", "C:/tmp/a.sgfxlayout.zip"}}.dump());
+    client.DrainPending();
+    Expect(state.lastExport.serial == 1 && state.lastExport.ok && state.lastExport.path == "C:/tmp/a.sgfxlayout.zip",
+           "export reply recorded");
+
+    client.Enqueue(json{{"type", "layoutImported"},
+                        {"layout", {{"name", "Imported"}, {"dimensions", {{"width", 500}, {"height", 300}}}}},
+                        {"importedImages", 2},
+                        {"skippedImages", 1}}
+                       .dump());
+    client.DrainPending();
+    Expect(state.lastImport.serial == 1 && state.lastImport.ok && state.lastImport.importedImages == 2 &&
+               state.lastImport.skippedImages == 1,
+           "import reply recorded");
+    Expect(notified == 7, "each answer notifies");
 
     sent.clear();
     ui::UiCommands commands(client);
     commands.SaveEffectLayout("Fuzz", "", "L1", layout);
     commands.DeleteEffectLayout("Fuzz", "", "L1");
-    commands.BrowseLayoutImage("L1", "background", 1);
-    Expect(sent.size() == 3, "the editor's three requests");
+    commands.BrowseLayoutImage("L1", "background", 1, "", "pick-9");
+    commands.SetLayoutImageCategory("img2", "switch");
+    commands.SetLayoutImageCredit("img2", "CC-BY-4.0", "Alice");
+    commands.ExportEffectLayout(layout, "Fuzz.sgfxlayout.zip");
+    commands.ImportEffectLayout("L1", "Fuzz");
+    Expect(sent.size() == 7, "the editor's seven requests");
+    Expect(state.images.at("img2").category == "switch" && state.images.at("img2").license == "CC-BY-4.0" &&
+               state.images.at("img2").credit == "Alice",
+           "category and credit update client state at once");
 
-    if (sent.size() == 3)
+    if (sent.size() == 7)
     {
         const auto save = json::parse(sent[0]);
         Expect(save["type"] == "saveEffectLayout" && save["layout"]["futureField"]["keep"] == true,
                "a save sends the whole layout");
         Expect(json::parse(sent[1])["type"] == "deleteLayout", "a delete");
-        Expect(json::parse(sent[2])["layerIndex"] == 1, "an image pick names its layer");
+        const auto browse = json::parse(sent[2]);
+        Expect(browse["layerIndex"] == 1 && browse["pickerId"] == "pick-9", "an image pick names its layer and picker");
+        Expect(json::parse(sent[3])["type"] == "setLayoutImageCategory", "set category");
+        Expect(json::parse(sent[4])["type"] == "setLayoutImageCredit", "set credit");
+        Expect(json::parse(sent[5])["type"] == "exportEffectLayout", "export layout");
+        Expect(json::parse(sent[6])["type"] == "importEffectLayout", "import layout");
     }
+}
+
+void TestMediaShadowsAndAlign()
+{
+    std::map<std::string, ui::LayoutImageRef> images;
+    ui::LayoutImageRef stripRef;
+    stripRef.imageId = "knob_strip";
+    stripRef.fileName = "knob_strip.png";
+    stripRef.width = 64;
+    stripRef.height = 64 * 31;
+    images[stripRef.imageId] = stripRef;
+
+    ui::LayoutImageRef swOff;
+    swOff.imageId = "sw_off";
+    swOff.fileName = "sw_off.png";
+    swOff.width = 40;
+    swOff.height = 80;
+    images[swOff.imageId] = swOff;
+
+    const auto sq = le::SquareFrameStrip(64, 64 * 31);
+    Expect(sq && sq->frames == 31 && sq->columns == 1, "vertical square-frame strip detected");
+    const auto hsq = le::SquareFrameStrip(64 * 16, 64);
+    Expect(hsq && hsq->frames == 16 && hsq->columns == 16, "horizontal square-frame strip detected");
+
+    auto layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("gain", "Gain")}, kNow);
+    le::SetKnobImageMode(layout, "filmstrip", images);
+    le::SetKnobImageId(layout, "knob_strip", images);
+    Expect(layout["knobImage"]["frames"] == 31 && !layout["knobImage"].contains("columns"),
+           "filmstrip frames auto-detected on layout knob");
+
+    le::SetSwitchImageField(layout, "switchImage", "offImageId", "sw_off", images);
+    Expect(layout["switchImage"]["offImageId"] == "sw_off" && layout["switchImage"]["aspect"] == 2.0,
+           "switch off image records aspect ratio");
+    le::SetSwitchImageField(layout, "switchImage", "strip", "knob_strip", images, 2);
+    le::SetSwitchStripFrames(layout, "switchImage", 4, images);
+    Expect(layout["switchImage"]["strip"]["frames"] == 4, "switch strip frame count updated");
+    le::SetSwitchImageField(layout, "switchImage", "offImageId", "", images);
+    le::SetSwitchImageField(layout, "switchImage", "strip", "", images);
+    Expect(!layout.contains("switchImage"), "empty switchImage pruned");
+
+    le::SetControlShadowEnabled(layout, true);
+    le::SetControlShadowField(layout, "angle", -45.0);
+    le::SetControlShadowField(layout, "elevation", 99.0);
+    le::SetControlShadowField(layout, "softness", 0.75);
+    Expect(layout["controlShadow"]["angle"] == 315.0 && layout["controlShadow"]["elevation"] == 80.0 &&
+               layout["controlShadow"]["softness"] == 0.75,
+           "shadow angles wrap and elevation clamps");
+    le::SetControlCastShadow(layout, "gain", false);
+    Expect(layout["controls"][0]["style"]["castShadow"] == false, "per-control shadow opt-out");
+    le::SetControlCastShadow(layout, "gain", true);
+    Expect(!layout["controls"][0]["style"].contains("castShadow"), "re-enabling removes opt-out");
+
+    const auto ctrlRef = le::Ref::Control("gain");
+    Expect(le::AlignElement(layout, ctrlRef, {60, 80}, le::AlignEdge::Center), "align center");
+    Expect(le::PositionOf(layout, ctrlRef)->x == 170.0, "center x = (400 - 60) / 2");
+    Expect(le::AlignElement(layout, ctrlRef, {60, 80}, le::AlignEdge::Bottom), "align bottom");
+    Expect(le::PositionOf(layout, ctrlRef)->y == 200.0, "bottom y = 280 - 80");
+    Expect(le::AlignElement(layout, ctrlRef, {60, 80}, le::AlignEdge::Left), "align left");
+    Expect(le::PositionOf(layout, ctrlRef)->x == 0.0, "left x = 0");
+}
+
+void TestAssetsCreditsAndImport()
+{
+    Expect(le::CleanCredit("  Alice\n\tBob   ") == "Alice Bob", "credit whitespace collapsed");
+    Expect(le::IsValidImageLicense("CC-BY-4.0") && !le::IsValidImageLicense("bogus"), "license validation");
+
+    auto layout = le::NewLayout("Fuzz", "", "Fuzz", {Param("gain", "Gain")}, kNow);
+    le::SetImageBackground(layout, 0, "bg_1");
+    layout["knobImage"] = {{"mode", "filmstrip"}, {"imageId", "tall_strip"}, {"frames", 128}};
+
+    std::map<std::string, ui::LayoutImageRef> images;
+    ui::LayoutImageRef tall;
+    tall.imageId = "tall_strip";
+    tall.fileName = "tall.png";
+    tall.width = 512;
+    tall.height = 20000;
+    images["tall_strip"] = tall;
+
+    const auto assets = le::CollectLayoutAssets(layout, images);
+    Expect(assets.size() == 2, "collects background and knob strip");
+    Expect(!assets[0].warnings.empty() && assets[0].imageId == "bg_1", "missing image flagged");
+    Expect(!assets[1].warnings.empty() && assets[1].imageId == "tall_strip", "tall filmstrip flagged");
+
+    const int replaced = le::ReplaceImageId(layout, "bg_1", "bg_2");
+    Expect(replaced == 1 && layout["backgrounds"][0]["value"] == "bg_2", "replace image id rewrites refs");
+
+    ui::LayoutImageRef unfiled;
+    unfiled.imageId = "bg_2";
+    std::map<std::string, json> rawLayouts = {{"L1", layout}};
+    Expect(le::InferImageCategory(unfiled, rawLayouts) == "background", "infers category from layout usage");
+
+    const auto prepared = le::PrepareImportedLayout(layout, "Amp", "B1", "L9", "Fallback", {"gain"}, {}, kNow);
+    Expect(prepared.layout["layoutId"] == "L9" && prepared.layout["effectType"] == "Amp" &&
+               prepared.layout["blendId"] == "B1" && prepared.unmatchedControls == 0,
+           "import retargets to open slot");
+    const auto preparedUnmatched = le::PrepareImportedLayout(layout, "Amp", "", "L9", "Fallback", {}, {}, kNow);
+    Expect(preparedUnmatched.unmatchedControls == 1, "counts unmatched controls");
 }
 } // namespace
 
@@ -309,6 +446,8 @@ int main()
     TestHistory();
     TestNormalize();
     TestClientReplies();
+    TestMediaShadowsAndAlign();
+    TestAssetsCreditsAndImport();
 
     if (gFailures != 0)
     {

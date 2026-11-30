@@ -498,6 +498,7 @@ class PluginController
     void HandlePreviewPresetArchiveRequest(const nlohmann::json& payload);
     void HandleSaveEffectLayoutRequest(const nlohmann::json& payload);
     void HandleExportEffectLayoutRequest(const nlohmann::json& payload);
+    void HandleImportEffectLayoutRequest(const nlohmann::json& payload);
     void HandleBrowseLayoutImageRequest(const nlohmann::json& payload);
     void HandleSaveLayoutImageRequest(const nlohmann::json& payload);
     /// Stores a smaller copy of a large layout image, made by the UI, in the renditions folder.

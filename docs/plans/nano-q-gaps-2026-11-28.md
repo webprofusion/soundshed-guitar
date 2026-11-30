@@ -23,36 +23,37 @@ the tool, Nano Q says it lives in Soundshed Guitar.
 | Create Blend (on a library tone group and on a Tone 3000 tone) | None |
 | Practice Tool tablature view (alphaTab) | Keeps a project's tab data and says it shows in Soundshed Guitar |
 
-**Layout designer: ported 2026-11-29** (uncommitted), so it left this table. Behind the same
+**Layout designer: ported 2026-11-29**, so it left this table. Behind the same
 flag as the web's (Settings > Effect Layout Editor). The layout picker's footer offers Edit,
 Duplicate and New, and the designer opens over the whole window. It has a canvas to pick, drag
-(grid and guide snapping, Alt for free placement), resize and pan, plus Ctrl+wheel zoom. Beside
-it are the layers list and the properties panel, an Add menu with the unused controls and slots
-and decoration, undo/redo (50 steps), cut/copy/paste/duplicate, a right-click menu, preview (the
-controls play the effect) and Save / Delete / Reset / Duplicate. Saving also writes a thumbnail
-for the picker.
+(grid and guide snapping, Alt for free placement), 4-corner resize and pan, plus Ctrl+wheel zoom.
+Beside it are the layers list and the properties panel, an Add menu with the unused controls,
+slots and decoration (including colour, gradient, and library image backgrounds), undo/redo (50
+steps), cut/copy/paste/duplicate, a right-click menu, preview (the controls play the effect, and
+bypass overlays live-update conditional overlays), Align to Canvas (6 edges), image knobs
+(turning face and filmstrip with auto-detected frames/columns, base and glare), layout-wide and
+per-control switch and slider images, generated control shadows (`controlShadow` and per-control
+`castShadow`), scaling (`mode`/`minScale`/`maxScale`/`align`), control text typography, "Preview
+at panel size…" (Narrow/Laptop/Desktop/Large with scale and rendition readouts), "Images in this
+layout" (sizes, hi-res warnings, global replace, licence and credit), the library image picker
+(category tabs, Your images / Factory sections, inline category refiling, and file browse),
+Export and Import of `.sgfxlayout.zip` archives, and Save / Delete / Reset / Duplicate. Saving
+also writes a thumbnail for the picker.
 
-The edits on the layout JSON are shared client code (uiclient `LayoutEditing.h`, tests in
-`core/tests/LayoutEditingClientTests.cpp`), so a layout edited in either app reads the same in
-both. Nano Q's side is `effects/LayoutEditor*.cpp`.
+The edits on the layout JSON are shared client code (uiclient `LayoutEditing.h` /
+`LayoutEditingMedia.cpp`, tests in `core/tests/LayoutEditingClientTests.cpp`), and archive
+packaging/unpacking runs in core (`LayoutArchiveSupport.h/.cpp`), so a layout edited or
+exported/imported in either app reads the same in both. Nano Q's side is `effects/LayoutEditor*.cpp`.
 
 Where it differs from the web's designer:
 - A save keeps the designer open, and the effect then shows the saved layout.
 - A new control goes where there is room.
 - A cut element pastes back where it was.
 - The keys are Ctrl+Z/Y/S/C/X/V/D, Delete, the arrows, G, P, +/-, 0, F, `[` and `]`.
-
-Not ported yet (each one is still the web designer's alone):
-- Image knobs, toggles and sliders (`controlImageProperties.ts`).
-- The layout's switch images (`switchProperties.ts`).
-- Generated shadows (`shadowProperties.ts`).
-- The align buttons (`alignTools.ts`).
-- "Preview at panel size" (`sizePreview.ts`).
-- Export and import of layout archives (`layoutStore.exportLayout`, `layoutImport.ts`).
-- The thumbnail picker of library images. Nano Q browses for a file instead (`imagePicker.ts`).
-
-Nano Q keeps these settings when it edits a layout that has them: it edits the raw JSON, so
-fields it does not know survive.
+- Image refiling in the library picker uses a category menu button on each user image rather than
+  pointer-dragging onto a tab.
+- Nano Q does not generate WebP renditions itself (it reads copies already made by the web UI) and
+  cannot decode SVG images via Artist's raster loader.
 
 ## 2. Features missing from Nano Q
 

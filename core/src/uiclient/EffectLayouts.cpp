@@ -547,6 +547,24 @@ LayoutImageRef ParseLayoutImageRef(const nlohmann::json& raw)
     image.version = StringOf(raw, "version");
     image.width = static_cast<int>(NumberOr(raw, "width", 0.0));
     image.height = static_cast<int>(NumberOr(raw, "height", 0.0));
+    image.bytes = static_cast<std::uint64_t>(std::max(0.0, NumberOr(raw, "bytes", 0.0)));
+    // layoutImagesLoaded sends "type"; layoutImageSelected sends "category" (since "type" is the
+    // message name). Accept either.
+    image.category = StringOf(raw, "category");
+
+    if (image.category.empty())
+    {
+        const std::string t = StringOf(raw, "type");
+
+        if (t == "background" || t == "knob" || t == "switch" || t == "general")
+        {
+            image.category = t;
+        }
+    }
+
+    image.factory = raw.is_object() && raw.value("factory", false);
+    image.license = StringOf(raw, "license");
+    image.credit = StringOf(raw, "credit");
 
     if (raw.is_object() && raw.contains("renditions") && raw["renditions"].is_array())
     {

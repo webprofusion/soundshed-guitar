@@ -103,11 +103,6 @@ void UiClient::RegisterLayoutHandlers()
     // it before the next layoutImagesLoaded. The message is the image entry itself; its "type" is
     // the message's.
     On("layoutImageSelected", [this](const nlohmann::json& m) {
-        if (m.contains("pickerId"))
-        {
-            return; // another picker's (the web UI's image picker)
-        }
-
         auto& layouts = mState.layouts;
         auto image = ParseLayoutImageRef(m);
 
@@ -123,8 +118,45 @@ void UiClient::RegisterLayoutHandlers()
         pick.layerIndex =
             m.contains("layerIndex") && m["layerIndex"].is_number_integer() ? m["layerIndex"].get<int>() : -1;
         pick.paramKey = m.value("paramKey", std::string());
+        pick.pickerId = m.value("pickerId", std::string());
         layouts.images[image.imageId] = std::move(image);
         ++layouts.revision;
+        Notify(Topic::EffectLayouts);
+    });
+
+    const auto onExportReply = [this](bool ok) {
+        return [this, ok](const nlohmann::json& m) {
+            auto& reply = mState.layouts.lastExport;
+            ++reply.serial;
+            reply.ok = ok;
+            reply.path = m.value("path", std::string());
+            reply.message = m.value("message", std::string());
+            Notify(Topic::EffectLayouts);
+        };
+    };
+
+    On("layoutExportSaved", onExportReply(true));
+    On("layoutExportFailed", onExportReply(false));
+
+    On("layoutImported", [this](const nlohmann::json& m) {
+        auto& reply = mState.layouts.lastImport;
+        ++reply.serial;
+        reply.ok = m.contains("layout") && m["layout"].is_object();
+        reply.layout = reply.ok ? m["layout"] : nlohmann::json{};
+        reply.importedImages = m.value("importedImages", 0);
+        reply.skippedImages = m.value("skippedImages", 0);
+        reply.message = m.value("message", std::string());
+        Notify(Topic::EffectLayouts);
+    });
+
+    On("layoutImportFailed", [this](const nlohmann::json& m) {
+        auto& reply = mState.layouts.lastImport;
+        ++reply.serial;
+        reply.ok = false;
+        reply.layout = nlohmann::json{};
+        reply.importedImages = 0;
+        reply.skippedImages = 0;
+        reply.message = m.value("message", std::string());
         Notify(Topic::EffectLayouts);
     });
 }

@@ -68,6 +68,12 @@ class LayoutImages
     /// (the layout's scale, the editor's zoom) and the window's DPI.
     [[nodiscard]] float DevicePixels(artist::canvas& cnv, float width) const;
 
+    [[nodiscard]] float PixelRatio() const
+    {
+        const float r = mPixelRatio ? mPixelRatio() : 1.0f;
+        return (std::isfinite(r) && r > 0.0f) ? r : 1.0f;
+    }
+
     void Clear()
     {
         mImages.clear();

@@ -310,7 +310,7 @@ void DrawOverlay(artist::canvas& cnv, LayoutImages& images, const LayoutOverlay&
 
     if (!overlay.imageId.empty())
     {
-        if (const auto image = images.Find(overlay.imageId))
+        if (const auto image = images.Find(overlay.imageId, images.DevicePixels(cnv, r.width())))
         {
             auto clip = cnv.new_state();
             cnv.begin_path();
@@ -468,17 +468,50 @@ class LayoutTextView final : public el::element
                 continue;
             }
 
-            // A span shrinks to its text, so its alignment moves nothing: each starts at its position.
-            std::string text = label.text;
-            std::replace(text.begin(), text.end(), '\n', ' ');
             const float size = std::clamp(static_cast<float>(label.fontSize), 1.0f, 512.0f);
             // Its own family and weight (renderTextLabels), else the theme's face.
             const auto font = LayoutFont(label.fontFamily, label.fontWeight).size(size);
             const float x = b.left + std::round(static_cast<float>(label.position.x));
             const float y = b.top + std::round(static_cast<float>(label.position.y));
             const auto colour = ParseLayoutColour(label.color);
-            FillText(cnv, text, font, colour ? ToColour(*colour) : mInk,
-                     el::rect{x, y, std::max(b.right, x + 4096.0f), y + size * 1.25f}, HAlign::Left);
+            const auto ink = colour ? ToColour(*colour) : mInk;
+            const float lineH = size * 1.25f;
+
+            // Split lines so textAlign aligns multi-line labels inside their widest line (matching CSS span).
+            std::vector<std::string> lines;
+            std::size_t start = 0;
+
+            while (start <= label.text.size())
+            {
+                const auto nl = label.text.find('\n', start);
+                lines.push_back(nl == std::string::npos ? label.text.substr(start)
+                                                        : label.text.substr(start, nl - start));
+
+                if (nl == std::string::npos)
+                {
+                    break;
+                }
+
+                start = nl + 1;
+            }
+
+            float maxW = 0.0f;
+
+            for (const auto& line : lines)
+            {
+                maxW = std::max(maxW, MeasureTextWidth(line, font));
+            }
+
+            const auto align = label.textAlign == "center"  ? HAlign::Centre
+                               : label.textAlign == "right" ? HAlign::Right
+                                                            : HAlign::Left;
+            const float boxW = std::max(maxW + 2.0f, 8.0f);
+
+            for (std::size_t i = 0; i < lines.size(); ++i)
+            {
+                const float ly = y + static_cast<float>(i) * lineH;
+                FillText(cnv, lines[i], font, ink, el::rect{x, ly, x + boxW, ly + lineH}, align);
+            }
         }
     }
 

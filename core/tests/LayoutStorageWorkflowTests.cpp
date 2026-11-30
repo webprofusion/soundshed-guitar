@@ -25,6 +25,7 @@
 
 #include "IPluginHost.h"
 #include "PluginController.h"
+#include "controller/internal/LayoutArchiveSupport.h"
 #include "controller/internal/LayoutSupport.h"
 #include "util/Base64.h"
 #include "util/FileSystem.h"
@@ -1179,6 +1180,72 @@ bool TestDeleteRemovesTheLayoutFromEveryKey()
 }
 } // namespace
 
+bool TestArchiveExportAndImportRoundTrip()
+{
+    const fs::path sandbox = FreshSandbox("archive-roundtrip");
+    const fs::path imgPath = sandbox / "knob_face.png";
+    {
+        std::ofstream out(imgPath, std::ios::binary);
+        const auto png = PngOfSize(64, 64);
+        out.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    }
+
+    const nlohmann::json layout = {
+        {"layoutId", "L_orig"},
+        {"effectType", "Fuzz"},
+        {"name", "My Fuzz"},
+        {"dimensions", {{"width", 400}, {"height", 280}}},
+        {"backgrounds", nlohmann::json::array({{{"layerIndex", 0}, {"type", "image"}, {"value", "knob_face"}}})},
+        {"knobImage", {{"mode", "rotate"}, {"imageId", "knob_face"}}},
+        {"controls", nlohmann::json::array()},
+        {"overlays", nlohmann::json::array()},
+        {"textLabels", nlohmann::json::array()},
+    };
+
+    const std::vector<guitarfx::controller_detail::LayoutImageSource> sources = {
+        {"knob_face", imgPath, "knob", false},
+    };
+    const std::map<std::string, std::string> categories = {{"knob_face", "knob"}};
+    const std::map<std::string, guitarfx::controller_detail::LayoutImageCredit> credits = {
+        {"knob_face", {"CC-BY-4.0", "Jane Doe"}},
+    };
+
+    const auto built = guitarfx::controller_detail::BuildLayoutArchiveZip(layout, sources, categories, credits,
+                                                                          "2026-11-29T00:00:00Z");
+
+    if (!built.ok || built.zipBytes.empty())
+    {
+        std::cerr << "BuildLayoutArchiveZip failed: " << built.error << "\n";
+        return false;
+    }
+
+    const auto extracted = guitarfx::controller_detail::ExtractLayoutArchiveZip(built.zipBytes, "999");
+
+    if (!extracted.ok || extracted.images.size() != 1 || extracted.skippedImages != 0)
+    {
+        std::cerr << "ExtractLayoutArchiveZip failed: " << extracted.error << "\n";
+        return false;
+    }
+
+    const auto& img = extracted.images[0];
+
+    if (img.imageId != "knob_face_9990" || img.fileName != "knob_face_9990.png" || img.category != "knob" ||
+        img.license != "CC-BY-4.0" || img.credit != "Jane Doe")
+    {
+        std::cerr << "Unexpected extracted image metadata: " << img.imageId << " / " << img.fileName << "\n";
+        return false;
+    }
+
+    if (extracted.layout["backgrounds"][0]["value"] != img.imageId ||
+        extracted.layout["knobImage"]["imageId"] != img.imageId)
+    {
+        std::cerr << "Extracted layout did not rewrite image references\n";
+        return false;
+    }
+
+    return true;
+}
+
 int main()
 {
     struct Test
@@ -1202,6 +1269,7 @@ int main()
         {"Image control references are copied on save", TestImageControlReferencesAreCopiedOnSave},
         {"A failed save is reported", TestFailedSaveIsReported},
         {"Delete removes the layout from every key", TestDeleteRemovesTheLayoutFromEveryKey},
+        {"Archive export and import round-trip", TestArchiveExportAndImportRoundTrip},
     };
 
     int failed = 0;

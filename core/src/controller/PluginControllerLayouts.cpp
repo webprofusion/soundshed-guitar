@@ -12,12 +12,15 @@
 #include "PluginController.h"
 
 #include "controller/internal/ControllerUtils.h"
+#include "controller/internal/LayoutArchiveSupport.h"
 #include "controller/internal/LayoutSupport.h"
 #include "util/Base64.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <ctime>
 #include <fstream>
 
 using namespace guitarfx::controller_detail;
@@ -259,8 +262,43 @@ void PluginController::HandleExportEffectLayoutRequest(const nlohmann::json& pay
 {
     const std::string dataEncoded = payload.value("data", "");
     const std::string suggestedName = payload.value("fileName", "layout.sgfxlayout.zip");
+    std::vector<std::uint8_t> zipBytes;
 
-    if (dataEncoded.empty())
+    if (!dataEncoded.empty())
+    {
+        zipBytes = util::DecodeBase64(dataEncoded);
+    }
+    else if (payload.contains("layout") && payload["layout"].is_object())
+    {
+        const auto sources =
+            CollectLayoutImageSources(mFileSystem, ResolveFactoryLayoutsDir(mHost.GetBundledAssetsPath()), true);
+        const auto categories = LoadLayoutImageCategories(mFileSystem);
+        const auto credits = LoadLayoutImageCredits(mFileSystem);
+
+        const auto now = std::chrono::system_clock::now();
+        const auto secs = std::chrono::system_clock::to_time_t(now);
+        std::tm utc{};
+#if defined(_WIN32)
+        gmtime_s(&utc, &secs);
+#else
+        gmtime_r(&secs, &utc);
+#endif
+        char iso[32];
+        std::snprintf(iso, sizeof(iso), "%04d-%02d-%02dT%02d:%02d:%02dZ", utc.tm_year + 1900, utc.tm_mon + 1,
+                      utc.tm_mday, utc.tm_hour, utc.tm_min, utc.tm_sec);
+
+        const auto built = BuildLayoutArchiveZip(payload["layout"], sources, categories, credits, iso);
+
+        if (!built.ok)
+        {
+            SendMessageToUI(nlohmann::json{{"type", "layoutExportFailed"}, {"message", built.error}}.dump());
+            return;
+        }
+
+        zipBytes = built.zipBytes;
+    }
+
+    if (zipBytes.empty())
     {
         SendMessageToUI(nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Missing export data"}}.dump());
         return;
@@ -268,23 +306,14 @@ void PluginController::HandleExportEffectLayoutRequest(const nlohmann::json& pay
 
     mHost.SaveFileAsync(
         BrowseFileType::ArchiveFile, "Export Effect Layout", suggestedName,
-        [this, dataEncoded](const BrowseFileResult& result) {
+        [this, zipBytes = std::move(zipBytes)](const BrowseFileResult& result) {
             if (!result.success)
             {
                 SendMessageToUI(nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Export cancelled"}}.dump());
                 return;
             }
 
-            const auto decodedBytes = util::DecodeBase64(dataEncoded);
-
-            if (decodedBytes.empty())
-            {
-                SendMessageToUI(
-                    nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Invalid export data"}}.dump());
-                return;
-            }
-
-            if (!WriteFile(result.path, decodedBytes))
+            if (!WriteFile(result.path, zipBytes))
             {
                 SendMessageToUI(
                     nlohmann::json{{"type", "layoutExportFailed"}, {"message", "Failed to write file"}}.dump());
@@ -294,6 +323,106 @@ void PluginController::HandleExportEffectLayoutRequest(const nlohmann::json& pay
             SendMessageToUI(
                 nlohmann::json{{"type", "layoutExportSaved"}, {"path", util::PathToUtf8(result.path)}}.dump());
             AppendSessionLog("Layout exported: " + util::PathToUtf8(result.path));
+        });
+}
+
+void PluginController::HandleImportEffectLayoutRequest(const nlohmann::json& payload)
+{
+    const std::string layoutId = payload.value("layoutId", "");
+
+    if (layoutId.empty())
+    {
+        SendMessageToUI(nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Missing layoutId"}}.dump());
+        return;
+    }
+
+    mHost.BrowseFileAsync(
+        BrowseFileType::ArchiveFile, "Import Effect Layout", [this, layoutId](const BrowseFileResult& result) {
+            if (!result.success)
+            {
+                SendMessageToUI(nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Import cancelled"}}.dump());
+                return;
+            }
+
+            std::ifstream file(result.path, std::ios::binary | std::ios::ate);
+
+            if (!file)
+            {
+                SendMessageToUI(
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Could not read archive file"}}.dump());
+                return;
+            }
+
+            const auto size = file.tellg();
+
+            if (size <= 0 || static_cast<std::size_t>(size) > 256u * 1024u * 1024u)
+            {
+                SendMessageToUI(
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Archive file is empty or too large"}}
+                        .dump());
+                return;
+            }
+
+            std::vector<std::uint8_t> zipBytes(static_cast<std::size_t>(size));
+            file.seekg(0, std::ios::beg);
+
+            if (!file.read(reinterpret_cast<char*>(zipBytes.data()), size))
+            {
+                SendMessageToUI(
+                    nlohmann::json{{"type", "layoutImportFailed"}, {"message", "Could not read archive file"}}.dump());
+                return;
+            }
+
+            const auto stamp = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                  std::chrono::system_clock::now().time_since_epoch())
+                                                  .count());
+            auto extracted = ExtractLayoutArchiveZip(zipBytes, stamp);
+
+            if (!extracted.ok)
+            {
+                SendMessageToUI(nlohmann::json{{"type", "layoutImportFailed"}, {"message", extracted.error}}.dump());
+                return;
+            }
+
+            const auto imagesDir = ResolveLayoutDir(mFileSystem, layoutId) / "images";
+            [[maybe_unused]] const auto ensured = mFileSystem.EnsureDirectory(imagesDir);
+            int written = 0;
+
+            for (const auto& img : extracted.images)
+            {
+                const auto dest = imagesDir / util::PathFromUtf8(img.fileName);
+
+                if (!WriteFile(dest, img.bytes))
+                {
+                    ++extracted.skippedImages;
+                    continue;
+                }
+
+                ++written;
+
+                if (!img.category.empty())
+                {
+                    SaveLayoutImageCategory(mFileSystem, img.imageId, img.category);
+                }
+
+                if (!img.license.empty() || !img.credit.empty())
+                {
+                    SaveLayoutImageCredit(mFileSystem, img.imageId, LayoutImageCredit{img.license, img.credit});
+                }
+            }
+
+            if (written > 0)
+            {
+                InvalidateLayoutImageIndex();
+                SendMessageToUI(nlohmann::json{{"type", "layoutImagesLoaded"}, {"images", BuildLayoutImages()}}.dump());
+            }
+
+            SendMessageToUI(nlohmann::json{{"type", "layoutImported"},
+                                           {"layout", std::move(extracted.layout)},
+                                           {"importedImages", written},
+                                           {"skippedImages", extracted.skippedImages}}
+                                .dump());
+            AppendSessionLog("Layout imported from " + util::PathToUtf8(result.path));
         });
 }
 

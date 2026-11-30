@@ -141,9 +141,14 @@ void LayoutControlView::DrawKnob(artist::canvas& cnv, el::rect box)
     // knob's turning face; either one whose face cannot be drawn is drawn as a styled knob.
     if (const auto* knobImage = UsableKnobImage(style))
     {
-        if (const auto face = mImages.Find(knobImage->imageId))
+        const double devPx = mImages.DevicePixels(cnv, d);
+        // Filmstrips draw cell crops at full resolution; rotating faces, base and glare can use renditions.
+        const auto face =
+            knobImage->mode == "filmstrip" ? mImages.Find(knobImage->imageId) : mImages.Find(knobImage->imageId, devPx);
+
+        if (face)
         {
-            if (const auto base = mImages.Find(knobImage->baseImageId))
+            if (const auto base = mImages.Find(knobImage->baseImageId, devPx))
             {
                 DrawImageFitted(cnv, *base, box);
             }
@@ -178,7 +183,7 @@ void LayoutControlView::DrawKnob(artist::canvas& cnv, el::rect box)
                 DrawImageFitted(cnv, *face, el::rect{-half, -half, half, half});
             }
 
-            if (const auto glare = mImages.Find(knobImage->glareImageId))
+            if (const auto glare = mImages.Find(knobImage->glareImageId, devPx))
             {
                 DrawImageFitted(cnv, *glare, box);
             }

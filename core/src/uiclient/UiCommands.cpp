@@ -1211,10 +1211,74 @@ void UiCommands::DeleteEffectLayout(const std::string& effectType, const std::st
 }
 
 void UiCommands::BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex,
-                                   const std::string& paramKey)
+                                   const std::string& paramKey, const std::string& pickerId)
 {
-    mClient.Send("browseLayoutImage",
-                 {{"layoutId", layoutId}, {"purpose", purpose}, {"layerIndex", layerIndex}, {"paramKey", paramKey}});
+    nlohmann::json payload = {
+        {"layoutId", layoutId}, {"purpose", purpose}, {"layerIndex", layerIndex}, {"paramKey", paramKey}};
+
+    if (!pickerId.empty())
+    {
+        payload["pickerId"] = pickerId;
+    }
+
+    mClient.Send("browseLayoutImage", std::move(payload));
+}
+
+void UiCommands::SetLayoutImageCategory(const std::string& imageId, const std::string& category)
+{
+    if (imageId.empty())
+    {
+        return;
+    }
+
+    auto& images = mClient.MutableState().layouts.images;
+
+    if (const auto it = images.find(imageId); it != images.end() && !it->second.factory)
+    {
+        it->second.category = category;
+        ++mClient.MutableState().layouts.revision;
+        mClient.Notify(Topic::EffectLayouts);
+    }
+
+    mClient.Send("setLayoutImageCategory", {{"imageId", imageId}, {"category", category}});
+}
+
+void UiCommands::SetLayoutImageCredit(const std::string& imageId, const std::string& license, const std::string& credit)
+{
+    if (imageId.empty())
+    {
+        return;
+    }
+
+    auto& images = mClient.MutableState().layouts.images;
+
+    if (const auto it = images.find(imageId); it != images.end() && !it->second.factory)
+    {
+        it->second.license = license;
+        it->second.credit = credit;
+        ++mClient.MutableState().layouts.revision;
+        mClient.Notify(Topic::EffectLayouts);
+    }
+
+    mClient.Send("setLayoutImageCredit", {{"imageId", imageId}, {"license", license}, {"credit", credit}});
+}
+
+void UiCommands::ExportEffectLayout(const nlohmann::json& layout, const std::string& fileName)
+{
+    mClient.Send("exportEffectLayout", {{"layout", layout}, {"fileName", fileName}});
+}
+
+void UiCommands::ImportEffectLayout(const std::string& layoutId, const std::string& effectType,
+                                    const std::string& blendId)
+{
+    nlohmann::json payload = {{"layoutId", layoutId}, {"effectType", effectType}};
+
+    if (!blendId.empty())
+    {
+        payload["blendId"] = blendId;
+    }
+
+    mClient.Send("importEffectLayout", std::move(payload));
 }
 
 // ── Tone sharing ─────────────────────────────────────────────────────────────

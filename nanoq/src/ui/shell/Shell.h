@@ -526,7 +526,7 @@ class Shell
     struct LayoutPickerDraft
     {
         std::string nodeId;
-        el::rect anchor;      // the toggle it hangs from
+        el::rect anchor; // the toggle it hangs from
         bool rulesTab = false;
         std::string layoutId; // empty: the one in use
         std::string scope = "effectType";
@@ -570,18 +570,32 @@ class Shell
     void DeleteLayoutDraft();
     void ResetLayoutDraft();
     void DuplicateLayoutDraft();
+    void ExportLayoutDraft();
+    void ImportLayoutDraft();
     void SetLayoutEditorZoom(double zoom, bool fitted = false);
     void CopyLayoutElement(bool cut);
     void PasteLayoutElement();
     void DuplicateLayoutElement();
     void DeleteLayoutElement();
+    void AlignLayoutElement(guitarfx::uiclient::layout_edit::AlignEdge edge);
     void OpenLayoutElementMenu(const guitarfx::uiclient::layout_edit::Ref& ref, el::point at);
     /// A small picture of the layout for the library's lists, as a PNG data URL ("" if it cannot).
     [[nodiscard]] std::string LayoutThumbnail(const nlohmann::json& layout);
-    // LayoutEditorPanel.cpp
+    // LayoutEditorPanel.cpp, LayoutEditorMediaPanel.cpp, LayoutEditorImagePicker.cpp, LayoutEditorSizePreview.cpp
     [[nodiscard]] Ptr BuildLayoutEditorPanel();
     void OpenLayoutAddMenu(el::rect anchor);
     void AddLayoutControls(bool all, const std::string& key = {});
+    void OpenLayoutImagePicker(const std::string& title, const std::string& purpose, const std::string& currentImageId,
+                               std::function<void(const std::string& imageId)> onPick, bool allowClear = true);
+    void BrowseLayoutImageFor(const std::string& purpose, std::function<void(const std::string& imageId)> onPick);
+    [[nodiscard]] Ptr BuildLayoutImagePickerRow(const std::string& label, const std::string& purpose,
+                                                const std::string& currentImageId,
+                                                std::function<void(const std::string& imageId)> onPick,
+                                                bool allowClear = true);
+    void BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows);
+    void BuildLayoutControlMediaSections(const nlohmann::json& control, std::vector<Ptr>& rows);
+    void OpenLayoutSizePreview();
+    void CloseLayoutSizePreview();
 
     // EqPlot.cpp: the EQ curves, in the effect editor and the Global EQ dialog.
     struct EqPlotSource

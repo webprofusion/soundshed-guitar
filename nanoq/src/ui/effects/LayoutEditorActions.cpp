@@ -118,11 +118,32 @@ void Shell::DuplicateLayoutElement()
     CopyLayoutElement(false);
     PasteLayoutElement();
 
-    if (!keep.is_null())
+    st->clipboard = keep;
+    st->pasteInPlace = keepInPlace;
+}
+
+void Shell::AlignLayoutElement(layout_edit::AlignEdge edge)
+{
+    const auto st = mLayoutEditor;
+
+    if (!st || st->selected.Empty())
     {
-        st->clipboard = keep;
-        st->pasteInPlace = keepInPlace;
+        return;
     }
+
+    const auto* item = st->FindItem(st->selected);
+
+    if (item == nullptr)
+    {
+        return;
+    }
+
+    EditLayoutDraft(
+        {},
+        [&](nlohmann::json& d) {
+            return layout_edit::AlignElement(d, st->selected, {item->box.width, item->box.height}, edge);
+        },
+        true);
 }
 
 void Shell::DeleteLayoutElement()
@@ -223,8 +244,12 @@ bool Shell::LayoutEditorKey(const el::key_info& k)
 
     if (k.key == key_code::escape)
     {
-        // Out of preview, then off the selection, then out of the designer, as the web's.
-        if (st->preview)
+        // Out of size preview, then preview, then off the selection, then out of the designer.
+        if (st->sizePreviewOpen)
+        {
+            CloseLayoutSizePreview();
+        }
+        else if (st->preview)
         {
             st->preview = false;
             st->canvasDirty = st->chromeDirty = true;
@@ -518,11 +543,19 @@ void Shell::ResetLayoutDraft()
 
                     std::vector<EffectParamInfo> params;
 
-                    for (const auto& p : type != nullptr ? type->parameters : std::vector<EffectParamInfo>{})
+                    if (type != nullptr)
                     {
-                        if (!p.advanced)
+                        for (const auto& p : type->parameters)
                         {
-                            params.push_back(p);
+                            if (!p.advanced)
+                            {
+                                params.push_back(p);
+                            }
+                        }
+
+                        if (params.empty())
+                        {
+                            params = type->parameters;
                         }
                     }
 
@@ -567,9 +600,60 @@ void Shell::DuplicateLayoutDraft()
     st->inLibrary = false;
     st->fromFactory = false;
     st->savedDump.clear();
-    st->history.Break();
+    st->history.Clear();
     st->canvasDirty = st->panelDirty = st->chromeDirty = true;
     ShowToast("Editing a copy", st->draft.value("name", std::string()), false);
+}
+
+void Shell::ExportLayoutDraft()
+{
+    const auto st = mLayoutEditor;
+
+    if (!st)
+    {
+        return;
+    }
+
+    nlohmann::json copy = st->draft;
+    layout_edit::StampRequirements(copy);
+    std::string base = st->effectType;
+
+    if (!st->blendId.empty())
+    {
+        base += "--" + st->blendId;
+    }
+
+    for (char& c : base)
+    {
+        const auto uc = static_cast<unsigned char>(c);
+
+        if (!std::isalnum(uc) && c != '-' && c != '_')
+        {
+            c = '_';
+        }
+    }
+
+    mSession.Commands().ExportEffectLayout(copy, base + ".sgfxlayout.zip");
+}
+
+void Shell::ImportLayoutDraft()
+{
+    const auto st = mLayoutEditor;
+
+    if (!st)
+    {
+        return;
+    }
+
+    std::string layoutId = st->draft.value("layoutId", std::string());
+
+    if (layoutId.empty())
+    {
+        layoutId = layout_edit::NewId("layout");
+        st->draft["layoutId"] = layoutId;
+    }
+
+    mSession.Commands().ImportEffectLayout(layoutId, st->effectType, st->blendId);
 }
 
 Ptr Shell::BuildLayoutEditorToolbar()
@@ -692,12 +776,16 @@ Ptr Shell::BuildLayoutEditorToolbar()
         row.push_back(HGap(2));
     }
 
-    row.push_back(labelled("Reset", [this] { ResetLayoutDraft(); }, IconButton::Look::Tool, 56));
+    row.push_back(labelled("Import", [this] { ImportLayoutDraft(); }, IconButton::Look::Tool, 60));
     row.push_back(HGap(2));
-    row.push_back(labelled("Duplicate", [this] { DuplicateLayoutDraft(); }, IconButton::Look::Tool, 78));
+    row.push_back(labelled("Export", [this] { ExportLayoutDraft(); }, IconButton::Look::Tool, 60));
+    row.push_back(HGap(2));
+    row.push_back(labelled("Reset", [this] { ResetLayoutDraft(); }, IconButton::Look::Tool, 54));
+    row.push_back(HGap(2));
+    row.push_back(labelled("Duplicate", [this] { DuplicateLayoutDraft(); }, IconButton::Look::Tool, 74));
     row.push_back(HGap(8));
     row.push_back(labelled(
-        saving ? "Saving\xE2\x80\xA6" : "Save", [this] { SaveLayoutDraft(); }, IconButton::Look::Primary, 76, saving));
+        saving ? "Saving\xE2\x80\xA6" : "Save", [this] { SaveLayoutDraft(); }, IconButton::Look::Primary, 72, saving));
     return Pad(10, 0, 12, 0, Row(row));
 }
 
