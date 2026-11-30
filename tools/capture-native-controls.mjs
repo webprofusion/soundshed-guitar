@@ -645,8 +645,10 @@ function themeInit(id, c) {
     `     ${textInit(c.body)}, ${textInit(c.title)}, ${num(c.titleScale)},`,
     `     ${num(c.cheekWidth)}, ${num(c.cheekRadius)},`,
     `     ${c.gauge ? asset(c.gauge.face) : '""'}, ${num(c.gauge?.width ?? 0)}, ${num(c.gauge?.height ?? 0)},`,
-    `     {${['plain', 'on', 'primary', 'tool', 'nav'].map((k) => keyInit(c.keys[k])).join(',\n      ')}},`,
-    `     {${nodeInit(c.nodes.plain)},\n      ${nodeInit(c.nodes.selected)}},`,
+    // Continuation lines at nine spaces, where clang-format aligns them, so the header comes out
+    // as tools/format-cpp.mjs leaves it and both checks pass.
+    `     {${['plain', 'on', 'primary', 'tool', 'nav'].map((k) => keyInit(c.keys[k])).join(',\n         ')}},`,
+    `     {${nodeInit(c.nodes.plain)},\n         ${nodeInit(c.nodes.selected)}},`,
     `     ${displayInit(c.presetDisplay)},`,
     `     ${displayInit(c.tempo)},`,
     `     {${SURFACES.map((name) => backdropInit(id, name, c.backdrops[name])).join(', ')}}},`,

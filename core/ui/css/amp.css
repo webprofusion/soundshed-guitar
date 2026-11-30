@@ -95,7 +95,8 @@ html:not([data-density="compact"]) #panel-visualizer {
   background-repeat: no-repeat;
   position: relative;
   overflow: visible;
-  box-shadow: var(--shadow-md);
+  /* No shadow: the frame spans the panel's width but stops at its 400px minimum, so a shadow
+     drew a line straight across the panel under the effect's card. */
   display: flex;
   align-items: start;
   justify-content: center;
