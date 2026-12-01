@@ -1131,6 +1131,12 @@ class Shell
     std::shared_ptr<el::basic_input_box> mJamSearchBox;
     Ptr mJamSearchElement;
     std::weak_ptr<el::port_base> mJamScroll; // where the open section is scrolled to
+    std::weak_ptr<el::port_base> mEffectPageScroll;
+    std::string mEffectPageScrollNodeId;
+    std::weak_ptr<el::port_base> mPluginHostScroll;
+    std::string mPluginHostScrollNodeId;
+    std::string mPluginHostOpenEditorAfterLoadNode;
+    bool mPluginHostFavouritesOnly = false;
     std::unique_ptr<guitarfx::uiclient::PracticeTool> mPractice;
     bool mPracticeDragOver = false; // a track held over the Practice Tool (TrackPracticeDrop)
     // The Practice Tool's fields, kept over the section's rebuilds as the web's inputs are.

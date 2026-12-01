@@ -46,6 +46,18 @@ const HOSTED_PLUGIN_PENDING_LOAD_MAX_AGE_MS = 120000;
 
 export const HOSTED_PLUGIN_FAVORITES_SETTING = "plugins.hostFavorites";
 
+export type HostedPluginListFilter = "all" | "favorites";
+
+let hostedPluginListFilter: HostedPluginListFilter = "all";
+
+export function getHostedPluginListFilter(): HostedPluginListFilter {
+  return hostedPluginListFilter;
+}
+
+export function setHostedPluginListFilter(filter: HostedPluginListFilter): void {
+  hostedPluginListFilter = filter;
+}
+
 export const HOSTED_PLUGIN_NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 export function handleHostedPluginResourceLoadFailed(payload: {
@@ -279,15 +291,7 @@ export function toggleHostedPluginFavorite(resourceId: string): void {
 }
 
 export function sortHostedPluginResources(resources: LibraryResource[]): LibraryResource[] {
-  const favorites = getHostedPluginFavoriteIds(resources);
-  return [...resources].sort((a, b) => {
-    const aFavorite = favorites.has(a.id);
-    const bFavorite = favorites.has(b.id);
-    if (aFavorite !== bFavorite) {
-      return aFavorite ? -1 : 1;
-    }
-    return HOSTED_PLUGIN_NAME_COLLATOR.compare(a.name, b.name);
-  });
+  return [...resources].sort((a, b) => HOSTED_PLUGIN_NAME_COLLATOR.compare(a.name, b.name));
 }
 
 export function getHostedPluginPendingLoad(nodeId: string, resourceIndex: number): HostedPluginPendingLoad | null {
@@ -407,11 +411,15 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
   const resources = uiState.resourceLibrary["plugin"] || [];
   const sortedResources = sortHostedPluginResources(resources);
   const favoriteIds = getHostedPluginFavoriteIds(resources);
+  const filter = getHostedPluginListFilter();
+  const visibleResources = filter === "favorites"
+    ? sortedResources.filter((res) => favoriteIds.has(res.id))
+    : sortedResources;
   const current = getNodeResourceAtIndex(node, resourceIndex);
   const isLoading = Boolean(getHostedPluginPendingLoad(node.id, resourceIndex));
   const exposedAttr = exposedResourceId ? ` data-exposed-resource-id="${escapeHtml(exposedResourceId)}"` : "";
 
-  const rows = sortedResources.map((res: LibraryResource) => {
+  const rows = visibleResources.map((res: LibraryResource) => {
     const isSelected = current.id === res.id && !current.filePath;
     const isFavorite = favoriteIds.has(res.id);
     const format = inferPluginFormat(res);
@@ -462,7 +470,7 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
     `;
   }).join("");
 
-  const customRow = current.filePath ? `
+  const customRow = filter === "all" && current.filePath ? `
     <div class="plugin-host-item is-selected is-custom" title="${escapeHtml(current.filePath)}">
       <div class="plugin-host-item-info">
         <div class="plugin-host-item-name">
@@ -478,11 +486,35 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
     </div>
   ` : "";
 
+  const emptyMessage = filter === "favorites"
+    ? "No favourite plugins yet. Click the star on a plugin to favourite it."
+    : "No plugins added yet. Use the folder button to browse for a plugin.";
   const emptyRow = !rows && !customRow
-    ? `<div class="plugin-host-list-empty">No plugins added yet. Use the folder button to browse for a plugin.</div>`
+    ? `<div class="plugin-host-list-empty">${emptyMessage}</div>`
     : "";
 
+  const favoritesLabel = favoriteIds.size > 0 ? `Favourites (${favoriteIds.size})` : "Favourites";
+  const filterBar = `
+    <div class="plugin-host-filter-bar" role="tablist" aria-label="Filter plugins">
+      <button
+        type="button"
+        class="plugin-host-filter-btn${filter === "all" ? " is-active" : ""}"
+        data-plugin-filter="all"
+        role="tab"
+        aria-selected="${filter === "all" ? "true" : "false"}"
+      >All Plugins</button>
+      <button
+        type="button"
+        class="plugin-host-filter-btn${filter === "favorites" ? " is-active" : ""}"
+        data-plugin-filter="favorites"
+        role="tab"
+        aria-selected="${filter === "favorites" ? "true" : "false"}"
+      >${favoritesLabel}</button>
+    </div>
+  `;
+
   return `
+    ${filterBar}
     <div
       class="plugin-host-list${isLoading ? " is-loading" : ""}"
       data-node-id="${escapeHtml(node.id)}"

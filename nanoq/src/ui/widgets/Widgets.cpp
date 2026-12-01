@@ -995,6 +995,13 @@ bool ListRow::click(const el::context& ctx, el::mouse_button btn)
 
     if (btn.down)
     {
+        if (btn.num_clicks >= 2 && onDoubleClick)
+        {
+            mDown = false;
+            onDoubleClick();
+            return true;
+        }
+
         mDown = true;
         return true;
     }

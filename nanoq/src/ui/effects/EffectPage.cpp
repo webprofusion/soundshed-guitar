@@ -630,7 +630,8 @@ std::string Shell::EffectPageSignature() const
         // starred.
         if (type->resourceType == "plugin")
         {
-            s += std::string(mState.pluginLoadsPending.count(node->id) > 0 ? "|loading" : "") + "|fav" +
+            s += std::string(mState.pluginLoadsPending.count(node->id) > 0 ? "|loading" : "") +
+                 (mPluginHostFavouritesOnly ? "|favonly" : "") + "|fav" +
                  mState.appSettings.value("plugins.hostFavorites", nlohmann::json::array()).dump() + "|fail" +
                  PluginLoadFailureText(*node);
         }
@@ -2849,12 +2850,18 @@ Ptr Shell::BuildEffectPage()
                     FixedWidth(cheek, FixedHeight(panelHeight, std::make_shared<PanelCheek>(mTheme, false)))});
     }
 
+    if (mEffectPageScrollNodeId != node->id)
+    {
+        mEffectPageScroll.reset();
+        mEffectPageScrollNodeId = node->id;
+    }
+
     Ptr placed = Row({Stretch(), unit, Stretch()});
     Ptr stage;
 
     if (panelHeight > stageHeight)
     {
-        stage = VScroll(Col({placed, VGap(12)}));
+        stage = KeptVScroll(Col({placed, VGap(12)}), mEffectPageScroll);
     }
     else
     {

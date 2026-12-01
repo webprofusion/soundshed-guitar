@@ -17,7 +17,9 @@ import {
   markHostedPluginLoadPending,
   renderHostedPluginWarningIntoOpenPanel,
   requestHostedPluginEditorOnPendingLoad,
+  setHostedPluginListFilter,
   toggleHostedPluginFavorite,
+  type HostedPluginListFilter,
 } from "../hostedPlugins.js";
 import { getNodeResourceAtIndex } from "../nodeResources.js";
 import { requestNodeParamsRefresh } from "../render.js";
@@ -31,6 +33,17 @@ export function bindHostedPluginActionControls(node: GraphNode): void {
 }
 
 export function bindHostedPluginListControls(node: GraphNode): void {
+  const filterButtons = nodeParamsPanelElement?.querySelectorAll<HTMLButtonElement>(
+    ".plugin-host-filter-btn[data-plugin-filter]",
+  );
+  filterButtons?.forEach((button) => {
+    button.addEventListener("click", () => {
+      const next = button.dataset.pluginFilter === "favorites" ? "favorites" : "all";
+      setHostedPluginListFilter(next as HostedPluginListFilter);
+      requestNodeParamsRefresh();
+    });
+  });
+
   const lists = nodeParamsPanelElement?.querySelectorAll<HTMLElement>(".plugin-host-list");
   lists?.forEach((list) => {
     const nodeId = list.dataset.nodeId;

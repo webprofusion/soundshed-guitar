@@ -643,6 +643,8 @@ class ListRow : public el::element, public Focusable, public TapTarget
 
     /// A right click (a long press on touch screens, later) asks for the row's own menu.
     std::function<void()> onMenu;
+    /// A left double-click on the row (when set, runs instead of a second single-click).
+    std::function<void()> onDoubleClick;
 
     /// An icon at the left, in `tint`.
     ListRow& Icon(Icons* icons, std::string name, el::color tint);

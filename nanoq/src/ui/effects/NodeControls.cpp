@@ -552,18 +552,36 @@ std::string Shell::PluginLoadFailureText(const guitarfx::GraphNode& node) const
 
 float Shell::PluginHostHeight(const guitarfx::GraphNode& node) const
 {
-    return 28.0f + 8.0f + 168.0f + (PluginLoadFailureText(node).empty() ? 0.0f : kPluginErrorHeight + 8.0f);
+    return 28.0f + 8.0f + 26.0f + 6.0f + 210.0f + (PluginLoadFailureText(node).empty() ? 0.0f : kPluginErrorHeight + 8.0f);
 }
 
 Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 {
     // The web UI's plugin host (signalPath/hostedPlugins.ts): the scanned plugins, favourites
-    // first then by name, a click loads one; the star keeps it at the top (plugins.hostFavorites,
-    // shared); Open Plugin shows the plugin's own window; Browse... loads one from a file.
+    // first then by name, a click loads one; double-click loads and opens the plugin UI;
+    // the star keeps it at the top (plugins.hostFavorites, shared); Open Plugin shows the
+    // plugin's own window; Browse... loads one from a file.
     constexpr const char* kFavouritesSetting = "plugins.hostFavorites";
     const std::string nodeId = node.id;
     const auto* ref = SlotRef(node, 0);
     const bool loading = mState.pluginLoadsPending.count(nodeId) > 0;
+    const std::string loadFailure = PluginLoadFailureText(node);
+
+    if (mPluginHostScrollNodeId != nodeId)
+    {
+        mPluginHostScroll.reset();
+        mPluginHostScrollNodeId = nodeId;
+    }
+
+    if (mPluginHostOpenEditorAfterLoadNode == nodeId && !loading)
+    {
+        mPluginHostOpenEditorAfterLoadNode.clear();
+
+        if (ref != nullptr && loadFailure.empty())
+        {
+            mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1");
+        }
+    }
 
     std::set<std::string> favourites;
 
@@ -588,16 +606,8 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         }
     }
 
-    std::stable_sort(plugins.begin(), plugins.end(), [&favourites](const LibraryResource* a, const LibraryResource* b) {
-        const bool fa = favourites.count(a->id) > 0, fb = favourites.count(b->id) > 0;
-
-        if (fa != fb)
-        {
-            return fa;
-        }
-
-        return Lower(a->name) < Lower(b->name);
-    });
+    std::stable_sort(plugins.begin(), plugins.end(),
+                     [](const LibraryResource* a, const LibraryResource* b) { return Lower(a->name) < Lower(b->name); });
 
     // What is loaded, and the two actions.
     std::string current = "No plugin loaded";
@@ -658,41 +668,123 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 
         return Upper(format);
     };
-    // Each entry's file under its name (.plugin-host-item-path).
-    const auto withPath = [this](Ptr row, const std::string& path) -> Ptr {
-        if (path.empty())
+
+    std::size_t favouriteCount = 0;
+
+    for (const auto* p : plugins)
+    {
+        if (favourites.count(p->id) > 0)
         {
-            return FixedHeight(30, std::move(row));
+            ++favouriteCount;
         }
+    }
 
-        auto where = std::make_shared<Text>(mTheme, path, 9.0f);
-        where->Colour(mTheme.TextMuted());
-        return FixedHeight(42,
-                           Col({FixedHeight(28, std::move(row)), FixedHeight(12, Pad(12, 0, 8, 0, where)), VGap(2)}));
-    };
+    auto allFilter = std::make_shared<Button>(
+        mTheme, "All Plugins",
+        [this] {
+            if (mPluginHostFavouritesOnly)
+            {
+                mPluginHostFavouritesOnly = false;
+                mPluginHostScroll.reset();
+                Mark(kPage);
+            }
+        },
+        !mPluginHostFavouritesOnly ? Button::Style::Primary : Button::Style::Plain);
+    const std::string favLabel =
+        favouriteCount > 0 ? ("Favourites (" + std::to_string(favouriteCount) + ")") : std::string("Favourites");
+    auto favFilter = std::make_shared<Button>(
+        mTheme, favLabel,
+        [this] {
+            if (!mPluginHostFavouritesOnly)
+            {
+                mPluginHostFavouritesOnly = true;
+                mPluginHostScroll.reset();
+                Mark(kPage);
+            }
+        },
+        mPluginHostFavouritesOnly ? Button::Style::Primary : Button::Style::Plain);
+    auto filterBar = Row({allFilter, HGap(6), favFilter, Stretch()});
 
+    constexpr float kRowHeight = 44.0f;
     std::vector<Ptr> rows;
+    int selectedRowIndex = -1;
 
     // A plugin loaded from a file rather than the library leads the list, picked
     // (.plugin-host-item.is-custom).
-    if (ref != nullptr && ref->resourceId.empty() && !ref->filePath.empty())
+    if (!mPluginHostFavouritesOnly && ref != nullptr && ref->resourceId.empty() && !ref->filePath.empty())
     {
         const auto path = guitarfx::util::PathToUtf8(ref->filePath);
         auto custom = std::make_shared<ListRow>(mTheme, guitarfx::util::PathToUtf8(ref->filePath.filename()),
                                                 formatOf(path), true, false, [] {});
-        rows.push_back(withPath(custom, path));
+
+        if (!path.empty())
+        {
+            custom->Note(path);
+        }
+
+        custom->onDoubleClick = [this, nodeId, loading] {
+            if (!loading)
+            {
+                mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1");
+            }
+        };
+        selectedRowIndex = 0;
+        rows.push_back(FixedHeight(kRowHeight, std::move(custom)));
     }
 
     for (const auto* p : plugins)
     {
+        const bool fav = favourites.count(p->id) > 0;
+
+        if (mPluginHostFavouritesOnly && !fav)
+        {
+            continue;
+        }
+
         const bool selected = ref != nullptr && ref->resourceId == p->id && ref->filePath.empty();
+
+        if (selected)
+        {
+            selectedRowIndex = static_cast<int>(rows.size());
+        }
+
         auto row = std::make_shared<ListRow>(mTheme, p->name, formatOf(p->filePath), selected, false,
-                                             [this, nodeId, id = p->id] {
+                                             [this, nodeId, id = p->id, selected, loading] {
+                                                 if (loading || selected)
+                                                 {
+                                                     return;
+                                                 }
+
+                                                 mPluginHostOpenEditorAfterLoadNode.clear();
                                                  mSession.Commands().SetNodeResource(nodeId, "plugin", id, 0);
                                                  NoteChainEdit();
                                                  Mark(kPage);
                                              });
-        const bool fav = favourites.count(p->id) > 0;
+
+        if (!p->filePath.empty())
+        {
+            row->Note(p->filePath);
+        }
+
+        row->onDoubleClick = [this, nodeId, id = p->id, selected, loading] {
+            if (loading)
+            {
+                mPluginHostOpenEditorAfterLoadNode = nodeId;
+                return;
+            }
+
+            if (selected)
+            {
+                mSession.Commands().SetNodeConfig(nodeId, "showPluginEditor", "1");
+                return;
+            }
+
+            mPluginHostOpenEditorAfterLoadNode = nodeId;
+            mSession.Commands().SetNodeResource(nodeId, "plugin", id, 0);
+            NoteChainEdit();
+            Mark(kPage);
+        };
+
         auto star = std::make_shared<IconButton>(mTheme, mIcons, "star");
         star->Size(26, 26).IconSize(13).Ink(fav ? mTheme.Accent() : mTheme.TextMuted());
         star->onClick = [this, id = p->id, favourites] {
@@ -730,27 +822,30 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
                             mSession.Commands().ForgetLibraryResource("plugin", id);
                         });
         };
-        rows.push_back(
-            withPath(Row({row, HGap(4), FixedWidth(26, star), HGap(2), FixedWidth(26, remove)}), p->filePath));
+        rows.push_back(FixedHeight(
+            kRowHeight, Row({row, HGap(4), Middle(FixedWidth(26, star)), HGap(2), Middle(FixedWidth(26, remove))})));
     }
 
     if (rows.empty())
     {
-        auto none = std::make_shared<Text>(
-            mTheme, "No plugins found. Soundshed Guitar scans for them; or Browse... for one.", 11.5f);
+        const std::string emptyText =
+            mPluginHostFavouritesOnly
+                ? "No favourite plugins yet. Click the star on a plugin to favourite it."
+                : "No plugins found. Soundshed Guitar scans for them; or Browse... for one.";
+        auto none = std::make_shared<Text>(mTheme, emptyText, 11.5f);
         none->Colour(mTheme.TextMuted());
-        rows.push_back(FixedHeight(30, none));
+        rows.push_back(FixedHeight(30, Pad(8, 0, 8, 0, none)));
     }
 
-    std::vector<Ptr> column{FixedHeight(28, top), VGap(8)};
+    std::vector<Ptr> column{FixedHeight(28, top), VGap(8), FixedHeight(26, filterBar), VGap(6)};
 
     // Why the plugin did not load, over the list (.plugin-host-load-error), while it is still
     // the one picked.
-    if (const auto failure = PluginLoadFailureText(node); !failure.empty())
+    if (!loadFailure.empty())
     {
         auto title = std::make_shared<Text>(mTheme, "Plugin Load Error", 11.0f, Weight::SemiBold);
         title->Colour(el::rgba(255, 170, 160, 255));
-        auto detail = std::make_shared<Text>(mTheme, failure, 10.5f);
+        auto detail = std::make_shared<Text>(mTheme, loadFailure, 10.5f);
         detail->Colour(mTheme.TextSecondary());
         column.push_back(FixedHeight(
             kPluginErrorHeight, Over(Pad(10, 6, 10, 6, Col({FixedHeight(16, title), FixedHeight(16, detail)})),
@@ -758,7 +853,34 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         column.push_back(VGap(8));
     }
 
-    column.push_back(FixedHeight(168, VScroll(Col(rows))));
+    constexpr float kListBoxHeight = 210.0f;
+    const bool hadScroll = !mPluginHostScroll.expired();
+    const std::size_t rowCount = rows.size();
+    auto listContent = Pad(0, 0, 14, 0, Col(std::move(rows)));
+    auto listScroll = KeptVScroll(std::move(listContent), mPluginHostScroll);
+
+    // On first open of a node, scroll the currently selected plugin into view if it lies below
+    // the initial viewport.
+    if (!hadScroll && selectedRowIndex > 0)
+    {
+        const float totalHeight = static_cast<float>(rowCount) * kRowHeight;
+        const float viewportHeight = kListBoxHeight - 8.0f;
+        const float travel = totalHeight - viewportHeight;
+
+        if (travel > 1.0f)
+        {
+            const float targetTop = std::max(0.0f, (static_cast<float>(selectedRowIndex) + 0.5f) * kRowHeight -
+                                                       viewportHeight * 0.5f);
+            if (auto port = mPluginHostScroll.lock())
+            {
+                port->valign(std::clamp(static_cast<double>(targetTop / travel), 0.0, 1.0));
+            }
+        }
+    }
+
+    auto listSurface = Over(Pad(4, 4, 4, 4, std::move(listScroll)),
+                            el::share(Surface(mTheme.Surface(), mTheme.Border(), 6.0f)));
+    column.push_back(FixedHeight(kListBoxHeight, std::move(listSurface)));
     return Col(std::move(column));
 }
 
