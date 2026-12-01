@@ -243,11 +243,11 @@ void TestSmartMetronomeSpeedScaling()
 void TestFeatureFlagDefaults()
 {
     uiclient::ClientState state;
-    Check(!uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
-          "PracticeStems should default to disabled (experimental)");
-    state.appSettings[uiclient::FeatureSettingKey(uiclient::Feature::PracticeStems)] = true;
     Check(uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
-          "PracticeStems should enable when setting is true");
+          "PracticeStems should default to enabled (core feature)");
+    state.appSettings[uiclient::FeatureSettingKey(uiclient::Feature::PracticeStems)] = false;
+    Check(!uiclient::IsFeatureEnabled(state, uiclient::Feature::PracticeStems),
+          "PracticeStems should disable when setting is false");
 }
 } // namespace
 

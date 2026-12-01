@@ -1,7 +1,7 @@
 /**
- * Practice Tool — Experimental Stem Separation (6-stem mixer) & Smart Metronome UI.
+ * Practice Tool — Stem Separation (6-stem mixer) & Smart Metronome UI.
  *
- * Gated behind `Features.PracticeStems` (Settings -> Features -> Power Features).
+ * Toggleable via `Features.PracticeStems` (Settings -> Features -> Core Features, enabled by default).
  * Displays stems in guitarist-friendly order (Guitar, Drums, Bass, Vocals, Piano, Other)
  * and syncs the app metronome + tempo-aware effects to the track's detected beat grid.
  */

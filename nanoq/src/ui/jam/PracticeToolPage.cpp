@@ -1119,7 +1119,7 @@ Ptr Shell::BuildPracticeTool(float width)
         syncBtn->onClick = [this, enabled = sm.enabled] {
             mSession.Commands().SetPracticeToolSmartMetronome({{"enabled", !enabled}});
         };
-        body.push_back(FixedHeight(28, Row({Middle(Heading(mTheme, "Smart Metronome (Experimental)")), Stretch(), syncBtn})));
+        body.push_back(FixedHeight(28, Row({Middle(Heading(mTheme, "Smart Metronome")), Stretch(), syncBtn})));
         body.push_back(VGap(6));
 
         std::string readout = "Load a backing track to detect BPM & time signature";
@@ -1203,7 +1203,7 @@ Ptr Shell::BuildPracticeTool(float width)
         const bool busy = st.status == "downloading" || st.status == "separating";
         const bool ready = st.status == "ready";
 
-        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Mixer (Experimental)")), Stretch()};
+        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Mixer")), Stretch()};
         if (busy)
         {
             auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);

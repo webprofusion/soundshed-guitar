@@ -284,7 +284,7 @@
   cursor: default;
 }
 
-/* ── Stems & Beat Tab (Experimental) ────────────────────────────────────── */
+/* ── Stems & Beat Tab ───────────────────────────────────────────────────── */
 
 .practice-tool-stems-section {
   display: flex;
@@ -330,18 +330,6 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
-}
-
-.practice-tool-experimental-badge {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
-  color: var(--color-primary);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
 }
 
 .practice-tool-smart-metronome {

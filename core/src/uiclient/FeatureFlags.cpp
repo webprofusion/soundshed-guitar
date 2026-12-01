@@ -14,6 +14,7 @@ const std::vector<Feature>& AllFeatures()
                                              Feature::ToneBuilder,
                                              Feature::Jam,
                                              Feature::PracticeTool,
+                                             Feature::PracticeStems,
                                              Feature::ExperimentalEffects,
                                              Feature::PickupMatch,
                                              Feature::CustomEffects,
@@ -25,8 +26,7 @@ const std::vector<Feature>& AllFeatures()
                                              Feature::FactoryPresetArchives,
                                              Feature::DebugStateCapture,
                                              Feature::EffectsPerformancePads,
-                                             Feature::Looper,
-                                             Feature::PracticeStems};
+                                             Feature::Looper};
     return all;
 }
 
@@ -126,7 +126,7 @@ const char* FeatureDescription(Feature feature)
     case Feature::Looper:
         return "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer.";
     case Feature::PracticeStems:
-        return "Experimental: split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.";
+        return "Split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.";
     }
 
     return "";
@@ -194,6 +194,7 @@ bool FeatureDefault(Feature feature)
     case Feature::ToneSharing:
     case Feature::Jam:
     case Feature::PracticeTool:
+    case Feature::PracticeStems:
     case Feature::MultiRig:
         return true;
     default:

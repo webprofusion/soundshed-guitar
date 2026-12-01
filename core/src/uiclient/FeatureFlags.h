@@ -24,6 +24,7 @@ enum class Feature
     ToneSharing,
     Jam,
     PracticeTool,
+    PracticeStems,
     MultiRig,
     // Power: off unless switched on.
     ToneBuilder,
@@ -37,8 +38,7 @@ enum class Feature
     FactoryPresetArchives,
     DebugStateCapture,
     EffectsPerformancePads,
-    Looper,
-    PracticeStems
+    Looper
 };
 
 /// Every feature, in the web UI's Settings > Features order (featureFlags.ts).
