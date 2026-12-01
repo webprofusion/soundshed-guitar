@@ -25,8 +25,7 @@ class SectionTab final : public Pressable
         Account
     };
 
-    SectionTab(const Theme& theme, std::string label, bool active, Style style, std::string count = {},
-               int depth = 0)
+    SectionTab(const Theme& theme, std::string label, bool active, Style style, std::string count = {}, int depth = 0)
         : mTheme(theme), mLabel(std::move(label)), mActive(active), mStyle(style), mCount(std::move(count)),
           mDepth(depth)
     {

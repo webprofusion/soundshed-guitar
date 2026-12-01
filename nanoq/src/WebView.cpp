@@ -339,15 +339,18 @@ class WebView2Host final : public WebView
                 Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                     [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                         LPWSTR raw = nullptr;
+
                         if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
                         {
                             const std::string msg = Narrow(raw);
                             CoTaskMemFree(raw);
+
                             if (mOptions.onMessage)
                             {
                                 mOptions.onMessage(msg);
                             }
                         }
+
                         return S_OK;
                     })
                     .Get(),
@@ -373,15 +376,18 @@ class WebView2Host final : public WebView
         {
             return;
         }
+
         if (!mLocalAssetDir.empty())
         {
             ComPtr<ICoreWebView2_3> view3;
+
             if (SUCCEEDED(mWebView.As(&view3)))
             {
                 view3->SetVirtualHostNameToFolderMapping(L"nanoq.local", mLocalAssetDir.wstring().c_str(),
                                                          COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
             }
         }
+
         mWebView->NavigateToString(Wide(mHtml).c_str());
     }
 
@@ -404,10 +410,12 @@ class WebView2Host final : public WebView
 bool WebView::IsSupported() noexcept
 {
     LPWSTR version = nullptr;
+
     if (FAILED(GetAvailableCoreWebView2BrowserVersionString(nullptr, &version)) || version == nullptr)
     {
         return false;
     }
+
     CoTaskMemFree(version);
     return true;
 }

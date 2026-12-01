@@ -368,11 +368,8 @@ void TestSession()
     auto webProject = practice::ProjectJson(tool.Projects()[0]);
     webProject["tab"] = {{"title", "Song"}};
     webProject["youtube"] = {{"videoId", "dQw4w9WgXcQ"}, {"title", "Lesson"}};
-    nlohmann::json videoOnly = {{"id", "w2"},
-                                {"name", "Video"},
-                                {"filePath", ""},
-                                {"youtube", {{"videoId", "dQw4w9WgXcQ"}}},
-                                {"savedAt", 1}};
+    nlohmann::json videoOnly = {
+        {"id", "w2"}, {"name", "Video"}, {"filePath", ""}, {"youtube", {{"videoId", "dQw4w9WgXcQ"}}}, {"savedAt", 1}};
     settings[practice::kProjectsSetting] = nlohmann::json::array({webProject, videoOnly});
     h.client.MutableState().appSettings = settings;
     Expect(tool.Projects().size() == 2, "a video-only project lists");
@@ -387,8 +384,7 @@ void TestSession()
         keptBoth = keptBoth || (j.value("id", std::string()) == webId && j.contains("tab") && j.contains("youtube"));
     }
 
-    Expect(saved.size() == 2 && keptBoth,
-           "keeps its tab and video, and the video-only project");
+    Expect(saved.size() == 2 && keptBoth, "keeps its tab and video, and the video-only project");
 
     tool.DeleteProject("w2");
     tool.DeleteProject(tool.Projects()[0].id);

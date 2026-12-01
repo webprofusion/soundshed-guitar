@@ -128,9 +128,9 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
         }
 
         CloseOverlay();
-        mSession.Commands().SetSetting(kLayoutPreferencesSetting,
-                                       RulesWithLayoutChoice(mState.appSettings, mState, *target,
-                                                             std::string(kStandardLayoutId), NowIso()));
+        mSession.Commands().SetSetting(
+            kLayoutPreferencesSetting,
+            RulesWithLayoutChoice(mState.appSettings, mState, *target, std::string(kStandardLayoutId), NowIso()));
     };
 
     // The right half opens the picker. From the standard controls it comes up with a layout
@@ -158,9 +158,8 @@ Ptr Shell::BuildLayoutChooser(const guitarfx::GraphNode& node, bool usingLayout,
             const auto blend = BlendIdOf(*target);
             const auto list = AvailableLayoutEntries(mState.layouts.library, target->type, blend);
             const auto* fallback = DefaultLibraryLayout(mState.layouts.library, target->type, blend);
-            const auto it = std::find_if(list.begin(), list.end(), [&](const auto* e) {
-                return fallback != nullptr && &e->layout == fallback;
-            });
+            const auto it = std::find_if(list.begin(), list.end(),
+                                         [&](const auto* e) { return fallback != nullptr && &e->layout == fallback; });
             draft.layoutId =
                 it != list.end() ? (*it)->layoutId : (list.empty() ? std::string() : list.front()->layoutId);
         }
@@ -217,8 +216,7 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         }
 
         const auto bytes = ImageDataUrlBytes(layout.thumbnailDataUrl);
-        return mRemoteImages.Find("thumb:" + std::to_string(std::hash<std::string>{}(layout.thumbnailDataUrl)),
-                                  &bytes);
+        return mRemoteImages.Find("thumb:" + std::to_string(std::hash<std::string>{}(layout.thumbnailDataUrl)), &bytes);
     };
     const auto describe = [&](LayoutChoice& choice, const LayoutLibraryEntry& entry) {
         choice.Content(EntryName(entry), EntryMeta(entry))
@@ -268,9 +266,9 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
     auto close = std::make_shared<CloseCross>(mTheme);
     close->onClick = [this] { CloseOverlay(); };
     constexpr float kHeaderHeight = 46.0f;
-    auto header = Pad(12, 6, 6, 4,
-                      Row({Middle(Col({FixedHeight(18, title), VGap(2), FixedHeight(16, subtitle)})), Stretch(),
-                           Middle(close)}));
+    auto header =
+        Pad(12, 6, 6, 4,
+            Row({Middle(Col({FixedHeight(18, title), VGap(2), FixedHeight(16, subtitle)})), Stretch(), Middle(close)}));
 
     // ── Tabs (.layout-picker-tabs): Layout, and Rules with how many there are ──
     const auto tab = [this, current, reopen](const std::string& label, bool rulesTab, bool active) {
@@ -343,8 +341,8 @@ void Shell::OpenLayoutPicker(LayoutPickerDraft draft)
         chosen.presetId = targetContext.presetId;
         chosen.presetName = mState.activePreset ? mState.activePreset->name : std::string();
         // The name is read now, from the library as it is: the popover's own list is long gone.
-        const auto name = LayoutDisplayName(mState.layouts.library, targetContext.effectType, targetContext.blendId,
-                                            draft.layoutId);
+        const auto name =
+            LayoutDisplayName(mState.layouts.library, targetContext.effectType, targetContext.blendId, draft.layoutId);
         mSession.Commands().SetSetting(kLayoutPreferencesSetting,
                                        RulesWithLayoutPreference(mState.appSettings, chosen, NowIso()));
         ShowToast("Layout set to " + name, "", false);

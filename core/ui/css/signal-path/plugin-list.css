@@ -12,22 +12,22 @@
   font-size: 11px;
   font-weight: 500;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(120, 138, 172, 0.3);
-  background: rgba(30, 32, 44, 0.55);
-  color: #b4bcd0;
+  border: 1px solid var(--plugin-filter-border, rgba(120, 138, 172, 0.3));
+  background: var(--plugin-filter-bg, rgba(30, 32, 44, 0.55));
+  color: var(--plugin-filter-text, #b4bcd0);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .plugin-host-filter-btn:hover {
-  background: rgba(74, 74, 90, 0.55);
-  color: #e6ebf5;
+  background: var(--plugin-filter-hover-bg, rgba(74, 74, 90, 0.55));
+  color: var(--plugin-filter-hover-text, #e6ebf5);
 }
 
 .plugin-host-filter-btn.is-active {
-  background: rgba(74, 90, 122, 0.55);
+  background: var(--plugin-filter-active-bg, rgba(74, 90, 122, 0.55));
   border-color: var(--color-primary, #5a8adb);
-  color: #ffffff;
+  color: var(--plugin-filter-active-text, #ffffff);
 }
 
 .plugin-host-list {

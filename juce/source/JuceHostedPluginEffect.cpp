@@ -516,7 +516,8 @@ HostedPluginStateSnapshot CaptureHostedPluginStateSnapshot(juce::AudioPluginInst
     }
     catch (const std::exception& ex)
     {
-        AppendHostedPluginTrace("CaptureHostedPluginStateSnapshot getStateInformation threw: " + std::string(ex.what()));
+        AppendHostedPluginTrace("CaptureHostedPluginStateSnapshot getStateInformation threw: " +
+                                std::string(ex.what()));
     }
     catch (...)
     {
@@ -724,7 +725,8 @@ std::string ApplyHostedPluginStateSnapshot(juce::AudioPluginInstance& plugin, co
         }
         catch (const std::exception& ex)
         {
-            AppendHostedPluginTrace("ApplyHostedPluginStateSnapshot setStateInformation threw: " + std::string(ex.what()));
+            AppendHostedPluginTrace("ApplyHostedPluginStateSnapshot setStateInformation threw: " +
+                                    std::string(ex.what()));
         }
         catch (...)
         {
@@ -841,9 +843,10 @@ class HostedPluginEditorWindow final : public juce::DocumentWindow
         setContentOwned(editor, true);
         const int rawWidth = getWidth() > 0 ? getWidth() : 360;
         const int rawHeight = getHeight() > 0 ? getHeight() : 220;
-        const auto displayArea = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()
-                                     ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
-                                     : juce::Rectangle<int>{0, 0, 1920, 1080};
+        const auto displayArea =
+            juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()
+                ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
+                : juce::Rectangle<int>{0, 0, 1920, 1080};
         const int clampedWidth = std::min(rawWidth, std::max(360, displayArea.getWidth() - 40));
         const int clampedHeight = std::min(rawHeight, std::max(220, displayArea.getHeight() - 40));
         centreWithSize(clampedWidth, clampedHeight);
@@ -2436,6 +2439,7 @@ void JuceHostedPluginEffect::OpenPluginEditor()
                     }
                 }
             }
+
 #endif
 
             auto* editor =

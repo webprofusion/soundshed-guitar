@@ -949,8 +949,7 @@ Ptr Shell::BuildEffectPage()
     // never under the usual cell.
     const auto cellFor = [this](const std::string& name) {
         const auto& label = mTheme.Controls().label;
-        return std::max(kCellWidth,
-                        std::ceil(MeasureControlText(name, label, metrics::Readable(label.size))) + 4.0f);
+        return std::max(kCellWidth, std::ceil(MeasureControlText(name, label, metrics::Readable(label.size))) + 4.0f);
     };
 
     // A control's cell, its width and the cell, named `shown`: a list's chip, a switch, an A-B
@@ -1640,8 +1639,7 @@ Ptr Shell::BuildEffectPage()
             }
 
             rows.push_back(std::make_shared<el::element>());
-            return Over(Pad(kAbPadX, kAbPadTop, kAbPadX, kAbPadBottom, Col(rows)),
-                        std::make_shared<InsetBox>(mTheme));
+            return Over(Pad(kAbPadX, kAbPadTop, kAbPadX, kAbPadBottom, Col(rows)), std::make_shared<InsetBox>(mTheme));
         };
 
         // Between the cards (.ir-ab-centre): Blend, L/R Split and Mics one over another, 12 px

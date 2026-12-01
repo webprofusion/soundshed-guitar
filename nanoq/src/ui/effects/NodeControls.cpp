@@ -552,7 +552,8 @@ std::string Shell::PluginLoadFailureText(const guitarfx::GraphNode& node) const
 
 float Shell::PluginHostHeight(const guitarfx::GraphNode& node) const
 {
-    return 28.0f + 8.0f + 26.0f + 6.0f + 210.0f + (PluginLoadFailureText(node).empty() ? 0.0f : kPluginErrorHeight + 8.0f);
+    return 28.0f + 8.0f + 26.0f + 6.0f + 210.0f +
+           (PluginLoadFailureText(node).empty() ? 0.0f : kPluginErrorHeight + 8.0f);
 }
 
 Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
@@ -606,8 +607,9 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         }
     }
 
-    std::stable_sort(plugins.begin(), plugins.end(),
-                     [](const LibraryResource* a, const LibraryResource* b) { return Lower(a->name) < Lower(b->name); });
+    std::stable_sort(plugins.begin(), plugins.end(), [](const LibraryResource* a, const LibraryResource* b) {
+        return Lower(a->name) < Lower(b->name);
+    });
 
     // What is loaded, and the two actions.
     std::string current = "No plugin loaded";
@@ -828,10 +830,9 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 
     if (rows.empty())
     {
-        const std::string emptyText =
-            mPluginHostFavouritesOnly
-                ? "No favourite plugins yet. Click the star on a plugin to favourite it."
-                : "No plugins found. Soundshed Guitar scans for them; or Browse... for one.";
+        const std::string emptyText = mPluginHostFavouritesOnly
+                                          ? "No favourite plugins yet. Click the star on a plugin to favourite it."
+                                          : "No plugins found. Soundshed Guitar scans for them; or Browse... for one.";
         auto none = std::make_shared<Text>(mTheme, emptyText, 11.5f);
         none->Colour(mTheme.TextMuted());
         rows.push_back(FixedHeight(30, Pad(8, 0, 8, 0, none)));
@@ -869,8 +870,9 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
 
         if (travel > 1.0f)
         {
-            const float targetTop = std::max(0.0f, (static_cast<float>(selectedRowIndex) + 0.5f) * kRowHeight -
-                                                       viewportHeight * 0.5f);
+            const float targetTop =
+                std::max(0.0f, (static_cast<float>(selectedRowIndex) + 0.5f) * kRowHeight - viewportHeight * 0.5f);
+
             if (auto port = mPluginHostScroll.lock())
             {
                 port->valign(std::clamp(static_cast<double>(targetTop / travel), 0.0, 1.0));
@@ -878,8 +880,8 @@ Ptr Shell::BuildPluginHost(const guitarfx::GraphNode& node)
         }
     }
 
-    auto listSurface = Over(Pad(4, 4, 4, 4, std::move(listScroll)),
-                            el::share(Surface(mTheme.Surface(), mTheme.Border(), 6.0f)));
+    auto listSurface =
+        Over(Pad(4, 4, 4, 4, std::move(listScroll)), el::share(Surface(mTheme.Surface(), mTheme.Border(), 6.0f)));
     column.push_back(FixedHeight(kListBoxHeight, std::move(listSurface)));
     return Col(std::move(column));
 }

@@ -4,6 +4,8 @@ import { FEATURE_FLAGS_CHANGED_EVENT } from "../ts/featureFlags.js";
 import { createDefaultPracticeToolEq } from "../ts/practiceTool/eq.js";
 import {
   applyPracticeToolStemsState,
+  createDefaultPracticeToolSmartMetronome,
+  createDefaultPracticeToolStems,
 } from "../ts/practiceTool/stems.js";
 import {
   bindPracticeToolWorkspace,
@@ -89,6 +91,8 @@ beforeEach(() => {
     gain: 1,
     balance: 0,
     eq: createDefaultPracticeToolEq(),
+    stems: createDefaultPracticeToolStems(),
+    smartMetronome: createDefaultPracticeToolSmartMetronome(),
   };
   setActivePracticeToolSubTab("loops");
   renderPracticeToolLinksBadge(0);

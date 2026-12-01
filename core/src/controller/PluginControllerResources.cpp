@@ -1845,9 +1845,9 @@ bool PluginController::KeepActiveResourcePreview()
         }
 
         std::string error;
-        const auto imported = ImportResourceFile(std::move(resource), keepAs.value("provider", "remote"),
-                                                 keepAs.value("subfolder", ""), keepAs.value("fileName", ""), bytes,
-                                                 error);
+        const auto imported =
+            ImportResourceFile(std::move(resource), keepAs.value("provider", "remote"), keepAs.value("subfolder", ""),
+                               keepAs.value("fileName", ""), bytes, error);
 
         if (!imported)
         {

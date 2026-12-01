@@ -8,7 +8,8 @@
  * only runs while an editor is open, so a plugin automated for an hour with its editor closed must
  * not be holding an hour of events by then. A change therefore replaces any the message thread has
  * not taken yet for the same thing: the same parameter on a node with the same id, the bypass of a
- * node with the same id, or the bypass of the same effect type. That is all the working copy needs, since it keeps only the last value.
+ * node with the same id, or the bypass of the same effect type. That is all the working copy needs, since it keeps only
+ * the last value.
  *
  * Realtime rules. Post never allocates, frees or blocks: the cells are part of the queue, and what
  * a change names is held through shared pointers that Post only copies. Take moves them out, so

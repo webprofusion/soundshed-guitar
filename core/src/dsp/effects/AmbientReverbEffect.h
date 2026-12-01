@@ -147,7 +147,8 @@ class AmbientReverbEffect : public EffectProcessor
 
             mToneCoeff = FlushNearZero(mToneCoeff + (mToneCoeffTarget - mToneCoeff) * mSmoothCoeff);
             mMixSmoothed = FlushNearZero(mMixSmoothed + (static_cast<float>(mMix) - mMixSmoothed) * mSmoothCoeff);
-            mWidthSmoothed = FlushNearZero(mWidthSmoothed + (static_cast<float>(mWidth) - mWidthSmoothed) * mSmoothCoeff);
+            mWidthSmoothed =
+                FlushNearZero(mWidthSmoothed + (static_cast<float>(mWidth) - mWidthSmoothed) * mSmoothCoeff);
             mOutputGainSmoothed =
                 FlushNearZero(mOutputGainSmoothed + (mOutputGainTarget - mOutputGainSmoothed) * mSmoothCoeff);
             mFreezeSmoothed =

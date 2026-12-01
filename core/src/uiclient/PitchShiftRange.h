@@ -36,5 +36,5 @@ struct SemitoneRange
 /// semitone setting stays inside them, on a whole semitone while snapped (halves rounded away
 /// from zero, as the engine's std::round). Empty when nothing else moves.
 [[nodiscard]] std::map<std::string, double> ReconcilePitchShiftParams(const std::map<std::string, double>& params,
-                                                                     const std::string& changedKey);
+                                                                      const std::string& changedKey);
 } // namespace guitarfx::uiclient

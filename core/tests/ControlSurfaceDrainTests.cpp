@@ -328,11 +328,12 @@ bool Run(const fs::path& sandbox)
     passed = Check(controller.GetSetlistBankNumber() == 1, "OnIdle still drains them") && passed;
 
     // MIDI Next / Previous preset stepping (with wrap-around and folder scope).
-    Send(controller, {{"type", "savePresetFolders"},
-                      {"folders", nlohmann::json::array({{{"id", "test-folder"},
-                                                          {"name", "Test"},
-                                                          {"presetIds", nlohmann::json::array({kPresetA, kPresetB})}}})},
-                      {"activeFolderId", "test-folder"}});
+    Send(controller,
+         {{"type", "savePresetFolders"},
+          {"folders", nlohmann::json::array({{{"id", "test-folder"},
+                                              {"name", "Test"},
+                                              {"presetIds", nlohmann::json::array({kPresetA, kPresetB})}}})},
+          {"activeFolderId", "test-folder"}});
     PressFootswitch(controller, kNextPresetCc);
     host.Pump();
     passed = Check(ActivePresetId(controller) == kPresetA, "MIDI next preset: parked") && passed;

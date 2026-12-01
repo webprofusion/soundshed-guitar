@@ -221,7 +221,8 @@ bool TryParseMachO(std::span<const std::uint8_t> bytes, std::vector<BinaryArch>&
         const std::uint32_t sliceCount = ReadBe32(bytes, 4);
         const std::size_t entrySize = (magicBe == 0xCAFEBABFu) ? 32u : 20u;
 
-        // Guard against Java .class files (which also start with 0xCAFEBABE, where bytes 4..7 are minor/major version >= 45).
+        // Guard against Java .class files (which also start with 0xCAFEBABE, where bytes 4..7 are minor/major version
+        // >= 45).
         if (sliceCount == 0 || sliceCount > 32)
         {
             return false;
@@ -290,8 +291,7 @@ std::vector<std::filesystem::path> CollectBundleBinaryCandidates(const std::file
             }
 
             const std::string folder = ToLowerAscii(util::PathToUtf8(it->path().filename()));
-            const bool isBinaryFolder =
-                folder == "macos" || folder.ends_with("-win") || folder.ends_with("-linux");
+            const bool isBinaryFolder = folder == "macos" || folder.ends_with("-win") || folder.ends_with("-linux");
 
             if (!isBinaryFolder)
             {

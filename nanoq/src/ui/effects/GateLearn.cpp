@@ -133,8 +133,8 @@ class GateLearnMeter final : public el::element, public Drawn
             if (mLevel)
             {
                 cnv.fill_style(el::rgba(240, 240, 248, 128));
-                cnv.add_round_rect(el::rect{b.left - 2.0f, b.top + 3.0f, std::max(b.left, at(*mLevel)), b.bottom - 3.0f},
-                                   2.0f);
+                cnv.add_round_rect(
+                    el::rect{b.left - 2.0f, b.top + 3.0f, std::max(b.left, at(*mLevel)), b.bottom - 3.0f}, 2.0f);
                 cnv.fill();
             }
 
@@ -397,8 +397,8 @@ Ptr Shell::BuildGateLearn(GateLearnTarget target)
 
     if (!multiband)
     {
-        return Col({FixedHeight(kMeterHeight, meter), VGap(kGap), FixedHeight(kScaleHeight, Row({low, Stretch(), high})),
-                    VGap(kGap), controls});
+        return Col({FixedHeight(kMeterHeight, meter), VGap(kGap),
+                    FixedHeight(kScaleHeight, Row({low, Stretch(), high})), VGap(kGap), controls});
     }
 
     // One labelled meter per band (.gate-learn-band), the scale under the meters alone.

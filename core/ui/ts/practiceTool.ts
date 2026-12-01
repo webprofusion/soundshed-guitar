@@ -62,6 +62,8 @@ import {
   applyPracticeToolSmartMetronomeState,
   applyPracticeToolStemsState,
   bindPracticeToolStemsActions,
+  createDefaultPracticeToolSmartMetronome,
+  createDefaultPracticeToolStems,
   initializePracticeToolStems,
   renderPracticeToolStems,
   renderPracticeToolStemWaveforms,
@@ -172,6 +174,8 @@ function ensurePracticeToolState(): PracticeToolState {
       gain: 1,
       balance: 0,
       eq: createDefaultPracticeToolEq(),
+      stems: createDefaultPracticeToolStems(),
+      smartMetronome: createDefaultPracticeToolSmartMetronome(),
     };
   }
   return uiState.practiceTool;

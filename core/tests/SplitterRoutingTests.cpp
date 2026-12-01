@@ -709,6 +709,7 @@ void TestEdgeCasesAndNonFinite()
         fx.Route(poisonL.data(), poisonR.data(), 2, 64);
 
         bool finitePoison = true;
+
         for (int b = 0; b < 2; ++b)
         {
             for (int i = 0; i < 64; ++i)
@@ -719,11 +720,13 @@ void TestEdgeCasesAndNonFinite()
                 }
             }
         }
+
         Check(finitePoison, "mode " + std::to_string(static_cast<int>(mode)) + ": NaN/Inf scrubbed from routed ports");
 
         std::vector<float> clean(64, 0.25f);
         fx.Route(clean.data(), clean.data(), 2, 64);
         bool finiteClean = true;
+
         for (int b = 0; b < 2; ++b)
         {
             for (int i = 0; i < 64; ++i)
@@ -734,6 +737,7 @@ void TestEdgeCasesAndNonFinite()
                 }
             }
         }
+
         Check(finiteClean, "mode " + std::to_string(static_cast<int>(mode)) + ": recovers cleanly after NaN/Inf");
     }
 }

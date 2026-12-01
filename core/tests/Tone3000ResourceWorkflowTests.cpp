@@ -697,8 +697,8 @@ std::optional<nlohmann::json> SavedSlot(const std::string& state)
 
             if (found && *found != node["resources"][0])
             {
-                std::cerr << "  Scenes disagree on the slot: " << found->dump() << " vs "
-                          << node["resources"][0].dump() << "\n";
+                std::cerr << "  Scenes disagree on the slot: " << found->dump() << " vs " << node["resources"][0].dump()
+                          << "\n";
                 return std::nullopt;
             }
 
@@ -801,26 +801,23 @@ bool TestClosingTheEditorKeepsThePreview()
     }
 
     const Bytes model = BytesOf(std::string(2048, 'k') + "kept model");
-    controller.HandleUIMessage(nlohmann::json{{"type", "previewRemoteResource"},
-                                              {"resourceType", "nam"},
-                                              {"tempResourceId", "preview:tone3000:7:42"},
-                                              {"nodeId", "node"},
-                                              {"resourceIndex", 0},
-                                              {"isZip", false},
-                                              {"data", guitarfx::util::EncodeBase64(model)},
-                                              {"keepAs",
-                                               {{"provider", "tone3000"},
-                                                {"resourceType", "nam"},
-                                                {"resourceId", "tone3000:42"},
-                                                {"name", "Test Tone - Kept"},
-                                                {"category", "amp"},
-                                                {"subfolder", "amp/Test Tone"},
-                                                {"fileName", "Kept.nam"},
-                                                {"metadata",
-                                                 {{"provider", "tone3000"},
-                                                  {"providerKey", "42"},
-                                                  {"toneId", "7"},
-                                                  {"modelId", "42"}}}}}}
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "previewRemoteResource"},
+        {"resourceType", "nam"},
+        {"tempResourceId", "preview:tone3000:7:42"},
+        {"nodeId", "node"},
+        {"resourceIndex", 0},
+        {"isZip", false},
+        {"data", guitarfx::util::EncodeBase64(model)},
+        {"keepAs",
+         {{"provider", "tone3000"},
+          {"resourceType", "nam"},
+          {"resourceId", "tone3000:42"},
+          {"name", "Test Tone - Kept"},
+          {"category", "amp"},
+          {"subfolder", "amp/Test Tone"},
+          {"fileName", "Kept.nam"},
+          {"metadata", {{"provider", "tone3000"}, {"providerKey", "42"}, {"toneId", "7"}, {"modelId", "42"}}}}}}
                                    .dump());
 
     const auto tempFile = SlotPlays(controller, model);
@@ -959,8 +956,8 @@ bool TestSourceSurvivesWhileTheModelIsMissing()
     ImportTone3000Model(controller, "tone3000:77", "Gone Tone - Model (renamed)", "8", "77", BytesOf("back again"));
     const auto resaved = SavedSlot(controller.SerializeState());
 
-    return resaved && resaved->value("source", nlohmann::json::object()).value("name", "") ==
-                          "Gone Tone - Model (renamed)";
+    return resaved &&
+           resaved->value("source", nlohmann::json::object()).value("name", "") == "Gone Tone - Model (renamed)";
 }
 
 bool TestLibraryResolvesALostIdBySource()

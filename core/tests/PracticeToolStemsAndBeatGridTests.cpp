@@ -40,10 +40,12 @@ std::vector<float> MakeDrumTrack(double sampleRate, double durationSec, double b
     for (int beat = 0;; ++beat)
     {
         const double t = offsetSec + static_cast<double>(beat) * beatSec;
+
         if (t >= durationSec - 0.05)
         {
             break;
         }
+
         const std::size_t start = static_cast<std::size_t>(std::llround(t * sampleRate));
         const bool isDownbeat = (beat % beatsPerBar) == 0;
         const std::size_t len = static_cast<std::size_t>(sampleRate * (isDownbeat ? 0.08 : 0.035));
@@ -67,16 +69,20 @@ class StubHost final : public IPluginHost
     explicit StubHost(std::filesystem::path dataRoot) : mDataRoot(std::move(dataRoot))
     {
     }
+
     void SendMessageToUI(const std::string&) override
     {
     }
+
     void BrowseFileAsync(BrowseFileType, const std::string&, std::function<void(const BrowseFileResult&)>) override
     {
     }
+
     void SaveFileAsync(BrowseFileType, const std::string&, const std::string&,
                        std::function<void(const BrowseFileResult&)>) override
     {
     }
+
     void RunOnMainThread(std::function<void()> fn) override
     {
         if (fn)
@@ -84,18 +90,22 @@ class StubHost final : public IPluginHost
             fn();
         }
     }
+
     [[nodiscard]] std::filesystem::path GetUserDataPath() const override
     {
         return mDataRoot;
     }
+
     [[nodiscard]] std::filesystem::path GetBundledAssetsPath() const override
     {
         return mDataRoot;
     }
+
     [[nodiscard]] double GetSampleRate() const override
     {
         return 48000.0;
     }
+
     [[nodiscard]] int GetBlockSize() const override
     {
         return 64;
@@ -141,6 +151,7 @@ void TestStemSeparatorMetadataAndCache()
     SeparatedStems stems;
     stems.sampleRate = 44100.0;
     stems.totalFrames = 256;
+
     for (int i = 0; i < kStemCount; ++i)
     {
         stems.stems[static_cast<std::size_t>(i)].left.assign(256, 0.1f * static_cast<float>(i + 1));
@@ -152,10 +163,8 @@ void TestStemSeparatorMetadataAndCache()
     Check(StemSeparator::SaveCachedStems(tmpDir, hash, stems), "SaveCachedStems should succeed");
     Check(StemSeparator::HasCachedStems(tmpDir, hash), "HasCachedStems should be true after save");
     const auto cacheDir = StemSeparator::TrackCacheDir(tmpDir, hash);
-    Check(std::filesystem::is_regular_file(cacheDir / "guitar.qoa"),
-          "SaveCachedStems should write .qoa files");
-    Check(!std::filesystem::exists(cacheDir / "guitar.wav"),
-          "SaveCachedStems should not write .wav files");
+    Check(std::filesystem::is_regular_file(cacheDir / "guitar.qoa"), "SaveCachedStems should write .qoa files");
+    Check(!std::filesystem::exists(cacheDir / "guitar.wav"), "SaveCachedStems should not write .wav files");
 
     SeparatedStems loaded;
     std::string err;
@@ -166,11 +175,13 @@ void TestStemSeparatorMetadataAndCache()
     // Multi-frame QOA round-trip: verify exact length, fidelity, and ~5x size reduction vs 16-bit WAV.
     constexpr std::size_t kTestFrames = 12000;
     std::vector<float> sineL(kTestFrames), sineR(kTestFrames);
+
     for (std::size_t n = 0; n < kTestFrames; ++n)
     {
         sineL[n] = 0.6f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(n) / 44100.0f);
         sineR[n] = 0.4f * std::sin(2.0f * 3.14159265f * 660.0f * static_cast<float>(n) / 44100.0f);
     }
+
     const auto qoaBytes = util::EncodeStereoQoa(sineL, sineR, 44100);
     const auto wavBytes = util::EncodeStereo16BitWav(sineL, sineR, 44100);
     Check(!qoaBytes.empty(), "EncodeStereoQoa produces bytes");
@@ -178,6 +189,7 @@ void TestStemSeparatorMetadataAndCache()
 
     const auto decodedQoa = util::DecodeQoa(qoaBytes);
     Check(decodedQoa.has_value(), "DecodeQoa succeeds");
+
     if (decodedQoa)
     {
         Check(decodedQoa->sampleRate == 44100 && decodedQoa->channels == 2, "QOA header metadata matches");
@@ -185,11 +197,13 @@ void TestStemSeparatorMetadataAndCache()
                   decodedQoa->channelSamples[1].size() == kTestFrames,
               "QOA decode is sample-exact");
         float maxErr = 0.0f;
+
         for (std::size_t n = 0; n < kTestFrames; ++n)
         {
             maxErr = std::max(maxErr, std::abs(decodedQoa->channelSamples[0][n] - sineL[n]));
             maxErr = std::max(maxErr, std::abs(decodedQoa->channelSamples[1][n] - sineR[n]));
         }
+
         Check(maxErr < 0.02f, "QOA round-trip fidelity within 0.02");
     }
 

@@ -193,13 +193,16 @@ class SplitterEffect : public EffectProcessor
             else
             {
                 const auto step = static_cast<float>(rampPerSample);
+
                 for (int branch = 0; branch < count; ++branch)
                 {
                     float power = mPowers[static_cast<std::size_t>(branch)];
+
                     if (power < 1.0f)
                     {
                         float* outL = mPorts[static_cast<std::size_t>(branch)].left.data();
                         float* outR = mPorts[static_cast<std::size_t>(branch)].right.data();
+
                         for (int i = 0; i < numSamples; ++i)
                         {
                             power = std::min(1.0f, power + step);
@@ -207,6 +210,7 @@ class SplitterEffect : public EffectProcessor
                             outL[i] *= gain;
                             outR[i] *= gain;
                         }
+
                         mPowers[static_cast<std::size_t>(branch)] = power;
                     }
                 }

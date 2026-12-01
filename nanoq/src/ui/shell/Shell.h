@@ -145,9 +145,9 @@ struct SectionNav
 
 class WebViewSlot;     // JamPage.cpp
 class PracticeTabSlot; // PracticeToolPage.cpp
-class ScaleNeck;      // ScaleGuideDraw.h
-class ChordWheelView; // ScaleGuideDraw.h
-class TonePill;       // ScaleGuideDraw.h
+class ScaleNeck;       // ScaleGuideDraw.h
+class ChordWheelView;  // ScaleGuideDraw.h
+class TonePill;        // ScaleGuideDraw.h
 class RunTabView;
 class ProgressionTabView;
 class NodeCard;               // NodeCard.h
@@ -1607,7 +1607,7 @@ class Shell
     std::shared_ptr<el::basic_input_box> mRiffSearchBox;
     Ptr mRiffSearchField;
     std::string mRiffQuery;
-    int mRiffFilter = 0; // 0 = All, 1 = Favourites, 2 = Unused
+    int mRiffFilter = 0;             // 0 = All, 1 = Favourites, 2 = Unused
     bool mRiffImportWaiting = false; // Import Audio asked for a file: New Riff opens on its take
     int mRiffImportSerial = 0;
     guitarfx::uiclient::Subscription mImportWatch; // a preset archive import, until it answers

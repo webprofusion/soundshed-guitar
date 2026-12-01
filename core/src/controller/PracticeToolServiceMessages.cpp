@@ -173,25 +173,33 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
     registry.Register("setPracticeToolStem", [this](const nlohmann::json& payload) {
         const std::string stemKey = payload.value("stem", "");
         const int idx = StemIndexFromKey(stemKey);
+
         if (idx < 0)
         {
             return;
         }
+
         std::optional<float> gain;
+
         if (payload.contains("gain") && payload["gain"].is_number())
         {
             gain = static_cast<float>(payload["gain"].get<double>());
         }
+
         std::optional<bool> muted;
+
         if (payload.contains("muted") && payload["muted"].is_boolean())
         {
             muted = payload["muted"].get<bool>();
         }
+
         std::optional<bool> solo;
+
         if (payload.contains("solo") && payload["solo"].is_boolean())
         {
             solo = payload["solo"].get<bool>();
         }
+
         SetStemMix(idx, gain, muted, solo);
     });
 
@@ -205,6 +213,7 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
         }
 
         std::optional<double> bpm;
+
         if (payload.contains("bpm") && payload["bpm"].is_number())
         {
             bpm = payload["bpm"].get<double>();
@@ -219,18 +228,21 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
         }
 
         std::optional<int> num;
+
         if (payload.contains("timeSigNum") && payload["timeSigNum"].is_number_integer())
         {
             num = payload["timeSigNum"].get<int>();
         }
 
         std::optional<int> den;
+
         if (payload.contains("timeSigDen") && payload["timeSigDen"].is_number_integer())
         {
             den = payload["timeSigDen"].get<int>();
         }
 
         std::optional<double> offsetSec;
+
         if (payload.contains("offsetSec") && payload["offsetSec"].is_number())
         {
             offsetSec = payload["offsetSec"].get<double>();

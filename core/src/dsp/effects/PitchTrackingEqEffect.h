@@ -189,10 +189,9 @@ class PitchTrackingEqEffect : public EffectProcessor
         if (key == "bandFrequency1" || key == "bandFrequency2" || key == "bandFrequency3")
         {
             const auto band = static_cast<std::size_t>(key.back() - '1');
-            return mEngage > 0.0
-                       ? std::clamp(BandHz(mSmoothed[pitch_eq::kHarmonic1 + band * pitch_eq::kBandStride]),
-                                    pitch_eq::kMinBandHz, mMaxHz)
-                       : 0.0;
+            return mEngage > 0.0 ? std::clamp(BandHz(mSmoothed[pitch_eq::kHarmonic1 + band * pitch_eq::kBandStride]),
+                                              pitch_eq::kMinBandHz, mMaxHz)
+                                 : 0.0;
         }
 
         if (key == "lowPassFrequency")
@@ -224,9 +223,9 @@ class PitchTrackingEqEffect : public EffectProcessor
 
     /// The knobs that glide, by Param index; the enums and Glide itself are read as they are.
     static constexpr std::array<std::size_t, 11> kSmoothedParams = {
-        pitch_eq::kHarmonic1, pitch_eq::kGain1,     pitch_eq::kWidth1, pitch_eq::kHarmonic2,
-        pitch_eq::kGain2,     pitch_eq::kWidth2,    pitch_eq::kHarmonic3, pitch_eq::kGain3,
-        pitch_eq::kWidth3,    pitch_eq::kCutoff,    pitch_eq::kLevel};
+        pitch_eq::kHarmonic1, pitch_eq::kGain1,  pitch_eq::kWidth1,    pitch_eq::kHarmonic2,
+        pitch_eq::kGain2,     pitch_eq::kWidth2, pitch_eq::kHarmonic3, pitch_eq::kGain3,
+        pitch_eq::kWidth3,    pitch_eq::kCutoff, pitch_eq::kLevel};
 
     [[nodiscard]] static double Glide(double current, double target, double coefficient)
     {
@@ -263,11 +262,13 @@ class PitchTrackingEqEffect : public EffectProcessor
     {
         mLowPassOn = mValues[pitch_eq::kLowPass] >= 0.5;
         const double glideMs = mValues[pitch_eq::kGlide];
+
         if (glideMs != mGlideMs)
         {
             mGlideMs = glideMs;
             mPitchGlide = mGlideMs > 0.0 ? SmoothingCoefficient(mGlideMs, pitch_eq::kControlInterval) : 1.0;
         }
+
         mTracker.SetLowestFrequency(pitch_tracker::LowestNoteHz(static_cast<int>(mValues[pitch_eq::kLowestNote])));
     }
 
@@ -296,6 +297,7 @@ class PitchTrackingEqEffect : public EffectProcessor
     [[nodiscard]] BiquadCoefficients DesignLowPass() const
     {
         const double weight = mEngage * mLowPassMix;
+
         if (weight <= 0.0)
         {
             return {};

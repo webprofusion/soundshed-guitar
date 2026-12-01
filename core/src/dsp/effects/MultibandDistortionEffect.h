@@ -516,9 +516,10 @@ class MultibandDistortionEffect : public EffectProcessor
                         if (gains.wet[0].value > 0.0 || (fading && gains.wet[1].value > 0.0))
                         {
                             const double driven = x * gains.in.value;
-                            shaped = multiband_distortion::kCurves[static_cast<std::size_t>(mCharacter[band])]
-                                         .Antialiased(driven, channel.clip[band][0]) *
-                                     gains.wet[0].value;
+                            shaped =
+                                multiband_distortion::kCurves[static_cast<std::size_t>(mCharacter[band])].Antialiased(
+                                    driven, channel.clip[band][0]) *
+                                gains.wet[0].value;
 
                             if (fading && mFade[band] < 1.0)
                             {

@@ -321,8 +321,7 @@ LayoutArchiveBuildResult BuildLayoutArchiveZip(const nlohmann::json& layout,
 
         const std::string fileName = util::PathToUtf8(source.path.filename());
         const std::string entryPath = "images/" + fileName;
-        ok = ok &&
-             mz_zip_writer_add_mem(&zip, entryPath.c_str(), bytes.data(), bytes.size(), MZ_NO_COMPRESSION) != 0;
+        ok = ok && mz_zip_writer_add_mem(&zip, entryPath.c_str(), bytes.data(), bytes.size(), MZ_NO_COMPRESSION) != 0;
 
         std::string category = source.category;
 

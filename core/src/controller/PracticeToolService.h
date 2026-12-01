@@ -164,7 +164,7 @@ class PracticeToolService
     void SetMetronomeSyncCallback(std::function<void(double bpm, int timeSigNum, int timeSigDen)> cb);
     void SetSmartMetronomeEnabled(bool enabled);
     void SetSmartMetronomeParams(std::optional<double> bpm, std::optional<int> timeSigNum,
-                                  std::optional<int> timeSigDen, std::optional<double> offsetSec);
+                                 std::optional<int> timeSigDen, std::optional<double> offsetSec);
     void ReanalyzeBeatGrid();
     /// AUDIO THREAD (lock-free, zero allocations): returns a LoopClickSync that phase-locks
     /// MetronomeService to the backing track's beat grid while Smart Metronome sync is active.

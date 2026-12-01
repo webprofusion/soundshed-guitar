@@ -159,12 +159,14 @@ std::vector<std::filesystem::path> ResourceCandidates()
     std::vector<std::filesystem::path> out;
 
 #if defined(__ANDROID__)
+
     // An APK's assets are not files: the Android app unpacks them into its data folder and names
     // it here before the plugin loads (nanoq/android, NanoQActivity).
     if (const auto root = guitarfx::FileSystem::ReadEnvironmentPath("SOUNDSHED_NANOQ_RESOURCES"); !root.empty())
     {
         out.push_back(root);
     }
+
 #endif
 
     const auto dir = ModuleDirectory();

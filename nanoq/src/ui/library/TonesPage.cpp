@@ -48,7 +48,8 @@ Ptr SectionTitle(const Theme& theme, const std::string& text)
 std::string Shell::TonesPageSignature() const
 {
     const auto section = ResolveTonesSection(mTonesSection);
-    const std::string head = std::to_string(static_cast<int>(section)) + (TonesSectionOn(TonesSection::Community) ? "c" : "") +
+    const std::string head = std::to_string(static_cast<int>(section)) +
+                             (TonesSectionOn(TonesSection::Community) ? "c" : "") +
                              (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + "#";
 
     if (section == TonesSection::Local)
@@ -1113,9 +1114,9 @@ Ptr Shell::BuildTonesPage()
     // between them (they are one Tab stop, as a tab list).
     std::vector<Ptr> tabs;
 
-    for (const auto& [label, which] : {std::pair{"Community Presets", TonesSection::Community},
-                                       std::pair{"Your Presets", TonesSection::Local},
-                                       std::pair{"Tone 3000", TonesSection::Tone3000}})
+    for (const auto& [label, which] :
+         {std::pair{"Community Presets", TonesSection::Community}, std::pair{"Your Presets", TonesSection::Local},
+          std::pair{"Tone 3000", TonesSection::Tone3000}})
     {
         if (!TonesSectionOn(which))
         {
@@ -1162,7 +1163,8 @@ Ptr Shell::BuildTonesPage()
     const float stripHeight = metrics::Hit(28.0f, 40.0f);
     tabs.push_back(Stretch());
     auto strip = Pad(padX, mWide ? 18.0f : 8.0f, padX, mWide ? 10.0f : 6.0f, FixedHeight(stripHeight, Row(tabs)));
-    auto rule = Pad(padX, 0, padX, 0, FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
+    auto rule =
+        Pad(padX, 0, padX, 0, FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
     return Over(Col({strip, rule, content}), std::make_shared<StageBackdrop>(mTheme));
 }
 } // namespace nanoq::ui

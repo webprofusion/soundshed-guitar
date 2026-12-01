@@ -523,6 +523,7 @@ bool MetronomeService::ApplySmartSyncTempo(double bpm, int timeSigNum, int timeS
     const int clampedDen = (timeSigDen == 2 || timeSigDen == 4 || timeSigDen == 8 || timeSigDen == 16) ? timeSigDen : 4;
 
     bool changed = false;
+
     if (std::abs(mBpm.load(std::memory_order_relaxed) - clampedBpm) > 0.01)
     {
         mBpm.store(clampedBpm, std::memory_order_release);

@@ -91,6 +91,7 @@ bool TestLivePluginHostsShareOneSetOfFormats()
         Fail("legacy plugin hosting is enabled, but JUCE's legacy format was not registered");
         return false;
     }
+
 #endif
 
     guitarfx::JuceHostedPluginEffect second;

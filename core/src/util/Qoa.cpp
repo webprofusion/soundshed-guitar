@@ -25,7 +25,7 @@ constexpr int kFrameLen = kSlicesPerFrame * kSliceLen; // 5120 samples per chann
 
 constexpr std::array<int, 17> kQuantTab = {7, 7, 7, 5, 5, 3, 3, 1, 0, 0, 2, 2, 4, 4, 6, 6, 6};
 
-constexpr std::array<int, 16> kScaleFactorTab = {1,   7,   21,  45,  84,  138,  211,  304,
+constexpr std::array<int, 16> kScaleFactorTab = {1,   7,   21,  45,  84,   138,  211,  304,
                                                  421, 562, 731, 928, 1157, 1419, 1715, 2048};
 
 constexpr std::array<int, 16> kReciprocalTab = {65536, 9363, 3121, 1457, 781, 475, 311, 216,
@@ -58,24 +58,29 @@ struct LmsState
     [[nodiscard]] int Predict() const noexcept
     {
         int prediction = 0;
+
         for (int i = 0; i < kLmsLen; ++i)
         {
             prediction += weights[static_cast<std::size_t>(i)] * history[static_cast<std::size_t>(i)];
         }
+
         return prediction >> 13;
     }
 
     void Update(int sample, int residual) noexcept
     {
         const int delta = residual >> 4;
+
         for (int i = 0; i < kLmsLen; ++i)
         {
             weights[static_cast<std::size_t>(i)] += history[static_cast<std::size_t>(i)] < 0 ? -delta : delta;
         }
+
         for (int i = 0; i < kLmsLen - 1; ++i)
         {
             history[static_cast<std::size_t>(i)] = history[static_cast<std::size_t>(i + 1)];
         }
+
         history[kLmsLen - 1] = sample;
     }
 };
@@ -99,6 +104,7 @@ struct LmsState
     {
         return 0;
     }
+
     const float clamped = std::clamp(s, -1.0f, 1.0f);
     return static_cast<std::int16_t>(std::lrintf(clamped * 32767.0f));
 }
@@ -133,6 +139,7 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
     {
         return {};
     }
+
     if (left.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()))
     {
         return {};
@@ -157,16 +164,14 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
 
     for (std::size_t frameStart = 0; frameStart < totalFrames; frameStart += kFrameLen)
     {
-        const int frameSamples =
-            static_cast<int>(std::min<std::size_t>(kFrameLen, totalFrames - frameStart));
+        const int frameSamples = static_cast<int>(std::min<std::size_t>(kFrameLen, totalFrames - frameStart));
         const int numSlices = (frameSamples + kSliceLen - 1) / kSliceLen;
         const std::uint16_t fsize = static_cast<std::uint16_t>(FrameSizeBytes(kChannels, numSlices));
 
         // 8-byte frame header.
-        const std::uint64_t frameHeader = (static_cast<std::uint64_t>(kChannels) << 56) |
-                                          (static_cast<std::uint64_t>(sampleRate & 0xFFFFFF) << 32) |
-                                          (static_cast<std::uint64_t>(frameSamples & 0xFFFF) << 16) |
-                                          static_cast<std::uint64_t>(fsize);
+        const std::uint64_t frameHeader =
+            (static_cast<std::uint64_t>(kChannels) << 56) | (static_cast<std::uint64_t>(sampleRate & 0xFFFFFF) << 32) |
+            (static_cast<std::uint64_t>(frameSamples & 0xFFFF) << 16) | static_cast<std::uint64_t>(fsize);
         WriteU64BE(out, frameHeader);
 
         // Write per-channel LMS state (history then weights, 4 x int16 BE each).
@@ -174,13 +179,17 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
         {
             std::uint64_t historyPack = 0;
             std::uint64_t weightsPack = 0;
+
             for (int i = 0; i < kLmsLen; ++i)
             {
-                historyPack = (historyPack << 16) |
-                              static_cast<std::uint16_t>(lms[static_cast<std::size_t>(c)].history[static_cast<std::size_t>(i)]);
-                weightsPack = (weightsPack << 16) |
-                              static_cast<std::uint16_t>(lms[static_cast<std::size_t>(c)].weights[static_cast<std::size_t>(i)]);
+                historyPack =
+                    (historyPack << 16) |
+                    static_cast<std::uint16_t>(lms[static_cast<std::size_t>(c)].history[static_cast<std::size_t>(i)]);
+                weightsPack =
+                    (weightsPack << 16) |
+                    static_cast<std::uint16_t>(lms[static_cast<std::size_t>(c)].weights[static_cast<std::size_t>(i)]);
             }
+
             WriteU64BE(out, historyPack);
             WriteU64BE(out, weightsPack);
         }
@@ -189,11 +198,13 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
         for (int sliceStart = 0; sliceStart < frameSamples; sliceStart += kSliceLen)
         {
             const int sliceLen = std::min(kSliceLen, frameSamples - sliceStart);
+
             for (int c = 0; c < kChannels; ++c)
             {
                 const auto chIdx = static_cast<std::size_t>(c);
                 const auto& src = *chPtrs[chIdx];
                 std::array<int, kSliceLen> pcm{};
+
                 for (int i = 0; i < sliceLen; ++i)
                 {
                     pcm[static_cast<std::size_t>(i)] =
@@ -206,6 +217,7 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
                 int bestSf = 0;
 
                 const int startSf = prevScalefactor[chIdx];
+
                 for (int sfi = 0; sfi < 16; ++sfi)
                 {
                     const int sf = (sfi + startSf) & 15;
@@ -236,6 +248,7 @@ std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const 
                         const std::int64_t err = static_cast<std::int64_t>(sample) - reconstructed;
                         const std::uint64_t errSq = static_cast<std::uint64_t>(err * err);
                         currentRank += errSq + static_cast<std::uint64_t>(weightsPenalty * weightsPenalty);
+
                         if (currentRank > bestRank)
                         {
                             break;
@@ -269,16 +282,19 @@ bool WriteStereoQoa(const std::filesystem::path& path, const std::vector<float>&
                     int sampleRate)
 {
     const auto bytes = EncodeStereoQoa(left, right, sampleRate);
+
     if (bytes.empty())
     {
         return false;
     }
+
     try
     {
         if (path.has_parent_path())
         {
             std::filesystem::create_directories(path.parent_path());
         }
+
         return WriteFileAtomic(path, bytes);
     }
     catch (...)
@@ -295,11 +311,14 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
     }
 
     const std::uint64_t fileHeader = ReadU64BE(bytes.data());
+
     if (static_cast<std::uint32_t>(fileHeader >> 32) != kQoaMagic)
     {
         return std::nullopt;
     }
+
     const std::size_t totalSamples = static_cast<std::size_t>(fileHeader & 0xFFFFFFFFu);
+
     if (totalSamples == 0)
     {
         return std::nullopt;
@@ -309,6 +328,7 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
     const std::uint64_t firstFrame = ReadU64BE(bytes.data() + 8);
     const int channels = static_cast<int>((firstFrame >> 56) & 0xFFu);
     const int sampleRate = static_cast<int>((firstFrame >> 32) & 0xFFFFFFu);
+
     if (channels <= 0 || channels > kMaxChannels || sampleRate <= 0)
     {
         return std::nullopt;
@@ -318,6 +338,7 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
     out.channels = channels;
     out.sampleRate = sampleRate;
     out.channelSamples.resize(static_cast<std::size_t>(channels));
+
     for (int c = 0; c < channels; ++c)
     {
         out.channelSamples[static_cast<std::size_t>(c)].reserve(totalSamples);
@@ -340,8 +361,10 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
         {
             return std::nullopt;
         }
+
         const int numSlices = (fSamples + kSliceLen - 1) / kSliceLen;
         const std::size_t expectedSize = FrameSizeBytes(channels, numSlices);
+
         if (static_cast<std::size_t>(fSize) != expectedSize || pos + (expectedSize - 8u) > bytes.size())
         {
             return std::nullopt;
@@ -366,6 +389,7 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
         for (int sliceStart = 0; sliceStart < fSamples; sliceStart += kSliceLen)
         {
             const int sliceLen = std::min(kSliceLen, fSamples - sliceStart);
+
             for (int c = 0; c < channels; ++c)
             {
                 const auto chIdx = static_cast<std::size_t>(c);
@@ -374,6 +398,7 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
 
                 const int sf = static_cast<int>((slice >> 60) & 0xFu);
                 auto& dst = out.channelSamples[chIdx];
+
                 for (int i = 0; i < sliceLen; ++i)
                 {
                     const int quantized = static_cast<int>((slice >> static_cast<unsigned>(57 - i * 3)) & 0x7u);
@@ -382,6 +407,7 @@ std::optional<DecodedQoa> DecodeQoa(const std::vector<std::uint8_t>& bytes)
                         kDequantTab[static_cast<std::size_t>(sf)][static_cast<std::size_t>(quantized)];
                     const int reconstructed = ClampS16(predicted + dequantized);
                     lms[chIdx].Update(reconstructed, dequantized);
+
                     if (dst.size() < totalSamples)
                     {
                         dst.push_back(static_cast<float>(reconstructed) * kInv32768);

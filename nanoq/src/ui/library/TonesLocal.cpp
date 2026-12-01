@@ -690,8 +690,7 @@ Ptr Shell::BuildTonesLocal()
         b->onClick = [this, value] {
             if (ActivePresetSourceFilter(mState) != value)
             {
-                mSession.Commands().SetSetting(kPresetSourceFilterSetting,
-                                               std::string(PresetSourceFilterValue(value)));
+                mSession.Commands().SetSetting(kPresetSourceFilterSetting, std::string(PresetSourceFilterValue(value)));
                 Mark(kPage);
             }
         };

@@ -457,8 +457,7 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
                 cnv.fill_round_rect(cap, nodeSkin.face.box.radius);
                 // At 72% chosen or not (.signal-node.bypassed comes after :hover and .selected).
                 const el::color edgeColour = mLook.missing ? category : Mix(tint, capFace, 0.72f);
-                const el::color dashed =
-                    ghost(own ? edgeColour : Theme::Argb(nodeSkin.face.box.borderColour));
+                const el::color dashed = ghost(own ? edgeColour : Theme::Argb(nodeSkin.face.box.borderColour));
                 cnv.stroke_style(dashed);
                 cnv.line_width(1.0f);
                 StrokeDashedRoundRect(cnv, top.inset(0.5f, 0.5f), std::max(0.0f, capRadius - 0.5f), 4.0f, 3.0f);

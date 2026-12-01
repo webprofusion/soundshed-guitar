@@ -203,6 +203,7 @@ class WinHttpTransport final : public HttpTransport
             ReadHeaders(handle, response);
 
             std::uint64_t totalBytes = 0;
+
             if (const auto cl = response.Header("content-length"); !cl.empty())
             {
                 try
@@ -235,16 +236,20 @@ class WinHttpTransport final : public HttpTransport
                 if (request.onChunk)
                 {
                     const DWORD toRead = std::min<DWORD>(available, 65536);
+
                     if (chunkBuf.size() < toRead)
                     {
                         chunkBuf.resize(toRead);
                     }
+
                     DWORD read = 0;
+
                     if (!WinHttpReadData(handle, chunkBuf.data(), toRead, &read))
                     {
                         ok = false;
                         break;
                     }
+
                     if (read > 0 && !request.onChunk(chunkBuf.data(), read, totalBytes))
                     {
                         abortedByCallback = true;

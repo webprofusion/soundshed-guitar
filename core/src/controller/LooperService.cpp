@@ -99,7 +99,8 @@ std::size_t LooperService::HeldBytes() const noexcept
 std::shared_ptr<LooperService::Buffer> LooperService::Allocate(std::int64_t capacity, int diChannels)
 {
     const auto budget = static_cast<std::uint64_t>(std::max(64, mSettings.memoryBudgetMb)) * 1024ull * 1024ull;
-    const auto bytes = static_cast<std::uint64_t>(capacity) * static_cast<std::uint64_t>(diChannels + 2) * sizeof(float);
+    const auto bytes =
+        static_cast<std::uint64_t>(capacity) * static_cast<std::uint64_t>(diChannels + 2) * sizeof(float);
 
     if (capacity <= 0 || static_cast<std::uint64_t>(HeldBytes()) + bytes > budget)
     {

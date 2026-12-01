@@ -336,7 +336,8 @@ Ptr Shell::BuildLooperStrip()
         mLooperDirtyDot = std::make_shared<Text>(mTheme, l.dirty ? "\xE2\x80\xA2" : "", 16.0f, Weight::SemiBold);
         mLooperDirtyDot->Colour(mTheme.Pick(LooperDisplayFace::kDub, el::rgba(176, 114, 10, 255)))
             .Alignment(HAlign::Centre);
-        row.insert(row.end(), {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
+        row.insert(row.end(),
+                   {FixedWidth(130, Middle(FixedHeight(28, mLooperTitleField))), FixedWidth(14, mLooperDirtyDot)});
         row.insert(row.end(), {save, HGap(4), loopsAt, HGap(12)});
     }
     else
@@ -1219,8 +1220,7 @@ void Shell::OpenLooperOptions()
     }
     {
         // Tempo chip in Options so it remains reachable on narrow/compact windows.
-        auto tempoBtn = std::make_shared<Button>(
-            mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
+        auto tempoBtn = std::make_shared<Button>(mTheme, "", [this] { OpenMetronome(); }, Button::Style::Plain);
         tempoBtn->MinWidth(110).TextSize(11.0f);
         page.push_back(FixedHeight(40, Row({label("Tempo"), tempoBtn, Stretch()})));
         syncs.push_back([this, tempoBtn] {
@@ -1276,7 +1276,8 @@ void Shell::OpenLooperOptions()
         auto louder = std::make_shared<Button>(mTheme, "+", [stepLevel] { stepLevel(0.05); }, Button::Style::Plain);
         quieter->MinWidth(30).Tooltip("Quieter").AccessName("Quieter loop level");
         louder->MinWidth(30).Tooltip("Louder").AccessName("Louder loop level");
-        page.push_back(FixedHeight(40, Row({label("Loop level"), quieter, FixedWidth(70, levelText), louder, Stretch()})));
+        page.push_back(
+            FixedHeight(40, Row({label("Loop level"), quieter, FixedWidth(70, levelText), louder, Stretch()})));
         syncs.push_back([this, levelText] {
             char text[24];
             std::snprintf(text, sizeof(text), "%.0f%%", mState.looper.settings.level * 100.0);
@@ -1294,7 +1295,8 @@ void Shell::OpenLooperOptions()
         auto higher = std::make_shared<Button>(mTheme, "+", [stepThr] { stepThr(2.0); }, Button::Style::Plain);
         lower->MinWidth(30).Tooltip("Lower arm threshold").AccessName("Lower arm threshold");
         higher->MinWidth(30).Tooltip("Higher arm threshold").AccessName("Higher arm threshold");
-        page.push_back(FixedHeight(40, Row({label("Arm threshold"), lower, FixedWidth(70, thrText), higher, Stretch()})));
+        page.push_back(
+            FixedHeight(40, Row({label("Arm threshold"), lower, FixedWidth(70, thrText), higher, Stretch()})));
         syncs.push_back([this, thrText] {
             char text[24];
             std::snprintf(text, sizeof(text), "%.0f dB", mState.looper.settings.armThresholdDb);

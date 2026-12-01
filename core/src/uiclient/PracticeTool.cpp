@@ -91,10 +91,9 @@ std::optional<double> LeadingNumber(const std::string& text)
 /// The project fields this client reads and writes; everything else is kept as read.
 bool IsProjectFieldEditedHere(const std::string& key)
 {
-    static constexpr const char* kEdited[] = {"id",           "name",         "filePath", "fileTitle", "durationSec",
-                                              "loops",        "activeLoopId", "gain",     "balance",   "speed",
-                                              "pitchSemitones", "eq",         "presetId", "presetName", "links",
-                                              "savedAt"};
+    static constexpr const char* kEdited[] = {
+        "id",      "name",  "filePath",       "fileTitle", "durationSec", "loops",      "activeLoopId", "gain",
+        "balance", "speed", "pitchSemitones", "eq",        "presetId",    "presetName", "links",        "savedAt"};
     return std::any_of(std::begin(kEdited), std::end(kEdited), [&key](const char* k) { return key == k; });
 }
 
@@ -501,19 +500,19 @@ nlohmann::json ProjectJson(const Project& p)
 
     // What this client does not edit first, as it was read; then its own fields over it.
     nlohmann::json json = p.kept.is_object() ? p.kept : nlohmann::json::object();
-    json.update(nlohmann::json{
-        {"id", p.id},
-        {"name", p.name},
-        {"filePath", p.filePath},
-        {"fileTitle", p.fileTitle},
-        {"durationSec", p.durationSec},
-        {"loops", std::move(loops)},
-        {"activeLoopId", p.activeLoopId.empty() ? nlohmann::json() : nlohmann::json(p.activeLoopId)},
-        {"gain", p.faders.gain},
-        {"balance", p.faders.balance},
-        {"speed", p.faders.speed},
-        {"pitchSemitones", p.faders.pitchSemitones},
-        {"savedAt", p.savedAt}});
+    json.update(
+        nlohmann::json{{"id", p.id},
+                       {"name", p.name},
+                       {"filePath", p.filePath},
+                       {"fileTitle", p.fileTitle},
+                       {"durationSec", p.durationSec},
+                       {"loops", std::move(loops)},
+                       {"activeLoopId", p.activeLoopId.empty() ? nlohmann::json() : nlohmann::json(p.activeLoopId)},
+                       {"gain", p.faders.gain},
+                       {"balance", p.faders.balance},
+                       {"speed", p.faders.speed},
+                       {"pitchSemitones", p.faders.pitchSemitones},
+                       {"savedAt", p.savedAt}});
 
     if (p.eq)
     {
@@ -1604,29 +1603,38 @@ bool PracticeTool::TryAutoLoadLastProject()
     {
         return false;
     }
+
     mAutoLoadAttempted = true;
+
     if (HasAudio())
     {
         return false;
     }
+
     const auto& settings = mClient.State().appSettings;
     const auto it = settings.find("practiceTool.lastProjectId");
+
     if (it == settings.end() || !it->is_string())
     {
         return false;
     }
+
     const std::string lastId = it->get<std::string>();
+
     if (lastId.empty())
     {
         return false;
     }
+
     const auto projects = Projects();
     const auto proj =
         std::find_if(projects.begin(), projects.end(), [&lastId](const Project& p) { return p.id == lastId; });
+
     if (proj == projects.end() || proj->filePath.empty() || !IsReloadablePath(proj->filePath))
     {
         return false;
     }
+
     return LoadProject(lastId);
 }
 
@@ -1674,6 +1682,7 @@ void PracticeTool::DeleteProject(const std::string& projectId)
     }
 
     const auto& settings = mClient.State().appSettings;
+
     if (const auto lastIt = settings.find("practiceTool.lastProjectId");
         lastIt != settings.end() && lastIt->is_string() && lastIt->get<std::string>() == projectId)
     {

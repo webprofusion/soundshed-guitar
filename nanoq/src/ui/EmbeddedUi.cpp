@@ -7,13 +7,13 @@
 // macOS has its own implementation, in Objective-C++ (EmbeddedUiCocoa.mm).
 #if !defined(ELEMENTS_HOST_UI_LIBRARY_COCOA)
 
-#include <cstdint>
+    #include <cstdint>
 
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
-#include <X11/Xlib.h>
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+        #include <X11/Xlib.h>
 
-#include <algorithm>
-#include <vector>
+        #include <algorithm>
+        #include <vector>
 
 // From Elements' X11 host, which this binary compiles into itself (as QPlug's Linux view does).
 namespace cycfi::elements
@@ -22,13 +22,13 @@ Display* get_display();
 void dispatch_event(XEvent& ev);
 void poll_views();
 } // namespace cycfi::elements
-#endif
+    #endif
 
 namespace nanoq::ui
 {
 namespace
 {
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
 /// The parent's children, to find the one the view makes: Elements keeps its window to itself.
 std::vector<::Window> ChildWindows(::Window parent)
 {
@@ -50,7 +50,7 @@ std::vector<::Window> ChildWindows(::Window parent)
 
     return out;
 }
-#endif
+    #endif
 } // namespace
 
 struct EmbeddedUi::Impl
@@ -58,16 +58,16 @@ struct EmbeddedUi::Impl
     // The view first: the UI is dropped before the window it draws in.
     std::unique_ptr<cycfi::elements::view> view;
     std::unique_ptr<UiRoot> root;
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
     ::Window window = 0; // the view's own child window
-#endif
+    #endif
 };
 
 EmbeddedUi::EmbeddedUi(UiLink& link, void* parentWindow) : mImpl(std::make_unique<Impl>())
 {
     // Elements makes a view on a window its child, sized to the parent's client area until the
     // host places it.
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
     const auto parent = static_cast<::Window>(reinterpret_cast<std::uintptr_t>(parentWindow));
     const auto before = ChildWindows(parent);
     mImpl->view = std::make_unique<cycfi::elements::view>(static_cast<unsigned long>(parent));
@@ -79,9 +79,10 @@ EmbeddedUi::EmbeddedUi(UiLink& link, void* parentWindow) : mImpl(std::make_uniqu
             mImpl->window = child;
         }
     }
-#else
+
+    #else
     mImpl->view = std::make_unique<cycfi::elements::view>(static_cast<cycfi::elements::host_view_handle>(parentWindow));
-#endif
+    #endif
     mImpl->root = std::make_unique<UiRoot>(link, *mImpl->view);
 }
 
@@ -93,11 +94,12 @@ EmbeddedUi::~EmbeddedUi()
 
 void EmbeddedUi::Place(int x, int y, int width, int height, bool visible)
 {
-#if defined(ELEMENTS_HOST_UI_LIBRARY_WIN32)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_WIN32)
     const auto hwnd = mImpl->view->host();
     SetWindowPos(hwnd, nullptr, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
     ShowWindow(hwnd, visible ? SW_SHOWNA : SW_HIDE);
-#elif defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #elif defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+
     if (mImpl->window == 0)
     {
         return;
@@ -118,27 +120,27 @@ void EmbeddedUi::Place(int x, int y, int width, int height, bool visible)
     }
 
     XFlush(display);
-#else
+    #else
     (void)x;
     (void)y;
     (void)width;
     (void)height;
     (void)visible;
-#endif
+    #endif
 }
 
 int EmbeddedUi::EventFd()
 {
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
     return ConnectionNumber(cycfi::elements::get_display());
-#else
+    #else
     return -1;
-#endif
+    #endif
 }
 
 void EmbeddedUi::PumpEvents()
 {
-#if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
+    #if defined(ELEMENTS_HOST_UI_LIBRARY_X11)
     auto* display = cycfi::elements::get_display();
 
     while (XPending(display) != 0)
@@ -149,7 +151,7 @@ void EmbeddedUi::PumpEvents()
     }
 
     cycfi::elements::poll_views();
-#endif
+    #endif
 }
 } // namespace nanoq::ui
 

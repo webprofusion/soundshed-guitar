@@ -434,8 +434,7 @@ Ptr Shell::BuildSettingsPage()
         // Library: export presets/blends (Resource Library) and riff storage path (Riff Library).
         const bool showResourceLib =
             guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary);
-        const bool showRiffLib =
-            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
+        const bool showRiffLib = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
 
         if (showResourceLib || showRiffLib)
         {

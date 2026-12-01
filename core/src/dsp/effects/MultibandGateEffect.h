@@ -241,6 +241,7 @@ class MultibandGateEffect : public EffectProcessor, public NoiseLearnHost
             for (int band = 0; band < kBands; ++band)
             {
                 const auto b = static_cast<std::size_t>(band);
+
                 if (!guitarfx::IsFinite(level[b]) || !guitarfx::IsFinite(gain[b]) || !guitarfx::IsFinite(target[b]))
                 {
                     return false;

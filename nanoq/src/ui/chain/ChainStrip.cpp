@@ -756,10 +756,9 @@ Ptr Shell::BuildChain()
     const float padY = padTop + padBottom;
     // Unwrapped horizontal scroll: when the chain overflows, leave room past the Output card so it
     // can scroll clear of the floated + at the bottom right.
-    const float hScrollExtra =
-        (!AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
-            ? (metrics::Touch() ? 48.0f : 36.0f)
-            : 0.0f;
+    const float hScrollExtra = (!AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
+                                   ? (metrics::Touch() ? 48.0f : 36.0f)
+                                   : 0.0f;
 
     // The round + floats over the bottom right of the chain (.signal-path-add-menu) without taking
     // a vertical row of its own; compact split with touch sizes puts it in the scene row instead.
@@ -775,9 +774,9 @@ Ptr Shell::BuildChain()
         const float hit = metrics::Hit(24.0f, metrics::kTouchFloor);
         const float right = touch ? 4.0f : 12.0f;
         const float bottom = touch ? 4.0f : 10.0f;
-        auto overlay = Col({std::make_shared<NoHit>(),
-                            FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})),
-                            VGap(bottom)});
+        auto overlay =
+            Col({std::make_shared<NoHit>(),
+                 FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})), VGap(bottom)});
         return Over(std::move(overlay), std::move(content));
     };
 

@@ -385,20 +385,20 @@ class MainWindow : public juce::DocumentWindow
         // A USB interface that AAudio's MMAP path mangles came or went (AndroidUsbAudioPath):
         // reopen the device so its streams take the path now allowed. If it was ruled out
         // before this window existed, a device the holder already opened is reopened now.
-        soundshed::android_audio::SetUsbAudioPathHandler(
-            [safe = juce::Component::SafePointer<MainWindow>(this)] {
-                juce::MessageManager::callAsync([safe] {
-                    if (safe != nullptr)
-                    {
-                        safe->reopenAudioDevice();
-                    }
-                });
+        soundshed::android_audio::SetUsbAudioPathHandler([safe = juce::Component::SafePointer<MainWindow>(this)] {
+            juce::MessageManager::callAsync([safe] {
+                if (safe != nullptr)
+                {
+                    safe->reopenAudioDevice();
+                }
             });
+        });
 
         if (!soundshed::android_audio::UsbMMapAllowed())
         {
             reopenAudioDevice();
         }
+
 #endif
 
 #if !SOUNDSHED_MOBILE

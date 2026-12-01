@@ -621,11 +621,13 @@ class LoFiReverbEffect : public EffectProcessor
                 mMix.SetTarget(static_cast<float>(normalised));
                 return;
             }
+
             if (index == lofi_reverb::kWidth)
             {
                 mWidth.SetTarget(static_cast<float>(normalised));
                 return;
             }
+
             if (index == lofi_reverb::kOutputGain)
             {
                 mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));

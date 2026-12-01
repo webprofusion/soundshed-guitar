@@ -491,8 +491,8 @@ Ptr Shell::BuildHeader()
     // Each group only as wide as its stacks: the room goes to the centre.
     auto left = Tight({meterColumn(cells.inMeter, cells.levelling), HGap(stackGap),
                        cellsAt({cells.in, cells.gate, cells.transpose}, stackGap)});
-    auto right = Tight({cellsAt({cells.eq, cells.doubler, cells.out}, stackGap), HGap(16),
-                        meterColumn(cells.outMeter, cells.mute)});
+    auto right = Tight(
+        {cellsAt({cells.eq, cells.doubler, cells.out}, stackGap), HGap(16), meterColumn(cells.outMeter, cells.mute)});
 
     // The middle takes what the groups leave, up to the web UI's 800 px (.preset-group, padded
     // 6 x 8); the toolbar 6 px into it, 14 between the toolbar and the selector, whose row is 6
@@ -505,8 +505,8 @@ Ptr Shell::BuildHeader()
                  std::make_shared<el::element>()})));
 
     // Any room the centre can't take (past its 800) goes either side of it.
-    auto bar = Row({HGap(side), left, HGap(side), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001),
-                    HGap(side), right, HGap(side)});
+    auto bar = Row({HGap(side), left, HGap(side), Stretch(nullptr, 0.001), centre, Stretch(nullptr, 0.001), HGap(side),
+                    right, HGap(side)});
     // The chevron in its top-left corner.
     return Dressed(
         mTheme, mTheme.Tertiary(), &Backdrops::controlBar,
@@ -551,8 +551,9 @@ Ptr Shell::BuildPlayStage()
         }
 
         const float wanted = mChainDragStart + dy;
-        const bool icons = mChainDragIcons ? dy < kModeGesture
-                                           : wanted < kCardHeight + kChainFullPadTop + kChainFullPadBottom - kModeGesture;
+        const bool icons = mChainDragIcons
+                               ? dy < kModeGesture
+                               : wanted < kCardHeight + kChainFullPadTop + kChainFullPadBottom - kModeGesture;
         mChainIcons = icons ? 1 : 0;
 
         if (!icons)

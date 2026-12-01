@@ -41,22 +41,27 @@ std::string PathForCStdio(const std::filesystem::path& path)
 #ifdef _WIN32
     const std::wstring wide = path.wstring();
     const DWORD needed = GetShortPathNameW(wide.c_str(), nullptr, 0);
+
     if (needed > 0)
     {
         std::wstring shortWide(needed, L'\0');
         const DWORD written = GetShortPathNameW(wide.c_str(), shortWide.data(), needed);
+
         if (written > 0 && written < needed)
         {
             shortWide.resize(written);
             std::string ascii;
             ascii.reserve(shortWide.size());
+
             for (wchar_t ch : shortWide)
             {
                 ascii.push_back(static_cast<char>(ch));
             }
+
             return ascii;
         }
     }
+
 #endif
     return util::PathToUtf8(path);
 }
@@ -96,6 +101,7 @@ std::vector<float> ResampleMono(const std::vector<float>& input, double srcRate,
             const double x = (center - static_cast<double>(j)) * cutoff;
             const double ax = std::abs(x);
             double w = 0.0;
+
             if (ax < 1.0e-7)
             {
                 w = 1.0;
@@ -106,6 +112,7 @@ std::vector<float> ResampleMono(const std::vector<float>& input, double srcRate,
                 const double pixA = pix / static_cast<double>(kRadius);
                 w = (std::sin(pix) / pix) * (std::sin(pixA) / pixA);
             }
+
             sum += static_cast<double>(input[static_cast<std::size_t>(j)]) * w;
             weightSum += w;
         }
@@ -118,8 +125,7 @@ std::vector<float> ResampleMono(const std::vector<float>& input, double srcRate,
 
 std::string LowerHex(std::string s)
 {
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return s;
 }
 } // namespace
@@ -175,6 +181,7 @@ int StemIndexFromKey(const std::string& key) noexcept
             return i;
         }
     }
+
     return -1;
 }
 
@@ -201,6 +208,7 @@ bool StemSeparator::IsModelDownloaded(const std::filesystem::path& userDataRoot)
 
     std::error_code ec;
     const auto path = ModelPath(userDataRoot);
+
     if (!std::filesystem::is_regular_file(path, ec))
     {
         return false;
@@ -229,6 +237,7 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
 
     std::error_code ec;
     std::filesystem::create_directories(destPath.parent_path(), ec);
+
     if (ec)
     {
         outError = "Failed to create stem model directory: " + ec.message();
@@ -236,6 +245,7 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
     }
 
     std::ofstream out(partPath, std::ios::binary | std::ios::trunc);
+
     if (!out)
     {
         outError = "Failed to open temporary model file for writing.";
@@ -262,15 +272,19 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
         {
             return false;
         }
+
         out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+
         if (!out)
         {
             writeFailed = true;
             return false;
         }
+
         received += size;
         const std::uint64_t denom = totalBytes > 0 ? totalBytes : StemModelInfo::kModelBytes;
         const float frac = std::clamp(static_cast<float>(received) / static_cast<float>(denom), 0.0f, 0.99f);
+
         if (onProgress && (frac - lastReported >= 0.01f || lastReported < 0.0f))
         {
             lastReported = frac;
@@ -281,6 +295,7 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
             msg << std::fixed << "Downloading stem model (" << mb << " / " << totalMb << " MB)...";
             onProgress(frac, msg.str());
         }
+
         return true;
     };
 
@@ -325,6 +340,7 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
     }
 
     std::vector<std::uint8_t> downloadedBytes = util::ReadFileBytes(partPath);
+
     if (downloadedBytes.empty())
     {
         std::filesystem::remove(partPath, ec);
@@ -344,12 +360,14 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
     }
 
     std::filesystem::rename(partPath, destPath, ec);
+
     if (ec)
     {
         // On Windows, rename may fail if destPath exists; remove and retry.
         std::filesystem::remove(destPath, ec);
         ec.clear();
         std::filesystem::rename(partPath, destPath, ec);
+
         if (ec)
         {
             std::filesystem::remove(partPath, ec);
@@ -362,6 +380,7 @@ bool StemSeparator::EnsureModelDownloaded(const std::filesystem::path& userDataR
     {
         onProgress(1.0f, "Stem model ready.");
     }
+
     return true;
 }
 
@@ -380,6 +399,7 @@ bool StemSeparator::HasCachedStems(const std::filesystem::path& userDataRoot, co
 
     std::error_code ec;
     const auto dir = TrackCacheDir(userDataRoot, trackHashHex);
+
     if (!std::filesystem::is_regular_file(dir / "complete.txt", ec))
     {
         return false;
@@ -390,11 +410,13 @@ bool StemSeparator::HasCachedStems(const std::filesystem::path& userDataRoot, co
         const std::string key = StemIdKey(i);
         const bool hasQoa = std::filesystem::is_regular_file(dir / (key + ".qoa"), ec);
         const bool hasWav = !hasQoa && std::filesystem::is_regular_file(dir / (key + ".wav"), ec);
+
         if (!hasQoa && !hasWav)
         {
             return false;
         }
     }
+
     return true;
 }
 
@@ -414,6 +436,7 @@ bool StemSeparator::LoadCachedStems(const std::filesystem::path& userDataRoot, c
     loaded.totalFrames = expectedFrames;
 
     std::error_code ec;
+
     for (int i = 0; i < kStemCount; ++i)
     {
         const std::string key = StemIdKey(i);
@@ -427,19 +450,24 @@ bool StemSeparator::LoadCachedStems(const std::filesystem::path& userDataRoot, c
         if (std::filesystem::is_regular_file(qoaPath, ec))
         {
             const std::vector<std::uint8_t> rawBytes = util::ReadFileBytes(qoaPath);
+
             if (rawBytes.empty())
             {
                 outError = "Failed to read cached stem " + key + ".";
                 return false;
             }
+
             const auto decoded = util::DecodeQoa(rawBytes);
+
             if (!decoded || decoded->channelSamples.empty())
             {
                 outError = "Failed to decode cached QOA stem " + key + ".";
                 return false;
             }
+
             srcL = decoded->channelSamples[0];
             srcR = decoded->channelSamples.size() > 1 ? decoded->channelSamples[1] : decoded->channelSamples[0];
+
             if (decoded->sampleRate > 0)
             {
                 srcRate = static_cast<double>(decoded->sampleRate);
@@ -448,37 +476,41 @@ bool StemSeparator::LoadCachedStems(const std::filesystem::path& userDataRoot, c
         else
         {
             const std::vector<std::uint8_t> rawBytes = util::ReadFileBytes(wavPath);
+
             if (rawBytes.empty())
             {
                 outError = "Failed to read cached stem " + key + ".";
                 return false;
             }
+
             const auto decoded = util::DecodePcmWav(rawBytes);
+
             if (!decoded || decoded->channelSamples.empty())
             {
                 outError = "Failed to decode cached WAV stem " + key + ".";
                 return false;
             }
+
             const auto& srcLD = decoded->channelSamples[0];
             const auto& srcRD =
                 decoded->channelSamples.size() > 1 ? decoded->channelSamples[1] : decoded->channelSamples[0];
             srcL.resize(srcLD.size());
             srcR.resize(srcRD.size());
+
             for (std::size_t k = 0; k < srcLD.size(); ++k)
             {
                 srcL[k] = static_cast<float>(srcLD[k]);
                 srcR[k] = static_cast<float>(srcRD[k]);
             }
+
             if (decoded->sampleRate > 0.0)
             {
                 srcRate = decoded->sampleRate;
             }
         }
 
-        loaded.stems[static_cast<std::size_t>(i)].left =
-            ResampleMono(srcL, srcRate, targetSampleRate, expectedFrames);
-        loaded.stems[static_cast<std::size_t>(i)].right =
-            ResampleMono(srcR, srcRate, targetSampleRate, expectedFrames);
+        loaded.stems[static_cast<std::size_t>(i)].left = ResampleMono(srcL, srcRate, targetSampleRate, expectedFrames);
+        loaded.stems[static_cast<std::size_t>(i)].right = ResampleMono(srcR, srcRate, targetSampleRate, expectedFrames);
     }
 
     outStems = std::move(loaded);
@@ -496,20 +528,24 @@ bool StemSeparator::SaveCachedStems(const std::filesystem::path& userDataRoot, c
     std::error_code ec;
     const auto dir = TrackCacheDir(userDataRoot, trackHashHex);
     std::filesystem::create_directories(dir, ec);
+
     if (ec)
     {
         return false;
     }
 
     const int sr = static_cast<int>(std::llround(stems44k.sampleRate > 0.0 ? stems44k.sampleRate : kDemucsSampleRate));
+
     for (int i = 0; i < kStemCount; ++i)
     {
         const std::string key = StemIdKey(i);
         const auto& stem = stems44k.stems[static_cast<std::size_t>(i)];
+
         if (!util::WriteStereoQoa(dir / (key + ".qoa"), stem.left, stem.right, sr))
         {
             return false;
         }
+
         std::filesystem::remove(dir / (key + ".wav"), ec);
     }
 
@@ -519,9 +555,9 @@ bool StemSeparator::SaveCachedStems(const std::filesystem::path& userDataRoot, c
 }
 
 bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const std::string& trackHashHex,
-                             const std::vector<float>& inputL, const std::vector<float>& inputR,
-                             double inputSampleRate, const std::atomic<bool>& cancelFlag,
-                             const ProgressFn& onProgress, SeparatedStems& outStems, std::string& outError)
+                             const std::vector<float>& inputL, const std::vector<float>& inputR, double inputSampleRate,
+                             const std::atomic<bool>& cancelFlag, const ProgressFn& onProgress,
+                             SeparatedStems& outStems, std::string& outError)
 {
 #ifndef GUITARFX_ENABLE_STEM_SEPARATION
     (void)userDataRoot;
@@ -535,6 +571,7 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     outError = "Stem separation engine is not enabled in this build.";
     return false;
 #else
+
     if (inputL.empty() || inputSampleRate <= 0.0)
     {
         outError = "No audio loaded to separate.";
@@ -550,18 +587,22 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
         {
             onProgress(0.2f, "Loading cached stems...");
         }
+
         std::string cacheErr;
+
         if (LoadCachedStems(userDataRoot, trackHashHex, inputSampleRate, inputFrames, outStems, cacheErr))
         {
             if (onProgress)
             {
                 onProgress(1.0f, "Stems ready.");
             }
+
             return true;
         }
     }
 
     const auto modelPath = ModelPath(userDataRoot);
+
     if (!IsModelDownloaded(userDataRoot))
     {
         outError = "Stem separation model is not downloaded yet.";
@@ -580,6 +621,7 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     }
 
     auto model = std::make_unique<demucscpp::demucs_model>();
+
     if (!demucscpp::load_demucs_model(PathForCStdio(modelPath), model.get()))
     {
         outError = "Failed to load HTDemucs model weights.";
@@ -599,13 +641,14 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
 
     const auto& srcR = inputR.size() == inputFrames ? inputR : inputL;
     const std::size_t frames44k =
-        std::max<std::size_t>(1, static_cast<std::size_t>(std::llround(
-                                     static_cast<double>(inputFrames) * (kDemucsSampleRate / inputSampleRate))));
+        std::max<std::size_t>(1, static_cast<std::size_t>(std::llround(static_cast<double>(inputFrames) *
+                                                                       (kDemucsSampleRate / inputSampleRate))));
 
     const std::vector<float> audio44kL = ResampleMono(inputL, inputSampleRate, kDemucsSampleRate, frames44k);
     const std::vector<float> audio44kR = ResampleMono(srcR, inputSampleRate, kDemucsSampleRate, frames44k);
 
     Eigen::MatrixXf audioMat(2, static_cast<Eigen::Index>(frames44k));
+
     for (std::size_t i = 0; i < frames44k; ++i)
     {
         audioMat(0, static_cast<Eigen::Index>(i)) = audio44kL[i];
@@ -618,7 +661,9 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
         {
             throw SeparationCancelled{};
         }
+
         const float mapped = 0.08f + std::clamp(p, 0.0f, 1.0f) * 0.84f;
+
         if (onProgress && mapped - lastProgress >= 0.01f)
         {
             lastProgress = mapped;
@@ -662,11 +707,13 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     stems44k.totalFrames = frames44k;
 
     const std::size_t outLen = std::min<std::size_t>(frames44k, static_cast<std::size_t>(targets.dimension(2)));
+
     for (int s = 0; s < kStemCount; ++s)
     {
         auto& dst = stems44k.stems[static_cast<std::size_t>(s)];
         dst.left.assign(frames44k, 0.0f);
         dst.right.assign(frames44k, 0.0f);
+
         for (std::size_t i = 0; i < outLen; ++i)
         {
             dst.left[i] = targets(s, 0, static_cast<Eigen::Index>(i));
@@ -682,6 +729,7 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     SeparatedStems resampled;
     resampled.sampleRate = inputSampleRate;
     resampled.totalFrames = inputFrames;
+
     for (int s = 0; s < kStemCount; ++s)
     {
         const auto& src = stems44k.stems[static_cast<std::size_t>(s)];
@@ -691,10 +739,12 @@ bool StemSeparator::Separate(const std::filesystem::path& userDataRoot, const st
     }
 
     outStems = std::move(resampled);
+
     if (onProgress)
     {
         onProgress(1.0f, "Stems ready.");
     }
+
     return true;
 #endif
 }

@@ -153,9 +153,9 @@ bool TestLatchDrivesOneNode()
     }
 
     bool passed = true;
-    passed &= Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2",
-                                   Cc(21, MidiControlMap::Mode::Absolute)),
-                     "Latch: could not add the per-preset slot");
+    passed &= Expect(
+        AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2", Cc(21, MidiControlMap::Mode::Absolute)),
+        "Latch: could not add the per-preset slot");
     passed &= Expect(NodeEnabled(rig.mixer, "g1") && !NodeEnabled(rig.mixer, "g2"),
                      "Latch: g1 should load on and g2 off, as the preset saved them");
 
@@ -173,17 +173,17 @@ bool TestLatchDrivesOneNode()
     passed &= Expect(NodeEnabled(rig.mixer, "g1"), "Latch: CC 0 on g2's mapping must leave g1 on");
 
     // The inverted sense: "bypassed" on g1, so 127 turns it off.
-    passed &= Expect(AddPresetSlot(rig.table, "preset.2", "node.gain.bypassed", "id:g1",
-                                   Cc(22, MidiControlMap::Mode::Absolute)),
-                     "Latch: could not add the inverted slot");
+    passed &= Expect(
+        AddPresetSlot(rig.table, "preset.2", "node.gain.bypassed", "id:g1", Cc(22, MidiControlMap::Mode::Absolute)),
+        "Latch: could not add the inverted slot");
     SendCc(rig.table, 22, 127);
     passed &= Expect(!NodeEnabled(rig.mixer, "g1"), "Latch: CC 127 on a bypass mapping should turn g1 off");
     passed &= Expect(!NodeEnabled(rig.mixer, "g2"), "Latch: g1's mapping must leave g2 as it was");
 
     // One CC on both mappings on purpose: both answer.
-    passed &= Expect(AddPresetSlot(rig.table, "preset.3", "node.gain.enabled", "id:g2",
-                                   Cc(22, MidiControlMap::Mode::Absolute)),
-                     "Latch: could not add the shared-CC slot");
+    passed &= Expect(
+        AddPresetSlot(rig.table, "preset.3", "node.gain.enabled", "id:g2", Cc(22, MidiControlMap::Mode::Absolute)),
+        "Latch: could not add the shared-CC slot");
     SendCc(rig.table, 22, 0);
     passed &= Expect(NodeEnabled(rig.mixer, "g1") && !NodeEnabled(rig.mixer, "g2"),
                      "Latch: one CC mapped twice should switch g1 on (bypass 0) and leave g2 off (enabled 0)");
@@ -205,29 +205,30 @@ bool TestParameterDrivesOneNode()
     }
 
     bool passed = true;
-    passed &= Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.gainDb", "id:g2",
-                                   Cc(7, MidiControlMap::Mode::Absolute)),
-                     "Parameter: could not add the per-preset slot");
+    passed &=
+        Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.gainDb", "id:g2", Cc(7, MidiControlMap::Mode::Absolute)),
+               "Parameter: could not add the per-preset slot");
 
     SendCc(rig.table, 7, 127);
     passed &= Expect(NodeGainDb(rig.mixer, "g1") == 0.0, "Parameter: g1's gain must not move");
     passed &= Expect(NodeGainDb(rig.mixer, "g2") > 0.0, "Parameter: g2's gain should go to the top of its range");
 
     const auto changes = TakeChanges(rig.table);
-    passed &= Expect(changes.size() == 1 && changes[0].nodeId && *changes[0].nodeId == "g2" &&
-                         !changes[0].binding->isBypass,
-                     "Parameter: the change for the working copy should name g2's parameter");
+    passed &=
+        Expect(changes.size() == 1 && changes[0].nodeId && *changes[0].nodeId == "g2" && !changes[0].binding->isBypass,
+               "Parameter: the change for the working copy should name g2's parameter");
 
     // A node id another type holds is not this mapping's node.
-    passed &= Expect(AddPresetSlot(rig.table, "preset.2", "node.gain.gainDb", "id:out",
-                                   Cc(8, MidiControlMap::Mode::Absolute)),
-                     "Parameter: could not add the mismatched slot");
+    passed &= Expect(
+        AddPresetSlot(rig.table, "preset.2", "node.gain.gainDb", "id:out", Cc(8, MidiControlMap::Mode::Absolute)),
+        "Parameter: could not add the mismatched slot");
     SendCc(rig.table, 8, 127);
     passed &= Expect(TakeChanges(rig.table).empty(), "Parameter: a node of another type must not be driven");
 
     // Without a selector the address still means the first enabled node of the type.
-    passed &= Expect(AddPresetSlot(rig.table, "preset.3", "node.gain.gainDb", "", Cc(9, MidiControlMap::Mode::Absolute)),
-                     "Parameter: could not add the by-type slot");
+    passed &=
+        Expect(AddPresetSlot(rig.table, "preset.3", "node.gain.gainDb", "", Cc(9, MidiControlMap::Mode::Absolute)),
+               "Parameter: could not add the by-type slot");
     SendCc(rig.table, 9, 0);
     passed &= Expect(NodeGainDb(rig.mixer, "g1") < 0.0, "Parameter: a by-type mapping should still drive g1");
     return passed;
@@ -245,9 +246,9 @@ bool TestToggleStartsFromTheNode()
     }
 
     bool passed = true;
-    passed &= Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2",
-                                   Cc(20, MidiControlMap::Mode::Toggle)),
-                     "Toggle: could not add the per-preset slot");
+    passed &=
+        Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2", Cc(20, MidiControlMap::Mode::Toggle)),
+               "Toggle: could not add the per-preset slot");
 
     SendCc(rig.table, 20, 127);
     passed &= Expect(NodeEnabled(rig.mixer, "g2"), "Toggle: the first press should turn on g2, saved off");
@@ -260,12 +261,14 @@ bool TestToggleStartsFromTheNode()
     // The editor turns it back on behind the mapping's back.
     rig.mixer.SetNodeEnabled(kPresetId, "g2", true);
     SendCc(rig.table, 20, 127);
-    passed &= Expect(!NodeEnabled(rig.mixer, "g2"), "Toggle: after the editor turned g2 on, a press should turn it off");
+    passed &=
+        Expect(!NodeEnabled(rig.mixer, "g2"), "Toggle: after the editor turned g2 on, a press should turn it off");
     SendCc(rig.table, 20, 0);
 
     // By type, with the other sense: "bypassed" reads the first gain node.
-    passed &= Expect(AddPresetSlot(rig.table, "preset.2", "node.gain.bypassed", "", Cc(30, MidiControlMap::Mode::Toggle)),
-                     "Toggle: could not add the by-type slot");
+    passed &=
+        Expect(AddPresetSlot(rig.table, "preset.2", "node.gain.bypassed", "", Cc(30, MidiControlMap::Mode::Toggle)),
+               "Toggle: could not add the by-type slot");
     rig.mixer.SetNodeEnabled(kPresetId, "g1", false);
     SendCc(rig.table, 30, 127);
     passed &= Expect(NodeEnabled(rig.mixer, "g1"), "Toggle: a by-type press should turn g1, found off, on");
@@ -347,7 +350,8 @@ bool TestButtonAndKeyToggle()
     passed &= Expect(!NodeEnabled(rig.mixer, "g1"), "Button: the first toggle should bypass g1");
 
     rig.mixer.SetNodeEnabled(kPresetId, "g1", true);
-    passed &= Expect(rig.table.ToggleBypassLocked("custom.1", AutomationSource::UI), "Button: toggle should apply again");
+    passed &=
+        Expect(rig.table.ToggleBypassLocked("custom.1", AutomationSource::UI), "Button: toggle should apply again");
     passed &= Expect(!NodeEnabled(rig.mixer, "g1"), "Button: after the editor turned g1 on, toggle should bypass it");
 
     passed &= Expect(!rig.table.ToggleBypassLocked("default.inputLevel", AutomationSource::UI),
@@ -372,9 +376,9 @@ bool TestSelectorRoundTrip()
     }
 
     bool passed = true;
-    passed &= Expect(AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2",
-                                   Cc(21, MidiControlMap::Mode::Absolute)),
-                     "Round trip: could not add the per-preset slot");
+    passed &= Expect(
+        AddPresetSlot(rig.table, "preset.1", "node.gain.enabled", "id:g2", Cc(21, MidiControlMap::Mode::Absolute)),
+        "Round trip: could not add the per-preset slot");
 
     AutomationSlotTable reloaded;
     InitializeTable(reloaded, rig.mixer);

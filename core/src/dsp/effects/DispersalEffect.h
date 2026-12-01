@@ -273,6 +273,7 @@ class DispersalEffect : public EffectProcessor
         constexpr float kInvInterval = 1.0f / static_cast<float>(dispersal::kControlInterval);
 
         const std::size_t designSides = mLinked ? 1 : 2;
+
         for (std::size_t side = 0; side < designSides; ++side)
         {
             Ramp& ramp = mRamps[side];

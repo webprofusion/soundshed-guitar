@@ -88,6 +88,7 @@ void PracticeToolService::MixSourceFrames(const TrackBuffer& buffer, const Separ
     {
         bool anySolo = false;
         std::array<float, kStemCount> effGain{};
+
         for (int s = 0; s < kStemCount; ++s)
         {
             if (mStemSolo[static_cast<std::size_t>(s)].load(std::memory_order_relaxed))
@@ -96,6 +97,7 @@ void PracticeToolService::MixSourceFrames(const TrackBuffer& buffer, const Separ
                 break;
             }
         }
+
         for (int s = 0; s < kStemCount; ++s)
         {
             const auto idx = static_cast<std::size_t>(s);
@@ -112,27 +114,33 @@ void PracticeToolService::MixSourceFrames(const TrackBuffer& buffer, const Separ
         {
             const auto idx = static_cast<std::size_t>(s);
             const float g = effGain[idx];
+
             if (g <= 1.0e-6f)
             {
                 continue;
             }
+
             const auto& sl = stems->stems[idx].left;
             const auto& sr = stems->stems[idx].right;
+
             if (startFrame + count > sl.size() || startFrame + count > sr.size())
             {
                 continue;
             }
+
             for (std::size_t i = 0; i < count; ++i)
             {
                 outL[i] += sl[startFrame + i] * g;
                 outR[i] += sr[startFrame + i] * g;
             }
         }
+
         return;
     }
 
     const auto& ch0 = buffer.channelSamples[0];
     const auto& ch1 = buffer.channelSamples.size() > 1 ? buffer.channelSamples[1] : buffer.channelSamples[0];
+
     for (std::size_t i = 0; i < count; ++i)
     {
         outL[i] = ch0[startFrame + i];

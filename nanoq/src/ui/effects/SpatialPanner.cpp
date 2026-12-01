@@ -31,8 +31,7 @@ constexpr float kLabelLine = 11.0f; // a 9 px label's line
 
 el::color Rgba(int r, int g, int b, float a)
 {
-    return el::color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f,
-                     a};
+    return el::color{static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f, a};
 }
 
 /// `colour` with its alpha scaled by `k`, as the canvas's globalAlpha draws it.
@@ -544,8 +543,7 @@ SpatialPoint SpatialPanner::FromArc(const Layout& L, el::point p, bool fine) con
     const double dy = L.arcCy - p.y;
     const double raw = std::hypot(dx, dy) < 2.0 ? mPosition.elevation : std::atan2(dy, dx) / kDeg;
     const double elevation = std::clamp(raw, -90.0, 90.0);
-    return {mPosition.azimuth,
-            fine ? mPosition.elevation + (elevation - mPosition.elevation) * 0.25 : elevation,
+    return {mPosition.azimuth, fine ? mPosition.elevation + (elevation - mPosition.elevation) * 0.25 : elevation,
             mPosition.distance};
 }
 
@@ -637,8 +635,7 @@ void SpatialPanner::drag(const el::context& ctx, el::mouse_button btn)
 
 bool SpatialPanner::cursor(const el::context& ctx, el::point p, el::cursor_tracking status)
 {
-    const auto target =
-        status == el::cursor_tracking::leaving ? Target::None : HitTest(ComputeLayout(ctx.bounds), p);
+    const auto target = status == el::cursor_tracking::leaving ? Target::None : HitTest(ComputeLayout(ctx.bounds), p);
 
     // A drag keeps its highlight wherever the pointer goes.
     if (mDragging == Target::None && target != mHover)
@@ -680,6 +677,7 @@ bool SpatialPanner::key(const el::context& ctx, el::key_info k)
         p.azimuth = WrapDegrees(p.azimuth + step);
         break;
     case key_code::up:
+
         if (alt)
         {
             p.distance = std::clamp(p.distance - distanceStep, kDistanceMin, kDistanceMax);
@@ -688,8 +686,10 @@ bool SpatialPanner::key(const el::context& ctx, el::key_info k)
         {
             p.elevation = std::clamp(p.elevation + step, -90.0, 90.0);
         }
+
         break;
     case key_code::down:
+
         if (alt)
         {
             p.distance = std::clamp(p.distance + distanceStep, kDistanceMin, kDistanceMax);
@@ -698,6 +698,7 @@ bool SpatialPanner::key(const el::context& ctx, el::key_info k)
         {
             p.elevation = std::clamp(p.elevation - step, -90.0, 90.0);
         }
+
         break;
     case key_code::home:
         p = SpatialPoint{};
@@ -734,8 +735,8 @@ float SpatialCard::HeightFor(const Theme&, float width)
 {
     // Border and padding, the header's line, the gap, the panner, the gap, the help's lines
     // (10 px at a line height of 1.4), padding and border.
-    return kPannerTop + SpatialPanner::kHeight + 6.0f +
-           14.0f * static_cast<float>(HelpLines(width - 2.0f * kSide)) + 10.0f + 1.0f;
+    return kPannerTop + SpatialPanner::kHeight + 6.0f + 14.0f * static_cast<float>(HelpLines(width - 2.0f * kSide)) +
+           10.0f + 1.0f;
 }
 
 void SpatialCard::draw(const el::context& ctx)

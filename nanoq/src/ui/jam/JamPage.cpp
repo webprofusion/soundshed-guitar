@@ -335,9 +335,9 @@ std::string Shell::JamPageSignature() const
 {
     const auto sections = JamSections();
     std::string s = std::string(mTheme.Name()) + "|" + std::to_string(static_cast<int>(mJamSection)) + "|" +
-                    std::to_string(sections.size()) + "|" +
-                    std::to_string(static_cast<int>(ViewSize().x / 16.0f)) + "x" +
-                    std::to_string(static_cast<int>(ViewSize().y / 16.0f)) + (mJamWebViewUnavailable ? "|nw" : "");
+                    std::to_string(sections.size()) + "|" + std::to_string(static_cast<int>(ViewSize().x / 16.0f)) +
+                    "x" + std::to_string(static_cast<int>(ViewSize().y / 16.0f)) +
+                    (mJamWebViewUnavailable ? "|nw" : "");
 
     switch (mJamSection)
     {
@@ -534,8 +534,7 @@ Ptr Shell::BuildJamPlayer(float width, float besideWidth)
     if (besideWidth > 0.0f)
     {
         return FixedHeight(videoHeight,
-                           Row({FixedWidth(width, slot), HGap(12),
-                                FixedWidth(besideWidth, Col({header, Stretch()}))}));
+                           Row({FixedWidth(width, slot), HGap(12), FixedWidth(besideWidth, Col({header, Stretch()}))}));
     }
 
     return Col({header, VGap(6), FixedHeight(videoHeight, slot), Stretch()});
@@ -804,10 +803,12 @@ Ptr Shell::BuildRiffSection()
 
     const std::size_t totalCount = mState.riffs.riffs.size();
     std::string countText;
+
     if (totalCount > 0)
     {
         countText = std::to_string(totalCount) + (totalCount == 1 ? " riff" : " riffs");
     }
+
     auto count = std::make_shared<Text>(mTheme, countText, 11.5f);
     count->Colour(mTheme.TextMuted()).Fixed(true);
 
@@ -842,10 +843,13 @@ Ptr Shell::BuildRiffSection()
     std::vector<Ptr> toolbarItems{Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))),
                                   HGap(10)};
     const char* filterLabels[] = {"All", "Favourites", "Unused"};
+
     for (int i = 0; i < 3; ++i)
     {
         auto pill = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
-        pill->Size(i == 0 ? 44.0f : (i == 1 ? 80.0f : 66.0f), 30.0f).Label(filterLabels[i], 11.0f).Lit(mRiffFilter == i);
+        pill->Size(i == 0 ? 44.0f : (i == 1 ? 80.0f : 66.0f), 30.0f)
+            .Label(filterLabels[i], 11.0f)
+            .Lit(mRiffFilter == i);
         pill->onClick = [this, i] {
             if (mRiffFilter != i)
             {
@@ -853,12 +857,15 @@ Ptr Shell::BuildRiffSection()
                 Mark(kPage);
             }
         };
+
         if (i > 0)
         {
             toolbarItems.push_back(HGap(4));
         }
+
         toolbarItems.push_back(Middle(pill));
     }
+
     auto toolbar = FixedHeight(34, Row(std::move(toolbarItems)));
 
     return KeptVScroll(FixedWidth(width, Col({header, VGap(10), toolbar, VGap(12), BuildRiffRows(), VGap(16)})),

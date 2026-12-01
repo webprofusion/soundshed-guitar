@@ -359,6 +359,7 @@ void LooperService::ProjectsOnIdle(const LooperSnapshot& snapshot)
         mSessionKey = key;
         const bool empty = SavedLayerKeys().empty();
         nlohmann::json project = ProjectJson(mProjectId, mProjectTitle);
+
         if (empty)
         {
             for (auto& entry : mLayers)
@@ -525,9 +526,8 @@ void LooperService::HandleSaveProject(const nlohmann::json& payload)
     std::string id = payload.contains("projectId") && payload["projectId"].is_string()
                          ? payload["projectId"].get<std::string>()
                          : std::string{};
-    std::string title = payload.contains("title") && payload["title"].is_string()
-                            ? payload["title"].get<std::string>()
-                            : std::string{};
+    std::string title =
+        payload.contains("title") && payload["title"].is_string() ? payload["title"].get<std::string>() : std::string{};
 
     if (!id.empty() && id.find_first_of("/\\.") != std::string::npos)
     {

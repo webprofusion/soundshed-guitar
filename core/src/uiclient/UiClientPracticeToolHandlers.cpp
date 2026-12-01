@@ -104,6 +104,7 @@ void UiClient::RegisterPracticeToolHandlers()
         if (const auto it = m.find("stems"); it != m.end() && it->is_array())
         {
             std::map<std::string, std::vector<float>> prevPeaks;
+
             if (s.status == "ready")
             {
                 for (const auto& prev : s.stems)
@@ -114,22 +115,27 @@ void UiClient::RegisterPracticeToolHandlers()
                     }
                 }
             }
+
             s.stems.clear();
+
             for (const auto& entry : *it)
             {
                 if (!entry.is_object())
                 {
                     continue;
                 }
+
                 PracticeToolStemChannel ch;
                 ch.id = entry.value("id", std::string{});
                 ch.label = entry.value("label", ch.id);
                 ch.gain = std::clamp(FiniteOr(entry, "gain", 1.0), 0.0, 2.0);
                 ch.muted = entry.value("muted", false);
                 ch.solo = entry.value("solo", false);
+
                 if (s.status == "ready")
                 {
                     auto peaks = PeaksOf(entry, "waveformPeaks");
+
                     if (!peaks.empty())
                     {
                         ch.waveformPeaks = std::move(peaks);
@@ -139,12 +145,14 @@ void UiClient::RegisterPracticeToolHandlers()
                         ch.waveformPeaks = prevIt->second;
                     }
                 }
+
                 if (!ch.id.empty())
                 {
                     s.stems.push_back(std::move(ch));
                 }
             }
         }
+
         Notify(Topic::PracticeTool);
     });
 
@@ -273,18 +281,22 @@ void UiCommands::SetPracticeToolStem(const std::string& stemId, std::optional<do
                                      std::optional<bool> solo)
 {
     nlohmann::json payload = {{"stem", stemId}};
+
     if (gain.has_value())
     {
         payload["gain"] = *gain;
     }
+
     if (muted.has_value())
     {
         payload["muted"] = *muted;
     }
+
     if (solo.has_value())
     {
         payload["solo"] = *solo;
     }
+
     mClient.Send("setPracticeToolStem", payload);
 }
 
@@ -305,6 +317,6 @@ void UiCommands::BrowsePracticeToolTab()
 
 void UiCommands::LoadPracticeToolTab(const std::string& id)
 {
-    mClient.Send("loadPracticeToolTab", {{"id", id}});
+    mClient.Send("requestPracticeToolTab", {{"id", id}});
 }
 } // namespace guitarfx::uiclient

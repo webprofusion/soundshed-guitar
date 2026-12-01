@@ -68,9 +68,9 @@ struct HeardKey
 class ListenTracker
 {
   public:
-    static constexpr int kChordHold = 3;       ///< readings (~130 ms) a chord must read the same to show
-    static constexpr int kChordRelease = 6;    ///< readings without it before it stops ringing
-    static constexpr int kNoteRelease = 4;     ///< silent readings before the same note counts again
+    static constexpr int kChordHold = 3;        ///< readings (~130 ms) a chord must read the same to show
+    static constexpr int kChordRelease = 6;     ///< readings without it before it stops ringing
+    static constexpr int kNoteRelease = 4;      ///< silent readings before the same note counts again
     static constexpr int kForgetReadings = 470; ///< ~20 s of silence forgets the key
     static constexpr int kNoteWindow = 32;
     static constexpr int kChordWindow = 8;
@@ -132,7 +132,7 @@ class ListenTracker
     std::optional<HeardChord> mChordCandidate;
     int mChordSeen = 0;
     int mChordMiss = 0;
-    int mChordHeld = 0; ///< readings the chord showing has rung since it was struck
+    int mChordHeld = 0;                     ///< readings the chord showing has rung since it was struck
     std::array<double, 12> mChordWeights{}; ///< what striking it added, which each second ringing adds again
     bool mRinging = false;
     std::vector<std::string> mRecent;

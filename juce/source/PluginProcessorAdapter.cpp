@@ -340,6 +340,7 @@ PluginProcessorAdapter::PluginProcessorAdapter()
     {
         soundshed::editor::prefetchUiResources(soundshed::toJuceFile(mAssetRoot).getChildFile("ui"));
     }
+
     registerAutomationParameters();
 
     // Metering off until an editor opens and turns it on (SoundshedEditorBase), or a DAW
@@ -871,6 +872,7 @@ void PluginProcessorAdapter::setLaunchEditorChoice(std::optional<bool> nativeEdi
 bool PluginProcessorAdapter::expectsNativeEditorAtLaunch(bool lastShowedNativeEditor)
 {
 #if SOUNDSHED_NANOQ_UI
+
     if (nativeEditorOnlyHere())
     {
         return true;
@@ -919,7 +921,8 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
     // lasts and the UI shows it.
     if (auto& choice = launchEditorChoice(); choice.has_value())
     {
-        const nlohmann::json message{{"type", "setSetting"}, {"key", guitarfx::kNativeEditorSettingKey}, {"value", *choice}};
+        const nlohmann::json message{
+            {"type", "setSetting"}, {"key", guitarfx::kNativeEditorSettingKey}, {"value", *choice}};
         mController.HandleUIMessage(message.dump());
         choice.reset();
     }
@@ -930,6 +933,7 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
         soundshed::editor::releasePrefetchedUiResources();
         return new NanoQUiEditor(*this);
     }
+
 #endif
 
     return new PluginEditor(*this);

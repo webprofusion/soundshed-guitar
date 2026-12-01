@@ -134,8 +134,8 @@ std::vector<RepairedResourceRef> RepairResourceRefs(Preset& preset, const Resour
             return;
         }
 
-        repaired.push_back({ref.resourceType, ref.resourceId.empty() ? util::PathToUtf8(ref.filePath) : ref.resourceId,
-                            found->id});
+        repaired.push_back(
+            {ref.resourceType, ref.resourceId.empty() ? util::PathToUtf8(ref.filePath) : ref.resourceId, found->id});
         ref.resourceId = found->id;
         ref.filePath.clear();
         ref.source = BuildResourceSource(*found);

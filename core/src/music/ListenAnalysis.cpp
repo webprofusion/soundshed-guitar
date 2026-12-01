@@ -104,6 +104,7 @@ bool ScaleHolds(const ScaleDef& scale, int tonic, const std::array<bool, 12>& he
 
     return true;
 }
+
 struct Scored
 {
     double share = 0.0;

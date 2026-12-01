@@ -71,6 +71,7 @@ int CompareNaturalCaseInsensitive(std::string_view a, std::string_view b)
             {
                 ++i;
             }
+
             while (j < b.size() && b[j] == '0')
             {
                 ++j;
@@ -78,10 +79,12 @@ int CompareNaturalCaseInsensitive(std::string_view a, std::string_view b)
 
             const std::size_t startA = i;
             const std::size_t startB = j;
+
             while (i < a.size() && std::isdigit(static_cast<unsigned char>(a[i])))
             {
                 ++i;
             }
+
             while (j < b.size() && std::isdigit(static_cast<unsigned char>(b[j])))
             {
                 ++j;
@@ -89,6 +92,7 @@ int CompareNaturalCaseInsensitive(std::string_view a, std::string_view b)
 
             const std::size_t lenA = i - startA;
             const std::size_t lenB = j - startB;
+
             if (lenA != lenB)
             {
                 return lenA < lenB ? -1 : 1;
@@ -101,15 +105,18 @@ int CompareNaturalCaseInsensitive(std::string_view a, std::string_view b)
                     return a[startA + k] < b[startB + k] ? -1 : 1;
                 }
             }
+
             continue;
         }
 
         const int la = std::tolower(ca);
         const int lb = std::tolower(cb);
+
         if (la != lb)
         {
             return la < lb ? -1 : 1;
         }
+
         ++i;
         ++j;
     }

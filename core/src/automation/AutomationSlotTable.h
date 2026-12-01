@@ -55,16 +55,13 @@ class AutomationSlotTable
 
     /// Initialize the param registry with global/setlist entries bound to the mixer.
     /// Called once at startup after the mixer is available.
-    void InitializeRegistry(MultiPresetMixer& mixer, const std::function<double()>& getSetlistCursor,
-                            const std::function<void(int)>& applySetlistPresetByIndex,
-                            const std::function<void(int)>& bankUp, const std::function<void(int)>& bankDown,
-                            const std::function<int()>& getSetlistLength,
-                            const std::function<int()>& getSetlistBankBase,
-                            const std::function<void(int)>& selectSetlistBank,
-                            const std::function<int()>& getSetlistBankNumber,
-                            const std::function<void(int)>& selectSceneByIndex,
-                            const std::function<int()>& getActiveSceneIndex,
-                            const std::function<void(int)>& stepPreset = {});
+    void InitializeRegistry(
+        MultiPresetMixer& mixer, const std::function<double()>& getSetlistCursor,
+        const std::function<void(int)>& applySetlistPresetByIndex, const std::function<void(int)>& bankUp,
+        const std::function<void(int)>& bankDown, const std::function<int()>& getSetlistLength,
+        const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
+        const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
+        const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset = {});
 
     /// Load custom slots + default overrides from automation.json JSON. Replaces the slots in
     /// place, so only where nothing else can be reading them; otherwise BuildSlotsFromJson and

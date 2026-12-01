@@ -835,9 +835,8 @@ Ptr Shell::BuildTone3000Discover(float width)
             // Held while the pointer is on the hero or its buttons, or the keyboard is in it.
             const auto details = detailsWeak.lock();
             const auto import = importWeak.lock();
-            const bool keyboard =
-                Focusable::FocusVisible() &&
-                (h.HasFocus() || (details && details->HasFocus()) || (import && import->HasFocus()));
+            const bool keyboard = Focusable::FocusVisible() &&
+                                  (h.HasFocus() || (details && details->HasFocus()) || (import && import->HasFocus()));
             const bool held =
                 keyboard || h.Hovered() || (details && details->Hovered()) || (import && import->Hovered());
 

@@ -116,6 +116,7 @@ template <int kBands> struct Design
         for (std::size_t split = 0; split < kSplits; ++split)
         {
             int& rem = mSplitRampRemaining[split];
+
             if (rem <= 0)
             {
                 continue;
@@ -147,6 +148,7 @@ template <int kBands> struct Design
     void RecomputeRamping() noexcept
     {
         mAnyRamping = false;
+
         for (int rem : mSplitRampRemaining)
         {
             if (rem > 0)

@@ -17,8 +17,8 @@ struct DecodedQoa
 /// Encodes stereo floating-point audio (clamped to [-1, 1]) into standard QOA
 /// (Quite OK Audio, ~3.2 bits/sample, sample-exact with zero encoder delay).
 /// Returns an empty vector on invalid input.
-[[nodiscard]] std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left,
-                                                        const std::vector<float>& right, int sampleRate);
+[[nodiscard]] std::vector<std::uint8_t> EncodeStereoQoa(const std::vector<float>& left, const std::vector<float>& right,
+                                                        int sampleRate);
 
 /// Writes QOA bytes produced by EncodeStereoQoa to disk, creating parent
 /// directories as needed. Returns false on invalid input or any I/O failure.

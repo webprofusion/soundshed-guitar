@@ -1127,6 +1127,7 @@ void StrokeDashedRoundRect(artist::canvas& cnv, el::rect r, float radius, float 
         cnv.stroke();
     }
 }
+
 /// A five-pointed star filling `r`, as the web UI's ★.
 void FillStar(el::canvas& cnv, const el::rect& r, el::color colour)
 {
@@ -1154,5 +1155,4 @@ void FillStar(el::canvas& cnv, const el::rect& r, el::color colour)
     cnv.fill_style(colour);
     cnv.fill();
 }
-
 } // namespace nanoq::ui

@@ -390,11 +390,13 @@ class PlateReverbEffect : public EffectProcessor
                 mMix.SetTarget(static_cast<float>(normalised));
                 return;
             }
+
             if (index == plate_reverb::kWidth)
             {
                 mWidth.SetTarget(static_cast<float>(normalised));
                 return;
             }
+
             if (index == plate_reverb::kOutputGain)
             {
                 mOutputGain.SetTarget(static_cast<float>(std::pow(10.0, normalised / 20.0)));

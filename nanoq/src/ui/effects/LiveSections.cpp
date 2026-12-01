@@ -218,7 +218,7 @@ class AnalyzerPanel final : public el::element, public Drawn
         const auto& body = mTheme.Controls().body;
         const ControlText title{0xBDDCE3F3, 10.0f, 800, 0.12f, true, body.family};
         const auto statusFont = Font().size(10.0f);
-        const std::string status = !mHasFrame      ? "Waiting for live analyzer data\xE2\x80\xA6"
+        const std::string status = !mHasFrame        ? "Waiting for live analyzer data\xE2\x80\xA6"
                                    : mLastTime > 0.0 ? "Updated: " + LocalTime(mLastTime)
                                                      : "Updated: live";
         const float statusWidth = std::min(b.width() * 0.6f, MeasureTextWidth(status, statusFont));
@@ -261,8 +261,8 @@ class AnalyzerPanel final : public el::element, public Drawn
                 }
 
                 y += 4.0f;
-                FillText(cnv, Ellipsize(cnv, r.value, valueFont, right - left), valueFont,
-                         el::rgba(239, 244, 255, 240), el::rect{left, y, right, y + kLine12}, HAlign::Left);
+                FillText(cnv, Ellipsize(cnv, r.value, valueFont, right - left), valueFont, el::rgba(239, 244, 255, 240),
+                         el::rect{left, y, right, y + kLine12}, HAlign::Left);
 
                 if (HasHint(r))
                 {

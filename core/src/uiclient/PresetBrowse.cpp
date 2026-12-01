@@ -336,14 +336,17 @@ const PresetFolder* FindPresetFolder(const std::vector<PresetFolder>& folders, c
 PresetSourceFilter ParsePresetSourceFilter(const std::string& value)
 {
     const auto normalized = Lower(Trim(value));
+
     if (normalized == "user")
     {
         return PresetSourceFilter::User;
     }
+
     if (normalized == "factory")
     {
         return PresetSourceFilter::Factory;
     }
+
     return PresetSourceFilter::All;
 }
 
@@ -364,10 +367,12 @@ const char* PresetSourceFilterValue(PresetSourceFilter filter)
 PresetSourceFilter ActivePresetSourceFilter(const ClientState& state)
 {
     const auto it = state.appSettings.find(kPresetSourceFilterSetting);
+
     if (it != state.appSettings.end() && it->is_string())
     {
         return ParsePresetSourceFilter(it->get<std::string>());
     }
+
     return PresetSourceFilter::All;
 }
 

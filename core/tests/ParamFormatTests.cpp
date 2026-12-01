@@ -115,8 +115,8 @@ void TestPitchShiftReconcile()
                Params{{"minSemitones", 2}},
            "a lowered maximum pushes the minimum a semitone under it");
 
-    Expect(ReconcilePitchShiftParams({{"semitones", 12}, {"minSemitones", 12}, {"maxSemitones", 12}},
-                                     "minSemitones") == Params{{"minSemitones", 11}},
+    Expect(ReconcilePitchShiftParams({{"semitones", 12}, {"minSemitones", 12}, {"maxSemitones", 12}}, "minSemitones") ==
+               Params{{"minSemitones", 11}},
            "the minimum gives way at the top of the scale");
     Expect(ReconcilePitchShiftParams({{"semitones", -12}, {"minSemitones", -12}, {"maxSemitones", -12}},
                                      "maxSemitones") == Params{{"maxSemitones", -11}},

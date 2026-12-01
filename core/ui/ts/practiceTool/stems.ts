@@ -27,7 +27,8 @@ import type {
 
 const STEM_DISPLAY_ORDER = ["guitar", "drums", "bass", "vocals", "piano", "other"] as const;
 
-function defaultStemsState(): PracticeToolStemsState {
+/** The stems state before the engine reports; practiceTool.ts creates it with the player state. */
+export function createDefaultPracticeToolStems(): PracticeToolStemsState {
   return {
     engineAvailable: true,
     modelDownloaded: false,
@@ -46,7 +47,8 @@ function defaultStemsState(): PracticeToolStemsState {
   };
 }
 
-function defaultSmartMetronomeState(): PracticeToolSmartMetronomeState {
+/** The beat grid before the engine reports; practiceTool.ts creates it with the player state. */
+export function createDefaultPracticeToolSmartMetronome(): PracticeToolSmartMetronomeState {
   return {
     enabled: false,
     valid: false,
@@ -60,24 +62,14 @@ function defaultSmartMetronomeState(): PracticeToolSmartMetronomeState {
   };
 }
 
+// practiceTool.ts owns uiState.practiceTool and creates both sub-states with it, so these
+// only read. Before the player state exists, a detached default absorbs the update.
 function ensureStemsState(): PracticeToolStemsState {
-  if (!uiState.practiceTool) {
-    return defaultStemsState();
-  }
-  if (!uiState.practiceTool.stems) {
-    uiState.practiceTool.stems = defaultStemsState();
-  }
-  return uiState.practiceTool.stems;
+  return uiState.practiceTool?.stems ?? createDefaultPracticeToolStems();
 }
 
 function ensureSmartMetronomeState(): PracticeToolSmartMetronomeState {
-  if (!uiState.practiceTool) {
-    return defaultSmartMetronomeState();
-  }
-  if (!uiState.practiceTool.smartMetronome) {
-    uiState.practiceTool.smartMetronome = defaultSmartMetronomeState();
-  }
-  return uiState.practiceTool.smartMetronome;
+  return uiState.practiceTool?.smartMetronome ?? createDefaultPracticeToolSmartMetronome();
 }
 
 function orderedStems(stems: readonly PracticeToolStemChannel[]): PracticeToolStemChannel[] {

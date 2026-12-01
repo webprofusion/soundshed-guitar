@@ -124,7 +124,7 @@
     "themeSelectors": 0
   },
   "practice-tool.css": {
-    "literals": 46,
+    "literals": 32,
     "themeSelectors": 1
   },
   "preset-library/folder-pack.css": {
@@ -132,11 +132,11 @@
     "themeSelectors": 0
   },
   "preset-library/library.css": {
-    "literals": 8,
+    "literals": 5,
     "themeSelectors": 0
   },
   "preset-library/toolbar.css": {
-    "literals": 18,
+    "literals": 14,
     "themeSelectors": 1
   },
   "scale-guide.css": {

@@ -462,19 +462,23 @@ Ptr Shell::BuildRiffRows()
         {
             return false;
         }
+
         if (mRiffFilter == 2 && riff.used)
         {
             return false;
         }
+
         if (query.empty())
         {
             return true;
         }
+
         if (toLower(riff.title).find(query) != std::string::npos ||
             toLower(riff.notes).find(query) != std::string::npos)
         {
             return true;
         }
+
         for (const auto& tag : riff.tags)
         {
             if (toLower(tag).find(query) != std::string::npos)
@@ -482,6 +486,7 @@ Ptr Shell::BuildRiffRows()
                 return true;
             }
         }
+
         for (const auto& cat : riff.categories)
         {
             if (toLower(cat).find(query) != std::string::npos)
@@ -489,19 +494,20 @@ Ptr Shell::BuildRiffRows()
                 return true;
             }
         }
+
         if (const auto* take = riff.PreferredTake();
             take != nullptr && toLower(take->presetName).find(query) != std::string::npos)
         {
             return true;
         }
+
         return false;
     };
 
     if (riffs.riffs.empty())
     {
         const std::string title = riffs.known ? "No riffs yet" : "Loading riffs...";
-        const std::string subtitle =
-            riffs.known ? "Click New Riff to record, or Import a WAV, AIFF, or MP3 file." : "";
+        const std::string subtitle = riffs.known ? "Click New Riff to record, or Import a WAV, AIFF, or MP3 file." : "";
         return EmptyState(title, subtitle, PageRoom());
     }
 
@@ -520,9 +526,8 @@ Ptr Shell::BuildRiffRows()
         const bool playing = !takeId.empty() && mState.demo.playing && mState.demo.previewId == takeId;
 
         // ── Left: Play / Stop button ──
-        auto play = std::make_shared<IconButton>(
-            mTheme, mIcons, playing ? "ui-stop" : "ui-play",
-            playing ? IconButton::Look::Accent : IconButton::Look::Soft);
+        auto play = std::make_shared<IconButton>(mTheme, mIcons, playing ? "ui-stop" : "ui-play",
+                                                 playing ? IconButton::Look::Accent : IconButton::Look::Soft);
         play->Size(34, 34).IconSize(14).Lit(playing).Disabled(takeId.empty());
         play->AccessName(playing ? "Stop preview" : "Preview riff");
         play->onClick = [this, takeId, playing] {
@@ -541,14 +546,17 @@ Ptr Shell::BuildRiffRows()
         name->Colour(mTheme.Ink());
 
         std::string metaLine = take != nullptr ? guitarfx::uiclient::RiffTakeSummary(*take) : std::string("No takes");
+
         if (riff.takes.size() > 1)
         {
             metaLine += " \xC2\xB7 " + std::to_string(riff.takes.size()) + " takes";
         }
+
         if (riff.used)
         {
             metaLine += riff.usedSongTitle.empty() ? " \xC2\xB7 Used" : " \xC2\xB7 Used (" + riff.usedSongTitle + ")";
         }
+
         if (take != nullptr && !take->presetName.empty())
         {
             metaLine += " \xC2\xB7 " + take->presetName;
@@ -560,14 +568,17 @@ Ptr Shell::BuildRiffRows()
         std::vector<Ptr> infoLines{FixedHeight(19, name), FixedHeight(16, meta)};
 
         std::string extraLine;
+
         if (!riff.categories.empty())
         {
             extraLine += JoinList(riff.categories);
         }
+
         if (!riff.tags.empty())
         {
             extraLine += (extraLine.empty() ? "" : " \xC2\xB7 ") + JoinList(riff.tags);
         }
+
         if (!TrimText(riff.notes).empty())
         {
             extraLine += (extraLine.empty() ? "" : " \xC2\xB7 ") + TrimText(riff.notes);
@@ -592,6 +603,7 @@ Ptr Shell::BuildRiffRows()
         auto star = toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
                             riff.favorite ? "Remove from favourites" : "Add to favourites",
                             [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
+
         if (riff.favorite)
         {
             star->Ink(el::rgba(245, 190, 60, 255));
@@ -599,6 +611,7 @@ Ptr Shell::BuildRiffRows()
 
         auto used = toolBtn("ui-check-circle", riff.used ? "Mark as unused" : "Mark as used",
                             [this, id = riff.id, on = riff.used] { mSession.Commands().MarkRiffUsed(id, !on); });
+
         if (riff.used)
         {
             used->Lit(true);
@@ -616,6 +629,7 @@ Ptr Shell::BuildRiffRows()
         });
 
         std::vector<Ptr> actions{Middle(star), HGap(2), Middle(used)};
+
         if (looperOn)
         {
             auto loop = toolBtn("ui-loop", "Add to Looper",
@@ -624,13 +638,15 @@ Ptr Shell::BuildRiffRows()
             actions.push_back(HGap(2));
             actions.push_back(Middle(loop));
         }
+
         actions.push_back(HGap(2));
         actions.push_back(Middle(edit));
         actions.push_back(HGap(2));
         actions.push_back(Middle(remove));
 
         const el::color cardBg = playing ? mTheme.Accent().opacity(0.10f) : mTheme.Card();
-        auto cardBody = Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8), Row(std::move(actions))});
+        auto cardBody =
+            Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8), Row(std::move(actions))});
         rows.push_back(Rounded(cardBg, 8.0f, Pad(12, 10, 12, 10, std::move(cardBody))));
         rows.push_back(VGap(8));
     }

@@ -54,8 +54,7 @@ struct StemModelInfo
     static constexpr const char* kModelFileName = "ggml-model-htdemucs-6s-f16.bin";
     static constexpr const char* kModelUrl =
         "https://huggingface.co/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-6s-f16.bin";
-    static constexpr const char* kModelSha256 =
-        "09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856";
+    static constexpr const char* kModelSha256 = "09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856";
     static constexpr std::uint64_t kModelBytes = 54855129ULL;
 };
 
