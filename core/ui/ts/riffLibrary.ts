@@ -1,11 +1,15 @@
-import { armRiffCapture, deleteRiff, getRiffLibrary, importRiffWav, loadRiffTakeForEdit, markRiffUsed, previewCapturedRiffRange, previewRiffTake, saveRiffTake, setMetronome, setRiffFavorite, setRiffLibraryPath, setRiffPreviewRegion, stopPreviewPlayback, stopRiffCapture, trimCapturedRiff } from "./bridge.js";
+import { armRiffCapture, deleteRiff, getRiffLibrary, importRiffWav, loadRiffTakeForEdit, markRiffUsed, previewCapturedRiffRange, previewRiffTake, saveRiffTake, sendAddRiffAsLooperLayer, setMetronome, setRiffFavorite, setRiffLibraryPath, setRiffPreviewRegion, stopPreviewPlayback, stopRiffCapture, trimCapturedRiff } from "./bridge.js";
 import { showConfirm } from "./dialogs.js";
+import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { appendLog } from "./logging.js";
+import { getLooperStatus } from "./looper/state.js";
 import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
 import type { RiffCaptureState, RiffLibrary } from "./types.js";
-import { arrayBufferToBase64, escapeHtml, parseWavMetadata } from "./utils.js";
+import { arrayBufferToBase64, parseWavMetadata } from "./utils.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
+import { bindRiffLibraryToolbar, formatRiffDuration, renderRiffLibraryListDom } from "./riffLibraryList.js";
+import type { RiffFilterMode } from "./riffLibraryList.js";
 import { clampRatioRange } from "./waveform/range.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
 import { bindRangeSelect } from "./waveform/rangeSelect.js";
@@ -30,6 +34,8 @@ let pendingImportedRiffSavePrompt = false;
 let isArmed = false;
 // Live waveform during active recording (populated by riffCaptureProgress messages)
 let liveWaveformPeaks: number[] = [];
+let riffSearchQuery = "";
+let riffFilterMode: RiffFilterMode = "all";
 
 function openRiffCaptureModal(): void {
   const modal = document.getElementById("riff-capture-modal") as HTMLDivElement | null;
@@ -154,28 +160,6 @@ function deriveImportedRiffTitle(fileName: string): string {
   return fileName.replace(/\.[^./\\]+$/, "").trim();
 }
 
-function formatDuration(seconds: number): string {
-  if (!isFinite(seconds) || seconds <= 0) {
-    return "0.0s";
-  }
-  if (seconds < 60) {
-    return `${seconds.toFixed(1)}s`;
-  }
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function getPreferredTakeId(riff: RiffLibrary["riffs"][number]): string | null {
-  if (!riff.takes.length) {
-    return null;
-  }
-  if (riff.preferredTakeId && riff.takes.some((take) => take.id === riff.preferredTakeId)) {
-    return riff.preferredTakeId;
-  }
-  return riff.takes[0].id;
-}
-
 function populateSaveModalFields(riff?: RiffLibrary["riffs"][number], defaultTitle?: string): void {
   const titleInput = document.getElementById("riff-save-title") as HTMLInputElement | null;
   const categoriesInput = document.getElementById("riff-save-categories") as HTMLInputElement | null;
@@ -257,6 +241,12 @@ export function applyRiffLibraryState(library: Partial<RiffLibrary>): void {
   };
   if (activeRiffTakePreviewId && !isLibraryTakeId(activeRiffTakePreviewId)) {
     activeRiffTakePreviewId = "";
+  }
+  // Keep the Settings -> General -> Riff Library Storage field in sync even when the
+  // Jam Riff Library section is hidden.
+  const pathInput = document.getElementById("riff-library-path") as HTMLInputElement | null;
+  if (pathInput && document.activeElement !== pathInput) {
+    pathInput.value = uiState.riffLibrary.path;
   }
   // Every full state carries the library. While neither the Jam riffs section nor the
   // capture modal is up, the list is left alone: showing the section renders it.
@@ -691,6 +681,10 @@ function renderRiffTakePreviewButtons(): void {
     const takeId = button.dataset.takeId ?? "";
     const active = Boolean(takeId) && takeId === activeRiffTakePreviewId;
     button.innerHTML = active ? getStopSvg() : getPlaySvg();
+    button.classList.toggle("is-playing", active);
+    button.title = active ? "Stop preview" : "Preview";
+    button.setAttribute("aria-label", active ? "Stop preview" : "Preview");
+    button.closest(".riff-card")?.classList.toggle("is-playing", active);
   });
 }
 
@@ -845,7 +839,7 @@ function renderRiffCaptureStatus(): void {
 
   if (capture.complete && capture.takeId) {
     const seconds = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
-    status.textContent = `Captured ${capture.takeId} (${formatDuration(seconds)}, ${capture.bars} bar(s))`;
+    status.textContent = `Captured ${capture.takeId} (${formatRiffDuration(seconds)}, ${capture.bars} bar(s))`;
     if (recordBtn) {
       recordBtn.textContent = "● Record";
       recordBtn.classList.add("riff-record-btn");
@@ -926,6 +920,19 @@ function bindRiffLibraryActions(): void {
       getRiffLibrary();
     });
   }
+
+  bindRiffLibraryToolbar({
+    onRefresh: () => getRiffLibrary(),
+    onImportFile: (file) => void importDroppedRiffAudio(file),
+    onSearch: (query) => {
+      riffSearchQuery = query;
+      renderRiffLibraryList();
+    },
+    onFilter: (mode) => {
+      riffFilterMode = mode;
+      renderRiffLibraryList();
+    },
+  });
 
   const syncMetronomeBtn = document.getElementById("riff-sync-metronome-btn") as HTMLButtonElement | null;
   if (syncMetronomeBtn && syncMetronomeBtn.dataset.bound !== "true") {
@@ -1289,6 +1296,16 @@ function bindRiffLibraryActions(): void {
         return;
       }
 
+      const looperButton = target.closest<HTMLButtonElement>(".riff-looper-btn");
+      if (looperButton) {
+        const takeId = looperButton.dataset.takeId ?? "";
+        if (takeId) {
+          sendAddRiffAsLooperLayer(takeId);
+          appendLog(`riff added to looper → ${takeId}`);
+        }
+        return;
+      }
+
       const deleteButton = target.closest<HTMLButtonElement>(".riff-delete-btn");
       if (deleteButton) {
         const riffId = deleteButton.dataset.riffId ?? "";
@@ -1303,65 +1320,27 @@ function bindRiffLibraryActions(): void {
   }
 }
 
+function isRiffLooperAvailable(): boolean {
+  return isFeatureEnabled(Features.Looper) && Boolean(getLooperStatus()?.available);
+}
+
+function renderRiffLibraryList(): void {
+  renderRiffLibraryListDom({
+    riffs: uiState.riffLibrary?.riffs ?? [],
+    filterMode: riffFilterMode,
+    searchQuery: riffSearchQuery,
+    activePreviewTakeId: activeRiffTakePreviewId,
+    looperOn: isRiffLooperAvailable(),
+  });
+}
+
 export function renderRiffLibraryPanel(): void {
   const pathInput = document.getElementById("riff-library-path") as HTMLInputElement | null;
-  const list = document.getElementById("riff-library-list");
-  if (pathInput) {
+  if (pathInput && document.activeElement !== pathInput) {
     pathInput.value = uiState.riffLibrary?.path ?? "";
   }
 
-  if (!list) {
-    return;
-  }
-
-  const riffs = uiState.riffLibrary?.riffs ?? [];
-  if (!riffs.length) {
-    list.innerHTML = "<div class=\"equipment-library-empty\">No riffs saved yet.</div>";
-    renderRiffCaptureStatus();
-    syncTrimControlsFromState();
-    renderCapturedWaveform();
-    renderCapturedPlayButton();
-    renderRiffTakePreviewButtons();
-    bindRiffLibraryActions();
-    return;
-  }
-
-  list.innerHTML = riffs
-    .map((riff) => {
-      const takeId = getPreferredTakeId(riff);
-      const take = riff.takes.find((entry) => entry.id === takeId) ?? riff.takes[0];
-      const tagText = riff.tags?.length ? riff.tags.join(", ") : "—";
-      const categoriesText = riff.categories?.length ? riff.categories.join(", ") : "—";
-      const usedText = riff.used ? `Used${riff.usedSongTitle ? ` (${riff.usedSongTitle})` : ""}` : "Unused";
-      const takeSummary = take
-        ? `${take.bars} bar(s) · ${take.tempoBpm.toFixed(1)} BPM · ${take.timeSigNum}/${take.timeSigDen} · ${formatDuration(take.durationSec)}`
-        : "No take";
-      return `
-        <div class="results-item equipment-library-item riff-library-item">
-          <div class="results-item-main equipment-library-item-main">
-            <div class="results-item-title equipment-library-item-title">
-              ${escapeHtml(riff.title)}
-            </div>
-            <div class="results-item-meta equipment-library-item-meta">
-              <span>Categories: ${escapeHtml(categoriesText)}</span>
-              <span>Tags: ${escapeHtml(tagText)}</span>
-              <span>${escapeHtml(usedText)}</span>
-              <span>Takes: ${riff.takes.length}</span>
-            </div>
-            <div class="results-item-path equipment-library-item-path" title="${escapeHtml(take?.filePath ?? "")}">${takeSummary}</div>
-          </div>
-          <div class="results-item-actions equipment-library-item-actions riff-library-actions">
-            <button class="equipment-library-browse riff-preview-btn riff-icon-btn" data-take-id="${escapeHtml(take?.id ?? "")}" ${take ? "" : "disabled"} title="Preview" aria-label="Preview">${getPlaySvg()}</button>
-            <button class="equipment-library-browse riff-icon-btn riff-edit-btn" data-riff-id="${escapeHtml(riff.id)}" data-take-id="${escapeHtml(take?.id ?? "")}" title="Edit" aria-label="Edit"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-            <button class="equipment-library-browse riff-icon-btn riff-favorite-btn${riff.favorite ? " riff-fav-active" : ""}" data-riff-id="${escapeHtml(riff.id)}" data-favorite="${riff.favorite ? "true" : "false"}" title="${riff.favorite ? "Remove from favourites" : "Add to favourites"}" aria-label="${riff.favorite ? "Remove from favourites" : "Add to favourites"}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="${riff.favorite ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>
-            <button class="equipment-library-browse riff-icon-btn riff-used-btn${riff.used ? " riff-used-active" : ""}" data-riff-id="${escapeHtml(riff.id)}" data-used="${riff.used ? "true" : "false"}" title="${riff.used ? "Mark as unused" : "Mark as used"}" aria-label="${riff.used ? "Mark as unused" : "Mark as used"}"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${riff.used ? "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"15\" y1=\"9\" x2=\"9\" y2=\"15\"/><line x1=\"9\" y1=\"9\" x2=\"15\" y2=\"15\"/>" : "<circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"9 12 11 14 15 10\"/>"}</svg></button>
-            <button class="equipment-library-browse riff-icon-btn riff-delete-btn" data-riff-id="${escapeHtml(riff.id)}" title="Delete" aria-label="Delete"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-
+  renderRiffLibraryList();
   renderRiffCaptureStatus();
   syncTrimControlsFromState();
   renderCapturedWaveform();

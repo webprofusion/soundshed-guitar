@@ -194,32 +194,38 @@
               </div>
               <div class="jam-section-panel" id="jam-section-panel-riffs" hidden>
                 <div class="jam-riff-panel">
-                  <div class="settings-section">
-                    <h3>Riff Library</h3>
-                    <div class="riff-drop-hint" id="riff-drop-hint">Drop a WAV file anywhere on the page to import it into the current riff take.</div>
-                    <div class="settings-row settings-row-two">
-                      <label for="riff-open-capture-modal">Capture</label>
-                      <button id="riff-open-capture-modal" type="button">New Riff</button>
+                  <div class="riff-library-header">
+                    <div class="riff-library-title-group">
+                      <h3>Riff Library</h3>
+                      <span class="riff-library-count" id="riff-library-count"></span>
                     </div>
-                    <div class="settings-hint">Riffs are saved as measure-aligned DI WAV takes with metadata for tempo, time signature, pattern, and preset context.</div>
+                    <div class="riff-library-header-actions">
+                      <button id="riff-open-capture-modal" type="button" class="riff-header-btn riff-header-btn-primary">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/></svg>
+                        <span>New Riff</span>
+                      </button>
+                      <button id="riff-import-file-btn" type="button" class="riff-header-btn" title="Import WAV, AIFF, or MP3 into a new riff take">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>
+                        <span>Import</span>
+                      </button>
+                      <input type="file" id="riff-import-file-input" accept=".wav,.aif,.aiff,.mp3,audio/wav,audio/aiff,audio/mpeg" hidden />
+                      <button id="riff-library-refresh-btn" type="button" class="riff-header-btn riff-header-btn-icon" title="Refresh library" aria-label="Refresh library">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                      </button>
+                    </div>
                   </div>
 
-                  <div class="settings-section">
-                    <h3>Storage</h3>
-                    <div class="settings-row">
-                      <label for="riff-library-path">Library Path</label>
-                      <input type="text" id="riff-library-path" placeholder="C:\\Users\\you\\Documents\\SoundshedRiffs" />
-                      <button id="riff-library-path-save" type="button">Set Path</button>
-                      <button id="riff-library-refresh" type="button" class="secondary">Refresh</button>
+                  <div class="riff-library-toolbar">
+                    <input type="text" id="riff-library-search" class="riff-library-search" placeholder="Search riffs, tags, notes…" aria-label="Search riffs" />
+                    <div class="riff-filter-group" id="riff-filter-group" role="group" aria-label="Filter riffs">
+                      <button type="button" class="riff-filter-pill active" data-riff-filter="all" aria-pressed="true">All</button>
+                      <button type="button" class="riff-filter-pill" data-riff-filter="favorites" aria-pressed="false">Favourites</button>
+                      <button type="button" class="riff-filter-pill" data-riff-filter="unused" aria-pressed="false">Unused</button>
                     </div>
-                    <div class="settings-hint">Sets where riff takes and riff metadata are stored on disk.</div>
                   </div>
 
-                  <div class="settings-section">
-                    <h3>Saved Riffs</h3>
-                    <div class="results equipment-library-results" id="riff-library-list">
-                      <!-- Riff entries rendered by JS -->
-                    </div>
+                  <div class="riff-library-list" id="riff-library-list">
+                    <!-- Riff entries rendered by JS -->
                   </div>
                 </div>
               </div>

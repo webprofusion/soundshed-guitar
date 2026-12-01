@@ -184,12 +184,20 @@ void Shell::Subscribe()
     }));
 
     // The Riff Library section lists the riffs, and Loop while the looper can take one.
+    // General Settings shows the Riff Library storage path, so sync it when Topic::Riffs lands.
     for (const auto topic : {Topic::Riffs, Topic::Looper})
     {
-        mSubscriptions.push_back(client.Subscribe(topic, [this] {
+        mSubscriptions.push_back(client.Subscribe(topic, [this, topic] {
             if (mPage == Page::Jam && mJamSection == JamSection::Riffs)
             {
                 Mark(kPage); // rebuilt only if what it lists changed (JamPageSignature)
+            }
+            else if (topic == Topic::Riffs && mPage == Page::Settings && mSettingsSection == SettingsSection::General &&
+                     mRiffPathBox && mRiffPathShown != mState.riffs.path && !mRiffPathBox->is_focus())
+            {
+                mRiffPathShown = mState.riffs.path;
+                mRiffPathBox->set_text(mRiffPathShown);
+                mSession.Repaint(*mRiffPathField);
             }
         }));
     }

@@ -17,6 +17,7 @@
 #include "uiclient/Riffs.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -425,7 +426,7 @@ std::string Shell::RiffSectionSignature() const
 {
     const auto& riffs = mState.riffs;
     std::string s = mState.demo.previewId + (mState.demo.playing ? "|p" : "|-") + (RiffLooperOn() ? "|L" : "|-") +
-                    (riffs.known ? "|k" : "|-") + riffs.path;
+                    (riffs.known ? "|k" : "|-") + "|f" + std::to_string(mRiffFilter) + "|q" + mRiffQuery;
 
     for (const auto& r : riffs.riffs)
     {
@@ -443,39 +444,88 @@ bool Shell::RiffLooperOn() const
 
 Ptr Shell::BuildRiffRows()
 {
-    // The web's Saved Riffs list (riffLibrary.ts renderRiffLibrary): a riff a row, its takes'
-    // summary under its name, and what can be done with it.
+    // The web's Saved Riffs list (riffLibrary.ts): each riff is a clean card with Play/Stop on the
+    // left, title + metrics + optional tags/notes in the middle, and themed IconButtons on the right.
     const auto& riffs = mState.riffs;
     const bool looperOn = RiffLooperOn();
     std::vector<Ptr> rows;
 
+    const auto toLower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return text;
+    };
+    const std::string query = toLower(TrimText(mRiffQuery));
+
+    const auto matches = [&](const guitarfx::uiclient::Riff& riff) {
+        if (mRiffFilter == 1 && !riff.favorite)
+        {
+            return false;
+        }
+        if (mRiffFilter == 2 && riff.used)
+        {
+            return false;
+        }
+        if (query.empty())
+        {
+            return true;
+        }
+        if (toLower(riff.title).find(query) != std::string::npos ||
+            toLower(riff.notes).find(query) != std::string::npos)
+        {
+            return true;
+        }
+        for (const auto& tag : riff.tags)
+        {
+            if (toLower(tag).find(query) != std::string::npos)
+            {
+                return true;
+            }
+        }
+        for (const auto& cat : riff.categories)
+        {
+            if (toLower(cat).find(query) != std::string::npos)
+            {
+                return true;
+            }
+        }
+        if (const auto* take = riff.PreferredTake();
+            take != nullptr && toLower(take->presetName).find(query) != std::string::npos)
+        {
+            return true;
+        }
+        return false;
+    };
+
     if (riffs.riffs.empty())
     {
-        auto none = std::make_shared<Text>(
-            mTheme, riffs.known ? "No riffs yet. Record one with New Riff." : "Loading...", 12.0f);
-        none->Colour(mTheme.TextSecondary());
-        rows.push_back(FixedHeight(40, none));
+        const std::string title = riffs.known ? "No riffs yet" : "Loading riffs...";
+        const std::string subtitle =
+            riffs.known ? "Click New Riff to record, or Import a WAV, AIFF, or MP3 file." : "";
+        return EmptyState(title, subtitle, PageRoom());
     }
+
+    int shown = 0;
 
     for (const auto& riff : riffs.riffs)
     {
+        if (!matches(riff))
+        {
+            continue;
+        }
+
+        ++shown;
         const auto* take = riff.PreferredTake();
         const std::string takeId = take != nullptr ? take->id : std::string();
-        auto name = std::make_shared<Text>(mTheme, (riff.favorite ? "\xE2\x98\x85 " : "") + riff.title, 13.0f,
-                                           Weight::SemiBold);
-        auto meta = std::make_shared<Text>(mTheme, guitarfx::uiclient::RiffMeta(riff), 10.5f);
-        meta->Colour(mTheme.TextSecondary());
-        auto summary = std::make_shared<Text>(
-            mTheme, take != nullptr ? guitarfx::uiclient::RiffTakeSummary(*take) : std::string("No takes"), 10.5f);
-        summary->Colour(mTheme.TextMuted());
-
-        const auto button = [this](const std::string& text, std::function<void()> onClick) {
-            auto b = std::make_shared<Button>(mTheme, text, std::move(onClick), Button::Style::Plain);
-            b->MinWidth(54).TextSize(11.0f);
-            return b;
-        };
         const bool playing = !takeId.empty() && mState.demo.playing && mState.demo.previewId == takeId;
-        auto play = button(playing ? "Stop" : "Play", [this, takeId, playing] {
+
+        // ── Left: Play / Stop button ──
+        auto play = std::make_shared<IconButton>(
+            mTheme, mIcons, playing ? "ui-stop" : "ui-play",
+            playing ? IconButton::Look::Accent : IconButton::Look::Soft);
+        play->Size(34, 34).IconSize(14).Lit(playing).Disabled(takeId.empty());
+        play->AccessName(playing ? "Stop preview" : "Preview riff");
+        play->onClick = [this, takeId, playing] {
             if (playing)
             {
                 mSession.Commands().StopDemo();
@@ -484,47 +534,113 @@ Ptr Shell::BuildRiffRows()
             {
                 mSession.Commands().PreviewRiffTake(takeId);
             }
-        });
-        play->Enabled(!takeId.empty());
-        auto star = button(riff.favorite ? "\xE2\x98\x85" : "\xE2\x98\x86",
-                           [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
-        star->MinWidth(34);
-        auto used = button("Used", [this, id = riff.id, on = riff.used] { mSession.Commands().MarkRiffUsed(id, !on); });
-        used->Dot(true).On(riff.used);
-        auto edit = button("Edit", [this, id = riff.id, takeId] {
+        };
+
+        // ── Middle: title, take summary + status, and optional tags/notes ──
+        auto name = std::make_shared<Text>(mTheme, riff.title, 13.0f, Weight::SemiBold);
+        name->Colour(mTheme.Ink());
+
+        std::string metaLine = take != nullptr ? guitarfx::uiclient::RiffTakeSummary(*take) : std::string("No takes");
+        if (riff.takes.size() > 1)
+        {
+            metaLine += " \xC2\xB7 " + std::to_string(riff.takes.size()) + " takes";
+        }
+        if (riff.used)
+        {
+            metaLine += riff.usedSongTitle.empty() ? " \xC2\xB7 Used" : " \xC2\xB7 Used (" + riff.usedSongTitle + ")";
+        }
+        if (take != nullptr && !take->presetName.empty())
+        {
+            metaLine += " \xC2\xB7 " + take->presetName;
+        }
+
+        auto meta = std::make_shared<Text>(mTheme, metaLine, 11.0f);
+        meta->Colour(mTheme.TextSecondary());
+
+        std::vector<Ptr> infoLines{FixedHeight(19, name), FixedHeight(16, meta)};
+
+        std::string extraLine;
+        if (!riff.categories.empty())
+        {
+            extraLine += JoinList(riff.categories);
+        }
+        if (!riff.tags.empty())
+        {
+            extraLine += (extraLine.empty() ? "" : " \xC2\xB7 ") + JoinList(riff.tags);
+        }
+        if (!TrimText(riff.notes).empty())
+        {
+            extraLine += (extraLine.empty() ? "" : " \xC2\xB7 ") + TrimText(riff.notes);
+        }
+
+        if (!extraLine.empty())
+        {
+            auto extra = std::make_shared<Text>(mTheme, extraLine, 10.5f);
+            extra->Colour(mTheme.TextMuted());
+            infoLines.push_back(FixedHeight(15, extra));
+        }
+
+        // ── Right: app-styled IconButtons (Favourite, Used, Looper, Edit, Delete) ──
+        auto toolBtn = [this](const std::string& icon, const std::string& tip, std::function<void()> onClick) {
+            auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Tool);
+            b->Size(30, 30).IconSize(14);
+            b->AccessName(tip);
+            b->onClick = std::move(onClick);
+            return b;
+        };
+
+        auto star = toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
+                            riff.favorite ? "Remove from favourites" : "Add to favourites",
+                            [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
+        if (riff.favorite)
+        {
+            star->Ink(el::rgba(245, 190, 60, 255));
+        }
+
+        auto used = toolBtn("ui-check-circle", riff.used ? "Mark as unused" : "Mark as used",
+                            [this, id = riff.id, on = riff.used] { mSession.Commands().MarkRiffUsed(id, !on); });
+        if (riff.used)
+        {
+            used->Lit(true);
+        }
+
+        auto edit = toolBtn("ui-edit", "Edit riff", [this, id = riff.id, takeId] {
             OpenRiffCapture(false, id);
             mSession.Commands().LoadRiffTakeForEdit(takeId);
         });
-        edit->Enabled(!takeId.empty());
-        std::vector<Ptr> actions{play, HGap(4), star, HGap(4), used, HGap(4), edit};
+        edit->Disabled(takeId.empty());
 
-        if (looperOn)
-        {
-            auto loop = button("Loop", [this, takeId] { mSession.Commands().AddRiffAsLooperLayer(takeId); });
-            loop->Enabled(!takeId.empty());
-            actions.push_back(HGap(4));
-            actions.push_back(loop);
-        }
-
-        auto remove = button("Delete", [this, id = riff.id, titleText = riff.title] {
+        auto remove = toolBtn("ui-trash", "Delete riff", [this, id = riff.id, titleText = riff.title] {
             OpenConfirm("Delete riff", "Delete \"" + titleText + "\" and all of its takes? This cannot be undone.",
                         "Delete", [this, id] { mSession.Commands().DeleteRiff(id); });
         });
-        actions.push_back(HGap(4));
-        actions.push_back(remove);
-        actions.push_back(Stretch());
 
-        rows.push_back(FixedHeight(20, name));
-        rows.push_back(FixedHeight(16, meta));
-        rows.push_back(FixedHeight(16, summary));
-        rows.push_back(VGap(4));
-        rows.push_back(FixedHeight(30, Row(actions)));
-        rows.push_back(VGap(6));
-        rows.push_back(FixedHeight(1, Fill(mTheme.Text().opacity(0.08f), std::make_shared<el::element>())));
+        std::vector<Ptr> actions{Middle(star), HGap(2), Middle(used)};
+        if (looperOn)
+        {
+            auto loop = toolBtn("ui-loop", "Add to Looper",
+                                [this, takeId] { mSession.Commands().AddRiffAsLooperLayer(takeId); });
+            loop->Disabled(takeId.empty());
+            actions.push_back(HGap(2));
+            actions.push_back(Middle(loop));
+        }
+        actions.push_back(HGap(2));
+        actions.push_back(Middle(edit));
+        actions.push_back(HGap(2));
+        actions.push_back(Middle(remove));
+
+        const el::color cardBg = playing ? mTheme.Accent().opacity(0.10f) : mTheme.Card();
+        auto cardBody = Row({Middle(play), HGap(12), Middle(Col(std::move(infoLines))), HGap(8), Row(std::move(actions))});
+        rows.push_back(Rounded(cardBg, 8.0f, Pad(12, 10, 12, 10, std::move(cardBody))));
         rows.push_back(VGap(8));
     }
 
-    return Col(rows);
+    if (shown == 0)
+    {
+        return EmptyState("No matching riffs", "Try clearing your search or switching the filter.", PageRoom());
+    }
+
+    return Col(std::move(rows));
 }
 
 void Shell::ImportRiffAudio()

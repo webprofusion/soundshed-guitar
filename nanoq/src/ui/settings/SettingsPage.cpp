@@ -431,10 +431,19 @@ Ptr Shell::BuildSettingsPage()
             endCard();
         }
 
-        // While the Resource Library is on: the drop-down, the button and the file's kind on one row.
-        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
+        // Library: export presets/blends (Resource Library) and riff storage path (Riff Library).
+        const bool showResourceLib =
+            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary);
+        const bool showRiffLib =
+            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
+
+        if (showResourceLib || showRiffLib)
         {
             heading("Library");
+        }
+
+        if (showResourceLib)
+        {
             beginCard("Export Presets & Blends");
             {
                 auto export_ = std::make_shared<Button>(
@@ -451,6 +460,63 @@ Ptr Shell::BuildSettingsPage()
             }
             describe("Exports your presets and every blend, plus IR/NAM files from the library based on the selected "
                      "scope.");
+            endCard();
+        }
+
+        if (showRiffLib)
+        {
+            if (!mState.riffs.known)
+            {
+                commands.GetRiffLibrary();
+            }
+
+            if (!mRiffPathBox)
+            {
+                auto [element, box] =
+                    el::input_box("C:\\Users\\you\\Documents\\SoundshedRiffs", Font(Weight::Regular), 1.0f);
+                mRiffPathBox = box;
+                mRiffPathField = el::share(std::move(element));
+            }
+
+            if (mRiffPathShown != mState.riffs.path && !mRiffPathBox->is_focus())
+            {
+                mRiffPathShown = mState.riffs.path;
+                mRiffPathBox->set_text(mRiffPathShown);
+            }
+
+            const auto setPath = [this] {
+                const auto text = mRiffPathBox ? mRiffPathBox->get_utf8() : std::string();
+                const auto first = text.find_first_not_of(" \t");
+                const auto path = first == std::string::npos
+                                      ? std::string()
+                                      : text.substr(first, text.find_last_not_of(" \t") - first + 1);
+
+                if (path.empty())
+                {
+                    ShowToast("Riff Library path is required", {}, true);
+                    return;
+                }
+
+                mSession.Commands().SetRiffLibraryPath(path);
+            };
+            mRiffPathBox->on_enter = [setPath](std::string_view) {
+                setPath();
+                return true;
+            };
+
+            auto setBtn = std::make_shared<Button>(mTheme, "Set Path", setPath, Button::Style::Primary);
+            setBtn->MinWidth(84).TextSize(metrics::kSmallText);
+            auto refreshBtn = std::make_shared<Button>(
+                mTheme, "Refresh", [this] { mSession.Commands().GetRiffLibrary(); }, Button::Style::Plain);
+            refreshBtn->MinWidth(76).TextSize(metrics::kSmallText);
+
+            beginCard("Riff Library Storage");
+            row("Library Path",
+                Row({FixedWidth(std::max(180.0f, textWidth - labelWidth - 180.0f),
+                                Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 4.0f, mRiffPathField)))),
+                     HGap(8), Middle(FixedHeight(32, setBtn)), HGap(8), Middle(FixedHeight(32, refreshBtn)),
+                     Stretch()}));
+            describe("Sets where riff takes and riff metadata are stored on disk.");
             endCard();
         }
 

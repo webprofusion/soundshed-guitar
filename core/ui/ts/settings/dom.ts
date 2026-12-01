@@ -163,6 +163,8 @@ export const libraryToolsHeading = document.getElementById("settings-library-too
 
 export const libraryToolsSection = document.getElementById("settings-library-tools-section") as HTMLElement | null;
 
+export const riffStorageSettingsSection = document.getElementById("settings-riff-storage-section") as HTMLElement | null;
+
 export const jamPanelButton = document.querySelector('.icon-btn[data-panel="jam"]') as HTMLElement | null;
 
 export const jamPanel = document.getElementById("panel-jam") as HTMLElement | null;

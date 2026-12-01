@@ -785,92 +785,81 @@ Ptr Shell::BuildBackingTracks(float width)
 
 Ptr Shell::BuildRiffSection()
 {
-    // The web's Riff Library section (jam-panel.html): capture or import a riff, where the library
-    // is kept (Storage), then the saved riffs, inline. Capture and the list's rows are
-    // RiffDialogs.cpp's.
+    // The web's Riff Library section (jam-panel.html): header bar with New Riff / Import /
+    // Refresh, search & filter pills, then the saved riffs as clean cards. Storage lives in
+    // Settings -> General -> Library. Capture and the list's rows are RiffDialogs.cpp's.
     if (!mState.riffs.known)
     {
         mSession.Commands().GetRiffLibrary();
     }
 
-    const float width = std::min(760.0f, StageWidth() - (mWide ? 245.0f : 0.0f) - 40.0f);
-    const auto heading = [this](const char* text) {
-        auto t = std::make_shared<Text>(mTheme, text, 14.0f, Weight::SemiBold);
-        t->Colour(mTheme.Ink());
-        return FixedHeight(24, t);
-    };
-    const auto hint = [this, width](const char* text, float height) {
-        auto p = std::make_shared<Paragraph>(mTheme, text, width - 28.0f, 11.5f);
-        p->Colour(mTheme.TextSecondary());
-        return FixedHeight(height, p);
-    };
-    const auto card = [this](std::vector<Ptr> rows) {
-        return Rounded(mTheme.Text().opacity(0.04f), 8.0f, Pad(14, 12, 14, 12, Col(std::move(rows))));
-    };
+    const float width = std::min(820.0f, StageWidth() - (mWide ? 245.0f : 0.0f) - 40.0f);
 
-    // ── Riff Library: New Riff, and a file made a take ──
+    // ── Header: title, count, and primary action buttons ──
+    auto title = std::make_shared<Text>(mTheme, "Riff Library", 16.0f, Weight::SemiBold);
+    title->Colour(mTheme.Ink()).Fixed(true);
+
+    const std::size_t totalCount = mState.riffs.riffs.size();
+    std::string countText;
+    if (totalCount > 0)
+    {
+        countText = std::to_string(totalCount) + (totalCount == 1 ? " riff" : " riffs");
+    }
+    auto count = std::make_shared<Text>(mTheme, countText, 11.5f);
+    count->Colour(mTheme.TextMuted()).Fixed(true);
+
     auto capture = std::make_shared<IconButton>(mTheme, mIcons, "ui-record", IconButton::Look::Accent);
-    capture->Size(120, 32).IconSize(14).Label("New Riff", 11.5f);
+    capture->Size(108, 32).IconSize(14).Label("New Riff", 11.5f);
     capture->onClick = [this] { OpenRiffCapture(false); };
+
     auto import = std::make_shared<IconButton>(mTheme, mIcons, "ui-folder", IconButton::Look::Boxed);
-    import->Size(150, 32).IconSize(14).Label("Import Audio...", 11.5f);
+    import->Size(92, 32).IconSize(14).Label("Import", 11.5f);
     import->onClick = [this] { ImportRiffAudio(); };
-    auto top = card({heading("Riff Library"), VGap(2),
-                     hint("Riffs are saved as measure-aligned DI WAV takes with metadata for tempo, time signature, "
-                          "pattern, and preset context. Import Audio makes a WAV, AIFF or MP3 the current take.",
-                          36.0f),
-                     VGap(8), FixedHeight(32, Row({capture, HGap(10), import, Stretch()}))});
 
-    // ── Storage: the library's folder, kept as typed while the section is rebuilt ──
-    if (!mRiffPathBox)
-    {
-        auto [element, box] = el::input_box("C:\\Users\\you\\Documents\\SoundshedRiffs", Font(Weight::Regular), 1.0f);
-        mRiffPathBox = box;
-        mRiffPathField = el::share(std::move(element));
-    }
-
-    if (mRiffPathShown != mState.riffs.path && !mRiffPathBox->is_focus())
-    {
-        mRiffPathShown = mState.riffs.path;
-        mRiffPathBox->set_text(mRiffPathShown);
-    }
-
-    const auto setPath = [this] {
-        const auto text = mRiffPathBox ? mRiffPathBox->get_utf8() : std::string();
-        const auto first = text.find_first_not_of(" \t");
-        const auto path =
-            first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(" \t") - first + 1);
-
-        if (path.empty())
-        {
-            ShowToast("Riff Library path is required", {}, true);
-            return;
-        }
-
-        mSession.Commands().SetRiffLibraryPath(path);
-    };
-    mRiffPathBox->on_enter = [setPath](std::string_view) {
-        setPath();
-        return true;
-    };
-    auto set = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Accent);
-    set->Size(84, 30).Label("Set Path", 11.5f);
-    set->onClick = setPath;
-    auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-    refresh->Size(80, 30).Label("Refresh", 11.5f);
+    auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "ui-refresh", IconButton::Look::Boxed);
+    refresh->Size(32, 32).IconSize(14);
+    refresh->AccessName("Refresh library");
     refresh->onClick = [this] { mSession.Commands().GetRiffLibrary(); };
-    auto pathLabel = std::make_shared<Text>(mTheme, "Library Path", 11.5f);
-    pathLabel->Colour(mTheme.TextSecondary()).Fixed(true);
-    auto storage =
-        card({heading("Storage"),
-              FixedHeight(30, Row({Middle(pathLabel), HGap(10), Rounded(mTheme.Tertiary(), 4.0f, mRiffPathField),
-                                   HGap(8), set, HGap(6), refresh})),
-              VGap(6), hint("Sets where riff takes and riff metadata are stored on disk.", 18.0f)});
 
-    // ── Saved Riffs ──
-    auto saved = card({heading("Saved Riffs"), VGap(4), BuildRiffRows()});
+    auto header = FixedHeight(34, Row({Middle(title), HGap(10), Middle(count), Stretch(), Middle(capture), HGap(8),
+                                       Middle(import), HGap(8), Middle(refresh)}));
 
-    return KeptVScroll(FixedWidth(width, Col({top, VGap(12), storage, VGap(12), saved, VGap(16)})), mJamScroll);
+    // ── Toolbar: search input + filter pills (All / Favourites / Unused) ──
+    if (!mRiffSearchBox)
+    {
+        auto [element, box] = el::input_box("Search riffs, tags, notes...", Font(Weight::Regular), 1.0f);
+        mRiffSearchBox = box;
+        mRiffSearchField = el::share(std::move(element));
+        mRiffSearchBox->on_text = [this](std::string_view text) {
+            mRiffQuery = std::string(text);
+            Mark(kPage);
+        };
+    }
+
+    std::vector<Ptr> toolbarItems{Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))),
+                                  HGap(10)};
+    const char* filterLabels[] = {"All", "Favourites", "Unused"};
+    for (int i = 0; i < 3; ++i)
+    {
+        auto pill = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+        pill->Size(i == 0 ? 44.0f : (i == 1 ? 80.0f : 66.0f), 30.0f).Label(filterLabels[i], 11.0f).Lit(mRiffFilter == i);
+        pill->onClick = [this, i] {
+            if (mRiffFilter != i)
+            {
+                mRiffFilter = i;
+                Mark(kPage);
+            }
+        };
+        if (i > 0)
+        {
+            toolbarItems.push_back(HGap(4));
+        }
+        toolbarItems.push_back(Middle(pill));
+    }
+    auto toolbar = FixedHeight(34, Row(std::move(toolbarItems)));
+
+    return KeptVScroll(FixedWidth(width, Col({header, VGap(10), toolbar, VGap(12), BuildRiffRows(), VGap(16)})),
+                       mJamScroll);
 }
 
 Ptr Shell::BuildJamPage()

@@ -1572,11 +1572,16 @@ class Shell
     std::optional<SuspendedOverlay> mSuspendedOverlay;
     bool mNextOverlayInterrupts = false;                           // the next ShowOverlay is a confirm or prompt
     std::vector<guitarfx::uiclient::Subscription> mInstrumentSubs; // an open dialog's live feeds
-    // The Riff Library's folder as typed, kept while the section is rebuilt; the engine's path is
-    // put back in it when that changes.
+    // The Riff Library's folder as typed (in Settings -> General), kept while the page is rebuilt;
+    // the engine's path is put back in it when that changes.
     std::shared_ptr<el::basic_input_box> mRiffPathBox;
     Ptr mRiffPathField;
     std::string mRiffPathShown;
+    // The Riff Library's search and filter controls, kept while the list is rebuilt.
+    std::shared_ptr<el::basic_input_box> mRiffSearchBox;
+    Ptr mRiffSearchField;
+    std::string mRiffQuery;
+    int mRiffFilter = 0; // 0 = All, 1 = Favourites, 2 = Unused
     bool mRiffImportWaiting = false; // Import Audio asked for a file: New Riff opens on its take
     int mRiffImportSerial = 0;
     guitarfx::uiclient::Subscription mImportWatch; // a preset archive import, until it answers
