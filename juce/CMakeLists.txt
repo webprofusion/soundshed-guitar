@@ -358,6 +358,9 @@ message(STATUS "Using pinned JUCE version ${_guitarfx_detected_juce_version}")
 # On Github Actions, JUCE checkout provisioning is handled by the workflow checkout step.
 add_subdirectory(JUCE)
 
+# Optional legacy (.dll / .vst / .so) plugin hosting via FST (GPLv3+ header).
+include(LegacyPluginHost)
+
 # JUCE's recommended LTO flags (/GL + /LTCG on MSVC, -flto on Clang/GCC).
 # On MSVC, only JUCE's SharedCode wrapper links this (SoundshedGuitarCore, NAM,
 # FusedWaveNet, and PolyNotes do not compile with /GL), so /GL adds no DSP
@@ -571,6 +574,8 @@ target_compile_definitions(SharedCode
     # Android or iOS: the window fills the screen, one instance, no launch curtain
     SOUNDSHED_MOBILE=${SSG_MOBILE_DEFINE}
 )
+
+guitarfx_apply_legacy_plugin_hosting(SharedCode INTERFACE)
 
 if(GUITARFX_JUCE_ASIO_USE_EXTERNAL_SDK)
     target_include_directories(SharedCode INTERFACE ${_guitarfx_asio_external_include_dirs})
@@ -848,6 +853,7 @@ if(WIN32)
             JUCE_MODAL_LOOPS_PERMITTED=1
             GUITARFX_ENABLE_PLUGIN_HOST_TEST_API=1
     )
+    guitarfx_apply_legacy_plugin_hosting(HostedPluginStateCaptureTests PRIVATE)
 
     target_link_libraries(HostedPluginStateCaptureTests
         PRIVATE
@@ -892,6 +898,7 @@ if(WIN32)
             GUITARFX_ENABLE_PLUGIN_HOST_TEST_API=1
             _CRT_SECURE_NO_WARNINGS
     )
+    guitarfx_apply_legacy_plugin_hosting(HostedPluginFormatSharingTests PRIVATE)
 
     target_link_libraries(HostedPluginFormatSharingTests
         PRIVATE
@@ -977,6 +984,7 @@ if(WIN32)
             GUITARFX_ENABLE_PLUGIN_HOST_TEST_API=1
             _CRT_SECURE_NO_WARNINGS
     )
+    guitarfx_apply_legacy_plugin_hosting(HostedPluginBatchScanTests PRIVATE)
 
     target_link_libraries(HostedPluginBatchScanTests
         PRIVATE
@@ -1028,6 +1036,7 @@ if(WIN32)
             GUITARFX_ENABLE_PLUGIN_HOST_TEST_API=1
             _CRT_SECURE_NO_WARNINGS
     )
+    guitarfx_apply_legacy_plugin_hosting(HostedPluginChainStressTests PRIVATE)
 
     target_link_libraries(HostedPluginChainStressTests
         PRIVATE

@@ -8,12 +8,18 @@ import { updateAppSetting } from "../appSettingsStore.js";
 import { escapeHtml } from "../utils.js";
 import { getNodeEffectInfo } from "../presetV2.js";
 import { renderIcon } from "../iconAssets.js";
-import { getUnsupportedPluginSelection, inferPluginFormat, type PluginResourceSupportInfo } from "../pluginSupport.js";
+import {
+  getPluginFormatChipLabel,
+  getUnsupportedPluginSelection,
+  inferPluginFormat,
+  type PluginResourceSupportInfo,
+} from "../pluginSupport.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import {
   nodeParamsPanelElement,
 } from "./state.js";
 import { getNodeResourceAtIndex, getResourceBaseName, getSelectedSignalPathNode } from "./nodeResources.js";
+import { sendSignalPathNodeConfigUpdate } from "./commands.js";
 import { updateEffectVisualization } from "./visualization.js";
 export type HostedPluginLoadFailure = {
   selectionKey: string;
@@ -28,6 +34,8 @@ export const hostedPluginLoadFailures = new Map<string, HostedPluginLoadFailure>
 export type HostedPluginPendingLoad = {
   resourceIndex: number;
   startedAt: number;
+  resourceId?: string;
+  openEditorAfterLoad?: boolean;
 };
 
 export /** Hosted-plugin loads in flight, keyed by node id. Drives the inline loading indicator. */
@@ -310,18 +318,45 @@ export function setHostedPluginLoadingIndicatorVisible(nodeId: string, resourceI
   });
 }
 
-export function markHostedPluginLoadPending(nodeId: string, resourceIndex: number): void {
-  hostedPluginPendingLoads.set(nodeId, { resourceIndex, startedAt: Date.now() });
+export function markHostedPluginLoadPending(
+  nodeId: string,
+  resourceIndex: number,
+  resourceId?: string,
+  openEditorAfterLoad = false,
+): void {
+  hostedPluginPendingLoads.set(nodeId, {
+    resourceIndex,
+    startedAt: Date.now(),
+    resourceId,
+    openEditorAfterLoad,
+  });
   setHostedPluginLoadingIndicatorVisible(nodeId, resourceIndex, true);
 }
 
-export function clearHostedPluginLoadPending(nodeId: string): void {
+export function requestHostedPluginEditorOnPendingLoad(
+  nodeId: string,
+  resourceIndex: number,
+  resourceId?: string,
+): boolean {
+  const pending = getHostedPluginPendingLoad(nodeId, resourceIndex);
+  if (!pending) {
+    return false;
+  }
+  if (resourceId && pending.resourceId && pending.resourceId !== resourceId) {
+    return false;
+  }
+  pending.openEditorAfterLoad = true;
+  return true;
+}
+
+export function clearHostedPluginLoadPending(nodeId: string): HostedPluginPendingLoad | null {
   const pending = hostedPluginPendingLoads.get(nodeId);
   if (!pending) {
-    return;
+    return null;
   }
   hostedPluginPendingLoads.delete(nodeId);
   setHostedPluginLoadingIndicatorVisible(nodeId, pending.resourceIndex, false);
+  return pending;
 }
 
 export function handleHostedPluginResourceLoadCompleted(payload: {
@@ -332,7 +367,10 @@ export function handleHostedPluginResourceLoadCompleted(payload: {
     return;
   }
   if (payload.nodeId) {
-    clearHostedPluginLoadPending(payload.nodeId);
+    const pending = clearHostedPluginLoadPending(payload.nodeId);
+    if (pending?.openEditorAfterLoad) {
+      sendSignalPathNodeConfigUpdate(payload.nodeId, "showPluginEditor", "1", false);
+    }
   }
 }
 
@@ -377,7 +415,7 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
     const isSelected = current.id === res.id && !current.filePath;
     const isFavorite = favoriteIds.has(res.id);
     const format = inferPluginFormat(res);
-    const formatLabel = format ? format.toUpperCase() : "";
+    const formatLabel = getPluginFormatChipLabel(format);
     const path = res.filePath || "";
     const favoriteTitle = isFavorite ? "Remove from favourites" : "Add to favourites";
     return `
@@ -431,7 +469,8 @@ export function buildHostedPluginListHtml(node: GraphNode, resourceIndex: number
           <span class="plugin-host-item-title">${escapeHtml(getResourceBaseName(current.filePath))}</span>
           ${(() => {
             const format = inferPluginFormat({ filePath: current.filePath });
-            return format ? `<span class="plugin-host-item-format">${escapeHtml(format.toUpperCase())}</span>` : "";
+            const chip = getPluginFormatChipLabel(format);
+            return chip ? `<span class="plugin-host-item-format">${escapeHtml(chip)}</span>` : "";
           })()}
         </div>
         <div class="plugin-host-item-path">${escapeHtml(current.filePath)}</div>

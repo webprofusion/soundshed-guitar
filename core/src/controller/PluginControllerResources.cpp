@@ -907,6 +907,11 @@ void PluginController::HandleSaveLocalLibraryResourceRequest(const nlohmann::jso
             updatePayload["exposedResourceId"] = payload["exposedResourceId"];
         }
 
+        if (payload.value("openPluginEditorAfterLoad", false))
+        {
+            updatePayload["openPluginEditorAfterLoad"] = true;
+        }
+
         HandleUpdateNodeResourceRequest(updatePayload);
     }
 

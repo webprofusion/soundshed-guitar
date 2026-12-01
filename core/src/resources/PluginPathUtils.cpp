@@ -244,7 +244,7 @@ std::string_view PluginFormatDisplayName(PluginFormat format)
     case PluginFormat::AAX:
         return "AAX (.aaxplugin)";
     case PluginFormat::VST2:
-        return "VST2 (.dll/.vst)";
+        return "Legacy (.dll/.vst/.so)";
     case PluginFormat::Unknown:
         break;
     }

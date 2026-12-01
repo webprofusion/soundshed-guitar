@@ -218,7 +218,7 @@ class HostedPluginDescriptionCache
         }
 
         mLoaded = true;
-        const juce::File file(CacheFile().wstring().c_str());
+        const juce::File file(juce::String::fromUTF8(util::PathToUtf8(CacheFile()).c_str()));
 
         if (auto xml = juce::parseXMLIfTagMatches(file, "HOSTEDPLUGINDESCRIPTIONS"))
         {
@@ -229,7 +229,7 @@ class HostedPluginDescriptionCache
     // Replaced whole through a temporary, so a second process reading it never sees half a file.
     void Save() const
     {
-        const juce::File file(CacheFile().wstring().c_str());
+        const juce::File file(juce::String::fromUTF8(util::PathToUtf8(CacheFile()).c_str()));
 
         if (!file.getParentDirectory().createDirectory())
         {

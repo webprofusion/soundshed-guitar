@@ -9,11 +9,11 @@ export type UnsupportedPluginSelection = {
   label: string;
 };
 
-const UNIVERSALLY_UNSUPPORTED_FORMATS = new Set(["aax", "clap", "vst2"]);
+const UNIVERSALLY_UNSUPPORTED_FORMATS = new Set(["aax", "clap"]);
 const SUPPORTED_FORMATS_BY_PLATFORM: Record<Exclude<PluginSupportPlatform, "unknown">, Set<string>> = {
-  windows: new Set(["vst3", "lv2"]),
-  mac: new Set(["vst3", "au", "lv2"]),
-  linux: new Set(["vst3", "lv2"]),
+  windows: new Set(["vst3", "lv2", "vst2"]),
+  mac: new Set(["vst3", "au", "lv2", "vst2"]),
+  linux: new Set(["vst3", "lv2", "vst2"]),
 };
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -21,7 +21,7 @@ const FORMAT_LABELS: Record<string, string> = {
   au: "Audio Unit",
   clap: "CLAP",
   lv2: "LV2",
-  vst2: "VST2",
+  vst2: "Legacy plugin",
   vst3: "VST3",
 };
 
@@ -63,6 +63,23 @@ export function getUnsupportedPluginSelection(
     format,
     label: FORMAT_LABELS[format] ?? format.toUpperCase(),
   };
+}
+
+/** Compact chip label for a plugin format in UI lists. Legacy plugins use the
+ *  platform file extension rather than Steinberg's trademarked format name. */
+export function getPluginFormatChipLabel(
+  format: string | null | undefined,
+  platform: PluginSupportPlatform = detectPluginSupportPlatform(),
+): string {
+  if (!format) {
+    return "";
+  }
+  if (format === "vst2") {
+    if (platform === "mac") return ".VST";
+    if (platform === "linux") return ".SO";
+    return ".DLL";
+  }
+  return format.toUpperCase();
 }
 
 function getNavigatorPlatformText(): string {

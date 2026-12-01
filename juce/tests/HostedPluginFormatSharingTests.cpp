@@ -72,6 +72,27 @@ bool TestLivePluginHostsShareOneSetOfFormats()
         return false;
     }
 
+#if defined(GUITARFX_HOST_LEGACY_PLUGINS) && GUITARFX_HOST_LEGACY_PLUGINS
+    bool hasLegacyFormat = false;
+
+    for (int i = 0; i < formatCount; ++i)
+    {
+        auto* fmt = first->GetPluginFormatsForTesting().getFormat(i);
+
+        if (fmt != nullptr && fmt->getName().equalsIgnoreCase("VST"))
+        {
+            hasLegacyFormat = true;
+            break;
+        }
+    }
+
+    if (!hasLegacyFormat)
+    {
+        Fail("legacy plugin hosting is enabled, but JUCE's legacy format was not registered");
+        return false;
+    }
+#endif
+
     guitarfx::JuceHostedPluginEffect second;
 
     if (&second.GetPluginFormatsForTesting() != &first->GetPluginFormatsForTesting())

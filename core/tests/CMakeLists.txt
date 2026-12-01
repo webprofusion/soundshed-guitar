@@ -128,6 +128,7 @@ set(TEST_SOURCES
     PitchShiftEngineTests.cpp
     PitchTrackerTests.cpp
     PitchTrackerRealGuitarTests.cpp
+    PluginBinaryInfoTests.cpp
     PluginPathUtilsTests.cpp
     PresetDSPLoadingTests.cpp
     PresetArchiveInstallTests.cpp

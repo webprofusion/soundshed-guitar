@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { detectPluginSupportPlatform, getUnsupportedPluginSelection, inferPluginFormat } from "../ts/pluginSupport";
+import {
+  detectPluginSupportPlatform,
+  getPluginFormatChipLabel,
+  getUnsupportedPluginSelection,
+  inferPluginFormat,
+} from "../ts/pluginSupport";
 
 describe("plugin support detection", () => {
   it("detects the host platform from common platform strings", () => {
@@ -40,6 +45,20 @@ describe("plugin support detection", () => {
   it("warns for plugin formats that the hosted plugin effect cannot load", () => {
     expect(getUnsupportedPluginSelection({ filePath: "C:/Plugins/Amp.clap" }, "windows"))
       .toEqual({ format: "clap", label: "CLAP" });
+  });
+
+  it("allows legacy plugins across desktop platforms", () => {
+    expect(getUnsupportedPluginSelection({ filePath: "C:/Plugins/OldAmp.dll" }, "windows")).toBeNull();
+    expect(getUnsupportedPluginSelection({ filePath: "/Library/Audio/Plug-Ins/VST/OldAmp.vst" }, "mac")).toBeNull();
+    expect(getUnsupportedPluginSelection({ filePath: "/usr/lib/vst/OldAmp.so", metadata: { pluginFormat: "VST" } }, "linux"))
+      .toBeNull();
+  });
+
+  it("formats legacy chip labels using the platform file extension", () => {
+    expect(getPluginFormatChipLabel("vst2", "windows")).toBe(".DLL");
+    expect(getPluginFormatChipLabel("vst2", "mac")).toBe(".VST");
+    expect(getPluginFormatChipLabel("vst2", "linux")).toBe(".SO");
+    expect(getPluginFormatChipLabel("vst3", "windows")).toBe("VST3");
   });
 
   it("ignores unknown formats to avoid false warnings", () => {

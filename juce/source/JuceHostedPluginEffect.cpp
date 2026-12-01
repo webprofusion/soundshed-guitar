@@ -2,6 +2,7 @@
 
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectRegistry.h"
+#include "resources/PluginBinaryInfo.h"
 #include "resources/PluginPathUtils.h"
 #include "util/PathEncoding.h"
 #include "util/SessionLog.h"
@@ -275,8 +276,12 @@ std::string GetSupportedPluginFormatsDescription()
     description += ", ";
     description += PluginFormatDisplayName(PluginFormat::AudioUnit);
 #endif
-    description += " and ";
+    description += ", ";
     description += PluginFormatDisplayName(PluginFormat::LV2);
+#if defined(GUITARFX_HOST_LEGACY_PLUGINS) && GUITARFX_HOST_LEGACY_PLUGINS
+    description += " and ";
+    description += PluginFormatDisplayName(PluginFormat::VST2);
+#endif
     return description;
 }
 
@@ -312,7 +317,11 @@ std::string DescribeUnsupportedPluginFile(const std::filesystem::path& path)
 #endif
 
     case pluginpath::PluginFormat::VST2:
-        return "This looks like a VST2 plugin, which is not supported. Please install and select the VST3 version of this plugin instead.";
+#if defined(GUITARFX_HOST_LEGACY_PLUGINS) && GUITARFX_HOST_LEGACY_PLUGINS
+        return {};
+#else
+        return "Legacy (.dll/.vst/.so) plugin hosting is disabled in this build. Please select the VST3 version of this plugin instead.";
+#endif
 
     case pluginpath::PluginFormat::CLAP:
         return "CLAP plugins are not supported. Please select the VST3 version of this plugin instead.";
@@ -500,7 +509,19 @@ bool HasHostedPluginStateData(const HostedPluginStateSnapshot& snapshot)
 HostedPluginStateSnapshot CaptureHostedPluginStateSnapshot(juce::AudioPluginInstance& plugin)
 {
     HostedPluginStateSnapshot snapshot;
-    plugin.getStateInformation(snapshot.rawPluginState);
+
+    try
+    {
+        plugin.getStateInformation(snapshot.rawPluginState);
+    }
+    catch (const std::exception& ex)
+    {
+        AppendHostedPluginTrace("CaptureHostedPluginStateSnapshot getStateInformation threw: " + std::string(ex.what()));
+    }
+    catch (...)
+    {
+        AppendHostedPluginTrace("CaptureHostedPluginStateSnapshot getStateInformation threw an unknown exception");
+    }
 
     if (plugin.getNumPrograms() > 1)
     {
@@ -696,15 +717,29 @@ std::string ApplyHostedPluginStateSnapshot(juce::AudioPluginInstance& plugin, co
 {
     if (!snapshot.rawPluginState.isEmpty())
     {
-        plugin.setStateInformation(snapshot.rawPluginState.getData(),
-                                   static_cast<int>(snapshot.rawPluginState.getSize()));
+        try
+        {
+            plugin.setStateInformation(snapshot.rawPluginState.getData(),
+                                       static_cast<int>(snapshot.rawPluginState.getSize()));
+        }
+        catch (const std::exception& ex)
+        {
+            AppendHostedPluginTrace("ApplyHostedPluginStateSnapshot setStateInformation threw: " + std::string(ex.what()));
+        }
+        catch (...)
+        {
+            AppendHostedPluginTrace("ApplyHostedPluginStateSnapshot setStateInformation threw an unknown exception");
+        }
     }
 
+    // Only switch program when the chunk restore did not already select it. Many legacy
+    // plugins reload the factory preset inside setCurrentProgram, which would otherwise
+    // overwrite the tweaked state just restored by setStateInformation.
     if (snapshot.currentProgram >= 0 && plugin.getNumPrograms() > 1)
     {
         const int programCount = plugin.getNumPrograms();
 
-        if (snapshot.currentProgram < programCount)
+        if (snapshot.currentProgram < programCount && plugin.getCurrentProgram() != snapshot.currentProgram)
         {
             plugin.setCurrentProgram(snapshot.currentProgram);
         }
@@ -804,7 +839,14 @@ class HostedPluginEditorWindow final : public juce::DocumentWindow
     {
         setUsingNativeTitleBar(true);
         setContentOwned(editor, true);
-        centreWithSize(std::max(360, getWidth()), std::max(220, getHeight()));
+        const int rawWidth = getWidth() > 0 ? getWidth() : 360;
+        const int rawHeight = getHeight() > 0 ? getHeight() : 220;
+        const auto displayArea = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()
+                                     ? juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt()
+                                     : juce::Rectangle<int>{0, 0, 1920, 1080};
+        const int clampedWidth = std::min(rawWidth, std::max(360, displayArea.getWidth() - 40));
+        const int clampedHeight = std::min(rawHeight, std::max(220, displayArea.getHeight() - 40));
+        centreWithSize(clampedWidth, clampedHeight);
         setResizable(editor != nullptr && editor->isResizable(), true);
         setVisible(true);
         toFront(true);
@@ -1386,6 +1428,20 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
         return false;
     }
 
+    // Check binary architecture up front so 32-bit plugins on a 64-bit host (or
+    // wrong-CPU slices) fail fast with a clear message instead of calling LoadLibrary/dlopen.
+    const auto binaryInspection = pluginpath::InspectPluginBinary(resolvedPath);
+
+    if (binaryInspection.compatibility == pluginpath::BinaryCompatibility::WrongBitness32On64 ||
+        binaryInspection.compatibility == pluginpath::BinaryCompatibility::WrongBitness64On32 ||
+        binaryInspection.compatibility == pluginpath::BinaryCompatibility::WrongArchitecture)
+    {
+        SetError(pluginpath::DescribeBinaryMismatch(binaryInspection, resolvedPath), "binary-arch-mismatch");
+        ReleaseHostedPlugin();
+        ClearLoadedPluginMetadata();
+        return false;
+    }
+
     // Held from the scan until the plugin is instantiated: the formats are shared by every
     // Plugin Host, and the LV2 one changes as it loads bundles. See SharedPluginFormats.
     std::optional<juce::ScopedLock> formatsLock;
@@ -1430,7 +1486,18 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
 
             if (attempted)
             {
-                format->findAllTypesForFile(descriptions, fileOrIdentifier);
+                try
+                {
+                    format->findAllTypesForFile(descriptions, fileOrIdentifier);
+                }
+                catch (const std::exception& ex)
+                {
+                    scanLog << "  format='" << formatName << "' threw: " << ex.what() << "\n";
+                }
+                catch (...)
+                {
+                    scanLog << "  format='" << formatName << "' threw an unknown exception\n";
+                }
             }
 
             const int added = descriptions.size() - before;
@@ -1444,10 +1511,10 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
     const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
     const double scanStart = now();
 
-    // A VST3 scanned before is not scanned again (HostedPluginDescriptionCache). Only VST3:
-    // an Audio Unit is named by an identifier rather than a file, and an LV2 bundle's
+    // A VST3 or legacy plugin scanned before is not scanned again (HostedPluginDescriptionCache).
+    // An Audio Unit is named by an identifier rather than a file, and an LV2 bundle's
     // descriptions come from its manifest, which is cheap to read anyway.
-    const bool cacheable = formatHint.equalsIgnoreCase("VST3");
+    const bool cacheable = formatHint.equalsIgnoreCase("VST3") || formatHint.equalsIgnoreCase("VST");
 
     if (cacheable)
     {
@@ -1469,9 +1536,14 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
             scanWithFormats({});
         }
 
-        if (cacheable && !descriptions.isEmpty() && descriptions.getFirst()->pluginFormatName.equalsIgnoreCase("VST3"))
+        if (cacheable && !descriptions.isEmpty())
         {
-            mSharedFormats->descriptions.Store(resolvedPath, descriptions);
+            const auto& foundFormat = descriptions.getFirst()->pluginFormatName;
+
+            if (foundFormat.equalsIgnoreCase("VST3") || foundFormat.equalsIgnoreCase("VST"))
+            {
+                mSharedFormats->descriptions.Store(resolvedPath, descriptions);
+            }
         }
     }
 
@@ -1481,8 +1553,13 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
 
         if (message.empty())
         {
+            message = pluginpath::DescribeBinaryMismatch(binaryInspection, resolvedPath);
+        }
+
+        if (message.empty())
+        {
             message = "No loadable plugin was found at: " + ToDisplayPath(resolvedPath) +
-                      ". Check that it is a 64-bit plugin built for this platform. Supported formats: " +
+                      ". Check that it is built for this platform and CPU architecture. Supported formats: " +
                       GetSupportedPluginFormatsDescription() + ".";
 #if JUCE_MAC
             // A Library Validation rejection surfaces here as an empty scan, not
@@ -1553,7 +1630,20 @@ bool JuceHostedPluginEffect::LoadPluginFromPath(const std::filesystem::path& pat
     // createPluginInstanceAsync requires a nested dispatch loop here, which caused
     // valid AU/VST3 initializations to hit an artificial timeout.
     const double instantiateStart = now();
-    auto instance = formatManager.createPluginInstance(*selected, mSampleRate, mMaxBlockSize, error);
+    std::unique_ptr<juce::AudioPluginInstance> instance;
+
+    try
+    {
+        instance = formatManager.createPluginInstance(*selected, mSampleRate, mMaxBlockSize, error);
+    }
+    catch (const std::exception& ex)
+    {
+        error = juce::String::fromUTF8(ex.what());
+    }
+    catch (...)
+    {
+        error = "Plugin constructor threw an unknown exception";
+    }
 
     // A remembered description the plugin can no longer be made from (replaced by a build the
     // fingerprint missed, say) is dropped, and the load starts again with a scan.
@@ -1907,7 +1997,18 @@ void JuceHostedPluginEffect::CopyWorkBufferToOutputs(float** inputs, float** out
         for (int i = 0; i < numSamples; ++i)
         {
             const float drySample = dry ? dry[i] : 0.0f;
-            outputs[ch][i] = static_cast<float>((drySample * (1.0 - mMix)) + (wet[i] * outputGain * mMix));
+            float wetSample = wet[i];
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &wetSample, sizeof(bits));
+
+            // Guard against NaN/Inf from misbehaving third-party plugins (bit-level so it
+            // stays live under /fp:fast and -ffast-math).
+            if ((bits & 0x7F800000u) == 0x7F800000u)
+            {
+                wetSample = 0.0f;
+            }
+
+            outputs[ch][i] = static_cast<float>((drySample * (1.0 - mMix)) + (wetSample * outputGain * mMix));
         }
     }
 }
@@ -2313,6 +2414,29 @@ void JuceHostedPluginEffect::OpenPluginEditor()
             // re-enter the capture path, which takes this same non-recursive lock.
             const AutoCaptureSuppressionScope suppressCapture(mAutoCaptureSuppressionDepth);
             const juce::SpinLock::ScopedLockType lock(mPluginProcessLock);
+
+#if JUCE_WINDOWS && defined(GUITARFX_HOST_LEGACY_PLUGINS) && GUITARFX_HOST_LEGACY_PLUGINS
+            // Legacy (.dll) plugins that do not implement supportsViewDpiScaling render at
+            // 1:1 physical pixels inside a Per-Monitor-DPI-Aware window (half size on 200%
+            // displays). Creating their editor and top-level HWND under
+            // ScopedDPIAwarenessDisabler lets Windows DWM scale the window cleanly.
+            std::unique_ptr<juce::ScopedDPIAwarenessDisabler> dpiDisabler;
+
+            if (mPlugin->hasEditor())
+            {
+                if (auto* vstClient = mPlugin->getVSTClient())
+                {
+                    constexpr juce::int32 kEffCanDo = 51;
+                    char query[] = "supportsViewDpiScaling";
+                    const bool supportsDpiScaling = vstClient->dispatcher(kEffCanDo, 0, 0, query, 0.0f) > 0;
+
+                    if (!supportsDpiScaling)
+                    {
+                        dpiDisabler = std::make_unique<juce::ScopedDPIAwarenessDisabler>();
+                    }
+                }
+            }
+#endif
 
             auto* editor =
                 mPlugin->hasEditor()

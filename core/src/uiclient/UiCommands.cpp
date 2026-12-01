@@ -715,6 +715,7 @@ void UiCommands::BrowseNodeResource(const std::string& nodeId, const std::string
 
     if (resourceType == "plugin")
     {
+        payload["openPluginEditorAfterLoad"] = true;
         mClient.MutableState().pluginLoadFailures.erase(nodeId);
         mClient.MutableState().pluginLoadsPending.insert(nodeId);
     }
