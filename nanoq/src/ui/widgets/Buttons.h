@@ -86,6 +86,7 @@ class IconButton final : public Pressable
             {"ui-star", "Favourite"},
             {"ui-star-filled", "Remove favourite"},
             {"ui-save", "Save"},
+            {"ui-save-as", "Save As"},
             {"ui-new", "New preset"},
             {"ui-random", "Random preset"},
             {"ui-swap", "Copy the chain to the other slot"},

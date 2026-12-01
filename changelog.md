@@ -28,7 +28,7 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
 * **Guitar Looper**: record and overdub multi-layer loops synced to the metronome, save loops as projects in the Riff Library, import riffs as layers, and re-amp layers through different presets. Riff capture now uses the looper engine with a 10 ms pre-roll so pick attacks aren't clipped.
 * **Tuner Intonation Check**: press **Intonation** in the tuner to check your guitar fret by fret, with grading (Excellent to Poor) and guidance on saddle adjustments and high nut slots.
 * **Practice Tool Tablature**: open Guitar Pro, MusicXML, or alphaTex scores in the Practice Tool and sync the cursor to your backing track with tap-to-sync bar markers.
-* **Built-in Scale Guide**: now runs natively in the app (no external web page) with a new **Arpeggios** tab (Sweep, 2-per-string, and Box shapes), a **Play** button and clickable notes/chords that run through your current preset, scale and chord tab, a chord wheel, and more reliable chord recognition in **Listen** mode.
+* **Built-in Scale/Chords/Arpeggio Trainer**: now runs natively in the app (no external web page) with a new **Arpeggios** tab (Sweep, 2-per-string, and Box shapes), a **Play** button and clickable notes/chords that run through your current preset, scale and chord tab, a chord wheel, and more reliable chord recognition in **Listen** mode.
 
 ### Themes & Interface
 * **Native UI (Beta) on Windows, macOS & Linux**: switch between the Standard UI and the fast Native (Nano) UI from **App UI** in the footer's Theme flyout. The Native UI now matches every theme's styling and brings near-full feature parity with the Standard UI. Optionally use the app without requiring a system webview.

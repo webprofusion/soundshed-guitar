@@ -85,6 +85,9 @@ void AddShellIcons(Icons& icons)
     icons.Add("ui-save", Svg("0 0 24 24", 2.0f,
                              R"(<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>)"
                              R"(<polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>)"));
+    icons.Add("ui-save-as", Svg("0 0 24 24", 2.0f,
+                                R"(<path d="M19 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h7"/>)"
+                                R"(<line x1="18" y1="2" x2="18" y2="8"/><line x1="15" y1="5" x2="21" y2="5"/>)"));
     icons.Add(
         "ui-random",
         Svg("0 0 24 24", 2.0f,

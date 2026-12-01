@@ -73,6 +73,14 @@ inline std::string SourceLabel(const std::string& source)
     return {};
 }
 
+/// What the preset toolbar's Save says under the pointer (presets/toolbar.ts): a greyed one says
+/// why, and what to do instead.
+inline std::string SaveTooltip(bool havePreset, bool canModify)
+{
+    return canModify || !havePreset ? "Save changes to this preset"
+                                    : "Factory presets cannot be overwritten. Use Save As to keep your own copy.";
+}
+
 inline std::shared_ptr<IconButton> ToolButton(const Theme& theme, Icons& icons, const char* icon,
                                               std::function<void()> onClick, float size = 28.0f, float iconSize = 14.0f)
 {

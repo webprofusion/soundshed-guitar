@@ -169,12 +169,14 @@ Ptr Shell::BuildTopBar()
     create->onClick = [this, b = create.get()] { OpenNewPresetMenu(b->Bounds()); };
 
     // Edit and Save, as the web UI's toolbar (presets/toolbar.ts): only for a preset that may be
-    // overwritten; a factory one is copied with Save As, in the preset menu.
+    // overwritten; a factory one is copied with Save As, in the preset menu (the compact bar has
+    // no room for the full layout's SAVE AS key, as the web's).
     const bool canModify = havePreset && guitarfx::uiclient::CanModifyActivePreset(mState);
     auto edit = ToolButton(mTheme, mIcons, "ui-edit", [this] { EditActivePreset(); });
     edit->Disabled(!canModify);
     auto save = ToolButton(mTheme, mIcons, "ui-save", [this] { SaveActivePreset(false); });
     save->Disabled(!canModify);
+    save->Tooltip(SaveTooltip(havePreset, canModify));
     // Lit in the theme's unsaved colours, as the wide header's and the web's.
     save->Unsaved(dirty && canModify);
 

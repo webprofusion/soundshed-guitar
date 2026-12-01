@@ -188,6 +188,66 @@ template <el::concepts::Element Subject> class MinSizeElement : public el::proxy
     return el::share(MinSizeElement(el::hold_any(std::move(content)), w, h));
 }
 
+/// The first of its choices whose least width fits the room it is laid out in, else the last: a
+/// bar that spells its keys out where they fit and drops to icons where they don't, decided from
+/// the room it has rather than from the window's width. Only the one chosen is drawn, hit and
+/// walked for focus (proxy_base goes through subject()). Each choice should take any width
+/// above its least (a Row), so the room it is given is all the room there is.
+class FirstThatFitsElement final : public el::proxy_base
+{
+  public:
+    explicit FirstThatFitsElement(std::vector<Ptr> choices)
+        : mChoices(std::move(choices)), mChosen(mChoices.empty() ? 0 : mChoices.size() - 1)
+    {
+    }
+
+    el::view_limits limits(const el::basic_context& ctx) const override
+    {
+        // As small as the last can be, as large as the first.
+        auto l = mChoices.back()->limits(ctx);
+        const auto first = mChoices.front()->limits(ctx);
+        l.max.x = std::max(l.max.x, first.max.x);
+        l.max.y = std::max(l.max.y, first.max.y);
+        return l;
+    }
+
+    void layout(const el::context& ctx) override
+    {
+        mChosen = mChoices.size() - 1;
+
+        for (std::size_t i = 0; i + 1 < mChoices.size(); ++i)
+        {
+            if (mChoices[i]->limits(ctx).min.x <= ctx.bounds.width() + 0.5f)
+            {
+                mChosen = i;
+                break;
+            }
+        }
+
+        el::proxy_base::layout(ctx);
+    }
+
+    [[nodiscard]] el::element const& subject() const override
+    {
+        return *mChoices[mChosen];
+    }
+
+    [[nodiscard]] el::element& subject() override
+    {
+        return *mChoices[mChosen];
+    }
+
+  private:
+    std::vector<Ptr> mChoices;
+    std::size_t mChosen;
+};
+
+/// The first of `choices` that fits (FirstThatFitsElement); there must be at least one.
+[[nodiscard]] inline Ptr FirstThatFits(std::vector<Ptr> choices)
+{
+    return std::make_shared<FirstThatFitsElement>(std::move(choices));
+}
+
 /// Children left to right. A child of fixed width keeps it; the rest share what is left.
 [[nodiscard]] inline Ptr Row(const std::vector<Ptr>& children)
 {
