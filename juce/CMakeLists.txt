@@ -367,8 +367,22 @@ include(LegacyPluginHost)
 # optimization while forcing link.exe to run full LTCG over JUCE once per format
 # (~60 s each) and hitting ICE C1001 on MSVC ARM64. Keep it opt-in on MSVC.
 option(GUITARFX_ENABLE_MSVC_LTO "Enable MSVC /GL + /LTCG on JUCE wrapper code" OFF)
+# Opt-in on GCC too, for the same lack of DSP gain: with the Nano Q UI in the link, GCC 13's LTO
+# stage crashed linking the Linux Standalone (internal compiler error in
+# add_symbol_to_partition_1, x64 and arm64), even with Elements and Artist built without LTO.
+option(GUITARFX_ENABLE_GCC_LTO "Enable GCC -flto on JUCE wrapper code" OFF)
 add_library(guitarfx_lto_flags INTERFACE)
-if(NOT MSVC OR (GUITARFX_ENABLE_MSVC_LTO AND NOT _guitarfx_windows_target_arch MATCHES "^(arm64|arm64ec|aarch64)$"))
+if(MSVC)
+    set(_guitarfx_lto_wanted ${GUITARFX_ENABLE_MSVC_LTO})
+    if(_guitarfx_windows_target_arch MATCHES "^(arm64|arm64ec|aarch64)$")
+        set(_guitarfx_lto_wanted OFF)
+    endif()
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set(_guitarfx_lto_wanted ${GUITARFX_ENABLE_GCC_LTO})
+else()
+    set(_guitarfx_lto_wanted ON)
+endif()
+if(_guitarfx_lto_wanted)
     target_link_libraries(guitarfx_lto_flags INTERFACE juce::juce_recommended_lto_flags)
 endif()
 

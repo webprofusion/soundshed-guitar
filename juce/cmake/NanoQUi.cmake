@@ -65,10 +65,10 @@ if(MSVC AND TARGET artist)
     endif()
 endif()
 
-# Elements and Artist turn on LTO for themselves in Release. With GCC, Artist's Cairo code (the
-# system harfbuzz headers) and juce_graphics' bundled harfbuzz then meet in one LTO link, and
-# GCC 13 crashed there: an internal compiler error in add_symbol_to_partition_1, after -Wodr
-# warnings about hb_script_t. Plain objects for the UI libraries; the JUCE wrapper keeps its LTO.
+# Elements and Artist turn on LTO for themselves in Release. With GCC that put Artist's Cairo code
+# (the system harfbuzz headers) and juce_graphics' bundled harfbuzz in one LTO link (-Wodr
+# warnings about hb_script_t), and GCC 13's LTO stage crashed linking the Linux Standalone. GCC
+# builds use no LTO at all now (GUITARFX_ENABLE_GCC_LTO, juce/CMakeLists.txt), these included.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(_nanoq_lib elements artist)
         if(TARGET ${_nanoq_lib})
