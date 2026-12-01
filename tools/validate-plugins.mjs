@@ -241,7 +241,10 @@ function ensureTool(name, toolsDir) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const zip = path.join(dir, path.basename(spec.url));
-  if (run("curl", ["-sSL", "--fail", "-o", zip, spec.url]) !== 0) fail(`download failed: ${spec.url}`);
+  // Retries: GitHub's release-asset CDN occasionally answers with a bogus status (a 618 once
+  // failed a macOS CI run) that a second request gets past.
+  const curlArgs = ["-sSL", "--fail", "--retry", "3", "--retry-all-errors", "--retry-delay", "5", "-o", zip, spec.url];
+  if (run("curl", curlArgs) !== 0) fail(`download failed: ${spec.url}`);
 
   const actual = sha256(zip);
   if (actual !== spec.sha256) fail(`sha256 mismatch for ${path.basename(zip)}: expected ${spec.sha256}, got ${actual}`);

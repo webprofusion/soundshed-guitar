@@ -65,6 +65,18 @@ if(MSVC AND TARGET artist)
     endif()
 endif()
 
+# Elements and Artist turn on LTO for themselves in Release. With GCC, Artist's Cairo code (the
+# system harfbuzz headers) and juce_graphics' bundled harfbuzz then meet in one LTO link, and
+# GCC 13 crashed there: an internal compiler error in add_symbol_to_partition_1, after -Wodr
+# warnings about hb_script_t. Plain objects for the UI libraries; the JUCE wrapper keeps its LTO.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    foreach(_nanoq_lib elements artist)
+        if(TARGET ${_nanoq_lib})
+            set_target_properties(${_nanoq_lib} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+        endif()
+    endforeach()
+endif()
+
 # The UI and the platform helpers it uses (the file picker's folder listing, paths, the log, the
 # Jam tab's web view, the caption colour). Nano Q's engine, QPlug glue and dialogs stay out: the
 # JUCE adapter is the engine's host.
