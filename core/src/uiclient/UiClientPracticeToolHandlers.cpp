@@ -103,6 +103,17 @@ void UiClient::RegisterPracticeToolHandlers()
 
         if (const auto it = m.find("stems"); it != m.end() && it->is_array())
         {
+            std::map<std::string, std::vector<float>> prevPeaks;
+            if (s.status == "ready")
+            {
+                for (const auto& prev : s.stems)
+                {
+                    if (!prev.waveformPeaks.empty())
+                    {
+                        prevPeaks[prev.id] = prev.waveformPeaks;
+                    }
+                }
+            }
             s.stems.clear();
             for (const auto& entry : *it)
             {
@@ -116,6 +127,18 @@ void UiClient::RegisterPracticeToolHandlers()
                 ch.gain = std::clamp(FiniteOr(entry, "gain", 1.0), 0.0, 2.0);
                 ch.muted = entry.value("muted", false);
                 ch.solo = entry.value("solo", false);
+                if (s.status == "ready")
+                {
+                    auto peaks = PeaksOf(entry, "waveformPeaks");
+                    if (!peaks.empty())
+                    {
+                        ch.waveformPeaks = std::move(peaks);
+                    }
+                    else if (const auto prevIt = prevPeaks.find(ch.id); prevIt != prevPeaks.end())
+                    {
+                        ch.waveformPeaks = prevIt->second;
+                    }
+                }
                 if (!ch.id.empty())
                 {
                     s.stems.push_back(std::move(ch));
@@ -136,6 +159,23 @@ void UiClient::RegisterPracticeToolHandlers()
         sm.offsetSec = FiniteOr(m, "offsetSec", sm.offsetSec);
         sm.confidence = std::clamp(FiniteOr(m, "confidence", sm.confidence), 0.0, 1.0);
         sm.fromDrums = m.value("fromDrums", sm.fromDrums);
+        Notify(Topic::PracticeTool);
+    });
+
+    On("practiceToolTabLoaded", [this](const nlohmann::json& m) {
+        auto& tab = mState.practiceTool.tab;
+        tab.id = m.value("id", std::string{});
+        tab.fileName = m.value("fileName", std::string{});
+        tab.dataBase64 = m.value("data", std::string{});
+        tab.error.clear();
+        ++tab.generation;
+        Notify(Topic::PracticeTool);
+    });
+
+    On("practiceToolTabFailed", [this](const nlohmann::json& m) {
+        auto& tab = mState.practiceTool.tab;
+        tab.error = m.value("error", std::string{"Unable to open tablature."});
+        ++tab.generation;
         Notify(Topic::PracticeTool);
     });
 }
@@ -256,5 +296,15 @@ void UiCommands::ResetPracticeToolStems()
 void UiCommands::SetPracticeToolSmartMetronome(const nlohmann::json& payload)
 {
     mClient.Send("setPracticeToolSmartMetronome", payload);
+}
+
+void UiCommands::BrowsePracticeToolTab()
+{
+    mClient.Send("browsePracticeToolTab");
+}
+
+void UiCommands::LoadPracticeToolTab(const std::string& id)
+{
+    mClient.Send("loadPracticeToolTab", {{"id", id}});
 }
 } // namespace guitarfx::uiclient

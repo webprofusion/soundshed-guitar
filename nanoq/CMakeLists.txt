@@ -546,6 +546,10 @@ foreach(_format clap vst3 auv2 standalone)
         list(APPEND _commands COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/../core/ui/${_dir}" "${_dest}/ui/${_dir}")
     endforeach()
+    if((WIN32 OR (APPLE AND NOT NANOQ_IOS)) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../core/ui/dist/vendor/alphatab")
+        list(APPEND _commands COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/../core/ui/dist/vendor/alphatab" "${_dest}/ui/alphatab")
+    endif()
     # Elements' X11 host looks for a program's fonts in "resources" beside it, and finds
     # "<name> Resources" only in a plugin. Without this, a standalone started by its full path
     # draws in whatever the system falls back to.

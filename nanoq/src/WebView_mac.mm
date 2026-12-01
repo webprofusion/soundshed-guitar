@@ -22,7 +22,7 @@ class WebKitMacView;
 
 /// The navigation and UI delegate. It holds the C++ side by a plain pointer the view clears
 /// before it goes, since WebKit may call a delegate after the view has started to close.
-@interface NanoQWebViewDelegate : NSObject <WKNavigationDelegate, WKUIDelegate>
+@interface NanoQWebViewDelegate : NSObject <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
 @property(nonatomic, assign) nanoq::WebKitMacView* owner;
 @end
 
@@ -53,6 +53,10 @@ class WebKitMacView final : public WebView
 
         mDelegate = [[NanoQWebViewDelegate alloc] init];
         mDelegate.owner = this;
+        if (mOptions.onMessage)
+        {
+            [config.userContentController addScriptMessageHandler:mDelegate name:@"nanoq"];
+        }
 
         mWeb = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:config];
         mWeb.navigationDelegate = mDelegate;
@@ -73,6 +77,7 @@ class WebKitMacView final : public WebView
     ~WebKitMacView() override
     {
         mDelegate.owner = nullptr;
+        [mWeb.configuration.userContentController removeScriptMessageHandlerForName:@"nanoq"];
         [mWeb stopLoading];
         mWeb.navigationDelegate = nil;
         mWeb.UIDelegate = nil;
@@ -98,6 +103,29 @@ class WebKitMacView final : public WebView
         }
 
         [mWeb loadRequest:[NSURLRequest requestWithURL:target]];
+    }
+
+    void LoadHtml(const std::string& html, const std::filesystem::path& localAssetDir = {}) override
+    {
+        mUrl.clear();
+        NSString* htmlStr = [NSString stringWithUTF8String:html.c_str()];
+        NSURL* baseUrl = nil;
+        if (!localAssetDir.empty())
+        {
+            const std::string dirStr = localAssetDir.string();
+            baseUrl = [NSURL fileURLWithPath:[NSString stringWithUTF8String:dirStr.c_str()] isDirectory:YES];
+        }
+        [mWeb loadHTMLString:htmlStr baseURL:baseUrl];
+    }
+
+    void EvalJs(const std::string& script) override
+    {
+        if (script.empty())
+        {
+            return;
+        }
+        NSString* js = [NSString stringWithUTF8String:script.c_str()];
+        [mWeb evaluateJavaScript:js completionHandler:nil];
     }
 
     void Place(int x, int y, int width, int height) override
@@ -159,6 +187,14 @@ class WebKitMacView final : public WebView
         }
     }
 
+    void OnMessage(const std::string& msg)
+    {
+        if (mOptions.onMessage)
+        {
+            mOptions.onMessage(msg);
+        }
+    }
+
     void LoadFailed(NSError* error)
     {
         // A navigation this view cancelled itself (Allow said no) is not a failure.
@@ -179,6 +215,11 @@ class WebKitMacView final : public WebView
     // Shared with the playback-state callback, which may answer after this view is gone.
     std::shared_ptr<bool> mPlaying = std::make_shared<bool>(false);
 };
+
+bool WebView::IsSupported() noexcept
+{
+    return true;
+}
 
 std::unique_ptr<WebView> WebView::Create(void* parentWindow, Options options)
 {
@@ -243,6 +284,19 @@ float WebView::PixelScale(void*)
     if (self.owner != nullptr)
     {
         self.owner->LoadFailed(error);
+    }
+}
+
+- (void)userContentController:(WKUserContentController*)userContentController
+      didReceiveScriptMessage:(WKScriptMessage*)message
+{
+    if (self.owner != nullptr && [message.body isKindOfClass:[NSString class]])
+    {
+        const char* utf8 = [(NSString*)message.body UTF8String];
+        if (utf8 != nullptr)
+        {
+            self.owner->OnMessage(utf8);
+        }
     }
 }
 

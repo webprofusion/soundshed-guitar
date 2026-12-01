@@ -469,6 +469,9 @@ class UiCommands
                              std::optional<bool> solo);
     void ResetPracticeToolStems();
     void SetPracticeToolSmartMetronome(const nlohmann::json& payload);
+    /// Tablature: opens the engine's file dialog or recalls a stored score by id.
+    void BrowsePracticeToolTab();
+    void LoadPracticeToolTab(const std::string& id);
 
     // ── Input levelling (Topic::InputLevelling) ─────────────────────────────────────────
     /// Answered by "inputLevelling" (the profiles) and "inputLevellingTraining".

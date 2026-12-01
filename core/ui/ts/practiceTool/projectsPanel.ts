@@ -22,18 +22,19 @@ import {
   findPracticeToolProject,
   findPracticeToolProjectByName,
   getProjectTrackAvailability,
+  readLastPracticeToolProjectId,
   readPracticeToolProjects,
   requestPracticeToolPresetRecall,
   requestPracticeToolProjectApply,
   setPendingProjectRecall,
   storePracticeToolProject,
+  writeLastPracticeToolProjectId,
 } from "./projects.js";
 import { applyPracticeToolProjectTab, capturePracticeToolProjectTab } from "./tab.js";
 
-// Which saved project the bar is pointing at. Not persisted: it is a cursor
-// into the list, not part of the session, and starting fresh each launch keeps
-// "Save" from ever defaulting to overwriting something from a previous sitting.
+// Which saved project the bar is pointing at.
 let selectedProjectId: string | null = null;
+let autoLoadAttempted = false;
 
 function getSelect(): HTMLSelectElement | null {
   return document.getElementById("practice-tool-project-select") as HTMLSelectElement | null;
@@ -189,6 +190,7 @@ async function saveCurrentProject(): Promise<void> {
   }
 
   selectedProjectId = project.id;
+  writeLastPracticeToolProjectId(project.id);
   renderPracticeToolProjects();
   appendLog(`practice tool project saved → ${project.name} (${project.loops.length} loops${project.presetId ? ", with preset" : ""})`);
   showNotification(existing ? `Project "${project.name}" updated` : `Project "${project.name}" saved`);
@@ -222,6 +224,7 @@ function loadSelectedProject(): void {
     requestPracticeToolPresetRecall(project.presetId);
   }
 
+  writeLastPracticeToolProjectId(project.id);
   if (!project.filePath) {
     applyPracticeToolProjectTab(project);
   } else if (availability === "loaded") {
@@ -249,10 +252,50 @@ async function deleteSelectedProject(): Promise<void> {
   if (!(await showConfirm(`Delete the saved project "${project.name}"? The track file and its loops are not affected.${linkNote}`, "Delete project"))) {
     return;
   }
+  if (readLastPracticeToolProjectId() === project.id) {
+    writeLastPracticeToolProjectId(null);
+  }
   deletePracticeToolProject(project.id);
   selectedProjectId = null;
   renderPracticeToolProjects();
   appendLog(`practice tool project deleted → ${project.name}`);
+}
+
+/**
+ * Auto-loads the last loaded/saved project the first time the user visits the
+ * Practice Tool in this session, provided nothing is already loaded and the
+ * project's track can be reopened.
+ */
+export function maybeAutoLoadLastPracticeToolProject(): boolean {
+  if (autoLoadAttempted) {
+    return false;
+  }
+  const player = uiState.practiceTool;
+  if (player?.filePath || capturePracticeToolProjectTab().youtube) {
+    autoLoadAttempted = true;
+    return false;
+  }
+  const lastId = readLastPracticeToolProjectId();
+  if (!lastId) {
+    autoLoadAttempted = true;
+    return false;
+  }
+  const project = findPracticeToolProject(lastId);
+  autoLoadAttempted = true;
+  if (!project) {
+    return false;
+  }
+  if (project.filePath && getProjectTrackAvailability(project) === "unavailable") {
+    return false;
+  }
+  selectedProjectId = project.id;
+  const nameInput = getNameInput();
+  if (nameInput) {
+    nameInput.value = project.name;
+  }
+  loadSelectedProject();
+  renderPracticeToolProjects();
+  return true;
 }
 
 export function bindPracticeToolProjectActions(): void {

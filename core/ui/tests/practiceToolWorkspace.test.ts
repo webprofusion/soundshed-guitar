@@ -117,6 +117,7 @@ describe("Practice Tool workspace tabs", () => {
   });
 
   it("hides the Stems tab when the feature flag is off and falls back to Loops", () => {
+    uiState.appSettings = { "features.practiceStems.enabled": false };
     bindPracticeToolWorkspace();
     renderPracticeToolWorkspace();
     expect(byId("practice-tool-subtab-stems").hidden).toBe(true);

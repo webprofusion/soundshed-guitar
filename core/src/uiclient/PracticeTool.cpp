@@ -1545,6 +1545,7 @@ bool PracticeTool::SaveProject(const std::string& name, bool includePreset)
 
     WriteProjects(projects);
     mSelectedProject = p.id;
+    mCommands.SetSetting("practiceTool.lastProjectId", p.id);
     Changed();
     return true;
 }
@@ -1577,6 +1578,7 @@ bool PracticeTool::LoadProject(const std::string& projectId)
 
     if (IsSameTrackPath(Track().filePath, it->filePath))
     {
+        mCommands.SetSetting("practiceTool.lastProjectId", projectId);
         ApplyProject(*it);
         Changed();
         return true;
@@ -1588,11 +1590,44 @@ bool PracticeTool::LoadProject(const std::string& projectId)
         return false;
     }
 
+    mCommands.SetSetting("practiceTool.lastProjectId", projectId);
     // Applied once the engine reports the track loaded (OnTrack).
     mPendingRecall = *it;
     mCommands.LoadPracticeToolFile(it->filePath);
     Changed();
     return true;
+}
+
+bool PracticeTool::TryAutoLoadLastProject()
+{
+    if (mAutoLoadAttempted)
+    {
+        return false;
+    }
+    mAutoLoadAttempted = true;
+    if (HasAudio())
+    {
+        return false;
+    }
+    const auto& settings = mClient.State().appSettings;
+    const auto it = settings.find("practiceTool.lastProjectId");
+    if (it == settings.end() || !it->is_string())
+    {
+        return false;
+    }
+    const std::string lastId = it->get<std::string>();
+    if (lastId.empty())
+    {
+        return false;
+    }
+    const auto projects = Projects();
+    const auto proj =
+        std::find_if(projects.begin(), projects.end(), [&lastId](const Project& p) { return p.id == lastId; });
+    if (proj == projects.end() || proj->filePath.empty() || !IsReloadablePath(proj->filePath))
+    {
+        return false;
+    }
+    return LoadProject(lastId);
 }
 
 void PracticeTool::ApplyProject(const Project& project)
@@ -1636,6 +1671,13 @@ void PracticeTool::DeleteProject(const std::string& projectId)
     if (mSelectedProject == projectId)
     {
         mSelectedProject.clear();
+    }
+
+    const auto& settings = mClient.State().appSettings;
+    if (const auto lastIt = settings.find("practiceTool.lastProjectId");
+        lastIt != settings.end() && lastIt->is_string() && lastIt->get<std::string>() == projectId)
+    {
+        mCommands.SetSetting("practiceTool.lastProjectId", "");
     }
 
     Changed();

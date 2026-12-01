@@ -276,6 +276,9 @@ class PracticeTool
     /// Applies a project: at once when its track is loaded, else after loading it. False when
     /// its track cannot be reopened (it was dropped in).
     bool LoadProject(const std::string& projectId);
+    /// Auto-loads the last loaded/saved project the first time Practice Tool is opened this session,
+    /// when no track is already loaded and the saved project's track can be reopened.
+    bool TryAutoLoadLastProject();
     void DeleteProject(const std::string& projectId);
     /// "added", "invalid-url", "too-many" or "no-project".
     std::string AddLink(const std::string& projectId, const std::string& title, const std::string& url);
@@ -310,6 +313,7 @@ class PracticeTool
     std::size_t mDeletedIndex = 0;
     std::optional<practice::Project> mPendingRecall;
     std::string mSelectedProject;
+    bool mAutoLoadAttempted = false;
 
     // Sends that wait on a pause: speed and pitch while dragged, a loop edge being dragged.
     struct Pending

@@ -757,6 +757,7 @@ struct PracticeToolStemChannel
     double gain = 1.0;
     bool muted = false;
     bool solo = false;
+    std::vector<float> waveformPeaks;
 };
 
 struct PracticeToolStemsState
@@ -784,6 +785,15 @@ struct PracticeToolSmartMetronomeState
     bool fromDrums = false;
 };
 
+struct PracticeToolTabState
+{
+    std::string id;
+    std::string fileName;
+    std::string dataBase64;
+    std::string error;
+    int generation = 0;
+};
+
 struct PracticeToolTrack
 {
     std::string filePath; // a real path, or a bare file name for one loaded from bytes
@@ -797,6 +807,7 @@ struct PracticeToolTrack
     int endings = 0;         // counts practiceToolPlaybackEnded
     PracticeToolStemsState stems;
     PracticeToolSmartMetronomeState smartMetronome;
+    PracticeToolTabState tab;
 };
 
 struct Environment

@@ -23,6 +23,7 @@ import { parseTabBinding, parseYouTubeReference } from "./tab/tabState.js";
 
 const LOOPS_SETTING_KEY = "practiceTool.loops";
 const PROJECTS_SETTING_KEY = "practiceTool.projects";
+const LAST_PROJECT_ID_SETTING_KEY = "practiceTool.lastProjectId";
 
 /** Nothing enforces this in the UI beyond refusing to add the next one — it
  * exists so a runaway caller can't grow the settings blob without bound. */
@@ -204,6 +205,15 @@ export function parsePracticeToolProject(value: unknown): PracticeToolProject | 
 
 /** Most recently saved first — the list is short and read on every render, so
  * it is sorted here rather than kept ordered in storage. */
+export function readLastPracticeToolProjectId(): string | null {
+  const raw = uiState.appSettings?.[LAST_PROJECT_ID_SETTING_KEY];
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+}
+
+export function writeLastPracticeToolProjectId(projectId: string | null): void {
+  updateAppSetting(LAST_PROJECT_ID_SETTING_KEY, projectId ?? "");
+}
+
 export function readPracticeToolProjects(): PracticeToolProject[] {
   const stored = uiState.appSettings?.[PROJECTS_SETTING_KEY];
   if (!Array.isArray(stored)) {

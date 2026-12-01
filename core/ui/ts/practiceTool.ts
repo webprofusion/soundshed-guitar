@@ -22,6 +22,7 @@ import {
 } from "./practiceTool/projects.js";
 import {
   bindPracticeToolProjectActions,
+  maybeAutoLoadLastPracticeToolProject,
   renderPracticeToolProjects,
   suggestPracticeToolProjectName,
 } from "./practiceTool/projectsPanel.js";
@@ -1249,6 +1250,9 @@ export function renderPracticeToolPanel(): void {
   renderPracticeToolStems();
   renderPracticeToolWorkspace();
   bindAllActions();
+  if (isPracticeToolPanelVisible()) {
+    maybeAutoLoadLastPracticeToolProject();
+  }
 }
 
 export function initializePracticeToolPanel(): void {

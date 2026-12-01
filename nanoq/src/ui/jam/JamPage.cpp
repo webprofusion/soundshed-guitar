@@ -334,7 +334,8 @@ std::vector<Shell::JamSection> Shell::JamSections() const
 std::string Shell::JamPageSignature() const
 {
     const auto sections = JamSections();
-    std::string s = std::to_string(static_cast<int>(mJamSection)) + "|" + std::to_string(sections.size()) + "|" +
+    std::string s = std::string(mTheme.Name()) + "|" + std::to_string(static_cast<int>(mJamSection)) + "|" +
+                    std::to_string(sections.size()) + "|" +
                     std::to_string(static_cast<int>(ViewSize().x / 16.0f)) + "x" +
                     std::to_string(static_cast<int>(ViewSize().y / 16.0f)) + (mJamWebViewUnavailable ? "|nw" : "");
 
@@ -576,6 +577,8 @@ void Shell::SyncJamWebViews()
         place(mJamPlayerView.get(), mJamPlayerSlot,
               jam && mJamVideo && (mJamSection == JamSection::Search || mJamSection == JamSection::Favorites));
     }
+
+    SyncPracticeTabWebView(covered, scale, dpi);
 
     // Whether the player is making sound, in the log: what tells a hidden player still plays.
     if (const bool audible = mJamPlayerView && mJamPlayerView->PlayingAudio(); audible != mJamPlayerAudible)

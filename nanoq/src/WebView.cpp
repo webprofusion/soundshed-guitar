@@ -159,16 +159,38 @@ class WebView2Host final : public WebView
 
     void Navigate(const std::string& url) override
     {
-        if (url == mUrl)
+        if (url == mUrl && mHtml.empty())
         {
             return;
         }
 
         mUrl = url;
+        mHtml.clear();
 
         if (mWebView)
         {
             mWebView->Navigate(Wide(url).c_str());
+        }
+    }
+
+    void LoadHtml(const std::string& html, const std::filesystem::path& localAssetDir = {}) override
+    {
+        mUrl.clear();
+        mHtml = html;
+        mLocalAssetDir = localAssetDir;
+        mDocumentReady = false;
+
+        if (mWebView)
+        {
+            ApplyHtmlNow();
+        }
+    }
+
+    void EvalJs(const std::string& script) override
+    {
+        if (mWebView && mDocumentReady && !script.empty())
+        {
+            mWebView->ExecuteScript(Wide(script).c_str(), nullptr);
         }
     }
 
@@ -295,7 +317,11 @@ class WebView2Host final : public WebView
                     BOOL ok = FALSE;
                     args->get_IsSuccess(&ok);
 
-                    if (!ok)
+                    if (ok)
+                    {
+                        mDocumentReady = true;
+                    }
+                    else
                     {
                         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                         args->get_WebErrorStatus(&status);
@@ -307,13 +333,56 @@ class WebView2Host final : public WebView
                 .Get(),
             nullptr);
 
+        if (mOptions.onMessage)
+        {
+            mWebView->add_WebMessageReceived(
+                Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                    [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                        LPWSTR raw = nullptr;
+                        if (SUCCEEDED(args->TryGetWebMessageAsString(&raw)) && raw != nullptr)
+                        {
+                            const std::string msg = Narrow(raw);
+                            CoTaskMemFree(raw);
+                            if (mOptions.onMessage)
+                            {
+                                mOptions.onMessage(msg);
+                            }
+                        }
+                        return S_OK;
+                    })
+                    .Get(),
+                nullptr);
+        }
+
         mController->put_Bounds(mBounds);
         mController->put_IsVisible(mVisible ? TRUE : FALSE);
 
-        if (!mUrl.empty())
+        if (!mHtml.empty())
+        {
+            ApplyHtmlNow();
+        }
+        else if (!mUrl.empty())
         {
             mWebView->Navigate(Wide(mUrl).c_str());
         }
+    }
+
+    void ApplyHtmlNow()
+    {
+        if (!mWebView)
+        {
+            return;
+        }
+        if (!mLocalAssetDir.empty())
+        {
+            ComPtr<ICoreWebView2_3> view3;
+            if (SUCCEEDED(mWebView.As(&view3)))
+            {
+                view3->SetVirtualHostNameToFolderMapping(L"nanoq.local", mLocalAssetDir.wstring().c_str(),
+                                                         COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+            }
+        }
+        mWebView->NavigateToString(Wide(mHtml).c_str());
     }
 
     HWND mParent;
@@ -322,12 +391,26 @@ class WebView2Host final : public WebView
     ComPtr<ICoreWebView2Controller> mController;
     ComPtr<ICoreWebView2> mWebView;
     std::string mUrl;
+    std::string mHtml;
+    std::filesystem::path mLocalAssetDir;
     RECT mBounds{0, 0, 0, 0};
     bool mVisible = false;
+    bool mDocumentReady = false;
     bool mFailed = false;
     bool mUninitialize = false;
 };
 } // namespace
+
+bool WebView::IsSupported() noexcept
+{
+    LPWSTR version = nullptr;
+    if (FAILED(GetAvailableCoreWebView2BrowserVersionString(nullptr, &version)) || version == nullptr)
+    {
+        return false;
+    }
+    CoTaskMemFree(version);
+    return true;
+}
 
 std::unique_ptr<WebView> WebView::Create(void* parentWindow, Options options)
 {
@@ -355,6 +438,11 @@ float WebView::PixelScale(void* window)
 }
 #elif !defined(NANOQ_WEBVIEW_NATIVE)
 // macOS has its own (WebView_mac.mm); NANOQ_WEBVIEW_NATIVE says it is in the build.
+bool WebView::IsSupported() noexcept
+{
+    return false;
+}
+
 std::unique_ptr<WebView> WebView::Create(void*, Options)
 {
     return nullptr;

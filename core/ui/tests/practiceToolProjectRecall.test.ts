@@ -30,6 +30,8 @@ vi.mock("../ts/practiceTool/projects.js", () => ({
   requestPracticeToolProjectApply: (recalled: PracticeToolProject) => applyProject(recalled),
   setPendingProjectRecall: vi.fn(),
   storePracticeToolProject: vi.fn(),
+  readLastPracticeToolProjectId: () => null,
+  writeLastPracticeToolProjectId: vi.fn(),
 }));
 
 const { uiState } = await import("../ts/state.js");

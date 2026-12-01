@@ -9,6 +9,9 @@
 // when what it lists changes, and never under a drag on the waveform or a fader.
 
 #include "ui/shell/Shell.h"
+#include "Log.h"
+#include "Paths.h"
+#include "WebView.h"
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/Focus.h"
@@ -26,10 +29,204 @@ namespace nanoq::ui
 namespace practice = guitarfx::uiclient::practice;
 using practice::Fader;
 
+/// Empty slot in the Practice Tool layout where the native alphaTab WebView sits when visible.
+class PracticeTabSlot final : public el::element
+{
+  public:
+    PracticeTabSlot(const Theme& theme, float height, std::string text)
+        : mTheme(theme), mHeight(height), mText(std::move(text))
+    {
+    }
+
+    [[nodiscard]] std::optional<el::rect> Bounds() const
+    {
+        return mBounds;
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{200.0f, mHeight}, {el::full_extent, mHeight}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        mBounds = ctx.bounds;
+        auto& cnv = ctx.canvas;
+        cnv.fill_style(el::rgba(253, 253, 251, 255));
+        cnv.fill_round_rect(ctx.bounds, 8.0f);
+        cnv.stroke_style(mTheme.Border().opacity(0.65f));
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(ctx.bounds.inset(0.5f, 0.5f), 8.0f);
+        FillText(cnv, mText, Font(Weight::Regular).size(12.0f), el::rgba(80, 88, 100, 255), ctx.bounds, HAlign::Centre);
+    }
+
+  private:
+    const Theme& mTheme;
+    float mHeight = 420.0f;
+    std::string mText;
+    std::optional<el::rect> mBounds;
+};
+
 namespace
 {
-constexpr float kWaveHeight = 200.0f; // .practice-tool-waveform
-constexpr float kHandleReach = 8.0f;  // how near a press must be to an edge to move it
+std::filesystem::path FindAlphaTabDir()
+{
+    std::error_code ec;
+    for (const auto& base : nanoq::ResourceCandidates())
+    {
+        const auto dir = base / "ui" / "alphatab";
+        if (std::filesystem::is_regular_file(dir / "alphaTab.min.js", ec))
+        {
+            return dir;
+        }
+    }
+    return {};
+}
+
+std::string BuildAlphaTabViewerHtml()
+{
+#if defined(_WIN32)
+    const char* assetBase = "https://nanoq.local/";
+#else
+    const char* assetBase = "./";
+#endif
+    std::string html = R"HTML(<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; background: #fdfdfb; color: #1b2230; font-family: system-ui, -apple-system, sans-serif; height: 100%; overflow: auto; }
+  #surface { position: relative; min-height: 100%; padding: 6px; box-sizing: border-box; }
+  #status { padding: 18px; text-align: center; font-size: 13px; color: #566074; }
+  .at-cursor-bar { background: rgba(255, 196, 64, 0.22); }
+  .at-cursor-beat { width: 3px; background: rgba(64, 120, 220, 0.78); }
+  .at-highlight * { fill: #2a62c9; stroke: #2a62c9; }
+</style>
+<script src=")HTML";
+    html += assetBase;
+    html += R"HTML(alphaTab.min.js"></script>
+</head>
+<body>
+<div id="status">Loading tablature…</div>
+<div id="surface"></div>
+<script>
+(function() {
+  const assetBase = ")HTML";
+    html += assetBase;
+    html += R"HTML(";
+  function post(obj) {
+    const s = JSON.stringify(obj);
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(s);
+    } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.nanoq) {
+      window.webkit.messageHandlers.nanoq.postMessage(s);
+    }
+  }
+
+  let api = null;
+  let scoreLoaded = false;
+
+  function staveProfile(mode) {
+    if (mode === 'score') return alphaTab.StaveProfile.Score;
+    if (mode === 'scoretab') return alphaTab.StaveProfile.ScoreTab;
+    return alphaTab.StaveProfile.Tab;
+  }
+
+  function ensureApi(staves) {
+    if (api) return api;
+    const surface = document.getElementById('surface');
+    const settings = {
+      core: {
+        useWorkers: false,
+        fontDirectory: assetBase + 'font/',
+      },
+      display: {
+        staveProfile: staveProfile(staves || 'tab'),
+      },
+      player: {
+        enablePlayer: true,
+        enableCursor: true,
+        enableUserInteraction: true,
+        outputMode: alphaTab.PlayerOutputMode.WebAudioAudioWorklets,
+      },
+    };
+    api = new alphaTab.AlphaTabApi(surface, settings);
+    api.scoreLoaded.on(function(score) {
+      scoreLoaded = true;
+      document.getElementById('status').style.display = 'none';
+      const tracks = (score.tracks || []).map(function(t, i) { return t.name || ('Track ' + (i + 1)); });
+      post({ type: 'tracks', tracks: tracks });
+    });
+    api.beatMouseDown.on(function(beat) {
+      if (!api || !api.tickCache || !beat) return;
+      try {
+        const lookup = api.tickCache.findBeat(new Set(api.tracks.map(function(t) { return t.index; })), beat.absolutePlaybackStart);
+        if (lookup && typeof lookup.start === 'number') {
+          post({ type: 'seek', ms: lookup.start });
+        }
+      } catch (e) {}
+    });
+    api.error.on(function(err) {
+      document.getElementById('status').style.display = 'block';
+      document.getElementById('status').textContent = 'Unable to render tablature: ' + (err && err.message ? err.message : String(err));
+      post({ type: 'error', message: String(err && err.message ? err.message : err) });
+    });
+    return api;
+  }
+
+  window.__tabLoad = function(b64, trackIdx, staves) {
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const a = ensureApi(staves);
+      a.settings.display.staveProfile = staveProfile(staves);
+      a.updateSettings();
+      scoreLoaded = false;
+      document.getElementById('status').style.display = 'block';
+      document.getElementById('status').textContent = 'Rendering score…';
+      a.load(bytes, [trackIdx || 0]);
+    } catch (e) {
+      document.getElementById('status').style.display = 'block';
+      document.getElementById('status').textContent = 'Failed to load tab: ' + e;
+    }
+  };
+
+  window.__tabSetTrack = function(idx) {
+    if (!api || !api.score || !api.score.tracks || !api.score.tracks[idx]) return;
+    api.renderTracks([api.score.tracks[idx]]);
+  };
+
+  window.__tabSetStaves = function(mode) {
+    if (!api) return;
+    api.settings.display.staveProfile = staveProfile(mode);
+    api.updateSettings();
+    api.render();
+  };
+
+  window.__tabTick = function(ms) {
+    if (!api || !scoreLoaded) return;
+    try {
+      if (api.player && typeof api.player.timePosition === 'number') {
+        api.timePosition = ms;
+      }
+    } catch (e) {}
+  };
+
+  post({ type: 'ready' });
+})();
+</script>
+</body>
+</html>)HTML";
+    return html;
+}
+} // namespace
+
+namespace
+{
+constexpr float kWaveHeight = 168.0f; // .practice-tool-waveform
+constexpr float kStemWaveHeight = 46.0f;
+constexpr float kHandleReach = 8.0f; // how near a press must be to an edge to move it
 
 /// The track's two channels as lanes, the loops over them, and the playhead (the web UI's
 /// waveform/render.ts as the Practice Tool calls it). A press and release seeks; a sweep marks a
@@ -537,6 +734,226 @@ struct WaveShown
     bool operator==(const WaveShown&) const = default;
 };
 
+struct StemWaveShown
+{
+    double head = 0.0;
+    double loopStart = 0.0;
+    double loopEnd = 0.0;
+    bool hasLoop = false;
+    bool operator==(const StemWaveShown&) const = default;
+};
+
+el::color AmberInk(const Theme& theme)
+{
+    return theme.Pick(el::rgba(255, 204, 102, 245), el::rgba(138, 90, 0, 255));
+}
+
+el::color AmberTint(const Theme& theme)
+{
+    return theme.Pick(el::rgba(255, 204, 102, 26), el::rgba(224, 160, 32, 42));
+}
+
+el::color ErrorInk(const Theme& theme)
+{
+    return theme.Pick(el::rgba(240, 128, 136, 255), el::rgba(185, 38, 46, 255));
+}
+
+el::color StemAccentColour(const Theme& theme, const std::string& id)
+{
+    if (id == "guitar")
+        return theme.Pick(el::rgba(240, 173, 78, 255), el::rgba(184, 114, 0, 255));
+    if (id == "drums")
+        return theme.Pick(el::rgba(224, 108, 117, 255), el::rgba(194, 52, 64, 255));
+    if (id == "bass")
+        return theme.Pick(el::rgba(79, 142, 247, 255), el::rgba(36, 98, 204, 255));
+    if (id == "vocals")
+        return theme.Pick(el::rgba(184, 122, 255, 255), el::rgba(126, 68, 201, 255));
+    if (id == "piano")
+        return theme.Pick(el::rgba(61, 201, 176, 255), el::rgba(24, 138, 118, 255));
+    return theme.Pick(el::rgba(138, 148, 166, 255), el::rgba(92, 102, 118, 255));
+}
+
+/// Clickable per-stem waveform lane with a colour-coded left accent, active loop tint, and
+/// live playhead indicator (mirrors .practice-tool-stem-wave in the web UI).
+class StemWave final : public el::element, public Drawn
+{
+  public:
+    StemWave(const Theme& theme, el::color accent, std::vector<float> peaks, double duration, bool silenced)
+        : mTheme(theme), mAccent(accent), mPeaks(std::move(peaks)), mDuration(duration), mSilenced(silenced)
+    {
+    }
+
+    void Update(const StemWaveShown& shown)
+    {
+        mShown = shown;
+    }
+
+    std::function<void(double seconds)> onSeek;
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{120.0f, kStemWaveHeight}, {el::full_extent, kStemWaveHeight}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        NoteDrawn(ctx);
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        cnv.fill_style(mTheme.Pick(el::rgba(0, 0, 0, 72), el::rgba(0, 0, 0, 16)));
+        cnv.fill_round_rect(b, 5.0f);
+        cnv.stroke_style(mTheme.Border().opacity(0.65f));
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 5.0f);
+
+        // Colour-coded stem accent stripe on the left edge.
+        cnv.fill_style(mSilenced ? mAccent.opacity(0.35f) : mAccent);
+        cnv.fill_round_rect(el::rect{b.left, b.top, b.left + 3.0f, b.bottom}, 2.0f);
+
+        if (mDuration <= 0.0)
+        {
+            return;
+        }
+
+        const auto xAt = [&](double sec) {
+            return b.left + static_cast<float>(std::clamp(sec / mDuration, 0.0, 1.0)) * b.width();
+        };
+
+        if (mShown.hasLoop)
+        {
+            const float x0 = xAt(mShown.loopStart);
+            const float x1 = xAt(mShown.loopEnd);
+            cnv.fill_style(mTheme.Pick(el::rgba(255, 204, 102, 38), el::rgba(255, 204, 102, 54)));
+            cnv.fill_rect(el::rect{x0, b.top + 1.0f, x1, b.bottom - 1.0f});
+        }
+
+        if (!mPeaks.empty())
+        {
+            const float mid = (b.top + b.bottom) * 0.5f;
+            const float half = std::max(2.0f, (b.height() - 6.0f) * 0.5f);
+            const float step = b.width() / static_cast<float>(mPeaks.size());
+            cnv.fill_style(mSilenced ? mAccent.opacity(0.25f) : mTheme.Pick(mAccent.opacity(0.72f), mAccent.opacity(0.65f)));
+            for (std::size_t i = 0; i < mPeaks.size(); ++i)
+            {
+                const float px = b.left + static_cast<float>(i) * step;
+                const float amp = std::max(0.5f, std::clamp(mPeaks[i], 0.0f, 1.0f) * half);
+                cnv.fill_rect(el::rect{px, mid - amp, px + std::max(1.0f, step - 0.4f), mid + amp});
+            }
+        }
+
+        const float px = std::round(xAt(mShown.head)) + 0.5f;
+        cnv.fill_style(mTheme.Pick(el::rgba(255, 255, 255, 230), el::rgba(20, 26, 38, 220)));
+        cnv.fill_rect(el::rect{px - 0.75f, b.top + 1.0f, px + 0.75f, b.bottom - 1.0f});
+    }
+
+    bool click(const el::context& ctx, el::mouse_button btn) override
+    {
+        if (btn.state != el::mouse_button::left || !btn.down || mDuration <= 0.0 || !onSeek)
+        {
+            return false;
+        }
+        const double ratio =
+            std::clamp(static_cast<double>((btn.pos.x - ctx.bounds.left) / std::max(1.0f, ctx.bounds.width())), 0.0, 1.0);
+        onSeek(ratio * mDuration);
+        return true;
+    }
+
+  private:
+    const Theme& mTheme;
+    el::color mAccent;
+    std::vector<float> mPeaks;
+    double mDuration = 0.0;
+    bool mSilenced = false;
+    StemWaveShown mShown;
+};
+
+/// Mini song-position rail along the bottom of a loop row (mirrors .practice-tool-loop-timeline).
+class LoopTimelineBar final : public el::element
+{
+  public:
+    LoopTimelineBar(const Theme& theme, double startRatio, double endRatio, bool active)
+        : mTheme(theme), mStart(std::clamp(startRatio, 0.0, 1.0)), mEnd(std::clamp(endRatio, 0.0, 1.0)), mActive(active)
+    {
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{40.0f, 3.0f}, {el::full_extent, 3.0f}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        cnv.fill_style(mTheme.Border().opacity(0.55f));
+        cnv.fill_round_rect(b, 1.5f);
+        const float x0 = b.left + static_cast<float>(mStart) * b.width();
+        const float x1 = std::max(x0 + 4.0f, b.left + static_cast<float>(mEnd) * b.width());
+        cnv.fill_style(mActive ? AmberInk(mTheme) : mTheme.Accent().opacity(0.75f));
+        cnv.fill_round_rect(el::rect{x0, b.top, std::min(b.right, x1), b.bottom}, 1.5f);
+    }
+
+  private:
+    const Theme& mTheme;
+    double mStart = 0.0, mEnd = 0.0;
+    bool mActive = false;
+};
+
+std::string DetectActiveStemPreset(const std::vector<guitarfx::uiclient::PracticeToolStemChannel>& stems)
+{
+    if (stems.empty())
+        return {};
+    bool anySolo = false;
+    bool allUnmuted = true;
+    bool allUnity = true;
+    bool guitarMuted = false;
+    bool guitarSolo = false;
+    bool onlyGuitarSolo = true;
+    bool onlyGuitarMuted = true;
+    bool rhythmOnly = true;
+
+    for (const auto& s : stems)
+    {
+        if (s.solo)
+            anySolo = true;
+        if (s.muted)
+            allUnmuted = false;
+        if (std::abs(s.gain - 1.0) >= 0.02)
+            allUnity = false;
+        if (s.id == "guitar")
+        {
+            guitarMuted = s.muted;
+            guitarSolo = s.solo;
+        }
+        else
+        {
+            if (s.solo)
+                onlyGuitarSolo = false;
+            if (s.muted)
+                onlyGuitarMuted = false;
+        }
+        if (s.id == "drums" || s.id == "bass")
+        {
+            if (s.muted)
+                rhythmOnly = false;
+        }
+        else if (!s.muted)
+        {
+            rhythmOnly = false;
+        }
+    }
+
+    if (!anySolo && allUnmuted && allUnity)
+        return "full";
+    if (guitarSolo && onlyGuitarSolo)
+        return "guitar-only";
+    if (!anySolo && guitarMuted && onlyGuitarMuted)
+        return "no-guitar";
+    if (!anySolo && rhythmOnly)
+        return "rhythm";
+    return {};
+}
+
 Ptr Heading(const Theme& theme, const std::string& text)
 {
     auto t = std::make_shared<Text>(theme, Upper(text), 9.5f, Weight::SemiBold);
@@ -559,14 +976,24 @@ std::string Shell::PracticeToolSignature() const
     }
 
     const auto& t = mPractice->Track();
-    std::string s = t.filePath + "|" + std::to_string(t.loads) + (t.playing ? "|p" : "|") +
-                    (mPractice->Candidate() ? "c" : "") + (practice::IsEqShaping(mPractice->GetEq()) ? "e" : "") + "|" +
+    const auto& f = mPractice->Faders();
+    const bool mixActive = std::abs(f.gain - 1.0) > 0.005 || std::abs(f.balance) > 0.005 ||
+                           practice::IsEqShaping(mPractice->GetEq());
+    std::string s = t.filePath + "|" + std::to_string(t.loads) + "|tab" +
+                    std::to_string(static_cast<int>(mPracticeSubTab)) + (t.playing ? "|p" : "|") +
+                    (mPractice->Candidate() ? "c" : "") + (mixActive ? "m" : "") + "|" +
+                    std::to_string(static_cast<int>(std::llround(f.speed * 100.0))) + "|" +
                     mPractice->SelectedProjectId() + "|e" + mPracticeEditingLoop +
                     (mPracticeIncludePreset ? "|i" : "|") + mState.activePresetId;
 
     for (const auto& loop : mPractice->Loops())
     {
         s += "|" + loop.id + ":" + loop.name + ":" + LoopRange(loop);
+        if (loop.settings)
+        {
+            s += ":" + std::to_string(static_cast<int>(std::llround(loop.settings->speed * 100.0))) + ":" +
+                 std::to_string(static_cast<int>(std::llround(loop.settings->pitchSemitones * 10.0)));
+        }
     }
 
     if (const auto* active = mPractice->ActiveLoop())
@@ -600,7 +1027,8 @@ std::string Shell::PracticeToolSignature() const
              (st.cachedAvailable ? "1" : "0") + (st.modelDownloaded ? "1" : "0") + ":" + st.error;
         for (const auto& ch : st.stems)
         {
-            s += "," + ch.id + (ch.muted ? "m" : "") + (ch.solo ? "s" : "");
+            s += "," + ch.id + (ch.muted ? "m" : "") + (ch.solo ? "s" : "") +
+                 (ch.waveformPeaks.empty() ? "" : "w");
         }
         s += "|sm:" + std::to_string(sm.enabled ? 1 : 0) + ":" + std::to_string(sm.valid ? 1 : 0) + ":" +
              std::to_string(static_cast<int>(std::llround(sm.bpm * 10.0))) + ":" +
@@ -609,12 +1037,18 @@ std::string Shell::PracticeToolSignature() const
              (sm.fromDrums ? "d" : "");
     }
 
+    s += PracticeTabAvailable() ? "|TA1" : "|TA0";
+    s += "|tb:" + std::to_string(t.tab.generation) + (mPracticeTabClosed ? "c" : "") + ":" +
+         std::to_string(mPracticeTabTracks.size()) + ":" + std::to_string(mPracticeTabTrackIdx) + ":" +
+         mPracticeTabStaves + ":" + t.tab.error;
+
     return s;
 }
 
 Ptr Shell::BuildPracticeTool(float width)
 {
     auto& tool = *mPractice;
+    tool.TryAutoLoadLastProject();
     const auto& track = tool.Track();
     const bool hasAudio = tool.HasAudio();
     const auto position = [this] { return mPractice->PositionNow(guitarfx::uiclient::LooperClockNow()); };
@@ -631,7 +1065,7 @@ Ptr Shell::BuildPracticeTool(float width)
     };
     const auto hintText = [this](const std::string& text, float size = 11.0f) {
         auto t = std::make_shared<Text>(mTheme, text, size);
-        t->Colour(mTheme.TextMuted());
+        t->Colour(mTheme.TextSecondary());
         return t;
     };
 
@@ -780,18 +1214,9 @@ Ptr Shell::BuildPracticeTool(float width)
         });
     mLive.Bind(wave, [this] { return mPracticeDragOver; }, [](PracticeWave& w, bool over) { w.DragOver(over); });
 
-    auto clock =
+    auto fileBadge =
         std::make_shared<Text>(mTheme, hasAudio ? track.title : std::string("No file loaded"), 11.0f, Weight::Medium);
-    clock->Colour(hasAudio ? mTheme.Ink() : mTheme.TextMuted());
-
-    if (hasAudio)
-    {
-        mLive.Bind(
-            clock, [position] { return static_cast<long>(std::floor(position())); },
-            [title = track.title, total = practice::FormatClock(track.durationSec)](Text& t, long seconds) {
-                t.Set(title + "   " + practice::FormatClock(static_cast<double>(seconds)) + " / " + total);
-            });
-    }
+    fileBadge->Colour(hasAudio ? mTheme.Text() : mTheme.TextSecondary());
 
     auto browse = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
     browse->Size(104, 26).Label("Browse File...", 11.0f);
@@ -808,8 +1233,8 @@ Ptr Shell::BuildPracticeTool(float width)
                     "Load New File", [this] { mPractice->Browse(); });
     };
     std::vector<Ptr> overlay{
-        Rounded(el::rgba(0, 0, 0, 110), 11.0f,
-                Pad(8, 3, 8, 3, FixedWidth(std::min(360.0f, width * 0.45f), FixedHeight(18, clock)))),
+        Rounded(mTheme.Pick(el::rgba(10, 14, 24, 165), el::rgba(255, 255, 255, 225)), 11.0f,
+                Pad(8, 3, 8, 3, FixedWidth(std::min(360.0f, width * 0.45f), FixedHeight(18, fileBadge)))),
         Stretch()};
 
     if (hasAudio && tool.Candidate() && !tool.ActiveLoop())
@@ -831,39 +1256,230 @@ Ptr Shell::BuildPracticeTool(float width)
     overlay.push_back(browse);
     body.push_back(
         FixedHeight(kWaveHeight, Over(Col({Pad(10, 8, 8, 0, FixedHeight(26, Row(overlay))), VGap(0)}), wave)));
-    body.push_back(VGap(12));
+    body.push_back(VGap(10));
 
-    // ── Tablature: drawn in Soundshed Guitar; a project's tab is kept as it was ──
+    // ── Unified Transport & Quick Practice Bar (matches web UI's .practice-tool-transport-bar) ──
     {
-        std::string tab = "Tablature (Guitar Pro, MusicXML and more, synced to the track) opens in Soundshed Guitar.";
+        auto playHero = std::make_shared<metronome::RoundButton>(mTheme, mIcons, 38.0f, "");
+        playHero->Icon(track.playing ? "ui-pause" : "ui-play");
+        playHero->Enabled(hasAudio);
+        playHero->AccessName(track.playing ? "Pause" : "Play");
+        playHero->onClick = [this] { mPractice->PlayPause(); };
 
-        if (selected != projects.end() && selected->kept.contains("tab") && selected->kept["tab"].is_object())
+        auto stopBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-stop", IconButton::Look::Boxed);
+        stopBtn->Size(30, 30).IconSize(12).Disabled(!hasAudio);
+        stopBtn->AccessName("Stop");
+        stopBtn->Tooltip("Stop");
+        stopBtn->onClick = [this] { mPractice->Stop(); };
+
+        auto jumpBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-jump-back", IconButton::Look::Boxed);
+        jumpBtn->Size(30, 30).IconSize(12).Disabled(!hasAudio);
+        jumpBtn->AccessName("Jump back");
+        jumpBtn->Tooltip("Jump back to loop start or last click");
+        jumpBtn->onClick = [this] { mPractice->JumpBack(); };
+
+        auto clock = std::make_shared<Text>(
+            mTheme, hasAudio ? ("0:00 / " + practice::FormatClock(track.durationSec)) : std::string("0:00 / 0:00"),
+            12.0f, Weight::SemiBold);
+        clock->Colour(hasAudio ? mTheme.Ink() : mTheme.TextMuted()).Fixed(true);
+        if (hasAudio)
         {
-            tab = "Tab \"" + selected->kept["tab"].value("fileName", std::string("tab")) +
-                  "\" is kept with this project; it shows in Soundshed Guitar.";
+            mLive.Bind(
+                clock, [position] { return static_cast<long>(std::floor(position())); },
+                [total = practice::FormatClock(track.durationSec)](Text& t, long seconds) {
+                    t.Set(practice::FormatClock(static_cast<double>(seconds)) + " / " + total);
+                });
         }
 
-        body.push_back(FixedHeight(20, Row({FixedWidth(90, Heading(mTheme, "Tablature")), hintText(tab, 11.5f)})));
+        const auto& faders = tool.Faders();
+        const bool mixActive = std::abs(faders.gain - 1.0) > 0.005 || std::abs(faders.balance) > 0.005 ||
+                               practice::IsEqShaping(tool.GetEq());
+        auto mixBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        mixBtn->Size(68, 30).Label(mixActive ? "Mix \xE2\x80\xA2" : "Mix", 11.0f).Lit(mixActive);
+        mixBtn->Tooltip("Backing track Volume, Balance and EQ");
+        if (mixActive)
+        {
+            mixBtn->Ink(mTheme.Accent());
+        }
+        mixBtn->onClick = [this] { OpenPracticeMix(); };
+
+        std::vector<Ptr> transport{playHero, HGap(8), Middle(stopBtn), HGap(6), Middle(jumpBtn), HGap(12),
+                                   Middle(clock)};
+
+        if (const auto* active = tool.ActiveLoop(); active && hasAudio)
+        {
+            const auto amber = AmberInk(mTheme);
+            auto status = std::make_shared<Text>(mTheme, "Looping \"" + active->name + "\"", 11.0f, Weight::SemiBold);
+            status->Colour(amber).Fixed(true);
+            auto clearLoop = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+            clearLoop->Size(20, 20).Label("\xE2\x9C\x95", 10.0f).Ink(amber);
+            clearLoop->AccessName("Exit active loop");
+            clearLoop->Tooltip("Stop looping this section");
+            clearLoop->onClick = [this] { mPractice->ReleaseActiveLoop(); };
+            auto pill = Rounded(AmberTint(mTheme), 12.0f,
+                                Pad(8, 3, 4, 3, Row({Middle(status), HGap(4), Middle(clearLoop)})));
+            transport.push_back(HGap(10));
+            transport.push_back(Middle(pill));
+        }
+
+        transport.push_back(Stretch());
+        transport.push_back(Middle(mixBtn));
+        body.push_back(FixedHeight(38, Row(transport)));
+        body.push_back(VGap(8));
+
+        // Quick Speed (+ presets) & Pitch row: keeps the two everyday practice controls handy
+        // while Volume, Balance & EQ stay tucked inside Mix.
+        auto makeCompactFader = [this](Fader fader) {
+            const auto& spec = practice::SpecFor(fader);
+            auto slider = std::make_shared<ParamSlider>(mTheme, spec.label);
+            mLive.Bind(
+                slider, [this, fader] { return practice::FaderValue(mPractice->Faders(), fader); },
+                [fader](ParamSlider& s, double value) {
+                    s.Update(practice::FaderToSlider(fader, value), practice::FormatFader(fader, value));
+                });
+            slider->onChange = [this, fader, s = slider.get()](double position) {
+                const double v = practice::SliderToFader(fader, position);
+                mPractice->SetFader(fader, v, false);
+                s->Update(position, practice::FormatFader(fader, v));
+            };
+            slider->onRelease = [this, fader] {
+                mPractice->SetFader(fader, practice::FaderValue(mPractice->Faders(), fader), true);
+            };
+            slider->onReset = [this, fader] { mPractice->SetFader(fader, practice::SpecFor(fader).def, true); };
+            slider->onEditValue = [this, fader] {
+                const auto& spec = practice::SpecFor(fader);
+                OpenPrompt(spec.label, practice::FormatFader(fader, practice::FaderValue(mPractice->Faders(), fader)),
+                           "Set", {.placeholder = practice::FormatFader(fader, spec.def)},
+                           [this, fader](const std::string& text) {
+                               if (const auto value = practice::ParseFader(fader, text))
+                               {
+                                   mPractice->SetFader(fader, *value, true);
+                               }
+                               else
+                               {
+                                   ShowToast("Value not set", "\"" + text + "\" is not a value it takes.", true);
+                               }
+                           });
+            };
+            return slider;
+        };
+
+        auto speedSlider = makeCompactFader(Fader::Speed);
+        auto pitchSlider = makeCompactFader(Fader::Pitch);
+
+        std::vector<Ptr> speedChips;
+        for (const auto& [val, lbl] : std::array<std::pair<double, const char*>, 4>{
+                 {{0.5, "50%"}, {0.75, "75%"}, {0.85, "85%"}, {1.0, "100%"}}})
+        {
+            const bool isActive = std::abs(faders.speed - val) < 0.005;
+            auto chip = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            chip->Size(42, 24).Label(lbl, 10.0f).Lit(isActive);
+            if (isActive)
+            {
+                chip->Ink(mTheme.Accent());
+            }
+            chip->onClick = [this, val] { mPractice->SetFader(Fader::Speed, val, true); };
+            if (!speedChips.empty())
+            {
+                speedChips.push_back(HGap(4));
+            }
+            speedChips.push_back(chip);
+        }
+
+        if (width >= 760.0f)
+        {
+            body.push_back(FixedHeight(
+                34, Row({Stretch(speedSlider), HGap(8), Middle(Row(speedChips)), HGap(16), Stretch(pitchSlider)})));
+        }
+        else
+        {
+            body.push_back(FixedHeight(34, Row({Stretch(speedSlider), HGap(8), Middle(Row(speedChips))})));
+            body.push_back(VGap(4));
+            body.push_back(FixedHeight(34, pitchSlider));
+        }
         body.push_back(VGap(12));
     }
 
-    // ── The loops ──
-    std::vector<Ptr> loops;
-    // The web's grid: the loops 1.1 to the transport's 0.9, set here so a row can size its parts.
-    const float loopsWidth = width >= 620.0f ? std::floor((width - 16.0f) * 0.55f) : width;
+    // ── Supporting Workspace Tab Bar: Loops (default) | Tablature (when WebView available) | Stems & Beat | Links ──
+    const bool tabAvailable = PracticeTabAvailable();
+    const bool stemsFeature =
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems);
+    if (!tabAvailable && mPracticeSubTab == PracticeSubTab::Tab)
     {
+        mPracticeSubTab = PracticeSubTab::Loops;
+    }
+    if (!stemsFeature && mPracticeSubTab == PracticeSubTab::Stems)
+    {
+        mPracticeSubTab = PracticeSubTab::Loops;
+    }
+
+    if (track.tab.generation != mPracticeTabLoadedGen && !track.tab.dataBase64.empty())
+    {
+        mPracticeTabClosed = false;
+    }
+    const bool hasTab = !mPracticeTabClosed && !track.tab.dataBase64.empty();
+
+    {
+        const auto makeTab = [this](PracticeSubTab tab, const std::string& label, float minW) {
+            const bool isActive = mPracticeSubTab == tab;
+            auto b = std::make_shared<IconButton>(mTheme, mIcons, "",
+                                                  isActive ? IconButton::Look::Accent : IconButton::Look::Boxed);
+            b->Size(minW, 28).Label(label, 11.5f);
+            b->onClick = [this, tab] {
+                if (mPracticeSubTab != tab)
+                {
+                    mPracticeSubTab = tab;
+                    Mark(kPage);
+                }
+            };
+            return b;
+        };
+
+        const std::size_t loopCount = tool.Loops().size();
+        const std::size_t linkCount = selected != projects.end() ? selected->links.size() : 0;
+        const std::string loopsLabel = loopCount > 0 ? ("Loops (" + std::to_string(loopCount) + ")") : "Loops";
+        const std::string tabLabel = hasTab ? "Tablature \xE2\x80\xA2" : "Tablature";
+        const std::string linksLabel = linkCount > 0 ? ("Links (" + std::to_string(linkCount) + ")") : "Links";
+        const bool stemsDot = stemsFeature && (track.stems.status == "ready" || track.stems.status == "separating" ||
+                                               track.stems.status == "downloading" || track.smartMetronome.enabled);
+        const std::string stemsLabel = stemsDot ? "Stems & Beat \xE2\x80\xA2" : "Stems & Beat";
+
+        std::vector<Ptr> tabs{makeTab(PracticeSubTab::Loops, loopsLabel, loopCount > 0 ? 96.0f : 76.0f)};
+        if (tabAvailable)
+        {
+            tabs.push_back(HGap(6));
+            tabs.push_back(makeTab(PracticeSubTab::Tab, tabLabel, hasTab ? 106.0f : 92.0f));
+        }
+        if (stemsFeature)
+        {
+            tabs.push_back(HGap(6));
+            tabs.push_back(makeTab(PracticeSubTab::Stems, stemsLabel, stemsDot ? 124.0f : 112.0f));
+        }
+        tabs.push_back(HGap(6));
+        tabs.push_back(makeTab(PracticeSubTab::Links, linksLabel, linkCount > 0 ? 92.0f : 72.0f));
+        tabs.push_back(Stretch());
+
+        body.push_back(FixedHeight(28, Row(tabs)));
+        body.push_back(VGap(10));
+    }
+
+    // ── Active Tab Panel ──
+    if (mPracticeSubTab == PracticeSubTab::Loops)
+    {
+        std::vector<Ptr> loops;
         auto newLoop = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        newLoop->Size(90, 26).Label("+ New Loop", 11.0f).Disabled(!hasAudio);
+        newLoop->Size(92, 26).Label("+ New Loop", 11.0f).Disabled(!hasAudio);
         newLoop->onClick = [this] {
             const auto id = mPractice->AddLoop();
-
             if (!id.empty())
             {
                 EditPracticeLoop(id, true);
             }
         };
-        loops.push_back(FixedHeight(26, Row({Middle(Heading(mTheme, "Loops")), Stretch(), newLoop})));
-        loops.push_back(VGap(6));
+        loops.push_back(FixedHeight(
+            26, Row({Middle(hintText("Drag on the waveform to mark a loop, or click a row to focus it.", 11.0f)),
+                     Stretch(), newLoop})));
+        loops.push_back(VGap(8));
 
         if (const auto& deleted = tool.DeletedLoop())
         {
@@ -874,38 +1490,48 @@ Ptr Shell::BuildPracticeTool(float width)
             undo->onClick = [this] { mPractice->UndoDelete(); };
             loops.push_back(
                 FixedHeight(28, Rounded(mTheme.Text().opacity(0.05f), 6.0f, Pad(8, 3, 4, 3, Row({text, undo})))));
-            loops.push_back(VGap(4));
+            loops.push_back(VGap(6));
         }
 
         if (tool.Loops().empty())
         {
             loops.push_back(FixedHeight(
-                28, hintText(hasAudio ? "No loops saved for this file yet." : "Load a track to mark loops on it.")));
+                36, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
+                            Pad(12, 8, 12, 8,
+                                hintText(hasAudio ? "No loops saved for this track yet — drag across the waveform or "
+                                                    "click + New Loop to mark a riff, solo, or section."
+                                                  : "Load a track to mark loops on it.",
+                                         11.0f)))));
         }
 
+        const double dur = std::max(0.001, track.durationSec);
         for (const auto& loop : tool.Loops())
         {
             const bool active = tool.ActiveLoop() && tool.ActiveLoop()->id == loop.id;
             const bool playingThis = active && track.playing;
             const bool editing = loop.id == mPracticeEditingLoop;
             const auto id = loop.id;
-            auto pick = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-            // U+25CF / U+25CB, as the web UI's row.
-            pick->Size(26, 26).Label(active ? "\xE2\x97\x8F" : "\xE2\x97\x8B", 12.0f);
-            pick->Tooltip(active ? "Active loop: click to deactivate" : "Select loop");
 
+            auto pick = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+            pick->Size(22, 24).Label(active ? "\xE2\x97\x8F" : "\xE2\x97\x8B", 11.0f);
+            pick->Tooltip(active ? "Active loop: click to deactivate" : "Select loop");
             if (active)
             {
-                pick->Ink(mTheme.Accent());
+                pick->Ink(AmberInk(mTheme));
             }
-
             pick->onClick = [this, id] { mPractice->SelectLoop(id); };
+
             auto playLoop = std::make_shared<IconButton>(mTheme, mIcons, playingThis ? "ui-stop" : "ui-play",
                                                          IconButton::Look::Ghost);
-            playLoop->Size(26, 26).IconSize(11);
+            playLoop->Size(24, 24).IconSize(10);
+            if (playingThis)
+            {
+                playLoop->Ink(AmberInk(mTheme));
+            }
             playLoop->onClick = [this, id] { mPractice->ToggleLoopPlayback(id); };
+
             auto erase = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-            erase->Size(26, 26).Label("\xE2\x9C\x95", 11.0f);
+            erase->Size(24, 24).Label("\xE2\x9C\x95", 10.5f);
             erase->AccessName("Delete loop");
             erase->Tooltip("Delete");
             erase->onClick = [this, id] {
@@ -913,15 +1539,12 @@ Ptr Shell::BuildPracticeTool(float width)
                 {
                     mPracticeEditingLoop.clear();
                 }
-
                 mPractice->DeleteLoop(id);
             };
-            Ptr row;
 
+            Ptr row;
             if (editing)
             {
-                // The web's .is-editing row: the name (with the song sections to pick from) and
-                // the times in seconds; Enter keeps them, Esc drops them.
                 auto names = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 names->Size(22, 26).Caret(true);
                 names->AccessName("Song sections");
@@ -933,15 +1556,14 @@ Ptr Shell::BuildPracticeTool(float width)
                 dash->Colour(mTheme.TextSecondary());
                 auto unit = std::make_shared<Text>(mTheme, "s", 11.0f);
                 unit->Colour(mTheme.TextSecondary());
-                row = Row({pick, playLoop, HGap(4),
+                row = Row({Middle(pick), Middle(playLoop), HGap(4),
                            Stretch(FixedHeight(26, field(mPracticeLoopName, mPracticeLoopNameField, "Loop name"))),
                            names, HGap(4),
                            FixedWidth(64, FixedHeight(26, field(mPracticeLoopStart, mPracticeLoopStartField, "0.00"))),
                            HGap(3), FixedWidth(10, Middle(dash)), HGap(3),
                            FixedWidth(64, FixedHeight(26, field(mPracticeLoopEnd, mPracticeLoopEndField, "0.00"))),
-                           HGap(3), FixedWidth(10, Middle(unit)), HGap(6), Middle(keep), erase});
+                           HGap(3), FixedWidth(10, Middle(unit)), HGap(6), Middle(keep), Middle(erase)});
 
-                // Just opened: the name, selected, so typing replaces it.
                 if (std::exchange(mPracticeFocusLoopName, false))
                 {
                     mSession.View().post([this, box = std::weak_ptr<el::basic_input_box>(mPracticeLoopName)] {
@@ -957,137 +1579,149 @@ Ptr Shell::BuildPracticeTool(float width)
             {
                 auto name =
                     std::make_shared<Text>(mTheme, loop.name, 11.5f, active ? Weight::SemiBold : Weight::Regular);
-                name->Colour(active ? mTheme.Ink() : mTheme.Text());
+                name->Colour(mTheme.Text()).Fixed(true);
                 auto range = std::make_shared<Text>(mTheme, LoopRange(loop), 10.5f);
                 range->Colour(mTheme.TextSecondary()).Fixed(true);
-                // A click on the row's name or times picks the loop, as the web's row.
-                auto main = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-                main->AccessName("Select " + loop.name);
-                // A button is as wide as its Size: the row's room, past the four 26 px buttons.
-                main->Size(std::max(60.0f, loopsWidth - 4.0f * 26.0f - 8.0f), 26);
-                main->onClick = [this, id] { mPractice->SelectLoop(id); };
+
+                std::vector<Ptr> topInfo{Middle(name), HGap(8), Middle(range)};
+                if (loop.settings)
+                {
+                    if (std::abs(loop.settings->speed - 1.0) > 0.005)
+                    {
+                        auto spTxt = std::make_shared<Text>(
+                            mTheme, std::to_string(static_cast<int>(std::llround(loop.settings->speed * 100.0))) + "%",
+                            9.5f, Weight::SemiBold);
+                        spTxt->Colour(mTheme.Text()).Fixed(true);
+                        topInfo.push_back(HGap(6));
+                        topInfo.push_back(Middle(Rounded(mTheme.Accent().opacity(0.22f), 8.0f, Pad(6, 1, 6, 1, spTxt))));
+                    }
+                    if (std::abs(loop.settings->pitchSemitones) > 0.05)
+                    {
+                        char pBuf[24];
+                        std::snprintf(pBuf, sizeof(pBuf), "%+.1f st", loop.settings->pitchSemitones);
+                        auto ptTxt = std::make_shared<Text>(mTheme, pBuf, 9.5f, Weight::SemiBold);
+                        ptTxt->Colour(mTheme.Text()).Fixed(true);
+                        topInfo.push_back(HGap(6));
+                        topInfo.push_back(Middle(Rounded(mTheme.Accent().opacity(0.22f), 8.0f, Pad(6, 1, 6, 1, ptTxt))));
+                    }
+                }
+                topInfo.push_back(Stretch());
+
+                auto timeline = std::make_shared<LoopTimelineBar>(mTheme, loop.startSec / dur, loop.endSec / dur, active);
+                auto mainContent = Col({FixedHeight(20, Row(topInfo)), VGap(4), FixedHeight(3, timeline)});
+
+                auto mainHit = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+                mainHit->AccessName("Select " + loop.name);
+                mainHit->Size(std::max(80.0f, width - 116.0f), 32);
+                mainHit->onClick = [this, id] { mPractice->SelectLoop(id); };
+
                 auto edit = std::make_shared<IconButton>(mTheme, mIcons, "ui-edit", IconButton::Look::Ghost);
-                edit->Size(26, 26).IconSize(12);
+                edit->Size(24, 24).IconSize(11);
                 edit->AccessName("Edit loop name and time");
                 edit->Tooltip("Edit name/time");
                 edit->onClick = [this, id] { EditPracticeLoop(id, true); };
-                row = Row({pick, playLoop, HGap(4),
-                           Stretch(Over(Row({Middle(name), HGap(6), Middle(range), Stretch()}), main)), edit, erase});
+
+                row = Row({Middle(pick), Middle(playLoop), HGap(6), Stretch(Over(mainContent, mainHit)), HGap(4),
+                           Middle(edit), Middle(erase)});
             }
 
-            loops.push_back(
-                FixedHeight(30, active || editing ? Rounded(mTheme.Accent().opacity(0.10f), 6.0f, row) : row));
+            const auto bg = active ? AmberTint(mTheme)
+                                   : (editing ? mTheme.Accent().opacity(0.12f) : mTheme.Text().opacity(0.03f));
+            loops.push_back(FixedHeight(editing ? 34 : 38, Rounded(bg, 7.0f, Pad(6, 4, 6, 4, row))));
+            loops.push_back(VGap(5));
         }
+
+        body.push_back(Col(loops));
     }
-
-    // ── The transport and the faders: the default in the middle, double click to reset, the value typed ──
-    std::vector<Ptr> side;
+    else if (mPracticeSubTab == PracticeSubTab::Tab && tabAvailable)
     {
-        const auto round = [this](const std::string& icon, bool enabled, std::function<void()> click,
-                                  const std::string& name) {
-            // The web's round transport buttons (.practice-tool-btn).
-            auto b = std::make_shared<metronome::RoundButton>(mTheme, mIcons, 36.0f, "");
-            b->Icon(icon);
-            b->Enabled(enabled);
-            b->AccessName(name);
-            b->onClick = std::move(click);
-            return b;
-        };
-        auto eq = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        // Lit only when the EQ is on and doing something.
-        eq->Size(48, 32).Label("EQ", 11.0f).Lit(practice::IsEqShaping(tool.GetEq()));
-        eq->Tooltip("Backing track EQ");
+        auto openBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        openBtn->Size(96, 28).Label("Open Tab...", 11.0f);
+        openBtn->Tooltip("Open a Guitar Pro, MusicXML, Capella or alphaTex file");
+        openBtn->onClick = [this] { mSession.Commands().BrowsePracticeToolTab(); };
 
-        if (practice::IsEqShaping(tool.GetEq()))
+        std::vector<Ptr> toolbar{openBtn};
+        if (hasTab)
         {
-            eq->Ink(mTheme.Accent());
-        }
+            if (mPracticeTabTracks.size() > 1)
+            {
+                const std::string trackName =
+                    (mPracticeTabTrackIdx >= 0 &&
+                     static_cast<std::size_t>(mPracticeTabTrackIdx) < mPracticeTabTracks.size())
+                        ? mPracticeTabTracks[static_cast<std::size_t>(mPracticeTabTrackIdx)]
+                        : "Track 1";
+                auto trackBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                trackBtn->Size(148, 28).Label(trackName, 11.0f).Caret(true);
+                trackBtn->onClick = [this, b = trackBtn.get()] { OpenPracticeTabTrackMenu(b->Bounds()); };
+                toolbar.push_back(HGap(6));
+                toolbar.push_back(trackBtn);
+            }
 
-        eq->onClick = [this] { OpenPracticeEq(); };
-        std::vector<Ptr> transport{round(
-                                       track.playing ? "ui-pause" : "ui-play", hasAudio,
-                                       [this] { mPractice->PlayPause(); }, track.playing ? "Pause" : "Play"),
-                                   HGap(8),
-                                   round(
-                                       "ui-stop", hasAudio, [this] { mPractice->Stop(); }, "Stop"),
-                                   HGap(8),
-                                   round(
-                                       "ui-jump-back", hasAudio, [this] { mPractice->JumpBack(); }, "Jump back"),
-                                   HGap(12),
-                                   Middle(eq),
-                                   HGap(12)};
+            const std::string staveLabel = mPracticeTabStaves == "scoretab"
+                                               ? "Notation + Tab"
+                                               : (mPracticeTabStaves == "score" ? "Notation" : "Tab");
+            auto stavesBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            stavesBtn->Size(116, 28).Label(staveLabel, 11.0f).Caret(true);
+            stavesBtn->onClick = [this, b = stavesBtn.get()] { OpenPracticeTabStavesMenu(b->Bounds()); };
+            toolbar.push_back(HGap(6));
+            toolbar.push_back(stavesBtn);
 
-        if (const auto* active = tool.ActiveLoop(); active && hasAudio)
-        {
-            auto status = std::make_shared<Text>(mTheme, "Looping \"" + active->name + "\"", 11.0f, Weight::Medium);
-            status->Colour(mTheme.Accent());
-            transport.push_back(Middle(status));
+            auto fileLabel = std::make_shared<Text>(mTheme, track.tab.fileName, 11.0f, Weight::Medium);
+            fileLabel->Colour(mTheme.TextSecondary());
+            toolbar.push_back(HGap(10));
+            toolbar.push_back(Stretch(Middle(fileLabel)));
+
+            auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            closeBtn->Size(28, 28).Label("\xE2\x9C\x95", 11.0f);
+            closeBtn->Tooltip("Close tablature");
+            closeBtn->onClick = [this] {
+                mPracticeTabClosed = true;
+                mPracticeTabTracks.clear();
+                mPracticeTabTrackIdx = 0;
+                if (mPracticeTabView)
+                {
+                    mPracticeTabView->Show(false);
+                }
+                Mark(kPage);
+            };
+            toolbar.push_back(closeBtn);
         }
         else
         {
-            transport.push_back(Stretch());
+            toolbar.push_back(Stretch());
         }
 
-        side.push_back(FixedHeight(36, Row(transport)));
-        side.push_back(VGap(8));
-    }
+        body.push_back(FixedHeight(28, Row(toolbar)));
+        body.push_back(VGap(8));
 
-    for (const auto fader : {Fader::Volume, Fader::Balance, Fader::Speed, Fader::Pitch})
-    {
-        const auto& spec = practice::SpecFor(fader);
-        auto slider = std::make_shared<ParamSlider>(mTheme, spec.label);
-        // It follows a loop picked or a project recalled; a dragged one leads.
-        mLive.Bind(
-            slider, [this, fader] { return practice::FaderValue(mPractice->Faders(), fader); },
-            [fader](ParamSlider& s, double value) {
-                s.Update(practice::FaderToSlider(fader, value), practice::FormatFader(fader, value));
-            });
-        slider->onChange = [this, fader, s = slider.get()](double position) {
-            const double v = practice::SliderToFader(fader, position);
-            mPractice->SetFader(fader, v, false);
-            s->Update(position, practice::FormatFader(fader, v));
-        };
-        slider->onRelease = [this, fader] {
-            mPractice->SetFader(fader, practice::FaderValue(mPractice->Faders(), fader), true);
-        };
-        slider->onReset = [this, fader] { mPractice->SetFader(fader, practice::SpecFor(fader).def, true); };
-        // The web's value field: an exact value typed ("85%", "L 30", "-2 st").
-        slider->onEditValue = [this, fader] {
-            const auto& spec = practice::SpecFor(fader);
-            OpenPrompt(spec.label, practice::FormatFader(fader, practice::FaderValue(mPractice->Faders(), fader)),
-                       "Set", {.placeholder = practice::FormatFader(fader, spec.def)},
-                       [this, fader](const std::string& text) {
-                           if (const auto value = practice::ParseFader(fader, text))
-                           {
-                               mPractice->SetFader(fader, *value, true);
-                           }
-                           else
-                           {
-                               ShowToast("Value not set", "\"" + text + "\" is not a value it takes.", true);
-                           }
-                       });
-        };
-        side.push_back(slider);
-    }
+        if (!track.tab.error.empty())
+        {
+            auto err = std::make_shared<Text>(mTheme, track.tab.error, 11.0f);
+            err->Colour(ErrorInk(mTheme));
+            body.push_back(FixedHeight(20, err));
+            body.push_back(VGap(6));
+        }
 
-    side.push_back(
-        FixedHeight(20, hintText("Speed and pitch are independent: changing one never affects the other.", 10.5f)));
-
-    if (width >= 620.0f)
-    {
-        // The web's grid: the loops 1.1 to the transport's 0.9.
-        body.push_back(
-            Row({FixedWidth(loopsWidth, Col(loops)), HGap(16), FixedWidth(width - 16.0f - loopsWidth, Col(side))}));
+        if (hasTab)
+        {
+            (void)EnsurePracticeTabWebView();
+            const float tabHeight = std::clamp(ViewSize().y - 430.0f, 340.0f, 520.0f);
+            auto slot = std::make_shared<PracticeTabSlot>(mTheme, tabHeight, "Loading " + track.tab.fileName + "...");
+            mPracticeTabSlot = slot;
+            body.push_back(FixedHeight(tabHeight, slot));
+            PushPracticeTabScore();
+        }
+        else
+        {
+            body.push_back(FixedHeight(
+                44, Rounded(mTheme.Text().opacity(0.04f), 8.0f,
+                            Pad(12, 10, 12, 10,
+                                hintText("Open a Guitar Pro (.gp, .gp5, .gpx...), MusicXML, Capella or alphaTex file "
+                                         "to render interactive tablature synced with your backing track.",
+                                         11.0f)))));
+        }
     }
-    else
-    {
-        body.push_back(Col(loops));
-        body.push_back(VGap(14));
-        body.push_back(Col(side));
-    }
-
-    // ── Experimental: Smart Metronome & 6-Stem Separation/Mixer ──
-    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems))
+    else if (mPracticeSubTab == PracticeSubTab::Stems && stemsFeature)
     {
         const auto& sm = track.smartMetronome;
         const auto& st = track.stems;
@@ -1107,7 +1741,6 @@ Ptr Shell::BuildPracticeTool(float width)
         };
 
         // Smart Metronome block
-        body.push_back(VGap(16));
         auto syncBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         syncBtn->Size(156, 28)
             .Label(sm.enabled ? "Synced to Track" : "Sync Metronome & FX", 11.0f)
@@ -1139,6 +1772,7 @@ Ptr Shell::BuildPracticeTool(float width)
             }
         }
         auto readoutTxt = std::make_shared<Text>(mTheme, readout, 12.0f, Weight::Medium);
+        readoutTxt->Colour(hasAudio && sm.valid ? mTheme.Text() : mTheme.TextSecondary());
         std::vector<Ptr> smRow{Middle(readoutTxt), Stretch()};
         if (hasAudio && sm.valid)
         {
@@ -1158,7 +1792,6 @@ Ptr Shell::BuildPracticeTool(float width)
             smRow.push_back(HGap(4));
             smRow.push_back(smallBtn(std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen), 44,
                                      [this, curNum = sm.timeSigNum, curDen = sm.timeSigDen] {
-                                         // Cycle common meters: 4/4 -> 3/4 -> 6/8 -> 5/4 -> 7/8 -> 4/4
                                          int nextNum = 4, nextDen = 4;
                                          if (curNum == 4 && curDen == 4)
                                          {
@@ -1198,12 +1831,12 @@ Ptr Shell::BuildPracticeTool(float width)
         }
         body.push_back(FixedHeight(28, Row(smRow)));
 
-        // Stem Separation & 6-Stem Mixer block
-        body.push_back(VGap(12));
+        // Stem Separation & Multitrack Mixer block
+        body.push_back(VGap(14));
         const bool busy = st.status == "downloading" || st.status == "separating";
         const bool ready = st.status == "ready";
 
-        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Mixer")), Stretch()};
+        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Multitrack")), Stretch()};
         if (busy)
         {
             auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
@@ -1229,7 +1862,7 @@ Ptr Shell::BuildPracticeTool(float width)
             stemHdr.push_back(splitBtn);
         }
         body.push_back(FixedHeight(28, Row(stemHdr)));
-        body.push_back(VGap(6));
+        body.push_back(VGap(8));
 
         if (busy)
         {
@@ -1241,6 +1874,58 @@ Ptr Shell::BuildPracticeTool(float width)
         else if (ready)
         {
             static const std::array<const char*, 6> kOrder = {"guitar", "drums", "bass", "vocals", "piano", "other"};
+
+            // Quick Guitar Mix Presets
+            const std::string activePreset = DetectActiveStemPreset(st.stems);
+            auto presetBtn = [this, &activePreset](const std::string& key, const std::string& label, float w,
+                                                   std::function<void()> fn) {
+                const bool isAct = activePreset == key;
+                auto b = std::make_shared<IconButton>(mTheme, mIcons, "",
+                                                      isAct ? IconButton::Look::Accent : IconButton::Look::Boxed);
+                b->Size(w, 26).Label(label, 10.5f);
+                b->onClick = std::move(fn);
+                return b;
+            };
+            auto qmLbl = std::make_shared<Text>(mTheme, "Quick Mix:", 11.0f, Weight::SemiBold);
+            qmLbl->Colour(mTheme.TextSecondary()).Fixed(true);
+            body.push_back(FixedHeight(
+                28,
+                Row({Middle(qmLbl), HGap(8),
+                     presetBtn("no-guitar", "Play Along (No Guitar)", 148,
+                               [this] {
+                                   for (const char* id : kOrder)
+                                   {
+                                       mSession.Commands().SetPracticeToolStem(id, std::nullopt,
+                                                                               std::string(id) == "guitar", false);
+                                   }
+                               }),
+                     HGap(6),
+                     presetBtn("guitar-only", "Isolate Guitar", 98,
+                               [this] {
+                                   for (const char* id : kOrder)
+                                   {
+                                       mSession.Commands().SetPracticeToolStem(id, std::nullopt, false,
+                                                                               std::string(id) == "guitar");
+                                   }
+                               }),
+                     HGap(6),
+                     presetBtn("rhythm", "Drums & Bass", 96,
+                               [this] {
+                                   for (const char* id : kOrder)
+                                   {
+                                       const std::string sid(id);
+                                       mSession.Commands().SetPracticeToolStem(id, std::nullopt,
+                                                                               sid != "drums" && sid != "bass", false);
+                                   }
+                               }),
+                     HGap(6),
+                     presetBtn("full", "Full Mix", 70, [this] { mSession.Commands().ResetPracticeToolStems(); }),
+                     Stretch()})));
+            body.push_back(VGap(8));
+
+            const bool anySolo = std::any_of(st.stems.begin(), st.stems.end(), [](const auto& c) { return c.solo; });
+            const double waveStep = std::max(1.0, track.durationSec) / 2000.0;
+
             for (const char* idKey : kOrder)
             {
                 const auto chIt = std::find_if(st.stems.begin(), st.stems.end(),
@@ -1250,8 +1935,35 @@ Ptr Shell::BuildPracticeTool(float width)
                     continue;
                 }
                 const auto ch = *chIt;
-                auto slider = std::make_shared<ParamSlider>(mTheme, ch.label);
-                const auto fmtPct = [](double g) { return std::to_string(static_cast<int>(std::round(g * 100.0))) + "%"; };
+                const bool silenced = anySolo ? !ch.solo : ch.muted;
+
+                auto lbl = std::make_shared<Text>(mTheme, ch.label, 11.5f, Weight::SemiBold);
+                lbl->Colour(silenced ? mTheme.TextMuted() : mTheme.Ink());
+
+                auto muteBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                muteBtn->Size(24, 22).Label("M", 10.0f);
+                if (ch.muted)
+                {
+                    muteBtn->Ink(ErrorInk(mTheme));
+                }
+                muteBtn->onClick = [this, stemId = ch.id, muted = ch.muted] {
+                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, !muted, std::nullopt);
+                };
+
+                auto soloBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                soloBtn->Size(24, 22).Label("S", 10.0f);
+                if (ch.solo)
+                {
+                    soloBtn->Ink(AmberInk(mTheme));
+                }
+                soloBtn->onClick = [this, stemId = ch.id, solo = ch.solo] {
+                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, std::nullopt, !solo);
+                };
+
+                auto slider = std::make_shared<ParamSlider>(mTheme, "");
+                const auto fmtPct = [](double g) {
+                    return std::to_string(static_cast<int>(std::round(g * 100.0))) + "%";
+                };
                 slider->Update(std::clamp(ch.gain * 0.5, 0.0, 1.0), fmtPct(ch.gain));
                 slider->onChange = [this, stemId = ch.id, s = slider.get(), fmtPct](double pos) {
                     const double g = std::clamp(pos * 2.0, 0.0, 2.0);
@@ -1263,33 +1975,33 @@ Ptr Shell::BuildPracticeTool(float width)
                     mSession.Commands().SetPracticeToolStem(stemId, 1.0, std::nullopt, std::nullopt);
                 };
 
-                auto muteBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                muteBtn->Size(28, 26).Label("M", 10.5f);
-                if (ch.muted)
-                {
-                    muteBtn->Ink(el::rgba(217, 83, 79, 255));
-                }
-                muteBtn->onClick = [this, stemId = ch.id, muted = ch.muted] {
-                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, !muted, std::nullopt);
-                };
+                auto controls = Col({FixedHeight(22, Row({Middle(lbl), Stretch(), muteBtn, HGap(4), soloBtn})), VGap(2),
+                                     FixedHeight(24, slider)});
 
-                auto soloBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-                soloBtn->Size(28, 26).Label("S", 10.5f);
-                if (ch.solo)
-                {
-                    soloBtn->Ink(el::rgba(240, 173, 78, 255));
-                }
-                soloBtn->onClick = [this, stemId = ch.id, solo = ch.solo] {
-                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, std::nullopt, !solo);
-                };
+                const auto& peaks = ch.waveformPeaks.empty() ? track.peaksL : ch.waveformPeaks;
+                auto stemWave = std::make_shared<StemWave>(mTheme, StemAccentColour(mTheme, ch.id), peaks,
+                                                           track.durationSec, silenced);
+                stemWave->onSeek = [this](double sec) { mPractice->ClickAt(sec); };
+                mLive.Bind(
+                    stemWave,
+                    [this, position, waveStep] {
+                        const auto* active = mPractice->ActiveLoop();
+                        return StemWaveShown{std::floor(position() / waveStep) * waveStep,
+                                             active ? active->startSec : 0.0, active ? active->endSec : 0.0,
+                                             active != nullptr};
+                    },
+                    [](StemWave& w, const StemWaveShown& shown) { w.Update(shown); });
 
-                body.push_back(FixedHeight(34, Row({Stretch(slider), HGap(6), Middle(muteBtn), HGap(4), Middle(soloBtn)})));
+                auto stemRow = Rounded(mTheme.Text().opacity(silenced ? 0.02f : 0.04f), 6.0f,
+                                       Pad(8, 5, 8, 5, Row({FixedWidth(200, controls), HGap(10), Stretch(stemWave)})));
+                body.push_back(FixedHeight(58, stemRow));
+                body.push_back(VGap(5));
             }
         }
         else if (st.status == "error" && !st.error.empty())
         {
             auto errTxt = std::make_shared<Text>(mTheme, st.error, 11.0f);
-            errTxt->Colour(el::rgba(224, 108, 117, 255));
+            errTxt->Colour(ErrorInk(mTheme));
             body.push_back(FixedHeight(20, errTxt));
         }
         else
@@ -1297,18 +2009,15 @@ Ptr Shell::BuildPracticeTool(float width)
             body.push_back(FixedHeight(
                 20, hintText(st.cachedAvailable
                                  ? "Separated stems are cached on disk for this track and will load instantly."
-                                 : "Splits the loaded track locally into Guitar, Drums, Bass, Vocals, Piano, and Other (~55 MB one-time download).",
+                                 : "Splits the loaded track locally into Guitar, Drums, Bass, Vocals, Piano, and Other "
+                                   "(~55 MB one-time download).",
                              10.5f)));
         }
     }
-
-    // ── Links: always shown, kept with the picked project ──
+    else
     {
+        // ── Links tab (plus project Tablature note) ──
         const bool canAdd = selected != projects.end();
-        body.push_back(VGap(16));
-        body.push_back(FixedHeight(22, Heading(mTheme, "Links")));
-        body.push_back(VGap(4));
-
         if (canAdd && selected->links.empty())
         {
             body.push_back(FixedHeight(24, hintText("No links for this project yet.", 11.5f)));
@@ -1317,13 +2026,11 @@ Ptr Shell::BuildPracticeTool(float width)
         if (canAdd)
         {
             const auto projectId = selected->id;
-
             for (const auto& link : selected->links)
             {
                 const auto url = link.url;
                 const auto linkId = link.id;
                 const auto described = practice::DescribeLink(link);
-                // The title opens it, as the web's link; then the address.
                 auto open = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
                 open->Label(described, 11.5f).Ink(mTheme.Accent());
                 open->Tooltip(url);
@@ -1361,10 +2068,273 @@ Ptr Shell::BuildPracticeTool(float width)
                                       "\" as soon as they're added, and open in your web browser."
                                 : "Save the track as a project, or pick a saved one, to keep links with it: the tab, "
                                   "a lesson, the lyrics.")));
+
+        if (selected != projects.end() && selected->kept.contains("tab") && selected->kept["tab"].is_object())
+        {
+            body.push_back(VGap(12));
+            body.push_back(FixedHeight(
+                18, hintText("Tab \"" + selected->kept["tab"].value("fileName", std::string("tab")) +
+                                 "\" is kept with this project; it opens in the Web UI.",
+                             10.5f)));
+        }
     }
 
     body.push_back(VGap(20));
     return Col(body);
+}
+
+void Shell::OpenPracticeMix()
+{
+    if (!mPractice)
+    {
+        return;
+    }
+
+    std::vector<Ptr> rows;
+    for (const auto fader : {Fader::Volume, Fader::Balance})
+    {
+        const auto& spec = practice::SpecFor(fader);
+        auto slider = std::make_shared<ParamSlider>(mTheme, spec.label);
+        const double cur = practice::FaderValue(mPractice->Faders(), fader);
+        slider->Update(practice::FaderToSlider(fader, cur), practice::FormatFader(fader, cur));
+        slider->onChange = [this, fader, s = slider.get()](double position) {
+            const double v = practice::SliderToFader(fader, position);
+            mPractice->SetFader(fader, v, false);
+            s->Update(position, practice::FormatFader(fader, v));
+        };
+        slider->onRelease = [this, fader] {
+            mPractice->SetFader(fader, practice::FaderValue(mPractice->Faders(), fader), true);
+        };
+        slider->onReset = [this, fader, s = slider.get()] {
+            const double def = practice::SpecFor(fader).def;
+            mPractice->SetFader(fader, def, true);
+            s->Update(practice::FaderToSlider(fader, def), practice::FormatFader(fader, def));
+        };
+        rows.push_back(FixedHeight(36, slider));
+        rows.push_back(VGap(6));
+    }
+
+    const bool eqActive = practice::IsEqShaping(mPractice->GetEq());
+    auto eqBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+    eqBtn->Size(130, 30).Label(eqActive ? "Backing EQ (On)..." : "Backing EQ...", 11.0f).Lit(eqActive);
+    if (eqActive)
+    {
+        eqBtn->Ink(mTheme.Accent());
+    }
+    eqBtn->onClick = [this] {
+        CloseOverlay();
+        OpenPracticeEq();
+    };
+    rows.push_back(VGap(4));
+    rows.push_back(FixedHeight(30, Row({eqBtn, Stretch()})));
+    rows.push_back(VGap(8));
+    auto hint = std::make_shared<Text>(mTheme, "Double-click any slider to reset it.", 10.5f);
+    hint->Colour(mTheme.TextMuted());
+    rows.push_back(FixedHeight(18, hint));
+
+    DialogParts parts;
+    parts.title = "Track Mix & EQ";
+    parts.width = 360.0f;
+    parts.height = 280.0f;
+    parts.body = Col(rows);
+    parts.actions = {DialogButton("Done", [this] { CloseOverlay(); }, true)};
+    ShowDialog(std::move(parts));
+}
+
+bool Shell::PracticeTabAvailable() const
+{
+    return nanoq::WebView::IsSupported() && !mJamWebViewUnavailable && !FindAlphaTabDir().empty();
+}
+
+nanoq::WebView* Shell::EnsurePracticeTabWebView()
+{
+    if (mPracticeTabView && mPracticeTabView->Failed())
+    {
+        mPracticeTabView.reset();
+        mPracticeTabPageReady = false;
+        mJamWebViewUnavailable = true;
+        Mark(kPage);
+        return nullptr;
+    }
+
+    if (!mPracticeTabView && PracticeTabAvailable())
+    {
+        nanoq::WebView::Options options;
+        options.dataFolder = nanoq::ProfileFolder() / "webview";
+        options.allowNavigation = [](const std::string& url) {
+            return url.rfind("about:", 0) == 0 || url.rfind("data:", 0) == 0 ||
+                   url.rfind("https://nanoq.local/", 0) == 0 || url.rfind("file://", 0) == 0;
+        };
+        options.openExternal = [this, alive = std::weak_ptr<bool>(mAlive)](const std::string& url) {
+            if (alive.lock())
+            {
+                mSession.Commands().OpenUrl(url);
+            }
+        };
+        options.onMessage = [this, alive = std::weak_ptr<bool>(mAlive)](const std::string& raw) {
+            if (!alive.lock())
+            {
+                return;
+            }
+            const auto msg = nlohmann::json::parse(raw, nullptr, false);
+            if (!msg.is_object())
+            {
+                return;
+            }
+            const std::string type = msg.value("type", std::string{});
+            if (type == "ready")
+            {
+                mPracticeTabPageReady = true;
+                mPracticeTabLoadedGen = 0; // force initial score push now that JS is ready
+                PushPracticeTabScore();
+            }
+            else if (type == "tracks")
+            {
+                std::vector<std::string> names;
+                if (const auto it = msg.find("tracks"); it != msg.end() && it->is_array())
+                {
+                    for (const auto& t : *it)
+                    {
+                        if (t.is_string())
+                        {
+                            names.push_back(t.get<std::string>());
+                        }
+                    }
+                }
+                mPracticeTabTracks = std::move(names);
+                if (mPracticeTabTrackIdx >= static_cast<int>(mPracticeTabTracks.size()))
+                {
+                    mPracticeTabTrackIdx = 0;
+                }
+                Mark(kPage);
+            }
+            else if (type == "seek" && mPractice && mPractice->HasAudio())
+            {
+                const double ms = msg.value("ms", -1.0);
+                if (ms >= 0.0 && std::isfinite(ms))
+                {
+                    mPractice->ClickAt(ms / 1000.0);
+                }
+            }
+        };
+
+        mPracticeTabView = nanoq::WebView::Create(static_cast<void*>(mSession.View().host()), std::move(options));
+        if (!mPracticeTabView)
+        {
+            mJamWebViewUnavailable = true;
+            Mark(kPage);
+            return nullptr;
+        }
+        mPracticeTabPageReady = false;
+        mPracticeTabView->LoadHtml(BuildAlphaTabViewerHtml(), FindAlphaTabDir());
+    }
+
+    return mPracticeTabView.get();
+}
+
+void Shell::PushPracticeTabScore()
+{
+    if (!mPractice || !mPracticeTabView || !mPracticeTabPageReady || mPracticeTabClosed)
+    {
+        return;
+    }
+    const auto& tab = mPractice->Track().tab;
+    if (tab.dataBase64.empty() || tab.generation == mPracticeTabLoadedGen)
+    {
+        return;
+    }
+    mPracticeTabLoadedGen = tab.generation;
+    mPracticeTabTrackIdx = 0;
+    const std::string js = "window.__tabLoad(" + nlohmann::json(tab.dataBase64).dump() + "," +
+                           std::to_string(mPracticeTabTrackIdx) + "," + nlohmann::json(mPracticeTabStaves).dump() +
+                           ");";
+    mPracticeTabView->EvalJs(js);
+}
+
+void Shell::SyncPracticeTabWebView(bool covered, float scale, float dpi)
+{
+    if (!mPracticeTabView)
+    {
+        return;
+    }
+    if (mPracticeTabView->Failed())
+    {
+        mPracticeTabView.reset();
+        mPracticeTabPageReady = false;
+        mJamWebViewUnavailable = true;
+        Mark(kPage);
+        return;
+    }
+
+    const bool hasTab = mPractice && !mPracticeTabClosed && !mPractice->Track().tab.dataBase64.empty();
+    const bool wanted = mPage == Page::Jam && mJamSection == JamSection::Practice &&
+                        mPracticeSubTab == PracticeSubTab::Tab && hasTab;
+    const auto slot = mPracticeTabSlot.lock();
+    const auto bounds = slot ? slot->Bounds() : std::nullopt;
+
+    if (!wanted || covered || !bounds)
+    {
+        mPracticeTabView->Show(false);
+        return;
+    }
+
+    const float k = scale * dpi;
+    const int x = static_cast<int>(std::lround(bounds->left * k));
+    const int y = static_cast<int>(std::lround(bounds->top * k));
+    mPracticeTabView->Place(x, y, static_cast<int>(std::lround(bounds->right * k)) - x,
+                            static_cast<int>(std::lround(bounds->bottom * k)) - y);
+    mPracticeTabView->Show(true);
+
+    PushPracticeTabScore();
+
+    if (mPracticeTabPageReady && mPractice && mPractice->HasAudio())
+    {
+        const double sec = mPractice->PositionNow(guitarfx::uiclient::LooperClockNow());
+        const long posMs = static_cast<long>(std::llround(sec * 1000.0));
+        if (std::abs(posMs - mPracticeTabLastPosMs) >= 30)
+        {
+            mPracticeTabLastPosMs = posMs;
+            mPracticeTabView->EvalJs("window.__tabTick(" + std::to_string(posMs) + ");");
+        }
+    }
+}
+
+void Shell::OpenPracticeTabTrackMenu(el::rect anchor)
+{
+    std::vector<MenuItem> items;
+    for (std::size_t i = 0; i < mPracticeTabTracks.size(); ++i)
+    {
+        const int idx = static_cast<int>(i);
+        items.push_back({mPracticeTabTracks[i], idx == mPracticeTabTrackIdx, false, [this, idx] {
+                             mPracticeTabTrackIdx = idx;
+                             if (mPracticeTabView && mPracticeTabPageReady)
+                             {
+                                 mPracticeTabView->EvalJs("window.__tabSetTrack(" + std::to_string(idx) + ");");
+                             }
+                             Mark(kPage);
+                         }});
+    }
+    OpenDropdown(anchor, std::move(items), 220.0f);
+}
+
+void Shell::OpenPracticeTabStavesMenu(el::rect anchor)
+{
+    static const std::array<std::pair<const char*, const char*>, 3> kChoices = {
+        {{"tab", "Tab"}, {"scoretab", "Notation + Tab"}, {"score", "Notation"}}};
+    std::vector<MenuItem> items;
+    for (const auto& [key, label] : kChoices)
+    {
+        const std::string mode(key);
+        items.push_back({label, mPracticeTabStaves == mode, false, [this, mode] {
+                             mPracticeTabStaves = mode;
+                             if (mPracticeTabView && mPracticeTabPageReady)
+                             {
+                                 mPracticeTabView->EvalJs("window.__tabSetStaves(" + nlohmann::json(mode).dump() + ");");
+                             }
+                             Mark(kPage);
+                         }});
+    }
+    OpenDropdown(anchor, std::move(items), 160.0f);
 }
 
 void Shell::OpenPracticeProjects(el::rect anchor)

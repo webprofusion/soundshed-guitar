@@ -143,7 +143,8 @@ struct SectionNav
     bool scrollItems = false;       // the rows scroll in the column (a long list)
 };
 
-class WebViewSlot;    // JamPage.cpp
+class WebViewSlot;     // JamPage.cpp
+class PracticeTabSlot; // PracticeToolPage.cpp
 class ScaleNeck;      // ScaleGuideDraw.h
 class ChordWheelView; // ScaleGuideDraw.h
 class TonePill;       // ScaleGuideDraw.h
@@ -1024,7 +1025,14 @@ class Shell
     void OpenPracticeProjects(el::rect anchor);
     /// The song sections a loop being named can take (the web's name datalist).
     void OpenPracticeLoopNames(el::rect anchor);
+    void OpenPracticeMix();
     void OpenPracticeEq();
+    [[nodiscard]] bool PracticeTabAvailable() const;
+    [[nodiscard]] nanoq::WebView* EnsurePracticeTabWebView();
+    void SyncPracticeTabWebView(bool covered, float scale, float dpi);
+    void PushPracticeTabScore();
+    void OpenPracticeTabTrackMenu(el::rect anchor);
+    void OpenPracticeTabStavesMenu(el::rect anchor);
     /// Save in the project bar: under the typed name, asking first over a project of that name.
     void SavePracticeProject();
     void DeletePracticeProject();
@@ -1130,6 +1138,23 @@ class Shell
         mPracticeLinkTitle, mPracticeLinkUrl;
     Ptr mPracticeNameField, mPracticeLoopNameField, mPracticeLoopStartField, mPracticeLoopEndField,
         mPracticeLinkTitleField, mPracticeLinkUrlField;
+    enum class PracticeSubTab
+    {
+        Loops,
+        Tab,
+        Stems,
+        Links,
+    };
+    PracticeSubTab mPracticeSubTab = PracticeSubTab::Loops;
+    std::unique_ptr<nanoq::WebView> mPracticeTabView;
+    std::weak_ptr<PracticeTabSlot> mPracticeTabSlot;
+    bool mPracticeTabPageReady = false;
+    bool mPracticeTabClosed = false;
+    int mPracticeTabLoadedGen = 0;
+    std::vector<std::string> mPracticeTabTracks;
+    int mPracticeTabTrackIdx = 0;
+    std::string mPracticeTabStaves = "tab";
+    long mPracticeTabLastPosMs = -1;
     std::string mPracticeNameFor = "-"; // the project the name box shows
     bool mPracticeIncludePreset = false;
     std::string mPracticeEditingLoop;

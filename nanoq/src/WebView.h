@@ -27,7 +27,12 @@ class WebView
         std::function<bool(const std::string& url)> allowNavigation;
         /// A link that leaves the page (or opens a new window): the system browser shows it.
         std::function<void(const std::string& url)> openExternal;
+        /// Optional message channel from JS (window.chrome.webview.postMessage / webkit.messageHandlers.nanoq).
+        std::function<void(const std::string& message)> onMessage;
     };
+
+    /// True when this build and platform can host an in-app WebView (Windows WebView2 or macOS WKWebView).
+    [[nodiscard]] static bool IsSupported() noexcept;
 
     /// A web view in `parentWindow` (the editor's native view), hidden until placed; null when
     /// this platform or machine has none (no WebView2 Runtime installed, say).
@@ -41,6 +46,10 @@ class WebView
 
     /// Loads `url`, once the view is ready if it is not yet. The same URL again does nothing.
     virtual void Navigate(const std::string& url) = 0;
+    /// Loads inline HTML, optionally mapping `https://nanoq.local/` (or baseURL on macOS) to `localAssetDir`.
+    virtual void LoadHtml(const std::string& html, const std::filesystem::path& localAssetDir = {}) = 0;
+    /// Evaluates JavaScript in the loaded document (no-op if not ready yet).
+    virtual void EvalJs(const std::string& script) = 0;
     /// Where it sits, in the parent window's client pixels.
     virtual void Place(int x, int y, int width, int height) = 0;
     virtual void Show(bool visible) = 0;
