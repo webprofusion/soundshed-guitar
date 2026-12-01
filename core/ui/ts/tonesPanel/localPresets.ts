@@ -14,7 +14,7 @@
 import { createDeferredView } from "../deferredView.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../featureFlags.js";
 import { getPresetRating, isPresetFavorite, setPresetRating, toggleFavoritePreset } from "../presets/favorites.js";
-import { getFilteredPresets } from "../presets/filter.js";
+import { getFilteredPresets, getPresetSourceFilter, normalizePresetSourceFilter, setPresetSourceFilter } from "../presets/filter.js";
 import { findFolderById, getPresetFolderPath, isVirtualPresetFolderId, sortPresetFoldersAlphabetically } from "../presets/folders.js";
 import { applyPresetFromLibrary } from "../presets/load.js";
 import { beginPresetDrag } from "../presets/drag.js";
@@ -173,12 +173,26 @@ function renderEmpty(inFolder: number): string {
   return `<div class="tones-local-empty"><p>No presets on this machine yet.</p>${browse}</div>`;
 }
 
+function syncSourceFilterButtons(): void {
+  const container = byId("tones-local-source-filter");
+  if (!container) {
+    return;
+  }
+  const active = getPresetSourceFilter();
+  container.querySelectorAll<HTMLButtonElement>("[data-source-filter]").forEach((button) => {
+    const selected = button.dataset.sourceFilter === active;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+}
+
 function renderLocalPresets(): void {
   const grid = byId("tones-local-grid");
   if (!grid) {
     return;
   }
 
+  syncSourceFilterButtons();
   const activeFolderId = resolveFolderId();
   renderFolders(activeFolderId);
 
@@ -254,6 +268,15 @@ export function initLocalPresetsBrowser(): void {
     byId<HTMLInputElement>("tones-local-search")?.addEventListener("input", (event) => {
       query = (event.target as HTMLInputElement).value;
       localPresetsView.request();
+    });
+
+    byId("tones-local-source-filter")?.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-source-filter]");
+      const next = button?.dataset.sourceFilter;
+      if (!next) {
+        return;
+      }
+      setPresetSourceFilter(normalizePresetSourceFilter(next));
     });
 
     byId<HTMLSelectElement>("tones-local-tag")?.addEventListener("change", (event) => {

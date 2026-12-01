@@ -217,109 +217,10 @@ html[data-density="compact"] .preset-library-popover.open .composite-preset-list
   max-height: none;
 }
 
-/*
-  Setlists are a third tab at compact density (presets/libraryTabs.ts), not a bar
-  under the list: the bar took a fixed row from a list that had room for one or
-  two cards. The tab gives the setlist panel the body: the list of setlists
-  beside the one being edited, each scrolling, stacked on a narrow screen.
-*/
-html[data-density="compact"] .setlist-collapsible.is-tab:not([hidden]) {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  margin-top: 0;
-  padding-top: 0;
-  border-top: none;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-toggle {
-  display: none;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-panel {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  margin-top: 0;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-header {
-  grid-template-columns: minmax(0, 1fr) 90px auto;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-body {
-  flex: 1 1 auto;
-  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  min-height: 0;
-  max-height: none;
-  overflow: hidden;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab :is(.setlist-list, .setlist-editor) {
-  min-height: 0;
-  max-height: none;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-slots {
-  min-height: 0;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-editor-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-editor-header {
-  min-width: 0;
-  margin-bottom: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-add-current-btn {
-  display: inline-flex;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-hint-tab {
-  display: block;
-}
-
-html[data-density="compact"] .setlist-collapsible.is-tab .setlist-hint-drag {
-  display: none;
-}
-
-/* The search and the tags filter presets: on the Setlists tab they have nothing to do. */
-html[data-density="compact"] .preset-library:has(> .setlist-collapsible.is-tab:not([hidden])) :is(#preset-search, .preset-library-filter-row) {
-  display: none;
-}
-
-html[data-density="compact"] .preset-library:has(> .setlist-collapsible.is-tab:not([hidden])) .preset-library-actions {
-  margin-left: auto;
-}
-
 /* On a short rail the library keeps one height whichever tab shows and however
    few presets a search leaves, so the tabs and the close button stay put. */
 html[data-compact-short][data-compact-layout="rail"] .preset-library-popover.open {
   height: calc(100vh - 56px - var(--ssg-safe-top) - var(--ssg-safe-bottom));
-}
-
-@media (max-width: 480px) {
-  html[data-density="compact"] .setlist-collapsible.is-tab .setlist-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
-  }
-
-  html[data-density="compact"] .setlist-collapsible.is-tab .setlist-list {
-    max-height: 30vh;
-  }
 }
 
 /*

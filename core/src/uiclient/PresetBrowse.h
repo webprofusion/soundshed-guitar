@@ -24,12 +24,29 @@ inline constexpr const char* kPresetFolderAll = "__all__";
 inline constexpr const char* kPresetFolderFavorites = "__favorites__";
 inline constexpr const char* kPresetFolderRecents = "__recents__";
 
+/// Which presets a browser shows by origin (shared between the control bar chooser, Your Presets
+/// and both UIs via `kPresetSourceFilterSetting`).
+enum class PresetSourceFilter
+{
+    All,
+    User,
+    Factory,
+};
+
+/// Persisted app setting key for the User/Factory preset filter.
+inline constexpr const char* kPresetSourceFilterSetting = "presets.sourceFilter";
+
+[[nodiscard]] PresetSourceFilter ParsePresetSourceFilter(const std::string& value);
+[[nodiscard]] const char* PresetSourceFilterValue(PresetSourceFilter filter);
+[[nodiscard]] PresetSourceFilter ActivePresetSourceFilter(const ClientState& state);
+
 struct PresetQuery
 {
     std::string folderId = kPresetFolderAll;
     std::string text;
     /// Tags a preset must all carry (the browser's tag chips).
     std::vector<std::string> tags;
+    PresetSourceFilter source = PresetSourceFilter::All;
 };
 
 [[nodiscard]] std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQuery& query);

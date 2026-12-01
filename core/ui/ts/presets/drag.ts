@@ -14,9 +14,8 @@
 
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragTarget } from "../pointerDrag.js";
 import { uiState } from "../state.js";
-import { presetChooserLabel, presetFolderTreeElement, presetLibraryPopover, presetListElement, setlistSlotsElement } from "./dom.js";
+import { presetChooserLabel, presetFolderTreeElement, presetLibraryPopover, presetListElement } from "./dom.js";
 import { movePresetToFolder } from "./folderControls.js";
-import { addPresetToSetlist, setSetlistExpanded } from "./setlists.js";
 
 /**
  * The `data-*` attributes of the element a preset was dropped on, copied when the
@@ -134,11 +133,6 @@ export function initializePresetDrag(): void {
     if (folder.folderId) {
       movePresetToFolder(presetId, folder.folderId);
     }
-  });
-
-  registerPresetDropZone(setlistSlotsElement, "#setlist-slots", (presetId) => {
-    addPresetToSetlist(presetId);
-    setSetlistExpanded(true);
   });
 }
 

@@ -282,6 +282,8 @@ export function renderPresetList(
     getRating: (presetId: string) => number | null;
     onRate: (presetId: string, rating: number | null) => void;
     getFolderPath?: (presetId: string) => string | null;
+    allCount?: number;
+    getFolderCount?: (folderId: string) => number;
     recentsCount: number;
     recentsActive: boolean;
     onSelectRecents: () => void;
@@ -297,15 +299,15 @@ export function renderPresetList(
   }
 
   if (presetFolderTreeElement && options) {
-    const { folders, activeFolderId, onSelectFolder, onMoveFolder, recentsCount, recentsActive, onSelectRecents, favoritesCount, favoritesActive, onSelectFavorites } = options;
+    const { folders, activeFolderId, onSelectFolder, onMoveFolder, allCount, getFolderCount, recentsCount, recentsActive, onSelectRecents, favoritesCount, favoritesActive, onSelectFavorites } = options;
     const activeId = activeFolderId ?? PRESET_FOLDER_ALL_ID;
-    const allPresetCount = uiState.presets.length;
+    const allPresetCount = allCount ?? uiState.presets.length;
 
     const renderFolderTree = (nodes: PresetFolder[], depth: number, parentId: string): string =>
       nodes
         .map((folder) => {
           const indent = `<span class="preset-folder-indent" style="margin-left: ${depth * 12}px"></span>`;
-          const count = folder.presetIds.length;
+          const count = getFolderCount ? getFolderCount(folder.id) : folder.presetIds.length;
           const childMarkup = folder.children?.length ? renderFolderTree(folder.children, depth + 1, folder.id) : "";
           return `
             <div class="preset-folder-item ${activeId === folder.id ? "active" : ""}" data-folder-id="${escapeHtml(folder.id)}" data-parent-id="${escapeHtml(parentId)}" data-depth="${depth}">

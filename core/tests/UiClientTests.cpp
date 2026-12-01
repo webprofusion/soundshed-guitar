@@ -1155,6 +1155,23 @@ void TestPresetBrowse()
            "a folder includes its subfolders");
     Expect(ids(FilterPresets(state, {kPresetFolderAll, "CRUNCH"})) == std::vector<std::string>{"f1"},
            "search matches name or category, ignoring case");
+
+    state.presetList[0].source = "user";
+    state.presetList[1].source = "user";
+    state.presetList[2].source = "factory";
+    state.presetList[3].source = "session";
+    Expect(ids(FilterPresets(state, {kPresetFolderAll, "", {}, PresetSourceFilter::User})) ==
+               std::vector<std::string>{"t2", "t10", "x"},
+           "User source filter excludes factory presets");
+    Expect(ids(FilterPresets(state, {kPresetFolderAll, "", {}, PresetSourceFilter::Factory})) ==
+               std::vector<std::string>{"f1"},
+           "Factory source filter keeps only factory presets");
+    Expect(ActivePresetSourceFilter(state) == PresetSourceFilter::All, "source filter defaults to All");
+    state.appSettings[kPresetSourceFilterSetting] = "user";
+    Expect(ActivePresetSourceFilter(state) == PresetSourceFilter::User, "source filter reads user from appSettings");
+    state.appSettings[kPresetSourceFilterSetting] = "factory";
+    Expect(ActivePresetSourceFilter(state) == PresetSourceFilter::Factory,
+           "source filter reads factory from appSettings");
 }
 
 void TestParamFormatting()

@@ -4,10 +4,13 @@
               <div class="preset-library-tabs" role="tablist" hidden>
                 <button id="preset-lib-tab-presets" type="button" class="preset-lib-tab active" role="tab" aria-selected="true" aria-controls="preset-library-presets-panel">Presets</button>
                 <button id="preset-lib-tab-multi-rig" type="button" class="preset-lib-tab" role="tab" aria-selected="false" aria-controls="preset-library-multi-rig-panel">Multi-Rig</button>
-                <!-- Compact density only: there the setlists are a tab rather than a fold under the list (presets/libraryTabs.ts). -->
-                <button id="preset-lib-tab-setlists" type="button" class="preset-lib-tab preset-lib-tab-setlists" hidden role="tab" aria-selected="false" aria-controls="setlist-collapsible">Setlists</button>
               </div>
               <input type="text" id="preset-search" placeholder="Search presets…" />
+              <div class="preset-source-filter" id="preset-source-filter" role="group" aria-label="Filter presets by source">
+                <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">All</button>
+                <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">User</button>
+                <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">Factory</button>
+              </div>
               <div class="preset-library-actions">
                 <button id="preset-export-folder-btn" type="button" class="preset-library-export-btn" title="Export presets" aria-label="Export presets">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -66,33 +69,6 @@
 
             <div class="preset-library-body preset-library-multi-rig-panel" id="preset-library-multi-rig-panel" role="tabpanel" aria-labelledby="preset-lib-tab-multi-rig" hidden>
               <div class="composite-preset-list" id="composite-preset-list"></div>
-            </div>
-
-            <div class="setlist-collapsible" id="setlist-collapsible">
-              <button class="setlist-toggle" id="setlist-toggle" type="button" aria-expanded="false">
-                Setlists
-                <svg class="setlist-toggle-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-              </button>
-              <div class="setlist-panel" id="setlist-panel" aria-hidden="true">
-                <div class="setlist-header">
-                  <input type="text" id="setlist-name-input" placeholder="New setlist name" />
-                  <input type="number" id="setlist-bank-input" placeholder="Bank" min="0" step="1" />
-                  <button id="setlist-add-btn" type="button">Create Setlist</button>
-                </div>
-                <div class="setlist-body">
-                  <div class="setlist-list" id="setlist-list"></div>
-                  <div class="setlist-editor">
-                    <div class="setlist-editor-title-row">
-                      <div class="setlist-editor-header" id="setlist-editor-header">Select a setlist</div>
-                      <!-- Compact only: the Setlists tab has no preset list beside it to drag from. -->
-                      <button id="setlist-add-current-btn" type="button" class="setlist-add-current-btn" disabled>+ Current preset</button>
-                    </div>
-                    <div class="setlist-slots" id="setlist-slots"></div>
-                    <div class="setlist-hint setlist-hint-drag">Drag presets here to add slots.</div>
-                    <div class="setlist-hint setlist-hint-tab">Load a preset, then + Current preset adds it here.</div>
-                  </div>
-                </div>
-              </div>
             </div>
           </section>
         </div>

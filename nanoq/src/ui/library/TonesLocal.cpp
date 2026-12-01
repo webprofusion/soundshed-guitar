@@ -399,8 +399,9 @@ std::string FolderName(const std::string& id)
 std::string Shell::TonesLocalSignature() const
 {
     // The typed search is left out: it refills the grid alone (RefillTonesLocalGrid).
-    std::string s = mLocalFolder + "|" + mLocalTag + "|" + (mLocalByRating ? "r" : "n") + "|" + mState.activePresetId +
-                    "|" + mLoadingPresetId + "|" + (mWide ? "W" : "") +
+    std::string s = mLocalFolder + "|" + mLocalTag + "|" + (mLocalByRating ? "r" : "n") + "|" +
+                    PresetSourceFilterValue(ActivePresetSourceFilter(mState)) + "|" + mState.activePresetId + "|" +
+                    mLoadingPresetId + "|" + (mWide ? "W" : "") +
                     std::to_string(static_cast<int>(ViewSize().x / 32.0f)) + "|" +
                     std::to_string(mState.presetList.size());
 
@@ -444,6 +445,7 @@ void Shell::RefillTonesLocalGrid()
 
     PresetQuery query;
     query.folderId = mLocalFolder;
+    query.source = ActivePresetSourceFilter(mState);
     const auto inFolder = FilterPresets(mState, query);
     query.text = mLocalQuery;
 
@@ -610,9 +612,11 @@ Ptr Shell::BuildTonesLocal()
     SectionNav nav;
     nav.top = 12.0f;
     nav.scrollItems = true;
-    const auto count = [this](const std::string& folderId) {
+    const PresetSourceFilter sourceFilter = ActivePresetSourceFilter(mState);
+    const auto count = [this, sourceFilter](const std::string& folderId) {
         PresetQuery query;
         query.folderId = folderId;
+        query.source = sourceFilter;
         return std::to_string(FilterPresets(mState, query).size());
     };
     const auto choose = [this](const std::string& folderId) {
@@ -641,6 +645,7 @@ Ptr Shell::BuildTonesLocal()
     // the sort, with the count at the right.
     PresetQuery folderQuery;
     folderQuery.folderId = mLocalFolder;
+    folderQuery.source = sourceFilter;
     const auto tags = CollectPresetTags(FilterPresets(mState, folderQuery));
 
     // A tag no preset in this folder carries any more stops filtering.
@@ -677,6 +682,27 @@ Ptr Shell::BuildTonesLocal()
     }
 
     std::vector<Ptr> toolbar{WidthRange(140.0f, el::full_extent, mLocalSearchElement)};
+
+    const auto sourceBtn = [this, sourceFilter](const char* label, float width, PresetSourceFilter value) {
+        auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        b->Size(width, 30).Label(label, 11.0f).Lit(sourceFilter == value);
+        b->AccessName(std::string("Filter presets: ") + label);
+        b->onClick = [this, value] {
+            if (ActivePresetSourceFilter(mState) != value)
+            {
+                mSession.Commands().SetSetting(kPresetSourceFilterSetting,
+                                               std::string(PresetSourceFilterValue(value)));
+                Mark(kPage);
+            }
+        };
+        return b;
+    };
+    toolbar.push_back(HGap(8));
+    toolbar.push_back(sourceBtn("All", 34.0f, PresetSourceFilter::All));
+    toolbar.push_back(HGap(2));
+    toolbar.push_back(sourceBtn("User", 42.0f, PresetSourceFilter::User));
+    toolbar.push_back(HGap(2));
+    toolbar.push_back(sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory));
 
     if (!tags.empty())
     {
@@ -747,7 +773,8 @@ Ptr Shell::BuildTonesLocal()
 
     // The toolbar cannot shrink below its buttons and the search's 140, so the builder takes what
     // is left beside it: 300 at most (the web's 340 less its smaller pads), 240 at least.
-    const float toolbarMin = 140.0f + (tags.empty() ? 0.0f : 138.0f) + 128.0f + (mWide ? 118.0f : 98.0f) + 82.0f;
+    const float toolbarMin =
+        140.0f + 142.0f + (tags.empty() ? 0.0f : 138.0f) + 128.0f + (mWide ? 118.0f : 98.0f) + 82.0f;
     const float setlistRoom = stageWidth - padLeft - 14.0f - toolbarMin - 13.0f;
     const float kSetlistWidth = std::min(300.0f, setlistRoom);
     const bool setlistBeside = setlistShown && setlistRoom >= 240.0f;

@@ -9,6 +9,7 @@
  * The full redraw is requested through presets/refresh.ts instead.
  */
 
+import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import { getRecentPresets, loadFavoritePresetIds } from "../presets/favorites.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { collectPresetIds, findFolderById, isVirtualPresetFolderId } from "../presets/folders.js";
@@ -20,22 +21,52 @@ import { renderMixerPanel } from "../views.js";
 import { presetChooserLabel, presetSearchElement } from "./dom.js";
 import { requestPresetUIRender } from "./refresh.js";
 
+export type PresetSourceFilter = "all" | "user" | "factory";
+
+/** Persisted app setting key shared between the control bar chooser, Your Presets and Nano Q. */
+export const PRESET_SOURCE_FILTER_SETTING = "presets.sourceFilter";
+
 export const activeTagFilters = new Set<string>();
 
-/** Which folder and tags to filter by, for a view that keeps its own (Tones' Your Presets). */
+export function normalizePresetSourceFilter(value: unknown): PresetSourceFilter {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "user" || normalized === "factory") {
+      return normalized;
+    }
+  }
+  return "all";
+}
+
+export function getPresetSourceFilter(): PresetSourceFilter {
+  return normalizePresetSourceFilter(getAppSetting(PRESET_SOURCE_FILTER_SETTING));
+}
+
+export function setPresetSourceFilter(filter: PresetSourceFilter): void {
+  const next = normalizePresetSourceFilter(filter);
+  if (getPresetSourceFilter() === next) {
+    return;
+  }
+  updateAppSetting(PRESET_SOURCE_FILTER_SETTING, next);
+  filterPresets(presetSearchElement?.value ?? "");
+}
+
+/** Which folder, tags and source to filter by, for a view that keeps its own (Tones' Your Presets). */
 export interface PresetFilterScope {
   folderId?: string | null;
   tags?: ReadonlySet<string>;
+  source?: PresetSourceFilter;
 }
 
 /**
- * The presets a folder, a set of tags and a search leave. With no scope it is the preset
- * popover's own folder and tag chips.
+ * The presets a folder, a source filter, a set of tags and a search leave. With no scope it is
+ * the preset popover's own folder and tag chips, plus the persisted source filter.
  */
 export function getFilteredPresets(query: string, scope: PresetFilterScope = {}): Preset[] {
   const normalized = query.trim().toLowerCase();
   const activeFolderId = (scope.folderId !== undefined ? scope.folderId : uiState.activePresetFolderId) ?? PRESET_FOLDER_ALL_ID;
   const tagFilters = scope.tags ?? activeTagFilters;
+  const sourceFilter = scope.source ?? getPresetSourceFilter();
   const preserveOrder = activeFolderId === PRESET_FOLDER_RECENTS_ID;
   let basePresets = uiState.presets.slice();
 
@@ -48,10 +79,18 @@ export function getFilteredPresets(query: string, scope: PresetFilterScope = {})
     basePresets = getRecentPresets();
   }
 
+  // Full preset bodies (e.g. from recents) may not carry source; the engine's library index does.
+  const factoryIds = new Set(uiState.presets.filter((preset) => preset.source === "factory").map((preset) => preset.id));
+  const isFactoryPreset = (preset: Preset): boolean => preset.source === "factory" || factoryIds.has(preset.id);
+
   if (!isFeatureEnabled(Features.FactoryPresetPacks)) {
-    // Full preset bodies may not carry source; the engine's library index does.
-    const factoryIds = new Set(uiState.presets.filter((preset) => preset.source === "factory").map((preset) => preset.id));
-    basePresets = basePresets.filter((preset) => preset.source !== "factory" && !factoryIds.has(preset.id));
+    basePresets = basePresets.filter((preset) => !isFactoryPreset(preset));
+  }
+
+  if (sourceFilter === "user") {
+    basePresets = basePresets.filter((preset) => !isFactoryPreset(preset));
+  } else if (sourceFilter === "factory") {
+    basePresets = basePresets.filter((preset) => isFactoryPreset(preset));
   }
 
   if (!isVirtualPresetFolderId(activeFolderId)) {

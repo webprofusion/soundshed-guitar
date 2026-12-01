@@ -11,6 +11,11 @@
               <div class="tone-sharing-main">
                 <div class="tones-local-toolbar">
                   <input id="tones-local-search" type="search" placeholder="Search presets…" autocomplete="off" aria-label="Search your presets" />
+                  <div class="preset-source-filter" id="tones-local-source-filter" role="group" aria-label="Filter presets by source">
+                    <button type="button" class="preset-source-filter-btn active" data-source-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="preset-source-filter-btn" data-source-filter="user" aria-pressed="false">User</button>
+                    <button type="button" class="preset-source-filter-btn" data-source-filter="factory" aria-pressed="false">Factory</button>
+                  </div>
                   <select id="tones-local-tag" class="themed-select" aria-label="Filter presets by tag">
                     <option value="">All tags</option>
                   </select>

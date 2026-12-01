@@ -9,41 +9,43 @@
   margin-bottom: 16px;
 }
 
-.setlist-collapsible {
-  margin-top: 8px;
-  border-top: 1px solid var(--border-dark);
-  padding-top: 8px;
-}
-
-.setlist-toggle {
-  width: 100%;
-  display: flex;
+.preset-source-filter {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
+  flex: 0 0 auto;
+  padding: 2px;
+  gap: 2px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-dark);
-  background: var(--overlay-light);
-  color: var(--text-primary);
-  font-size: 12px;
-  cursor: pointer;
+  background: var(--bg-secondary);
 }
 
-.setlist-toggle-icon {
-  transition: transform 0.2s ease;
-}
-
-.setlist-collapsible.open .setlist-toggle-icon {
-  transform: rotate(180deg);
-}
-
-.setlist-panel {
+.preset-source-filter[hidden] {
   display: none;
-  margin-top: 8px;
 }
 
-.setlist-collapsible.open .setlist-panel {
-  display: block;
+.preset-source-filter-btn {
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.preset-source-filter-btn:hover {
+  background: var(--overlay-medium);
+  color: var(--text-primary);
+}
+
+.preset-source-filter-btn.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
 }
 
 .preset-group {
@@ -305,172 +307,6 @@ html:not([data-density="compact"]) .preset-library-popover.open {
   min-height: 0;
 }
 
-.setlist-header {
-  display: grid;
-  grid-template-columns: 1fr 120px auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.setlist-header input {
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-dark);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.setlist-header button {
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  border: none;
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.setlist-body {
-  display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 12px;
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.setlist-list,
-.setlist-editor {
-  background: var(--overlay-light);
-  border: 1px solid var(--border-dark);
-  border-radius: var(--radius-xl);
-  padding: 10px;
-  overflow-y: auto;
-  max-height: 320px;
-}
-
-.setlist-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  color: var(--text-secondary);
-}
-
-.setlist-item.active {
-  background: var(--color-primary);
-  color: #fff;
-}
-
-.setlist-item .bank-pill {
-  margin-left: auto;
-  font-size: 10px;
-  padding: 2px 6px;
-  border-radius: var(--radius-pill);
-  background: var(--overlay-medium);
-  color: inherit;
-}
-
-.setlist-editor-header {
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
-/* Shown in the compact Setlists tab only (css/compact/overlays.css), with the
-   hint that goes with it in place of the drag hint. */
-.setlist-hint-tab {
-  display: none;
-}
-
-.setlist-add-current-btn {
-  display: none;
-  flex: none;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-md);
-  background: var(--overlay-medium);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.setlist-add-current-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.setlist-slots {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 140px;
-}
-
-.setlist-slot {
-  border: 1px dashed var(--border-dark);
-  border-radius: var(--radius-lg);
-  padding: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: var(--overlay-medium);
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.setlist-slot:hover {
-  background: var(--overlay-light);
-}
-
-/* A slot being dragged to a new place, and the slot it would take. */
-.setlist-slot.dragging {
-  opacity: 0.5;
-}
-
-.setlist-slot.drag-over {
-  border-style: solid;
-  border-color: var(--color-primary);
-}
-
-.setlist-slot.active {
-  border-style: solid;
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-}
-
-.setlist-slot.active .setlist-slot-title {
-  color: #fff;
-}
-
-.setlist-slot.active .setlist-slot-remove {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.setlist-slot-title {
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.setlist-slot-remove {
-  background: transparent;
-  border: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-}
-
-.setlist-slots.drag-over {
-  outline: 2px dashed var(--color-primary);
-  background: var(--overlay-light);
-}
-
 /* ── Dragging a preset (ts/presets/drag.ts) ── */
 
 .preset-list .preset-item.dragging {
@@ -520,12 +356,6 @@ body.preset-dragging .preset-library-popover.drag-released {
   opacity: 0.2;
   pointer-events: none;
   transition: opacity 0.12s ease;
-}
-
-.setlist-hint {
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--text-tertiary);
 }
 
 .preset-folder-tree,

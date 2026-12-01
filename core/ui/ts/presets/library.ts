@@ -7,16 +7,16 @@ import { createDeferredView } from "../deferredView.js";
 import { bindDemoAudioControls } from "../demoAudio.js";
 import { switchMainPanel } from "../navigation.js";
 import { STANDARD_TAGS, renderTagChips } from "../presetTags.js";
-import { getPresetRating, getRecentPresets, loadFavoritePresetIds, setPresetRating } from "../presets/favorites.js";
+import { getPresetRating, setPresetRating } from "../presets/favorites.js";
 import { getPresetFolderPath, sortPresetFoldersAlphabetically } from "../presets/folders.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID, sortPresetsAlphabetically } from "../presets/sorting.js";
 import { renderSignalPathBar } from "../signalPath.js";
 import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import { renderPresetDetails, renderPresetList } from "../views.js";
-import { activeTagFilters, filterPresets, refilterPresets } from "./filter.js";
+import { activeTagFilters, filterPresets, getFilteredPresets, getPresetSourceFilter, refilterPresets } from "./filter.js";
 import { movePresetFolder, setActivePresetFolder, syncPresetFolderToolbarState } from "./folderControls.js";
-import { presetLibraryPopover } from "./dom.js";
+import { presetLibraryPopover, presetSourceFilter } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
@@ -54,10 +54,26 @@ export function renderPresetUI(preset: Preset | null): void {
   notifyPresetUIRendered();
 }
 
+const NO_TAGS: ReadonlySet<string> = new Set<string>();
+
+function syncPresetSourceFilterButtons(): void {
+  if (!presetSourceFilter) {
+    return;
+  }
+  const active = getPresetSourceFilter();
+  presetSourceFilter.querySelectorAll<HTMLButtonElement>("[data-source-filter]").forEach((button) => {
+    const selected = button.dataset.sourceFilter === active;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+}
+
 function renderPresetRows(): void {
+  syncPresetSourceFilterButtons();
   const visiblePresets = uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID
     ? uiState.filteredPresets
     : sortPresetsAlphabetically(uiState.filteredPresets);
+  const countInFolder = (folderId: string): number => getFilteredPresets("", { folderId, tags: NO_TAGS }).length;
 
   renderPresetList(visiblePresets, uiState.activePresetId, async (presetId) => {
     const override = takePresetChooserOverride();
@@ -75,10 +91,12 @@ function renderPresetRows(): void {
     getRating: getPresetRating,
     onRate: setPresetRating,
     getFolderPath: getPresetFolderPath,
-    recentsCount: getRecentPresets().length,
+    allCount: countInFolder(PRESET_FOLDER_ALL_ID),
+    getFolderCount: countInFolder,
+    recentsCount: countInFolder(PRESET_FOLDER_RECENTS_ID),
     recentsActive: uiState.activePresetFolderId === PRESET_FOLDER_RECENTS_ID,
     onSelectRecents: () => setActivePresetFolder(PRESET_FOLDER_RECENTS_ID),
-    favoritesCount: loadFavoritePresetIds().size,
+    favoritesCount: countInFolder(PRESET_FOLDER_FAVORITES_ID),
     favoritesActive: uiState.activePresetFolderId === PRESET_FOLDER_FAVORITES_ID,
     onSelectFavorites: () => setActivePresetFolder(PRESET_FOLDER_FAVORITES_ID),
     hasAnyPresets: uiState.presets.length > 0,

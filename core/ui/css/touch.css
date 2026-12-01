@@ -490,10 +490,6 @@
     min-height: 40px;
   }
 
-  html .setlist-add-current-btn {
-    min-height: 40px;
-  }
-
   /* Section tab rows (Tones, Jam) scroll sideways, which clips at their padding
      box: 6px of padding each way (the row 12px taller) lets the tabs' hit areas
      show. */
@@ -530,7 +526,7 @@
     min-height: 40px;
   }
 
-  html :is(.setlist-toggle, .tone-sharing-toolbar-btn, #jam-search-button) {
+  html :is(.tone-sharing-toolbar-btn, #jam-search-button) {
     min-height: 40px;
   }
 

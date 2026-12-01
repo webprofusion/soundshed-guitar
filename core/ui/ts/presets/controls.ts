@@ -12,18 +12,17 @@ import { toggleFavoritePreset } from "../presets/favorites.js";
 import { PRESET_FOLDER_ALL_ID } from "./sorting.js";
 import { isVirtualPresetFolderId } from "../presets/folders.js";
 import { uiState } from "../state.js";
-import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetFolderAddButton, presetFolderDeleteButton, presetFolderNameInput, presetFolderRenameButton, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetUndoBtn, prevPresetBtn, randomPresetBtn, setlistAddButton, setlistBankInput, setlistCollapsible, setlistNameInput, setlistToggle } from "./dom.js";
+import { nextPresetBtn, presetExportFolderButton, presetExtraActionsBtn, presetExtraActionsMenu, presetFolderAddButton, presetFolderDeleteButton, presetFolderNameInput, presetFolderRenameButton, presetHistoryBackItem, presetHistoryForwardItem, presetLibraryCloseButton, presetLibraryPopover, presetRedoBtn, presetSelector, presetSourceFilter, presetUndoBtn, prevPresetBtn, randomPresetBtn } from "./dom.js";
 import { initializePresetDrag } from "./drag.js";
 import { initializePresetFolderMenu } from "./folderContextMenu.js";
 import { createFolder, deleteFolderById, getCurrentRealPresetFolder, renameFolder, syncPresetFolderToolbarState } from "./folderControls.js";
 import { stepPresetHistory } from "./history.js";
-import { filterPresets, updatePresetDropdownSelection } from "./filter.js";
+import { filterPresets, normalizePresetSourceFilter, setPresetSourceFilter, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, closePresetLibraryPopover, syncPresetLibraryFeatureVisibility, togglePresetLibraryPopover } from "./popover.js";
 import { initializePresetToolbarFit } from "./toolbarFit.js";
 import { initPresetFolderPicker } from "./folderPicker.js";
 import { initPresetLibraryTabs } from "./libraryTabs.js";
-import { addPresetToSetlist, createSetlist, renderSetlistPanel, setSetlistExpanded } from "./setlists.js";
 
 export function getActivePresetIndex(): number {
   if (!uiState.activePresetId) return -1;
@@ -65,11 +64,7 @@ export async function selectNextPreset(): Promise<void> {
 }
 
 export function initializePresetControls(): void {
-  initPresetLibraryTabs(() => isFeatureEnabled(Features.MultiRig), () => {
-    if (uiState.activePresetId) {
-      addPresetToSetlist(uiState.activePresetId);
-    }
-  });
+  initPresetLibraryTabs(() => isFeatureEnabled(Features.MultiRig));
   initPresetFolderPicker();
   syncPresetLibraryFeatureVisibility();
 
@@ -189,34 +184,18 @@ export function initializePresetControls(): void {
     });
   }
 
-  if (setlistToggle) {
-    setlistToggle.addEventListener("click", () => {
-      const expanded = setlistCollapsible?.classList.contains("open") ?? false;
-      setSetlistExpanded(!expanded);
-    });
-  }
-
-  if (setlistAddButton) {
-    setlistAddButton.addEventListener("click", () => {
-      const name = setlistNameInput?.value ?? "";
-      const bankValue = setlistBankInput?.value ?? "";
-      const bank = bankValue === "" ? null : Number(bankValue);
-      if (bankValue !== "" && (!Number.isFinite(bank) || bank! < 0)) {
-        showNotification("Invalid bank", "Bank must be a non-negative number.");
+  if (presetSourceFilter) {
+    presetSourceFilter.addEventListener("click", (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-source-filter]");
+      const next = button?.dataset.sourceFilter;
+      if (!next) {
         return;
       }
-      createSetlist(name, bank);
-      if (setlistNameInput) {
-        setlistNameInput.value = "";
-      }
-      if (setlistBankInput) {
-        setlistBankInput.value = "";
-      }
-      renderSetlistPanel();
+      setPresetSourceFilter(normalizePresetSourceFilter(next));
     });
   }
 
-  // Presets dragged onto folders, the setlist panel and setlist pads.
+  // Presets dragged onto folders and setlist pads.
   initializePresetDrag();
   // Right-click on a folder → Create Pack….
   initializePresetFolderMenu();

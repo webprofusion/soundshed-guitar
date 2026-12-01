@@ -900,7 +900,6 @@ class Shell
     void OpenFolderMenu(const std::string& folderId);
     void SelectPresetBrowserFolder(const std::string& folderId);
     [[nodiscard]] Ptr BuildFolderColumn();
-    [[nodiscard]] Ptr BuildSetlistsView(Ptr tabs);
 
     /// How a prompt asks, as the web UI's showPrompt.
     struct PromptOptions
@@ -1551,12 +1550,8 @@ class Shell
     // The playing preset's card and the chosen folder's row, last built: scrolled into view as it opens.
     std::weak_ptr<el::element> mChooserActiveCard, mChooserActiveFolder;
     bool mChooserOpen = false;
-    bool mChooserSetlistsOpen = false;                    // its Setlists section unfolded
-    std::string mLoadingPresetId;                         // the card clicked, dimmed until it is the one playing
-    std::shared_ptr<el::basic_input_box> mFolderNameBox;  // its New Folder Name, kept across rebuilds
-    std::shared_ptr<el::basic_input_box> mSetlistNameBox; // its Setlists' new name and bank, kept across rebuilds
-    std::shared_ptr<el::basic_input_box> mSetlistBankBox;
-    Ptr mSetlistNameElement, mSetlistBankElement;
+    std::string mLoadingPresetId;                        // the card clicked, dimmed until it is the one playing
+    std::shared_ptr<el::basic_input_box> mFolderNameBox; // its New Folder Name, kept across rebuilds
     Ptr mFolderNameElement;
     std::string mPadsEditingId;                        // the setlist the pads' bank editor is open on
     std::optional<std::string> mPadsEditAfterCreate;   // Add bank: edit the new one, not this one, once made

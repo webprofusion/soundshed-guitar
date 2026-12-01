@@ -333,6 +333,44 @@ const PresetFolder* FindPresetFolder(const std::vector<PresetFolder>& folders, c
     return nullptr;
 }
 
+PresetSourceFilter ParsePresetSourceFilter(const std::string& value)
+{
+    const auto normalized = Lower(Trim(value));
+    if (normalized == "user")
+    {
+        return PresetSourceFilter::User;
+    }
+    if (normalized == "factory")
+    {
+        return PresetSourceFilter::Factory;
+    }
+    return PresetSourceFilter::All;
+}
+
+const char* PresetSourceFilterValue(PresetSourceFilter filter)
+{
+    switch (filter)
+    {
+    case PresetSourceFilter::User:
+        return "user";
+    case PresetSourceFilter::Factory:
+        return "factory";
+    case PresetSourceFilter::All:
+    default:
+        return "all";
+    }
+}
+
+PresetSourceFilter ActivePresetSourceFilter(const ClientState& state)
+{
+    const auto it = state.appSettings.find(kPresetSourceFilterSetting);
+    if (it != state.appSettings.end() && it->is_string())
+    {
+        return ParsePresetSourceFilter(it->get<std::string>());
+    }
+    return PresetSourceFilter::All;
+}
+
 std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQuery& query)
 {
     const bool recents = query.folderId == kPresetFolderRecents;
@@ -359,6 +397,15 @@ std::vector<PresetSummary> FilterPresets(const ClientState& state, const PresetQ
         base.erase(
             std::remove_if(base.begin(), base.end(), [](const PresetSummary& p) { return p.source == "factory"; }),
             base.end());
+    }
+
+    if (query.source == PresetSourceFilter::User)
+    {
+        std::erase_if(base, [](const PresetSummary& p) { return p.source == "factory"; });
+    }
+    else if (query.source == PresetSourceFilter::Factory)
+    {
+        std::erase_if(base, [](const PresetSummary& p) { return p.source != "factory"; });
     }
 
     if (query.folderId == kPresetFolderFavorites)

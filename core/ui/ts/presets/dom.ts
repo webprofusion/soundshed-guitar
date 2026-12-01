@@ -10,6 +10,9 @@
 /** The library search box; its value drives the filtered preset list. */
 export const presetSearchElement = document.getElementById("preset-search") as HTMLInputElement | null;
 
+/** The All / User / Factory segmented filter in the library popover header. */
+export const presetSourceFilter = document.getElementById("preset-source-filter") as HTMLElement | null;
+
 /** The heart toggle in the preset toolbar. */
 export const presetFavoriteToggle = document.getElementById("preset-favorite");
 
@@ -54,9 +57,6 @@ export const presetLibraryPresetsTab = document.getElementById("preset-lib-tab-p
 
 export const presetLibraryMultiRigPanel = document.getElementById("preset-library-multi-rig-panel") as HTMLElement | null;
 
-/** The Setlists tab, shown at compact density only (presets/libraryTabs.ts). */
-export const presetLibrarySetlistsTab = document.getElementById("preset-lib-tab-setlists") as HTMLButtonElement | null;
-
 /** On a short screen, the button the folder tree folds into (presets/folderPicker.ts). */
 export const presetFolderPickerButton = document.getElementById("preset-folder-picker") as HTMLButtonElement | null;
 
@@ -75,26 +75,6 @@ export const presetFolderRenameButton = document.getElementById("preset-folder-r
 export const presetFolderDeleteButton = document.getElementById("preset-folder-delete") as HTMLButtonElement | null;
 
 export const presetExportFolderButton = document.getElementById("preset-export-folder-btn") as HTMLButtonElement | null;
-
-export const setlistNameInput = document.getElementById("setlist-name-input") as HTMLInputElement | null;
-
-export const setlistBankInput = document.getElementById("setlist-bank-input") as HTMLInputElement | null;
-
-export const setlistAddButton = document.getElementById("setlist-add-btn");
-
-export const setlistListElement = document.getElementById("setlist-list");
-
-export const setlistSlotsElement = document.getElementById("setlist-slots");
-
-export const setlistEditorHeader = document.getElementById("setlist-editor-header");
-
-export const setlistCollapsible = document.getElementById("setlist-collapsible");
-
-export const setlistToggle = document.getElementById("setlist-toggle");
-
-export const setlistPanel = document.getElementById("setlist-panel");
-
-export const setlistAddCurrentButton = document.getElementById("setlist-add-current-btn") as HTMLButtonElement | null;
 
 export const presetExportSessionButton = document.getElementById("preset-export-session-btn") as HTMLButtonElement | null;
 

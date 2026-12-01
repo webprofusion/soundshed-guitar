@@ -14,7 +14,7 @@ import { ensurePresetFolders } from "./presets/folders.js";
 import { getFilteredPresets, populatePresetDropdown, updatePresetDropdownSelection } from "./presets/filter.js";
 import { renderPresetUI } from "./presets/library.js";
 import { loadPresetIndex } from "./presets/load.js";
-import { ensureSetlists, renderSetlistPanel } from "./presets/setlists.js";
+import { ensureSetlists } from "./presets/setlists.js";
 import { uiState } from "./state.js";
 import { resetLibrary, setFilteredPresets } from "./presetLibraryStore.js";
 
@@ -23,7 +23,7 @@ export { initializePresetControls, selectNextPreset, selectPreviousPreset } from
 export { beginPresetDrag, registerPresetDropZone } from "./presets/drag.js";
 export { setFavoriteToggleState } from "./presets/favorites.js";
 export { applyPresetFoldersFromBackend } from "./presets/folderControls.js";
-export { filterPresets, populatePresetDropdown, refilterPresets, renderActivePreset, updatePresetDropdownSelection } from "./presets/filter.js";
+export { PRESET_SOURCE_FILTER_SETTING, filterPresets, populatePresetDropdown, refilterPresets, renderActivePreset, updatePresetDropdownSelection } from "./presets/filter.js";
 export { initializePresetTagFilterBar } from "./presets/library.js";
 export { applyPresetFromLibrary, bindLoadButtons, loadIRFromPath, loadModelFromPath, loadPresetIndex, requestSignalPathTest } from "./presets/load.js";
 export { openPresetChooserForSelection, syncPresetLibraryFeatureVisibility } from "./presets/popover.js";
@@ -62,7 +62,6 @@ export async function initializePresets(): Promise<void> {
   ensureSetlists();
   setFilteredPresets(getFilteredPresets(presetSearchElement?.value ?? ""));
   renderPresetUI(uiState.presetCache.get(uiState.activePresetId ?? "") ?? null);
-  renderSetlistPanel();
   updatePresetDropdownSelection();
   setFavoriteToggleState(uiState.activePresetId);
 

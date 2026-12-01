@@ -14,9 +14,7 @@ document.body.innerHTML = `
   <div id="preset-details"></div>
   <div id="signal-path-bar"><div class="signal-path-scroll"><div id="signal-path-nodes"></div></div></div>
   <div id="node-params-panel"></div>
-  <div id="setlist-list"></div>
-  <div id="setlist-slots"></div>
-  <div id="setlist-editor-header"></div>
+  <div id="setlist-pads"></div>
 `;
 window.IPlugSendMsg = () => undefined;
 
@@ -25,7 +23,7 @@ const HOSTILE = `x"><img src=x onerror="window.pwned=1">`;
 const { uiState } = await import("../ts/state.js");
 const { renderPresetDetails } = await import("../ts/views.js");
 const { renderSignalPathBar } = await import("../ts/signalPath.js");
-const { renderSetlistPanel } = await import("../ts/presets/setlists.js");
+const { renderSetlistBankView } = await import("../ts/setlistPads/view.js");
 const { showNodeParamsPanel } = await import("../ts/signalPath/paramsPanel/panel.js");
 const { EffectTypeRegistry } = await import("../ts/presetV2.js");
 
@@ -128,16 +126,14 @@ describe("a hostile preset renders as text", () => {
     expect(panel.querySelector(".resource-picker-label-text")?.textContent).toBe(`${HOSTILE}.nam`);
   });
 
-  it("in the setlist editor: setlist and preset names", () => {
-    uiState.setlists = [{ id: `set-${HOSTILE}`, name: HOSTILE, bank: null, slots: [{ presetId: "user-hostile" }] }];
-    uiState.activeSetlistId = `set-${HOSTILE}`;
-    renderSetlistPanel();
+  it("in the setlist pads: setlist and preset names", () => {
+    const setlist = { id: `set-${HOSTILE}`, name: HOSTILE, bank: null, slots: [{ presetId: "user-hostile" }] };
+    uiState.setlists = [setlist];
+    uiState.activeSetlistId = setlist.id;
+    const pads = document.getElementById("setlist-pads")!;
+    pads.innerHTML = renderSetlistBankView(setlist, { variant: "builder", padCount: 4, editing: false });
 
-    for (const id of ["setlist-list", "setlist-slots"]) {
-      expectInert(document.getElementById(id)!);
-    }
-    expect(document.querySelector<HTMLElement>(".setlist-item")?.dataset.setlistId).toBe(`set-${HOSTILE}`);
-    expect(document.querySelector(".setlist-item span")?.textContent).toBe(HOSTILE);
-    expect(document.querySelector(".setlist-slot-title")?.textContent).toBe(HOSTILE);
+    expectInert(pads);
+    expect(pads.textContent).toContain(HOSTILE);
   });
 });

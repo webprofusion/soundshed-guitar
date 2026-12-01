@@ -380,51 +380,6 @@ class PresetCard final : public Pressable
     bool mLoading = false;
     double mTurn = 0.0;
 };
-
-/// The Setlists fold's bar (.setlist-toggle): the width of the chooser, its name at the left and a
-/// chevron at the right that points up while it is open, on a faint face with an edge.
-class SetlistsBar final : public Pressable
-{
-  public:
-    SetlistsBar(const Theme& theme, Icons& icons, bool open) : mTheme(theme), mIcons(icons), mOpen(open)
-    {
-    }
-
-    [[nodiscard]] AccessInfo Describe() const override
-    {
-        AccessInfo info = Pressable::Describe();
-        info.name = NameOr("Setlists");
-        info.toggled = mOpen ? 1 : 0;
-        return info;
-    }
-
-    el::view_limits limits(const el::basic_context&) const override
-    {
-        return {{120.0f, 34.0f}, {el::full_extent, 34.0f}};
-    }
-
-    void draw(const el::context& ctx) override
-    {
-        NoteDrawn(ctx);
-        auto& cnv = ctx.canvas;
-        const auto b = ctx.bounds;
-        cnv.fill_style(mTheme.Text().opacity(mHover ? 0.08f : 0.04f));
-        cnv.fill_round_rect(b, 6.0f);
-        cnv.stroke_style(HasFocus() ? mTheme.Accent() : mTheme.Border());
-        cnv.line_width(1.0f);
-        cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 6.0f);
-        FillText(cnv, "Setlists", Font(Weight::Regular).size(12.0f), mTheme.Text(),
-                 el::rect{b.left + 10.0f, b.top, b.right - 30.0f, b.bottom}, HAlign::Left);
-        const float cy = b.top + b.height() * 0.5f;
-        mIcons.Draw(cnv, mOpen ? "ui-caret-up" : "ui-caret",
-                    el::rect{b.right - 22.0f, cy - 6.0f, b.right - 10.0f, cy + 6.0f}, mTheme.TextSecondary());
-    }
-
-  private:
-    const Theme& mTheme;
-    Icons& mIcons;
-    bool mOpen;
-};
 } // namespace
 
 void Shell::OpenPresetChooser(el::rect anchor)
@@ -444,6 +399,7 @@ void Shell::OpenPresetChooser(el::rect anchor)
     if (!mState.activePresetId.empty())
     {
         mQuery.tags = mPresetTags;
+        mQuery.source = ActivePresetSourceFilter(mState);
         const auto shown = FilterPresets(mState, mQuery);
         const auto& active = mState.activePresetId;
 
@@ -490,8 +446,8 @@ void Shell::OpenPresetChooser(el::rect anchor)
         mPresetListSlot.reset();
     };
 
-    // It follows the library, the setlists, the preset playing and the mix.
-    for (const auto topic : {Topic::PresetLibrary, Topic::Setlists, Topic::ActivePreset, Topic::Mixer})
+    // It follows the library, settings (source filter), the preset playing and the mix.
+    for (const auto topic : {Topic::PresetLibrary, Topic::Session, Topic::ActivePreset, Topic::Mixer})
     {
         mInstrumentSubs.push_back(mSession.Client().Subscribe(topic, [this] { RebuildPresetChooser(); }));
     }
@@ -542,30 +498,22 @@ Ptr Shell::BuildPresetChooser()
         mShowMultiRigs = false;
     }
 
-    // A short window (800x480, 640x400) showed two presets under the chips, the folder tools and
-    // the Setlists bar. There, as the web UI's short-screen library, the list comes first: the
-    // folders are a drop-down beside the tag chips, the folder tools sit behind "...", Setlists is
-    // a tab beside Presets and Multi-Rig (mChooserSetlistsOpen is then that tab), and the presets
-    // take a row of two lines each.
+    // A short window (800x480, 640x400) puts the list first: the folders are a drop-down beside
+    // the tag chips, the folder tools sit behind "...", and the presets take a row of two lines each.
     const bool shortScreen = ShortChooser(ViewSize(), mWide);
-    const bool setlistsTab = shortScreen && mChooserSetlistsOpen;
+    const PresetSourceFilter sourceFilter = ActivePresetSourceFilter(mState);
 
-    // ── The header (.preset-library-header): tabs, search, Export, close ──
+    // ── The header (.preset-library-header): tabs, search, All/User/Factory, Export, close ──
     std::vector<Ptr> header;
 
-    if (multiRig || shortScreen)
+    if (multiRig)
     {
-        const auto tab = [this, shortScreen, setlistsTab](const char* label, bool rigs, bool setlists) {
-            const bool chosen = setlists ? setlistsTab : !setlistsTab && mShowMultiRigs == rigs;
+        const auto tab = [this, shortScreen](const char* label, bool rigs) {
+            const bool chosen = mShowMultiRigs == rigs;
             auto b = std::make_shared<Button>(
                 mTheme, label,
-                [this, rigs, setlists, shortScreen] {
+                [this, rigs] {
                     mShowMultiRigs = rigs;
-
-                    if (shortScreen)
-                    {
-                        mChooserSetlistsOpen = setlists;
-                    }
 
                     if (rigs)
                     {
@@ -578,22 +526,10 @@ Ptr Shell::BuildPresetChooser()
             b->MinWidth(shortScreen ? 72 : 84);
             return b;
         };
-        header.push_back(tab("Presets", false, false));
+        header.push_back(tab("Presets", false));
         header.push_back(HGap(6));
-
-        if (multiRig)
-        {
-            header.push_back(tab("Multi-Rig", true, false));
-            header.push_back(HGap(6));
-        }
-
-        if (shortScreen)
-        {
-            header.push_back(tab("Setlists", false, true));
-            header.push_back(HGap(6));
-        }
-
-        header.push_back(HGap(6));
+        header.push_back(tab("Multi-Rig", true));
+        header.push_back(HGap(12));
     }
 
     if (!mSearchBox)
@@ -610,6 +546,31 @@ Ptr Shell::BuildPresetChooser()
     }
 
     header.push_back(shortScreen ? WidthRange(120.0f, el::full_extent, mSearchElement) : mSearchElement);
+
+    if (!mShowMultiRigs)
+    {
+        header.push_back(HGap(8));
+        const auto sourceBtn = [this, sourceFilter](const char* label, float width, PresetSourceFilter value) {
+            auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            b->Size(width, 30).Label(label, 11.0f).Lit(sourceFilter == value);
+            b->AccessName(std::string("Filter presets: ") + label);
+            b->onClick = [this, value] {
+                if (ActivePresetSourceFilter(mState) != value)
+                {
+                    mSession.Commands().SetSetting(kPresetSourceFilterSetting,
+                                                   std::string(PresetSourceFilterValue(value)));
+                    RebuildPresetChooser();
+                }
+            };
+            return Middle(b);
+        };
+        header.push_back(sourceBtn("All", 34.0f, PresetSourceFilter::All));
+        header.push_back(HGap(2));
+        header.push_back(sourceBtn("User", 42.0f, PresetSourceFilter::User));
+        header.push_back(HGap(2));
+        header.push_back(sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory));
+    }
+
     header.push_back(HGap(10));
 
     // Export (.preset-library-export-btn): the folder on show, or every preset; named after what
@@ -618,6 +579,7 @@ Ptr Shell::BuildPresetChooser()
     {
         PresetQuery q;
         q.folderId = mQuery.folderId;
+        q.source = sourceFilter;
 
         for (const auto& p : FilterPresets(mState, q))
         {
@@ -654,19 +616,6 @@ Ptr Shell::BuildPresetChooser()
     header.push_back(Middle(close));
 
     std::vector<Ptr> column{FixedHeight(36, Row(header)), VGap(8)};
-
-    // ── The setlists, folded at the foot (.setlist-collapsible) ──
-    auto setlistToggle = std::make_shared<SetlistsBar>(mTheme, mIcons, mChooserSetlistsOpen);
-    setlistToggle->onClick = [this] {
-        mChooserSetlistsOpen = !mChooserSetlistsOpen;
-        RebuildPresetChooser();
-    };
-
-    if (setlistsTab)
-    {
-        column.push_back(BuildSetlistsView(nullptr));
-        return Col(column);
-    }
 
     // ── The tag chips (.preset-tag-filter-bar) ──
     const auto tagChips = [this] {
@@ -727,6 +676,7 @@ Ptr Shell::BuildPresetChooser()
             const auto listed = [this](const std::string& folderId) {
                 PresetQuery q;
                 q.folderId = folderId;
+                q.source = ActivePresetSourceFilter(mState);
                 return FilterPresets(mState, q).size();
             };
             std::vector<MenuItem> items;
@@ -747,7 +697,7 @@ Ptr Shell::BuildPresetChooser()
 
             for (const auto& [folder, depth] : flat)
             {
-                add(folder->id, folder->name, folder->presetIds.size(), depth);
+                add(folder->id, folder->name, listed(folder->id), depth);
             }
 
             OpenDropdown(f->Bounds(), std::move(items), std::max(220.0f, f->Bounds().width()));
@@ -893,21 +843,6 @@ Ptr Shell::BuildPresetChooser()
                                                HGap(4), Middle(remove)})),
                           VGap(8), mPresetListSlot});
         column.push_back(Row({FixedWidth(220, BuildFolderColumn()), HGap(14), right}));
-    }
-
-    // Setlists is a tab on a short window, and belongs to the presets, not the Multi-Rigs.
-    if (shortScreen || mShowMultiRigs)
-    {
-        return Col(column);
-    }
-
-    column.push_back(VGap(10));
-    column.push_back(FixedHeight(34, setlistToggle));
-
-    if (mChooserSetlistsOpen)
-    {
-        column.push_back(VGap(8));
-        column.push_back(FixedHeight(260, BuildSetlistsView(nullptr)));
     }
 
     return Col(column);
