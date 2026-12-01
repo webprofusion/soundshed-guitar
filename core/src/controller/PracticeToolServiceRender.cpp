@@ -76,6 +76,70 @@ void PracticeToolService::EnsureFadeCarryCapacity(std::size_t frames)
     }
 }
 
+void PracticeToolService::MixSourceFrames(const TrackBuffer& buffer, const SeparatedStems* stems,
+                                          std::size_t startFrame, std::size_t count, float* outL, float* outR) const
+{
+    if (count == 0)
+    {
+        return;
+    }
+
+    if (stems && stems->totalFrames == buffer.totalFrames)
+    {
+        bool anySolo = false;
+        std::array<float, kStemCount> effGain{};
+        for (int s = 0; s < kStemCount; ++s)
+        {
+            if (mStemSolo[static_cast<std::size_t>(s)].load(std::memory_order_relaxed))
+            {
+                anySolo = true;
+                break;
+            }
+        }
+        for (int s = 0; s < kStemCount; ++s)
+        {
+            const auto idx = static_cast<std::size_t>(s);
+            const bool muted = mStemMute[idx].load(std::memory_order_relaxed);
+            const bool solo = mStemSolo[idx].load(std::memory_order_relaxed);
+            const bool active = anySolo ? solo : !muted;
+            effGain[idx] = active ? mStemGain[idx].load(std::memory_order_relaxed) : 0.0f;
+        }
+
+        std::fill(outL, outL + count, 0.0f);
+        std::fill(outR, outR + count, 0.0f);
+
+        for (int s = 0; s < kStemCount; ++s)
+        {
+            const auto idx = static_cast<std::size_t>(s);
+            const float g = effGain[idx];
+            if (g <= 1.0e-6f)
+            {
+                continue;
+            }
+            const auto& sl = stems->stems[idx].left;
+            const auto& sr = stems->stems[idx].right;
+            if (startFrame + count > sl.size() || startFrame + count > sr.size())
+            {
+                continue;
+            }
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                outL[i] += sl[startFrame + i] * g;
+                outR[i] += sr[startFrame + i] * g;
+            }
+        }
+        return;
+    }
+
+    const auto& ch0 = buffer.channelSamples[0];
+    const auto& ch1 = buffer.channelSamples.size() > 1 ? buffer.channelSamples[1] : buffer.channelSamples[0];
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        outL[i] = ch0[startFrame + i];
+        outR[i] = ch1[startFrame + i];
+    }
+}
+
 void PracticeToolService::BeginCrossfade(const std::shared_ptr<TrackBuffer>& buffer, std::size_t fromFrame,
                                          std::size_t toFrame)
 {
@@ -107,16 +171,18 @@ void PracticeToolService::BeginCrossfade(const std::shared_ptr<TrackBuffer>& buf
 
     EnsureFadeCarryCapacity(fadeLen);
 
-    const auto& ch0 = buffer->channelSamples[0];
-    const auto& ch1 = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : buffer->channelSamples[0];
+    const auto stems = std::atomic_load_explicit(&mStems, std::memory_order_acquire);
+    std::vector<float> fromL(fadeLen), fromR(fadeLen), toL(fadeLen), toR(fadeLen);
+    MixSourceFrames(*buffer, stems.get(), fromFrame, fadeLen, fromL.data(), fromR.data());
+    MixSourceFrames(*buffer, stems.get(), toFrame, fadeLen, toL.data(), toR.data());
 
     for (std::size_t i = 0; i < fadeLen; ++i)
     {
         const double t = (static_cast<double>(i) + 0.5) / static_cast<double>(fadeLen);
         const float fadeOut = static_cast<float>(std::cos(t * kHalfPi));
         const float fadeIn = static_cast<float>(std::sin(t * kHalfPi));
-        mFadeCarryL[i] = ch0[fromFrame + i] * fadeOut + ch0[toFrame + i] * fadeIn;
-        mFadeCarryR[i] = ch1[fromFrame + i] * fadeOut + ch1[toFrame + i] * fadeIn;
+        mFadeCarryL[i] = fromL[i] * fadeOut + toL[i] * fadeIn;
+        mFadeCarryR[i] = fromR[i] * fadeOut + toR[i] * fadeIn;
     }
 
     mFadeCarryCount = fadeLen;
@@ -205,8 +271,7 @@ int PracticeToolService::ReadSourceWindow(const std::shared_ptr<TrackBuffer>& bu
         return written;
     }
 
-    const auto& ch0 = buffer->channelSamples[0];
-    const auto& ch1 = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : buffer->channelSamples[0];
+    const auto stems = std::atomic_load_explicit(&mStems, std::memory_order_acquire);
     const std::size_t total = buffer->totalFrames;
 
     const bool loopEnabled = mLoopingEnabled.load(std::memory_order_relaxed);
@@ -252,11 +317,7 @@ int PracticeToolService::ReadSourceWindow(const std::shared_ptr<TrackBuffer>& bu
         const std::size_t boundary = loopEnabled ? regionEnd : total;
         const std::size_t n = std::min(boundary - cursor, static_cast<std::size_t>(numFrames - written));
 
-        for (std::size_t i = 0; i < n; ++i)
-        {
-            outL[written + static_cast<int>(i)] = ch0[cursor + i];
-            outR[written + static_cast<int>(i)] = ch1[cursor + i];
-        }
+        MixSourceFrames(*buffer, stems.get(), cursor, n, outL + written, outR + written);
 
         cursor += n;
         written += static_cast<int>(n);

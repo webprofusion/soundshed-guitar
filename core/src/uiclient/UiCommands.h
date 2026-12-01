@@ -462,6 +462,13 @@ class UiCommands
     void SetPracticeToolLooping(bool enabled);
     /// The backing-track EQ: any of ParametricEQEffect's parameters, and/or the switch.
     void SetPracticeToolEq(const std::optional<bool>& enabled, const nlohmann::json& params = nlohmann::json::object());
+    /// Experimental: stem separation, 6-stem mixer, and Smart Metronome sync.
+    void SeparatePracticeToolStems();
+    void CancelPracticeToolStems();
+    void SetPracticeToolStem(const std::string& stemId, std::optional<double> gain, std::optional<bool> muted,
+                             std::optional<bool> solo);
+    void ResetPracticeToolStems();
+    void SetPracticeToolSmartMetronome(const nlohmann::json& payload);
 
     // ── Input levelling (Topic::InputLevelling) ─────────────────────────────────────────
     /// Answered by "inputLevelling" (the profiles) and "inputLevellingTraining".

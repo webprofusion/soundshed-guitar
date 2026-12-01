@@ -140,6 +140,16 @@ class MetronomeService
         mLoopSync = sync;
     }
 
+    [[nodiscard]] bool HasLoopClickSync() const noexcept
+    {
+        return mLoopSync.following;
+    }
+
+    /// Message thread: applies BPM and time signature from the Practice Tool's Smart Metronome
+    /// without overwriting the user's persisted default click settings on disk. Returns true if
+    /// tempo or meter changed.
+    bool ApplySmartSyncTempo(double bpm, int timeSigNum, int timeSigDen);
+
     /// Clears the cursor outright. Message thread only, and only while the
     /// audio thread is not running (Prepare holds the DSP lock).
     void ResetTransport();

@@ -48,11 +48,15 @@
 // references into it.
 
 #include "IPluginHost.h"
+#include "dsp/BeatGridAnalyzer.h"
+#include "dsp/StemSeparator.h"
+#include "dsp/TransportClock.h"
 #include "dsp/effects/ParametricEQEffect.h"
 #include "util/SpscRingBuffer.h"
 
 #include "signalsmith-stretch.h"
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
@@ -60,6 +64,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -140,6 +145,31 @@ class PracticeToolService
     /// documented ranges.
     void SetEqParam(const std::string& key, double value);
 
+    // ── Experimental: Stem Separation & Mixing ───────────────────────
+    /// Starts offline 6-stem separation (downloading the model on first use if needed,
+    /// or loading from disk cache if already separated). Message-thread only.
+    void StartStemSeparation();
+    /// Cancels an in-flight model download or separation job. Message-thread only.
+    void CancelStemSeparation();
+    /// Updates one stem's mixer settings (gain 0..2, muted, solo) and immediately
+    /// refreshes playback from the current audible position. Message-thread only.
+    void SetStemMix(int stemIndex, std::optional<float> gain, std::optional<bool> muted, std::optional<bool> solo);
+    /// Resets all 6 stems to unity gain, unmuted, unsoloed. Message-thread only.
+    void ResetStemMix();
+
+    // ── Experimental: Smart Metronome Sync ───────────────────────────
+    /// Callback invoked on the message thread whenever Smart Metronome wants to update
+    /// the app metronome's BPM and time signature (e.g. sync toggled, speed changed,
+    /// beat grid detected or edited).
+    void SetMetronomeSyncCallback(std::function<void(double bpm, int timeSigNum, int timeSigDen)> cb);
+    void SetSmartMetronomeEnabled(bool enabled);
+    void SetSmartMetronomeParams(std::optional<double> bpm, std::optional<int> timeSigNum,
+                                  std::optional<int> timeSigDen, std::optional<double> offsetSec);
+    void ReanalyzeBeatGrid();
+    /// AUDIO THREAD (lock-free, zero allocations): returns a LoopClickSync that phase-locks
+    /// MetronomeService to the backing track's beat grid while Smart Metronome sync is active.
+    [[nodiscard]] LoopClickSync BuildClickSync() const noexcept;
+
     /// AUDIO THREAD. Additive mix into outputs[] — never touches inputs[].
     /// Pops already-rendered frames from the ring buffer; on underrun, adds
     /// silence for the missing frames rather than blocking or computing
@@ -179,10 +209,20 @@ class PracticeToolService
     {
         std::string path;
         std::string title;
+        std::string contentHashHex;
         double sampleRate = 0.0;
         int channels = 0;
         std::vector<std::vector<float>> channelSamples; // resampled to host rate
         std::size_t totalFrames = 0;
+    };
+
+    enum class StemStatus : int
+    {
+        Idle = 0,
+        Downloading = 1,
+        Separating = 2,
+        Ready = 3,
+        Error = 4
     };
 
     struct ActiveLoopBounds
@@ -247,6 +287,18 @@ class PracticeToolService
     /// Applies the current pitch to the stretch engine (setTransposeSemitones
     /// only — never reset()).
     void ApplyPitchToStretch(double semitones);
+
+    /// Computes source-domain frames [startFrame, startFrame + count) from either the active
+    /// 6-stem mix (when separated stems are loaded) or the original TrackBuffer. Render-thread only.
+    void MixSourceFrames(const TrackBuffer& buffer, const SeparatedStems* stems, std::size_t startFrame,
+                         std::size_t count, float* outL, float* outR) const;
+
+    /// Audible playback position in source-track seconds (wait-free, safe from audio & message threads).
+    [[nodiscard]] double ComputeAudiblePositionSeconds() const noexcept;
+    void FlushForStemMixChange();
+    void ApplyMetronomeSyncNow();
+    void SendStemsStateToUI();
+    void SendSmartMetronomeStateToUI();
 
     void SendTransportStateToUI(); // message thread
 
@@ -351,5 +403,41 @@ class PracticeToolService
     std::atomic<bool> mRenderThreadQuit{false};
     std::condition_variable mRenderWake;
     std::mutex mRenderWakeMutex;
+
+    // Wait-free mirror of buffer & loop geometry for ComputeAudiblePositionSeconds / BuildClickSync.
+    std::atomic<double> mBufferSampleRate{0.0};
+    std::atomic<std::size_t> mBufferTotalFrames{0};
+    std::atomic<std::size_t> mLoopStartFrame{0};
+    std::atomic<std::size_t> mLoopEndFrame{0};
+
+    // ── Stem separation & 6-channel stem mix ─────────────────────────
+    std::shared_ptr<SeparatedStems> mStems; // atomic load/store (worker writes, render thread reads)
+    std::array<std::atomic<float>, kStemCount> mStemGain;
+    std::array<std::atomic<bool>, kStemCount> mStemMute;
+    std::array<std::atomic<bool>, kStemCount> mStemSolo;
+    std::atomic<int> mStemStatus{static_cast<int>(StemStatus::Idle)};
+    std::atomic<float> mStemProgress{0.0f};
+    std::atomic<bool> mStemCachedAvailable{false};
+    std::atomic<bool> mStemCancel{false};
+    std::mutex mStemUiMutex;
+    std::string mStemStage;
+    std::string mStemError;
+    std::array<std::vector<float>, kStemCount> mStemPeaks;
+    std::atomic<bool> mStemPeaksPending{false};
+    std::atomic<bool> mStemStateDirty{false};
+    std::shared_ptr<net::CancelToken> mStemDownloadCancel;
+    std::thread mStemThread;
+
+    // ── Smart Metronome beat grid & sync ─────────────────────────────
+    std::atomic<bool> mSmartMetronomeEnabled{false};
+    std::atomic<bool> mBeatGridValid{false};
+    std::atomic<double> mGridBpm{120.0};
+    std::atomic<int> mGridTimeSigNum{4};
+    std::atomic<int> mGridTimeSigDen{4};
+    std::atomic<double> mGridOffsetSec{0.0};
+    std::atomic<double> mGridConfidence{0.0};
+    std::atomic<bool> mGridFromDrums{false};
+    std::atomic<bool> mSmartMetronomeDirty{false};
+    std::function<void(double bpm, int timeSigNum, int timeSigDen)> mOnSyncMetronome;
 };
 } // namespace guitarfx

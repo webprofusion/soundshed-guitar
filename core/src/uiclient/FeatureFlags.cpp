@@ -25,7 +25,8 @@ const std::vector<Feature>& AllFeatures()
                                              Feature::FactoryPresetArchives,
                                              Feature::DebugStateCapture,
                                              Feature::EffectsPerformancePads,
-                                             Feature::Looper};
+                                             Feature::Looper,
+                                             Feature::PracticeStems};
     return all;
 }
 
@@ -73,6 +74,8 @@ const char* FeatureLabel(Feature feature)
         return "Effects Performance Pads";
     case Feature::Looper:
         return "Looper";
+    case Feature::PracticeStems:
+        return "Practice Stems & Smart Metronome";
     }
 
     return "";
@@ -122,6 +125,8 @@ const char* FeatureDescription(Feature feature)
         return "Enables experimental Performance Pad assignments for toggling individual effects. These controls may change or be removed over time.";
     case Feature::Looper:
         return "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer.";
+    case Feature::PracticeStems:
+        return "Experimental: split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.";
     }
 
     return "";
@@ -171,6 +176,8 @@ const char* FeatureSettingKey(Feature feature)
         return "features.effectsPerformancePads.enabled";
     case Feature::Looper:
         return "features.looper.enabled";
+    case Feature::PracticeStems:
+        return "features.practiceStems.enabled";
     }
 
     return "";

@@ -33,6 +33,7 @@ option(GUITARFX_OPTIMISE_NAM_IN_DEBUG "Build the fetched NAM core optimised in D
 # before the fused pass.
 option(GUITARFX_FUSED_WAVENET_NEON "Run NAM models on the fused WaveNet's NEON kernel on arm64" ON)
 option(GUITARFX_CORE_ENABLE_WASM_EFFECTS "Build the generic WASM effect host" ON)
+option(GUITARFX_CORE_ENABLE_STEM_SEPARATION "Build the local Demucs stem separation engine for the Practice Tool" ON)
 # The web UI bundle (core/ui, built with npm) is for the WebView product; a product with a native UI
 # (Nano Q) has no use for it and turns this off.
 option(GUITARFX_CORE_BUILD_WEB_UI "Build the web UI bundle in core/ui with npm, when npm is found" ON)
@@ -544,6 +545,29 @@ if(GUITARFX_CORE_FETCH_DEPS)
     endif()
 endif()
 
+# Local Demucs v4 (HTDemucs 6-stem) source separation library (MIT, C++17 + Eigen).
+# Populate sources only; we compile its 8 src/*.cpp files in cmake/Demucs without its CLI/test deps.
+if(GUITARFX_CORE_ENABLE_STEM_SEPARATION AND GUITARFX_CORE_FETCH_DEPS AND NOT DEFINED demucs_cpp_SOURCE_DIR)
+    include(FetchContent)
+    FetchContent_Declare(demucs_cpp
+        GIT_REPOSITORY https://github.com/sevagh/demucs.cpp.git
+        GIT_TAG 4edae497a114de1ccb17ac9b4a2b8fc0144714d7)
+
+    if(POLICY CMP0169)
+        cmake_policy(PUSH)
+        cmake_policy(SET CMP0169 OLD)
+    endif()
+
+    FetchContent_GetProperties(demucs_cpp)
+    if(NOT demucs_cpp_POPULATED)
+        FetchContent_Populate(demucs_cpp)
+    endif()
+
+    if(POLICY CMP0169)
+        cmake_policy(POP)
+    endif()
+endif()
+
 # Ensure fast A2 WaveNet path is always enabled for whichever NAM core target is present.
 guitarfx_enforce_nam_a2_fast(NeuralAmpModelerCore)
 guitarfx_enforce_nam_a2_fast(nam)
@@ -882,6 +906,12 @@ set(GUITARFX_CORE_SOURCES
     src/music/ScaleGuideView.cpp
 
     # Utilities
+    src/dsp/BeatGridAnalyzer.h
+    src/dsp/BeatGridAnalyzer.cpp
+    src/dsp/StemSeparator.h
+    src/dsp/StemSeparator.cpp
+    src/net/Http.h
+    src/net/Http.cpp
     src/util/Base64.h
     src/util/Base64.cpp
     src/util/FileIO.h
@@ -900,6 +930,8 @@ set(GUITARFX_CORE_SOURCES
     src/util/Utf8.h
     src/util/Wav.h
     src/util/Wav.cpp
+    src/util/Qoa.h
+    src/util/Qoa.cpp
     src/util/AudioDecoder.h
     src/util/AudioDecoder.cpp
     src/util/SpscRingBuffer.h
@@ -924,6 +956,22 @@ if(GUITARFX_CORE_ENABLE_WASM_EFFECTS)
         src/dsp/effects/WasmPlatform.h
         src/dsp/effects/WasmPlatform.cpp
     )
+endif()
+
+# Platform HTTP transport (WinHTTP on Windows, NSURLSession on Apple, optional libcurl on Linux).
+# Lives in SoundshedGuitarCore so both the engine (stem model download) and SoundshedUiClient share it.
+option(GUITARFX_UICLIENT_CURL "Linux: give the native UIs' HTTP a libcurl transport" OFF)
+get_property(_guitarfx_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
+if(WIN32)
+    list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpWin.cpp")
+elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
+    list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm")
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(CURL 7.87 REQUIRED) # CURLOPT_QUICK_EXIT
+    list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpCurl.cpp")
+else()
+    list(APPEND GUITARFX_CORE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpNone.cpp")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -1091,6 +1139,22 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/cmake/PolyNotes"
                  "${CMAKE_CURRENT_BINARY_DIR}/PolyNotes")
 target_link_libraries(SoundshedGuitarCore PUBLIC SoundshedGuitarPolyNotes)
 
+# Local HTDemucs 6-stem separator for the Practice Tool (experimental).
+if(GUITARFX_CORE_ENABLE_STEM_SEPARATION AND DEFINED demucs_cpp_SOURCE_DIR AND EXISTS "${demucs_cpp_SOURCE_DIR}/src/model.hpp")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Demucs"
+                     "${CMAKE_CURRENT_BINARY_DIR}/Demucs")
+    target_link_libraries(SoundshedGuitarCore PUBLIC SoundshedGuitarDemucs)
+    target_compile_definitions(SoundshedGuitarCore PUBLIC GUITARFX_ENABLE_STEM_SEPARATION=1)
+endif()
+
+if(WIN32)
+    target_link_libraries(SoundshedGuitarCore PRIVATE winhttp)
+elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
+    target_link_libraries(SoundshedGuitarCore PRIVATE "-framework Foundation")
+elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(SoundshedGuitarCore PRIVATE CURL::libcurl)
+endif()
+
 if(DEFINED nam_oversampler_audio_dsp_tools_SOURCE_DIR)
     # A generated copy of its resampler with local fixes, not the checkout itself; see the module.
     include("${CMAKE_CURRENT_LIST_DIR}/cmake/GuitarfxAudioDSPTools.cmake")
@@ -1157,35 +1221,8 @@ file(GLOB GUITARFX_UICLIENT_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/uiclient/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/uiclient/*.h")
 
-# HTTP for the native UIs (src/net/Http.h): the portable workers, and this platform's transport.
-# WinHTTP on Windows, NSURLSession on Apple platforms where Objective-C++ is enabled, and libcurl on
-# Linux for a product that turns it on (Soundshed Guitar's Linux builds use JUCE's URL, and should
-# not gain a dependency for it); elsewhere a transport that reports no network, which a product
-# replaces with its own (HttpTransport). Android stays there.
-option(GUITARFX_UICLIENT_CURL "Linux: give the native UIs' HTTP a libcurl transport" OFF)
-list(APPEND GUITARFX_UICLIENT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/Http.h" "${CMAKE_CURRENT_SOURCE_DIR}/src/net/Http.cpp")
-get_property(_guitarfx_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
-if(WIN32)
-    list(APPEND GUITARFX_UICLIENT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpWin.cpp")
-elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
-    list(APPEND GUITARFX_UICLIENT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm")
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    find_package(CURL 7.87 REQUIRED) # CURLOPT_QUICK_EXIT
-    list(APPEND GUITARFX_UICLIENT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpCurl.cpp")
-else()
-    list(APPEND GUITARFX_UICLIENT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/net/HttpNone.cpp")
-endif()
-
 add_library(SoundshedUiClient STATIC ${GUITARFX_UICLIENT_SOURCES})
 target_link_libraries(SoundshedUiClient PUBLIC SoundshedGuitarCore)
-if(WIN32)
-    target_link_libraries(SoundshedUiClient PRIVATE winhttp)
-elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
-    target_link_libraries(SoundshedUiClient PRIVATE "-framework Foundation")
-elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_link_libraries(SoundshedUiClient PRIVATE CURL::libcurl)
-endif()
 target_include_directories(SoundshedUiClient PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(SoundshedUiClient PRIVATE $<TARGET_PROPERTY:SoundshedGuitarCore,COMPILE_OPTIONS>)
 guitarfx_apply_release_optimizations(SoundshedUiClient)

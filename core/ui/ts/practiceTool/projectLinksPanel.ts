@@ -15,6 +15,7 @@ import { showConfirm } from "../dialogs.js";
 import { appendLog } from "../logging.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
+import { renderPracticeToolLinksBadge } from "./workspace.js";
 import {
   addPracticeToolProjectLink,
   describePracticeToolLink,
@@ -51,6 +52,7 @@ export function renderPracticeToolProjectLinks(projectId: string | null): void {
   }
   shownProjectId = project?.id ?? null;
   const links = project?.links ?? [];
+  renderPracticeToolLinksBadge(links.length);
 
   const titleInput = getTitleInput();
   const urlInput = getUrlInput();

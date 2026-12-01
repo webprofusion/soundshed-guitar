@@ -53,13 +53,18 @@ function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
 }
 
-/** The tab section is on screen: the Jam panel, on its Practice Tool section. */
+/** The tab section is on screen: the Jam panel, on its Practice Tool section,
+ * and on the Tablature sub-tab. */
 export function isTabSectionVisible(): boolean {
   if (!document.getElementById("panel-jam")?.classList.contains("active")) {
     return false;
   }
   const section = document.getElementById("jam-section-panel-practice-tool");
-  return Boolean(section) && !section?.hidden;
+  if (!section || section.hidden) {
+    return false;
+  }
+  const tabPanel = document.getElementById("practice-tool-tabpanel-tab");
+  return !tabPanel || !tabPanel.hidden;
 }
 
 function storedStaveChoice(): StaveChoice {
@@ -214,6 +219,10 @@ export function renderPracticeToolTab(): void {
   renderToolbar();
   renderSyncBar();
   renderStage();
+  const tabDot = byId<HTMLElement>("practice-tool-tab-badge-tab");
+  if (tabDot) {
+    tabDot.hidden = !(getTabBinding() || getYouTubeReference());
+  }
   if (isTabSectionVisible()) {
     refreshTabPosition();
   }

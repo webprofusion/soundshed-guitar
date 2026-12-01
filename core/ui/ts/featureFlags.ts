@@ -23,6 +23,7 @@ export const Features = {
   DebugStateCapture: "debugStateCapture",
   EffectsPerformancePads: "effectsPerformancePads",
   Looper: "looper",
+  PracticeStems: "practiceStems",
 } as const;
 
 export type FeatureId = typeof Features[keyof typeof Features];
@@ -198,6 +199,14 @@ FEATURE_DEFINITIONS.push({
   defaultEnabled: false,
 });
 
+FEATURE_DEFINITIONS.push({
+  id: Features.PracticeStems,
+  key: "features.practiceStems.enabled",
+  label: "Practice Stems & Smart Metronome",
+  description: "Experimental: split Practice Tool backing tracks into 6 mixable stems (Drums, Bass, Guitar, Piano, Vocals, Other) using a local neural model (~55 MB one-time download) and sync the app metronome and tempo-aware effects to the track's detected BPM and time signature.",
+  defaultEnabled: false,
+});
+
 export const FEATURE_GROUPS: FeatureGroupDefinition[] = [
   {
     id: "core",
@@ -209,7 +218,7 @@ export const FEATURE_GROUPS: FeatureGroupDefinition[] = [
     id: "power",
     title: "Power Features",
     description: "These features are optional and may be under development or designed for advanced users.",
-    featureIds: [Features.ToneBuilder, Features.ExperimentalEffects, Features.PickupMatch, Features.CustomEffects, Features.CompositeEffects, Features.BlendTools, Features.EffectLayout, Features.ResourceCleanup, Features.FactoryPresetArchives, Features.DebugStateCapture, Features.EffectsPerformancePads, Features.Looper],
+    featureIds: [Features.ToneBuilder, Features.ExperimentalEffects, Features.PickupMatch, Features.CustomEffects, Features.CompositeEffects, Features.BlendTools, Features.EffectLayout, Features.ResourceCleanup, Features.FactoryPresetArchives, Features.DebugStateCapture, Features.EffectsPerformancePads, Features.Looper, Features.PracticeStems],
   },
 ];
 

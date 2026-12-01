@@ -115,6 +115,12 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mDemoPreview = std::make_unique<DemoPreviewService>(mHost, mPresetMixer, mDSPMutex, mSignalTest->ActiveFlag(),
                                                         onError, sendToUI);
     mPracticeTool = std::make_unique<PracticeToolService>(mHost, mDSPMutex, onError, sendToUI);
+    mPracticeTool->SetMetronomeSyncCallback([this](double bpm, int timeSigNum, int timeSigDen) {
+        if (mMetronome && mMetronome->ApplySmartSyncTempo(bpm, timeSigNum, timeSigDen))
+        {
+            mPendingStateBroadcast = true;
+        }
+    });
     mRiffRecorder = std::make_unique<RiffRecorder>();
     CreateLooper(sendToUI);
     mPracticeTool->RegisterMessageHandlers(mMessageHandlers);
@@ -447,6 +453,16 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
     // Main DSP processing
     mPresetMixer.Process(inputs, outputs, numSamples);
     mLooper->AfterMixer(); // a looper count-in or Bars wrap restarts this block's click
+
+    // When the looper isn't owning the click, let the Practice Tool's Smart Metronome
+    // phase-lock the click to the backing track's beat grid.
+    if (mPracticeTool && !mMetronome->HasLoopClickSync())
+    {
+        if (const auto sync = mPracticeTool->BuildClickSync(); sync.following)
+        {
+            mMetronome->SetLoopClickSync(sync);
+        }
+    }
 
     // Add metronome click on top of processed audio (standalone only)
     mMetronome->Render(outputs, numSamples);

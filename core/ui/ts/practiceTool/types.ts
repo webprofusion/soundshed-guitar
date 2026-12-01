@@ -35,6 +35,40 @@ export interface PracticeToolEqState {
   params: Record<string, number>;
 }
 
+export interface PracticeToolStemChannel {
+  id: string;
+  label: string;
+  gain: number;
+  muted: boolean;
+  solo: boolean;
+  waveformPeaks?: number[];
+}
+
+export type PracticeToolStemStatus = "idle" | "downloading" | "separating" | "ready" | "error";
+
+export interface PracticeToolStemsState {
+  engineAvailable: boolean;
+  modelDownloaded: boolean;
+  cachedAvailable: boolean;
+  status: PracticeToolStemStatus;
+  progress: number;
+  stage: string;
+  error: string;
+  stems: PracticeToolStemChannel[];
+}
+
+export interface PracticeToolSmartMetronomeState {
+  enabled: boolean;
+  valid: boolean;
+  bpm: number;
+  effectiveBpm: number;
+  timeSigNum: number;
+  timeSigDen: number;
+  offsetSec: number;
+  confidence: number;
+  fromDrums: boolean;
+}
+
 /**
  * UI-owned Practice Tool (Jam panel) state. `loops` and `activeLoopId` are
  * pure client-side bookkeeping — the engine has no concept of a loop library,
@@ -57,6 +91,8 @@ export interface PracticeToolState {
   gain: number;
   balance: number; // -1 (full left) .. 0 (center) .. 1 (full right)
   eq: PracticeToolEqState;
+  stems?: PracticeToolStemsState;
+  smartMetronome?: PracticeToolSmartMetronomeState;
 }
 
 /** A web page kept with a project — the tablature, a lesson video, the lyrics.

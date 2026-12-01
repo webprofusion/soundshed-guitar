@@ -511,6 +511,37 @@ MetronomeService::RequestOutcome MetronomeService::ApplyRequest(const nlohmann::
     return outcome;
 }
 
+bool MetronomeService::ApplySmartSyncTempo(double bpm, int timeSigNum, int timeSigDen)
+{
+    if (!mHost.IsStandalone() || mTempoLocked.load(std::memory_order_relaxed))
+    {
+        return false;
+    }
+
+    const double clampedBpm = ClampValue(bpm, kMetronomeMinBpm, kMetronomeMaxBpm);
+    const int clampedNum = std::clamp(timeSigNum, 1, 16);
+    const int clampedDen = (timeSigDen == 2 || timeSigDen == 4 || timeSigDen == 8 || timeSigDen == 16) ? timeSigDen : 4;
+
+    bool changed = false;
+    if (std::abs(mBpm.load(std::memory_order_relaxed) - clampedBpm) > 0.01)
+    {
+        mBpm.store(clampedBpm, std::memory_order_release);
+        changed = true;
+    }
+
+    if (mTimeSigNum != clampedNum || mTimeSigDen != clampedDen)
+    {
+        mTimeSigNum = clampedNum;
+        mTimeSigDen = clampedDen;
+        mGrouping.clear();
+        mBeatPattern = DefaultBeatPattern(mTimeSigNum, mTimeSigDen, mGrouping);
+        RefreshBarPlan();
+        changed = true;
+    }
+
+    return changed;
+}
+
 void MetronomeService::AppendStateTo(nlohmann::json& target) const
 {
     target["enabled"] = mEnabled.load();

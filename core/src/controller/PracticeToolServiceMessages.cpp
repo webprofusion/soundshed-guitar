@@ -165,5 +165,92 @@ void PracticeToolService::RegisterMessageHandlers(MessageHandlerRegistry& regist
             SetEqEnabled(payload["enabled"].get<bool>());
         }
     });
+
+    registry.Register("separatePracticeToolStems", [this](const nlohmann::json&) { StartStemSeparation(); });
+
+    registry.Register("cancelPracticeToolStems", [this](const nlohmann::json&) { CancelStemSeparation(); });
+
+    registry.Register("setPracticeToolStem", [this](const nlohmann::json& payload) {
+        const std::string stemKey = payload.value("stem", "");
+        const int idx = StemIndexFromKey(stemKey);
+        if (idx < 0)
+        {
+            return;
+        }
+        std::optional<float> gain;
+        if (payload.contains("gain") && payload["gain"].is_number())
+        {
+            gain = static_cast<float>(payload["gain"].get<double>());
+        }
+        std::optional<bool> muted;
+        if (payload.contains("muted") && payload["muted"].is_boolean())
+        {
+            muted = payload["muted"].get<bool>();
+        }
+        std::optional<bool> solo;
+        if (payload.contains("solo") && payload["solo"].is_boolean())
+        {
+            solo = payload["solo"].get<bool>();
+        }
+        SetStemMix(idx, gain, muted, solo);
+    });
+
+    registry.Register("resetPracticeToolStems", [this](const nlohmann::json&) { ResetStemMix(); });
+
+    registry.Register("setPracticeToolSmartMetronome", [this](const nlohmann::json& payload) {
+        if (payload.value("reanalyze", false))
+        {
+            ReanalyzeBeatGrid();
+            return;
+        }
+
+        std::optional<double> bpm;
+        if (payload.contains("bpm") && payload["bpm"].is_number())
+        {
+            bpm = payload["bpm"].get<double>();
+        }
+        else if (payload.value("halfTime", false))
+        {
+            bpm = mGridBpm.load(std::memory_order_relaxed) * 0.5;
+        }
+        else if (payload.value("doubleTime", false))
+        {
+            bpm = mGridBpm.load(std::memory_order_relaxed) * 2.0;
+        }
+
+        std::optional<int> num;
+        if (payload.contains("timeSigNum") && payload["timeSigNum"].is_number_integer())
+        {
+            num = payload["timeSigNum"].get<int>();
+        }
+
+        std::optional<int> den;
+        if (payload.contains("timeSigDen") && payload["timeSigDen"].is_number_integer())
+        {
+            den = payload["timeSigDen"].get<int>();
+        }
+
+        std::optional<double> offsetSec;
+        if (payload.contains("offsetSec") && payload["offsetSec"].is_number())
+        {
+            offsetSec = payload["offsetSec"].get<double>();
+        }
+        else if (payload.contains("nudgeBeats") && payload["nudgeBeats"].is_number())
+        {
+            const double curBpm = std::max(30.0, bpm.value_or(mGridBpm.load(std::memory_order_relaxed)));
+            const double beatSec = 60.0 / curBpm;
+            offsetSec = mGridOffsetSec.load(std::memory_order_relaxed) + payload["nudgeBeats"].get<double>() * beatSec;
+        }
+
+        if (bpm.has_value() || num.has_value() || den.has_value() || offsetSec.has_value())
+        {
+            SetSmartMetronomeParams(bpm, num, den, offsetSec);
+        }
+
+        if (payload.contains("enabled") && payload["enabled"].is_boolean())
+        {
+            SetSmartMetronomeEnabled(payload["enabled"].get<bool>());
+        }
+    });
 }
 } // namespace guitarfx

@@ -1,15 +1,11 @@
 /* ===== Practice Tool =====
-   Split out of jam.css: the Practice Tool is one section of the Jam
-   panel but owns more markup than the rest of that panel combined.
-   Linked immediately after jam.css in index.template.html, so the
-   cascade is unchanged from when these rules lived at the end of it. */
+   Split out of jam.css: the Practice Tool is one section of the Jam panel.
+   Centralised around a persistent Project + Waveform + Transport stage on top,
+   with supporting workspaces (Loops, Tablature, Stems & Beat, Links) tabbed
+   below and Track Mix (Volume/Balance/EQ) tucked into a transport popover. */
 
 /* ── Palette ──────────────────────────────────────────────────────────────
-   The panel's own colours were written for a dark surface, and on the light
-   theme's white cards they washed out: pale text, white-on-white buttons, a
-   grey loop row. The defaults below are those original dark values, which
-   dark and classic keep; light overrides them, as waveform.css does for the
-   canvas. Amber is darkened for light so small text stays above 4.5:1. */
+   Dark defaults kept for dark/classic; .theme-light overrides below. */
 :root {
   --practice-field-bg: rgba(8, 12, 22, 0.9);
   --practice-field-text: rgba(240, 246, 255, 0.94);
@@ -48,7 +44,7 @@
   --practice-overlay-text: var(--text-primary);
   --practice-overlay-bg: rgba(255, 255, 255, 0.85);
   --practice-overlay-btn-bg: rgba(255, 255, 255, 0.9);
-  --practice-overlay-btn-hover: #ffffff;
+  --practice-overlay-btn-hover: var(--bg-primary);
   --practice-overlay-btn-text: var(--text-primary);
   --practice-row-bg: var(--bg-tertiary);
   --practice-row-border: var(--border-light);
@@ -67,49 +63,58 @@
 .practice-tool-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
 
-.practice-tool-titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
+/* ── Project Header ─────────────────────────────────────────────────────── */
 
-/* ── Project bar ──────────────────────────────────────────────────────────
-   Sits on the title row and wraps to its own line when the panel is narrow,
-   so the two halves — recall (select/Load/Delete) and save (name/Preset/Save)
-   — stay together rather than splitting across the wrap. */
-
-.practice-tool-project-bar {
+.practice-tool-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+  flex-direction: column;
   gap: 6px;
 }
 
-.practice-tool-project-bar button {
-  padding: 6px 10px;
+.practice-tool-titlebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.practice-tool-project-recall,
+.practice-tool-project-save-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-project-recall h3 {
+  margin: 0 4px 0 0;
+}
+
+.practice-tool-header button {
+  padding: 5px 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-medium);
   background: var(--bg-input);
   color: var(--text-primary);
   font-size: 11px;
   cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
-.practice-tool-project-bar button:hover:not(:disabled) {
+.practice-tool-header button:hover:not(:disabled) {
   transform: translateY(-1px);
+  border-color: var(--practice-field-focus);
 }
 
-.practice-tool-project-bar button:disabled {
+.practice-tool-header button:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -125,7 +130,7 @@
 }
 
 .practice-tool-project-select {
-  max-width: 190px;
+  max-width: 210px;
 }
 
 .practice-tool-project-select:disabled {
@@ -133,20 +138,13 @@
 }
 
 .practice-tool-project-name {
-  width: 140px;
+  width: 150px;
 }
 
 .practice-tool-project-select:focus,
 .practice-tool-project-name:focus {
   outline: none;
   border-color: var(--practice-field-focus);
-}
-
-.practice-tool-project-divider {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--border-medium);
 }
 
 .practice-tool-project-preset-toggle {
@@ -164,12 +162,35 @@
 }
 
 .practice-tool-project-hint {
-  margin-top: 6px;
+  margin: 0;
 }
 
-/* File info and Browse File are corner overlays on the waveform card
-   itself (not a separate strip above it) — pointer-events stay off on the
-   label so it never intercepts waveform clicks/drags underneath it. */
+/* ── Persistent Stage: Waveform + Unified Transport Bar ─────────────────── */
+
+.practice-tool-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.practice-tool-waveform-wrap {
+  position: relative;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  overflow: hidden;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.practice-tool-waveform-wrap.is-drag-over {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border-color: var(--color-primary);
+}
+
+.practice-tool-waveform {
+  height: 168px;
+}
+
 .practice-tool-file-info {
   position: absolute;
   top: 8px;
@@ -184,25 +205,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
-}
-
-.practice-tool-waveform-wrap {
-  position: relative;
-  margin-top: 4px;
-  border: 1px solid var(--border-medium);
-  border-radius: var(--radius-lg);
-  background: var(--bg-input);
-  overflow: hidden;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.practice-tool-waveform-wrap.is-drag-over {
-  background: rgba(104, 142, 255, 0.1);
-  border-color: rgba(125, 182, 255, 0.72);
-}
-
-.practice-tool-waveform {
-  height: 200px;
+  font-variant-numeric: tabular-nums;
 }
 
 .practice-tool-browse-btn {
@@ -232,64 +235,308 @@
   top: 8px;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(127, 186, 255, 0.5);
-  background: linear-gradient(140deg, #1e75d9, #1aa3d8);
-  color: #f5fbff;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 60%, var(--text-primary));
+  background: var(--color-primary);
+  color: var(--text-on-accent, #ffffff);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 8px 18px rgba(11, 59, 112, 0.34);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--color-primary) 35%, transparent);
 }
 
-/* The panel scrolls, so the loops and transport take the space left over but
-   never less than they need: allowed to shrink, the body went down to nothing
-   whenever the panel was short (1024x768 and smaller) and the transport's
-   sliders drew over the Links section below it. */
-.practice-tool-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: 16px;
-  flex: 1 0 auto;
-  min-height: 0;
+/* ── Unified Transport & Quick Practice Controls ────────────────────────── */
+
+.practice-tool-transport-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
 }
 
-.practice-tool-loop-list-col,
-.practice-tool-transport-col {
+.practice-tool-transport-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One unmistakable hero Play/Pause button. */
+.practice-tool-play-hero {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 65%, var(--text-primary));
+  background: var(--color-primary);
+  color: var(--text-on-accent, #ffffff);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.practice-tool-play-hero:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.practice-tool-play-hero.is-playing {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-primary) 28%, transparent),
+    0 4px 14px color-mix(in srgb, var(--color-primary) 42%, transparent);
+}
+
+.practice-tool-btn-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.practice-tool-play-hero:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background: var(--practice-icon-disabled-bg);
+  border-color: var(--border-medium);
+  box-shadow: none;
+}
+
+/* Quiet secondary transport buttons (Stop, Jump Back, Tab Close). */
+.practice-tool-transport-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.practice-tool-transport-btn:hover:not(:disabled) {
+  border-color: var(--practice-field-focus);
+}
+
+.practice-tool-transport-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.practice-tool-loop-status {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.practice-tool-quick-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.practice-tool-compact-fader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-compact-fader label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--practice-text-dim);
+  white-space: nowrap;
+}
+
+.practice-tool-compact-fader .practice-tool-fader-slider {
+  width: 92px;
+  margin: 0;
+}
+
+.practice-tool-compact-fader .practice-tool-slider-value {
+  width: 52px;
+}
+
+.practice-tool-fader-slider {
+  cursor: pointer;
+}
+
+.practice-tool-slider-value {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--practice-field-border);
+  background: var(--practice-field-bg);
+  color: var(--practice-field-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.practice-tool-slider-value:focus {
+  outline: none;
+  border-color: var(--practice-field-focus);
+}
+
+/* ── Mix Popover (Volume, Balance & EQ) ─────────────────────────────────── */
+
+.practice-tool-mix-anchor {
+  position: relative;
+}
+
+.practice-tool-mix-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.practice-tool-mix-btn:hover,
+.practice-tool-mix-btn[aria-expanded="true"] {
+  border-color: var(--practice-field-focus);
+}
+
+.practice-tool-mix-btn.is-active {
+  background: var(--practice-eq-active-bg);
+  border-color: var(--practice-field-focus);
+  color: var(--practice-eq-active-text);
+}
+
+.practice-tool-mix-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--practice-amber-text);
+}
+
+.practice-tool-mix-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  width: 280px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-secondary);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--bg-primary) 55%, transparent);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 0;
 }
+
+.practice-tool-mix-popover[hidden] {
+  display: none;
+}
+
+.practice-tool-mix-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.practice-tool-slider-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--practice-text-dim);
+}
+
+.practice-tool-mix-hint {
+  margin: 0;
+  font-size: 11px;
+}
+
+.practice-tool-eq-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.practice-tool-eq-btn:hover {
+  border-color: var(--practice-field-focus);
+}
+
+.practice-tool-eq-btn.is-active {
+  background: var(--practice-eq-active-bg);
+  border-color: var(--practice-field-focus);
+  color: var(--practice-eq-active-text);
+}
+
+.practice-tool-eq-reset {
+  padding: 5px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--modal-border-medium);
+  background: var(--modal-input-bg);
+  color: var(--modal-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.practice-tool-eq-reset:hover {
+  border-color: var(--practice-field-focus);
+}
+
+/* ── Loops Tab ──────────────────────────────────────────────────────────── */
 
 .practice-tool-loop-list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
-/* Neither this button nor Browse File sit inside a `.settings-row`, so they
-   don't pick up that selector's themed look by default — style them to
-   match it explicitly instead of falling back to the native button chrome. */
+.practice-tool-loop-hint {
+  margin: 0;
+}
+
 .practice-tool-loop-list-header button {
-  padding: 8px 12px;
+  padding: 6px 12px;
   border-radius: var(--radius-md);
-  border: none;
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 11px;
-  cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease;
-}
-
-.practice-tool-loop-list-header button.secondary {
+  border: 1px solid var(--border-medium);
   background: var(--bg-input);
   color: var(--text-primary);
-  border: 1px solid var(--border-medium);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
 .practice-tool-loop-list-header button:hover {
   transform: translateY(-1px);
+  border-color: var(--practice-field-focus);
 }
 
 .practice-tool-loop-list {
@@ -323,23 +570,30 @@
 }
 
 .practice-tool-loop-undo-btn:hover {
-  background: rgba(255, 204, 102, 0.24);
+  background: color-mix(in srgb, var(--practice-amber-border) 30%, transparent);
 }
 
 .practice-tool-loop-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--practice-row-border);
+  border-left: 3px solid transparent;
   background: var(--practice-row-bg);
   color: var(--practice-text);
   margin-bottom: 6px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.practice-tool-loop-row:hover {
+  border-color: var(--practice-field-border);
 }
 
 .practice-tool-loop-row.is-active {
   border-color: var(--practice-amber-border);
+  border-left-color: var(--practice-amber-text);
   background: var(--practice-amber-tint);
 }
 
@@ -347,34 +601,53 @@
   border-color: var(--practice-field-focus);
 }
 
+/* Minimal status dot — distinct from transport buttons. */
 .practice-tool-loop-select-btn {
   flex: 0 0 auto;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--practice-chip-border);
-  background: var(--practice-chip-bg);
-  color: var(--practice-amber-text);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--practice-text-dim);
+  font-size: 11px;
+  line-height: 1;
   cursor: pointer;
 }
 
-/* Plays the row's loop from its start; becomes a stop while that loop plays. */
+.practice-tool-loop-row.is-active .practice-tool-loop-select-btn {
+  color: var(--practice-amber-text);
+}
+
+/* Quiet row trigger — stays visually subordinate to the hero Play button. */
 .practice-tool-loop-play-btn {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
   padding: 0;
   border-radius: var(--radius-md);
-  border: 1px solid var(--practice-chip-border);
-  background: var(--practice-chip-bg);
-  color: var(--practice-chip-text);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--practice-text-dim);
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.practice-tool-loop-row:hover .practice-tool-loop-play-btn,
+.practice-tool-loop-play-btn:focus-visible {
+  opacity: 1;
+  border-color: var(--practice-chip-border);
+  background: var(--practice-chip-bg);
+  color: var(--text-primary);
 }
 
 .practice-tool-loop-play-btn.is-playing {
+  opacity: 1;
   border-color: var(--practice-amber-border);
+  background: var(--practice-amber-tint);
   color: var(--practice-amber-text);
 }
 
@@ -383,7 +656,7 @@
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
 }
 
@@ -398,6 +671,7 @@
 .practice-tool-loop-range {
   font-size: 11px;
   color: var(--practice-text-dim);
+  font-variant-numeric: tabular-nums;
   flex: 0 0 auto;
 }
 
@@ -449,235 +723,20 @@
   cursor: pointer;
 }
 
-.practice-tool-transport-buttons {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.practice-tool-icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: 1px solid rgba(127, 186, 255, 0.36);
-  background: linear-gradient(140deg, #1e75d9, #1aa3d8);
-  color: #f5fbff;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.practice-tool-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  background: var(--practice-icon-disabled-bg);
-}
-
-/* Sits alongside play/stop but is a labelled button, not a transport icon —
-   it opens the Backing Track EQ modal rather than acting on playback. */
-.practice-tool-eq-btn {
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-medium);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.practice-tool-eq-btn:hover {
-  border-color: var(--practice-field-focus);
-}
-
-/* Lit only while the EQ is on *and* shaping — see isPracticeToolEqShaping(). */
-.practice-tool-eq-btn.is-active {
-  background: var(--practice-eq-active-bg);
-  border-color: var(--practice-field-focus);
-  color: var(--practice-eq-active-text);
-}
-
-.practice-tool-eq-reset {
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--modal-border-medium);
-  background: var(--modal-input-bg);
-  color: var(--modal-text);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.practice-tool-eq-reset:hover {
-  border-color: var(--practice-field-focus);
-}
-
-.practice-tool-loop-status {
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-  color: var(--practice-amber-text);
-  margin-left: 6px;
-}
-
-.practice-tool-slider-row {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 60px;
-  align-items: center;
-  gap: 10px;
-}
-
-/* A resting hover keeps the normal pointer; only a genuine drag shows the
-   left-right cursor — matches the same "not on mere hover" affordance as
-   the waveform's own resize cursor. */
-.practice-tool-fader-slider {
-  cursor: pointer;
-}
-
-.practice-tool-slider-value {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 3px 6px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--practice-field-border);
-  background: var(--practice-field-bg);
-  color: var(--practice-field-text);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.practice-tool-slider-value:focus {
-  outline: none;
-  border-color: var(--practice-field-focus);
-}
-
-/* ── Links ────────────────────────────────────────────────────────────────
-   Web pages kept with the selected saved project. Rows match the loop rows;
-   the address is shown dimmed beside the title and gives way first. */
-
-.practice-tool-links-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.practice-tool-links-list:empty {
-  display: none;
-}
-
-.practice-tool-link-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--practice-row-border);
-  background: var(--practice-row-bg);
-  margin-bottom: 6px;
-  min-width: 0;
-}
-
-.practice-tool-link {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--practice-amber-text);
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.practice-tool-link:hover,
-.practice-tool-link:focus-visible {
-  text-decoration: underline;
-}
-
-.practice-tool-link-url {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--practice-text-dim);
-  font-size: 11px;
-}
-
-.practice-tool-link-delete-btn {
-  flex: 0 0 auto;
-  align-self: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--practice-chip-border);
-  background: var(--practice-chip-bg);
-  color: var(--practice-chip-text);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.practice-tool-links-add {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.practice-tool-link-input {
-  padding: 5px 8px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--practice-field-border);
-  background: var(--practice-field-bg);
-  color: var(--practice-field-text);
-  font-size: 11px;
-  min-width: 0;
-}
-
-.practice-tool-link-input:focus {
-  outline: none;
-  border-color: var(--practice-field-focus);
-}
-
-.practice-tool-link-input:disabled {
-  opacity: 0.55;
-}
-
-.practice-tool-link-title-input {
-  flex: 0 1 180px;
-}
-
-.practice-tool-link-url-input {
-  flex: 1 1 220px;
-}
-
-.practice-tool-links-add button {
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-medium);
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.practice-tool-links-add button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
+/* ── Responsive ─────────────────────────────────────────────────────────── */
 
 @media (max-width: 760px) {
-  .practice-tool-body {
-    grid-template-columns: 1fr;
-  }
-
   .practice-tool-titlebar {
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: flex-start;
   }
 
-  .practice-tool-project-bar {
-    justify-content: flex-start;
+  .practice-tool-transport-bar {
+    align-items: flex-start;
+  }
+
+  .practice-tool-mix-popover {
+    left: 0;
+    right: auto;
   }
 }

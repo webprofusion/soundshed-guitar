@@ -57,6 +57,23 @@ import {
   stopPlayheadAnim,
 } from "./practiceTool/playhead.js";
 import { initializePracticeToolTab, onPracticeToolTabTrackLoaded, renderPracticeToolTab } from "./practiceTool/tab.js";
+import {
+  applyPracticeToolSmartMetronomeState,
+  applyPracticeToolStemsState,
+  bindPracticeToolStemsActions,
+  initializePracticeToolStems,
+  renderPracticeToolStems,
+  renderPracticeToolStemWaveforms,
+} from "./practiceTool/stems.js";
+import {
+  bindPracticeToolWorkspace,
+  closePracticeToolMixPopover,
+  renderPracticeToolMixIndicator,
+  renderPracticeToolSpeedPresets,
+  renderPracticeToolWorkspace,
+} from "./practiceTool/workspace.js";
+
+export { applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState };
 
 /** Registered by main.ts, which can reach the preset library without closing an
  * import cycle back through this module. */
@@ -199,6 +216,7 @@ function minLoopSpanRatio(durationSec: number): number {
 function drawPlayheadFrame(): void {
   if (isPracticeToolPanelVisible()) {
     renderWaveform();
+    renderPracticeToolStemWaveforms();
   }
 }
 
@@ -498,6 +516,7 @@ function renderWaveform(): void {
     playhead: hasAudio ? { ratio: getInterpolatedPositionSec() / player.durationSec } : null,
     marker: hasAudio && jumpBackSec !== null ? { ratio: jumpBackSec / player.durationSec } : null,
   });
+  renderPracticeToolStemWaveforms();
 }
 
 function renderAddLoopAffordance(): void {
@@ -518,17 +537,17 @@ function renderAddLoopAffordance(): void {
 
 function renderFileInfo(): void {
   const info = document.getElementById("practice-tool-file-info");
+  const clock = document.getElementById("practice-tool-clock");
   const browseBtn = document.getElementById("practice-tool-browse-btn") as HTMLButtonElement | null;
-  if (!info) {
-    return;
-  }
   const player = ensurePracticeToolState();
-  if (!player.filePath || player.durationSec <= 0) {
-    info.textContent = "No file loaded";
-  } else {
-    const position = formatClockTime(getInterpolatedPositionSec());
-    const duration = formatClockTime(player.durationSec);
-    info.textContent = `${player.title}   ${position} / ${duration}`;
+  const hasAudio = Boolean(player.filePath) && player.durationSec > 0;
+  if (info) {
+    info.textContent = hasAudio ? player.title : "No file loaded";
+  }
+  if (clock) {
+    const position = hasAudio ? formatClockTime(getInterpolatedPositionSec()) : "0:00";
+    const duration = hasAudio ? formatClockTime(player.durationSec) : "0:00";
+    clock.innerHTML = `${position} <span class="practice-tool-clock-sep">/</span> ${duration}`;
   }
   if (browseBtn) {
     browseBtn.disabled = false;
@@ -541,20 +560,25 @@ function renderTransportControls(): void {
 
   const playPauseBtn = document.getElementById("practice-tool-play-pause") as HTMLButtonElement | null;
   const stopBtn = document.getElementById("practice-tool-stop") as HTMLButtonElement | null;
+  const loopPill = document.getElementById("practice-tool-loop-pill");
   const loopStatus = document.getElementById("practice-tool-loop-status");
 
   if (playPauseBtn) {
     playPauseBtn.disabled = !hasAudio;
     playPauseBtn.textContent = player.playing ? "⏸" : "▶";
+    playPauseBtn.classList.toggle("is-playing", player.playing);
     playPauseBtn.setAttribute("aria-label", player.playing ? "Pause" : "Play");
-    playPauseBtn.title = player.playing ? "Pause" : "Play";
+    playPauseBtn.title = player.playing ? "Pause (Space)" : "Play (Space)";
   }
   if (stopBtn) {
     stopBtn.disabled = !hasAudio;
   }
   renderJumpBackButton(hasAudio);
+  const activeLoop = getActiveLoop();
+  if (loopPill) {
+    loopPill.hidden = !hasAudio || !activeLoop;
+  }
   if (loopStatus) {
-    const activeLoop = getActiveLoop();
     loopStatus.hidden = !hasAudio || !activeLoop;
     if (activeLoop) {
       loopStatus.textContent = `Looping "${activeLoop.name}"`;
@@ -563,13 +587,12 @@ function renderTransportControls(): void {
 
   const eqBtn = document.getElementById("practice-tool-eq-btn") as HTMLButtonElement | null;
   if (eqBtn) {
-    // Lit only when the EQ is both on and actually shaping the track, so the
-    // button answers "is something happening to my audio?" rather than "is a
-    // checkbox ticked?".
     eqBtn.classList.toggle("is-active", isPracticeToolEqShaping(player.eq));
   }
 
   renderPracticeToolFaders(player);
+  renderPracticeToolSpeedPresets(player.speed);
+  renderPracticeToolMixIndicator();
 
   renderFileInfo();
 }
@@ -608,16 +631,26 @@ function renderLoopList(): void {
     : "";
 
   if (!player.loops.length) {
-    list.innerHTML = `${undoBannerHtml}<div class="equipment-library-empty">No loops saved for this file yet.</div>`;
+    list.innerHTML = `${undoBannerHtml}<div class="practice-tool-empty-loops">No loops saved for this track yet — drag across the waveform or click <strong>+ New Loop</strong> to mark a riff, solo, or section.</div>`;
     return;
   }
 
   const maxSec = player.durationSec.toFixed(2);
+  const dur = Math.max(0.001, player.durationSec);
 
   list.innerHTML = undoBannerHtml + player.loops
     .map((loop) => {
       const isActive = loop.id === player.activeLoopId;
       const isEditing = loop.id === editingLoopId;
+      const speedBadge = loop.settings && Math.abs(loop.settings.speed - 1) > 0.005
+        ? `<span class="practice-tool-loop-chip">${Math.round(loop.settings.speed * 100)}%</span>`
+        : "";
+      const pitchBadge = loop.settings && Math.abs(loop.settings.pitchSemitones) > 0.05
+        ? `<span class="practice-tool-loop-chip">${loop.settings.pitchSemitones > 0 ? "+" : ""}${loop.settings.pitchSemitones.toFixed(1)} st</span>`
+        : "";
+      const leftPct = Math.max(0, Math.min(100, (loop.startSec / dur) * 100)).toFixed(2);
+      const widthPct = Math.max(1.5, Math.min(100 - Number(leftPct), ((loop.endSec - loop.startSec) / dur) * 100)).toFixed(2);
+      const segStyle = escapeHtml(`left:${leftPct}%;width:${widthPct}%`);
       const rowMainHtml = isEditing
         ? `
             <input type="text" class="practice-tool-loop-editable practice-tool-loop-name-input" data-loop-id="${escapeHtml(loop.id)}" data-field="name" list="practice-tool-loop-name-templates" placeholder="Loop name" value="${escapeHtml(loop.name)}" />
@@ -627,8 +660,14 @@ function renderLoopList(): void {
             <span class="practice-tool-loop-time-unit">s</span>
           `
         : `
-            <span class="practice-tool-loop-name">${escapeHtml(loop.name)}</span>
-            <span class="practice-tool-loop-range">${formatClockTime(loop.startSec)}–${formatClockTime(loop.endSec)}</span>
+            <div class="practice-tool-loop-row-top">
+              <span class="practice-tool-loop-name">${escapeHtml(loop.name)}</span>
+              <span class="practice-tool-loop-range">${formatClockTime(loop.startSec)}–${formatClockTime(loop.endSec)}</span>
+              ${speedBadge}${pitchBadge}
+            </div>
+            <div class="practice-tool-loop-timeline" aria-hidden="true">
+              <span class="practice-tool-loop-timeline-seg" style="${segStyle}"></span>
+            </div>
           `;
       return `
         <div class="practice-tool-loop-row${isActive ? " is-active" : ""}${isEditing ? " is-editing" : ""}" data-loop-id="${escapeHtml(loop.id)}">
@@ -1143,11 +1182,53 @@ function bindAllActions(): void {
   bindPracticeToolProjectActions();
   bindPracticeToolEqModal();
   bindPracticeToolDropZone();
+  bindPracticeToolStemsActions();
+  bindPracticeToolWorkspace({
+    onTabActivated: (tab) => {
+      if (tab === "tab") {
+        renderPracticeToolTab();
+      } else if (tab === "stems") {
+        renderPracticeToolStemWaveforms();
+      }
+    },
+    onSetSpeed: (speed) => {
+      const player = ensurePracticeToolState();
+      const clamped = Math.max(0.25, Math.min(2, Math.round(speed * 100) / 100));
+      applyFaderSettings(player, { ...captureFaderSettings(player), speed: clamped }, onFaderChange);
+      renderTransportControls();
+      renderLoopList();
+    },
+    onStepSpeed: (delta) => {
+      const player = ensurePracticeToolState();
+      const clamped = Math.max(0.25, Math.min(2, Math.round((player.speed + delta) * 100) / 100));
+      applyFaderSettings(player, { ...captureFaderSettings(player), speed: clamped }, onFaderChange);
+      renderTransportControls();
+      renderLoopList();
+    },
+    onTogglePlay: () => {
+      const player = ensurePracticeToolState();
+      if (player.durationSec > 0) {
+        setPracticeToolTransport(player.playing ? "pause" : "play");
+      }
+    },
+    onJumpBack: () => {
+      document.getElementById("practice-tool-jump-back")?.click();
+    },
+    onClearLoop: () => {
+      if (getActiveLoop()) {
+        deactivateActiveLoop();
+        renderPracticeToolPanel();
+      }
+    },
+  });
 
   const eqBtn = document.getElementById("practice-tool-eq-btn") as HTMLButtonElement | null;
   if (eqBtn && eqBtn.dataset.bound !== "true") {
     eqBtn.dataset.bound = "true";
-    eqBtn.addEventListener("click", () => openPracticeToolEqModal());
+    eqBtn.addEventListener("click", () => {
+      closePracticeToolMixPopover();
+      openPracticeToolEqModal();
+    });
   }
 }
 
@@ -1165,11 +1246,14 @@ export function renderPracticeToolPanel(): void {
   renderPracticeToolProjects();
   renderPracticeToolEqModal();
   renderPracticeToolTab();
+  renderPracticeToolStems();
+  renderPracticeToolWorkspace();
   bindAllActions();
 }
 
 export function initializePracticeToolPanel(): void {
   bindAllActions();
   initializePracticeToolTab();
+  initializePracticeToolStems();
   renderPracticeToolPanel();
 }

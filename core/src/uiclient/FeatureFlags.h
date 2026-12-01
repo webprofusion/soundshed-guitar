@@ -37,7 +37,8 @@ enum class Feature
     FactoryPresetArchives,
     DebugStateCapture,
     EffectsPerformancePads,
-    Looper
+    Looper,
+    PracticeStems
 };
 
 /// Every feature, in the web UI's Settings > Features order (featureFlags.ts).

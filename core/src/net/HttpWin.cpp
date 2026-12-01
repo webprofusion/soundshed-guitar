@@ -202,6 +202,21 @@ class WinHttpTransport final : public HttpTransport
             response.status = static_cast<int>(status);
             ReadHeaders(handle, response);
 
+            std::uint64_t totalBytes = 0;
+            if (const auto cl = response.Header("content-length"); !cl.empty())
+            {
+                try
+                {
+                    totalBytes = std::stoull(cl);
+                }
+                catch (...)
+                {
+                }
+            }
+
+            std::vector<char> chunkBuf;
+            bool abortedByCallback = false;
+
             for (;;)
             {
                 DWORD available = 0;
@@ -217,21 +232,52 @@ class WinHttpTransport final : public HttpTransport
                     break;
                 }
 
-                const auto offset = response.body.size();
-                response.body.resize(offset + available);
-                DWORD read = 0;
-
-                if (!WinHttpReadData(handle, response.body.data() + offset, available, &read))
+                if (request.onChunk)
                 {
-                    ok = false;
-                    break;
+                    const DWORD toRead = std::min<DWORD>(available, 65536);
+                    if (chunkBuf.size() < toRead)
+                    {
+                        chunkBuf.resize(toRead);
+                    }
+                    DWORD read = 0;
+                    if (!WinHttpReadData(handle, chunkBuf.data(), toRead, &read))
+                    {
+                        ok = false;
+                        break;
+                    }
+                    if (read > 0 && !request.onChunk(chunkBuf.data(), read, totalBytes))
+                    {
+                        abortedByCallback = true;
+                        ok = false;
+                        break;
+                    }
                 }
+                else
+                {
+                    const auto offset = response.body.size();
+                    response.body.resize(offset + available);
+                    DWORD read = 0;
 
-                response.body.resize(offset + read);
+                    if (!WinHttpReadData(handle, response.body.data() + offset, available, &read))
+                    {
+                        ok = false;
+                        break;
+                    }
+
+                    response.body.resize(offset + read);
+                }
+            }
+
+            if (abortedByCallback)
+            {
+                response.status = 0;
+                response.body.clear();
+                response.cancelled = true;
+                response.error = "Cancelled";
             }
         }
 
-        if (!ok)
+        if (!ok && !response.cancelled)
         {
             const DWORD code = GetLastError();
             response.status = 0;

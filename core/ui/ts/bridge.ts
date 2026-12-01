@@ -512,6 +512,36 @@ export function setPracticeToolEq(update: { enabled?: boolean; params?: Record<s
   postMessage({ type: "setPracticeToolEq", ...update });
 }
 
+export function separatePracticeToolStems(): void {
+  postMessage({ type: "separatePracticeToolStems" });
+}
+
+export function cancelPracticeToolStems(): void {
+  postMessage({ type: "cancelPracticeToolStems" });
+}
+
+export function setPracticeToolStem(update: { stem: string; gain?: number; muted?: boolean; solo?: boolean }): void {
+  postMessage({ type: "setPracticeToolStem", ...update });
+}
+
+export function resetPracticeToolStems(): void {
+  postMessage({ type: "resetPracticeToolStems" });
+}
+
+export function setPracticeToolSmartMetronome(update: {
+  enabled?: boolean;
+  bpm?: number;
+  timeSigNum?: number;
+  timeSigDen?: number;
+  offsetSec?: number;
+  halfTime?: boolean;
+  doubleTime?: boolean;
+  nudgeBeats?: number;
+  reanalyze?: boolean;
+}): void {
+  postMessage({ type: "setPracticeToolSmartMetronome", ...update });
+}
+
 /**
  * Sets one parameter on the global (always-on) signal chain — input gain,
  * gate, EQ, transpose, doubler and output.

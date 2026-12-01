@@ -13,6 +13,7 @@
  */
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -30,6 +31,10 @@ struct HttpRequest
     std::vector<std::pair<std::string, std::string>> headers;
     std::string body;
     int timeoutMs = 15000; // to connect, and again for the answer
+    /// Optional streaming callback for large downloads (e.g. neural model weights). When set,
+    /// received chunks are passed here instead of being accumulated in HttpResponse::body.
+    /// `totalBytes` is Content-Length if known, else 0. Return false to abort the transfer.
+    std::function<bool(const void* data, std::size_t size, std::uint64_t totalBytes)> onChunk;
 };
 
 struct HttpResponse

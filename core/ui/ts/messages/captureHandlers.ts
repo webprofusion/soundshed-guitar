@@ -8,7 +8,7 @@ import { onDemoAudioStarted, onDemoAudioStopped, refreshDemoAudioSelectors, sync
 import { appendLog } from "../logging.js";
 import { applyMetronomeBeat } from "../metronome.js";
 import { showNotification } from "../notifications.js";
-import { applyPracticeToolFileLoaded, applyPracticeToolPlaybackEnded, applyPracticeToolTransportState } from "../practiceTool.js";
+import { applyPracticeToolFileLoaded, applyPracticeToolPlaybackEnded, applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState, applyPracticeToolTransportState } from "../practiceTool.js";
 import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete } from "../riffLibrary.js";
 import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted, SCALE_GUIDE_PREVIEW_ID } from "../scaleGuide/playback.js";
 import { uiState } from "../state.js";
@@ -132,6 +132,14 @@ export function onPracticeToolTransportState(payload: IncomingPayload): void {
 
 export function onPracticeToolPlaybackEnded(): void {
   applyPracticeToolPlaybackEnded();
+}
+
+export function onPracticeToolStemsState(payload: IncomingPayload): void {
+  applyPracticeToolStemsState(payload);
+}
+
+export function onPracticeToolSmartMetronomeState(payload: IncomingPayload): void {
+  applyPracticeToolSmartMetronomeState(payload);
 }
 
 export function onPreviewStarted(payload: IncomingPayload): void {

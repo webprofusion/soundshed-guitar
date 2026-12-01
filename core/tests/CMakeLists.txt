@@ -90,6 +90,7 @@ set(TEST_SOURCES
     LooperClickTests.cpp
     MixerLooperTests.cpp
     PracticeToolCrossfadeTests.cpp
+    PracticeToolStemsAndBeatGridTests.cpp
     PracticeTabMessagesTests.cpp
     MessageDispatchTypeErrorTests.cpp
     MessageHandlerRegistryTests.cpp
@@ -369,6 +370,7 @@ target_link_libraries(ToneSharingLinkTests PRIVATE SoundshedUiClient)
 target_link_libraries(TonesBrowseTests PRIVATE SoundshedUiClient)
 # The Jam tab's backing tracks and Practice Tool (uiclient/Jam.h, uiclient/PracticeTool.h).
 target_link_libraries(JamPracticeToolTests PRIVATE SoundshedUiClient)
+target_link_libraries(PracticeToolStemsAndBeatGridTests PRIVATE SoundshedUiClient)
 # The Scale Guide's engine half, and the native UIs' half (uiclient/ScaleGuide.h).
 target_link_libraries(ScaleGuideTests PRIVATE SoundshedUiClient)
 target_link_libraries(ScaleGuideUiClientTests PRIVATE SoundshedUiClient)

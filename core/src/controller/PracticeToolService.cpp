@@ -10,6 +10,7 @@
 #include "util/AudioDecoder.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
+#include "util/Sha256.h"
 #include "util/Wav.h"
 
 #include <algorithm>
@@ -35,6 +36,31 @@ constexpr double kMaxPitchSemitones = 12.0;
 {
     return BuildWaveformPeaks(channel, channel, bins);
 }
+
+[[nodiscard]] std::vector<float> BuildStemPeakBins(const std::vector<float>& left, const std::vector<float>& right,
+                                                   std::size_t bins)
+{
+    const std::size_t total = std::max(left.size(), right.size());
+    if (total == 0 || bins == 0)
+    {
+        return {};
+    }
+    std::vector<float> out(bins, 0.0f);
+    for (std::size_t b = 0; b < bins; ++b)
+    {
+        const std::size_t start = (b * total) / bins;
+        const std::size_t end = std::max(start + 1, ((b + 1) * total) / bins);
+        float peak = 0.0f;
+        for (std::size_t i = start; i < end && i < total; ++i)
+        {
+            const float l = i < left.size() ? std::abs(left[i]) : 0.0f;
+            const float r = i < right.size() ? std::abs(right[i]) : 0.0f;
+            peak = std::max(peak, std::max(l, r));
+        }
+        out[b] = std::clamp(peak, 0.0f, 1.0f);
+    }
+    return out;
+}
 } // namespace
 
 PracticeToolService::PracticeToolService(IPluginHost& host, std::mutex& dspMutex,
@@ -42,6 +68,12 @@ PracticeToolService::PracticeToolService(IPluginHost& host, std::mutex& dspMutex
                                          std::function<void(const std::string&)> sendMessage)
     : mHost(host), mDSPMutex(dspMutex), mReportError(std::move(reportError)), mSendMessage(std::move(sendMessage))
 {
+    for (int i = 0; i < kStemCount; ++i)
+    {
+        mStemGain[static_cast<std::size_t>(i)].store(1.0f, std::memory_order_relaxed);
+        mStemMute[static_cast<std::size_t>(i)].store(false, std::memory_order_relaxed);
+        mStemSolo[static_cast<std::size_t>(i)].store(false, std::memory_order_relaxed);
+    }
 }
 
 PracticeToolService::~PracticeToolService()
@@ -140,6 +172,7 @@ void PracticeToolService::FollowSampleRate(double sampleRate)
     auto converted = std::make_shared<TrackBuffer>();
     converted->path = buffer->path;
     converted->title = buffer->title;
+    converted->contentHashHex = buffer->contentHashHex;
     converted->sampleRate = sampleRate;
     converted->channels = static_cast<int>(resampled.size());
     converted->totalFrames = minFrames;
@@ -162,6 +195,12 @@ void PracticeToolService::FollowSampleRate(double sampleRate)
 
     std::atomic_store_explicit(&mBuffer, converted, std::memory_order_release);
     std::atomic_store_explicit(&mActiveLoop, loop, std::memory_order_release);
+    mBufferSampleRate.store(sampleRate, std::memory_order_release);
+    mBufferTotalFrames.store(minFrames, std::memory_order_release);
+    mLoopStartFrame.store(loop ? loop->startFrame : 0, std::memory_order_release);
+    mLoopEndFrame.store(loop ? loop->endFrame : 0, std::memory_order_release);
+    // Drop rate-mismatched stems (if cached on disk, user can re-load instantly).
+    std::atomic_store_explicit(&mStems, std::shared_ptr<SeparatedStems>{}, std::memory_order_release);
     mEq.Reset();
 
     // The render thread takes the new buffer as a jump to where playback was, at the new rate.
@@ -171,6 +210,12 @@ void PracticeToolService::FollowSampleRate(double sampleRate)
 
 void PracticeToolService::Shutdown()
 {
+    CancelStemSeparation();
+    if (mStemThread.joinable())
+    {
+        mStemThread.join();
+    }
+
     mRenderThreadQuit.store(true, std::memory_order_release);
     mRenderWake.notify_all();
 
@@ -273,16 +318,50 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
     // UTF-8, not path::string(): that is the ANSI code page on Windows, which the JSON
     // serialiser rejects ("Beyoncé") or cannot even convert to (a Japanese title).
     buffer->title = util::PathToUtf8(util::PathFromUtf8(displayPath).filename());
+    buffer->contentHashHex = util::Sha256Hex(bytes);
     buffer->sampleRate = targetSampleRate;
     buffer->channels = static_cast<int>(resampled.size());
     buffer->totalFrames = minFrames;
     buffer->channelSamples = std::move(resampled);
+
+    // Cancel any previous stem separation job before swapping the track.
+    CancelStemSeparation();
+    if (mStemThread.joinable())
+    {
+        mStemThread.join();
+    }
+    std::atomic_store_explicit(&mStems, std::shared_ptr<SeparatedStems>{}, std::memory_order_release);
+    for (int i = 0; i < kStemCount; ++i)
+    {
+        mStemGain[static_cast<std::size_t>(i)].store(1.0f, std::memory_order_relaxed);
+        mStemMute[static_cast<std::size_t>(i)].store(false, std::memory_order_relaxed);
+        mStemSolo[static_cast<std::size_t>(i)].store(false, std::memory_order_relaxed);
+    }
+    mStemStatus.store(static_cast<int>(StemStatus::Idle), std::memory_order_release);
+    mStemProgress.store(0.0f, std::memory_order_relaxed);
+    mStemCachedAvailable.store(StemSeparator::HasCachedStems(mHost.GetUserDataPath(), buffer->contentHashHex),
+                               std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> uiLock(mStemUiMutex);
+        mStemStage.clear();
+        mStemError.clear();
+        for (auto& peaks : mStemPeaks)
+        {
+            peaks.clear();
+        }
+    }
+    mStemPeaksPending.store(false, std::memory_order_release);
 
     {
         std::lock_guard<std::mutex> lock(mDSPMutex);
         std::atomic_store_explicit(&mBuffer, buffer, std::memory_order_release);
         mEq.Reset(); // a whole new track is the discontinuity the delay lines must not carry across
     }
+
+    mBufferSampleRate.store(targetSampleRate, std::memory_order_release);
+    mBufferTotalFrames.store(minFrames, std::memory_order_release);
+    mLoopStartFrame.store(0, std::memory_order_release);
+    mLoopEndFrame.store(0, std::memory_order_release);
 
     std::atomic_store_explicit(&mActiveLoop, std::shared_ptr<ActiveLoopBounds>{}, std::memory_order_release);
     mLoopingEnabled.store(false, std::memory_order_relaxed);
@@ -292,6 +371,25 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
     mState.store(static_cast<int>(PlaybackState::Stopped), std::memory_order_release);
     mParamGeneration.fetch_add(1, std::memory_order_release);
     mRenderWake.notify_all();
+
+    // Quick offline beat/BPM/time-signature analysis on the loaded track for Smart Metronome.
+    const auto& chL = buffer->channelSamples[0];
+    const auto& chR = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : buffer->channelSamples[0];
+    const BeatGridAnalysis grid = BeatGridAnalyzer::Analyze(chL, chR, targetSampleRate, false);
+    mBeatGridValid.store(grid.valid, std::memory_order_release);
+    if (grid.valid)
+    {
+        mGridBpm.store(grid.bpm, std::memory_order_release);
+        mGridTimeSigNum.store(grid.timeSigNum, std::memory_order_release);
+        mGridTimeSigDen.store(grid.timeSigDen, std::memory_order_release);
+        mGridOffsetSec.store(grid.firstDownbeatSec, std::memory_order_release);
+        mGridConfidence.store(grid.confidence, std::memory_order_release);
+        mGridFromDrums.store(false, std::memory_order_release);
+        if (mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+        {
+            ApplyMetronomeSyncNow();
+        }
+    }
 
     const double durationSec =
         buffer->sampleRate > 0.0 ? static_cast<double>(buffer->totalFrames) / buffer->sampleRate : 0.0;
@@ -306,6 +404,8 @@ void PracticeToolService::LoadDecodedBytes(const std::vector<std::uint8_t>& byte
     mSendMessage(msg.dump());
 
     SendTransportStateToUI();
+    SendStemsStateToUI();
+    SendSmartMetronomeStateToUI();
 }
 
 void PracticeToolService::Play()
@@ -362,6 +462,11 @@ void PracticeToolService::SetSpeed(double ratio)
     mSpeed.store(std::clamp(ratio, kPracticeToolMinSpeed, kPracticeToolMaxSpeed), std::memory_order_relaxed);
     mParamGeneration.fetch_add(1, std::memory_order_release);
     mRenderWake.notify_all();
+    if (mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+    {
+        ApplyMetronomeSyncNow();
+        SendSmartMetronomeStateToUI();
+    }
 }
 
 void PracticeToolService::SetPitchSemitones(double semitones)
@@ -409,6 +514,8 @@ void PracticeToolService::SetLoopRegion(double startSec, double endSec, bool res
     }
 
     std::atomic_store_explicit(&mActiveLoop, std::shared_ptr<ActiveLoopBounds>(bounds), std::memory_order_release);
+    mLoopStartFrame.store(bounds->startFrame, std::memory_order_release);
+    mLoopEndFrame.store(bounds->endFrame, std::memory_order_release);
 
     if (restart)
     {
@@ -426,6 +533,8 @@ void PracticeToolService::SetLoopRegion(double startSec, double endSec, bool res
 void PracticeToolService::ClearLoopRegion()
 {
     std::atomic_store_explicit(&mActiveLoop, std::shared_ptr<ActiveLoopBounds>{}, std::memory_order_release);
+    mLoopStartFrame.store(0, std::memory_order_release);
+    mLoopEndFrame.store(0, std::memory_order_release);
     mParamGeneration.fetch_add(1, std::memory_order_release);
     mRenderWake.notify_all();
 }
@@ -575,6 +684,20 @@ void PracticeToolService::RenderPostChain(float** outputs, int numSamples)
 
 void PracticeToolService::OnIdle()
 {
+    if (mStemStateDirty.exchange(false, std::memory_order_acq_rel))
+    {
+        SendStemsStateToUI();
+    }
+
+    if (mSmartMetronomeDirty.exchange(false, std::memory_order_acq_rel))
+    {
+        if (mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+        {
+            ApplyMetronomeSyncNow();
+        }
+        SendSmartMetronomeStateToUI();
+    }
+
     const bool endedPending = mPlaybackEndedPending.exchange(false, std::memory_order_acq_rel);
 
     if (endedPending)
@@ -584,18 +707,6 @@ void PracticeToolService::OnIdle()
         mSendMessage(msg.dump());
     }
 
-    // Stay silent unless something is actually moving. The only thing that
-    // changes on its own is the position readout, and only while playing —
-    // every transport *transition* already pushes its own state message from
-    // Play()/Pause()/Stop()/LoadDecodedBytes(). The one transition that does
-    // not is end-of-track, which the render thread signals via
-    // mPlaybackEndedPending, so that case falls through below.
-    //
-    // Without this guard a user who never touches the Practice Tool still
-    // pays for it continuously: this ran unconditionally at kPracticeToolRateHz,
-    // measured at ~12 messages/sec — 32% of all idle UI traffic — each one a
-    // JSON build + dump + WebView IPC hop, and on the UI side a full
-    // renderTransportControls()/renderWaveform() pass.
     if (!endedPending && mState.load(std::memory_order_acquire) != static_cast<int>(PlaybackState::Playing))
     {
         return;
@@ -604,83 +715,517 @@ void PracticeToolService::OnIdle()
     SendTransportStateToUI();
 }
 
-void PracticeToolService::SendTransportStateToUI()
+double PracticeToolService::ComputeAudiblePositionSeconds() const noexcept
+{
+    const double sr = mBufferSampleRate.load(std::memory_order_acquire);
+    const std::size_t totalFrames = mBufferTotalFrames.load(std::memory_order_acquire);
+    if (sr <= 0.0 || totalFrames == 0)
+    {
+        return 0.0;
+    }
+
+    const double durationSec = static_cast<double>(totalFrames) / sr;
+
+    if (mSeekPending.load(std::memory_order_acquire))
+    {
+        return std::min(mPendingSeekSeconds.load(std::memory_order_relaxed), durationSec);
+    }
+
+    const double speed = mSpeed.load(std::memory_order_relaxed);
+    const double cursorFrames = static_cast<double>(mReadCursorFrames.load(std::memory_order_relaxed));
+    const double aheadOutFrames = mOutputRing ? static_cast<double>(mOutputRing->AvailableToRead()) : 0.0;
+    const double aheadInFrames = (aheadOutFrames + mStretchOutputLatency.load(std::memory_order_relaxed)) * speed +
+                                 mStretchInputLatency.load(std::memory_order_relaxed);
+
+    double approxFrames = 0.0;
+    const bool loopingEnabled = mLoopingEnabled.load(std::memory_order_relaxed);
+    const std::size_t loopStartFrame = mLoopStartFrame.load(std::memory_order_acquire);
+    const std::size_t loopEndFrame = mLoopEndFrame.load(std::memory_order_acquire);
+
+    if (loopingEnabled && loopEndFrame > loopStartFrame)
+    {
+        const double loopStart = static_cast<double>(loopStartFrame);
+        const double loopLen = static_cast<double>(loopEndFrame - loopStartFrame);
+        double offsetIntoLoop = std::fmod(cursorFrames - loopStart, loopLen);
+        if (offsetIntoLoop < 0.0)
+        {
+            offsetIntoLoop += loopLen;
+        }
+        const double aheadInLoop = std::fmod(aheadInFrames, loopLen);
+        double adjusted = offsetIntoLoop - aheadInLoop;
+        if (adjusted < 0.0)
+        {
+            adjusted += loopLen;
+        }
+        approxFrames = loopStart + adjusted;
+    }
+    else
+    {
+        approxFrames = std::max(0.0, cursorFrames - aheadInFrames);
+    }
+
+    return std::min(approxFrames / sr, durationSec);
+}
+
+void PracticeToolService::FlushForStemMixChange()
+{
+    if (!IsLoaded())
+    {
+        return;
+    }
+
+    const double pos = ComputeAudiblePositionSeconds();
+    mPendingSeekSeconds.store(pos, std::memory_order_relaxed);
+    mSeekPending.store(true, std::memory_order_release);
+    mParamGeneration.fetch_add(1, std::memory_order_release);
+    mRenderWake.notify_all();
+}
+
+void PracticeToolService::StartStemSeparation()
 {
     auto buffer = std::atomic_load_explicit(&mBuffer, std::memory_order_acquire);
+    if (!buffer || buffer->totalFrames == 0 || buffer->channelSamples.empty())
+    {
+        mReportError("Stem Separation", "Load a backing track first.");
+        return;
+    }
+
+    if (!StemSeparator::IsEngineAvailable())
+    {
+        mReportError("Stem Separation", "Local stem separation engine is not enabled in this build.");
+        return;
+    }
+
+    // Join any previous job cleanly before starting a new one.
+    CancelStemSeparation();
+    if (mStemThread.joinable())
+    {
+        mStemThread.join();
+    }
+
+    mStemCancel.store(false, std::memory_order_release);
+    auto downloadCancel = std::make_shared<net::CancelToken>();
+    {
+        std::lock_guard<std::mutex> lock(mStemUiMutex);
+        mStemDownloadCancel = downloadCancel;
+        mStemError.clear();
+        mStemStage = "Starting stem separation...";
+    }
+
+    const auto userDataRoot = mHost.GetUserDataPath();
+    const bool cached = StemSeparator::HasCachedStems(userDataRoot, buffer->contentHashHex);
+    const bool modelReady = StemSeparator::IsModelDownloaded(userDataRoot);
+
+    mStemStatus.store(static_cast<int>(cached || modelReady ? StemStatus::Separating : StemStatus::Downloading),
+                      std::memory_order_release);
+    mStemProgress.store(0.0f, std::memory_order_relaxed);
+    SendStemsStateToUI();
+
+    mStemThread = std::thread([this, buffer, userDataRoot, downloadCancel, cached]() {
+        auto reportProgress = [this](StemStatus status, float progress, const std::string& stage) {
+            mStemStatus.store(static_cast<int>(status), std::memory_order_release);
+            mStemProgress.store(std::clamp(progress, 0.0f, 1.0f), std::memory_order_relaxed);
+            {
+                std::lock_guard<std::mutex> lock(mStemUiMutex);
+                mStemStage = stage;
+            }
+            mStemStateDirty.store(true, std::memory_order_release);
+        };
+
+        std::string err;
+        if (!cached && !StemSeparator::IsModelDownloaded(userDataRoot))
+        {
+            const bool ok = StemSeparator::EnsureModelDownloaded(
+                userDataRoot, *downloadCancel,
+                [&](float p, const std::string& stage) { reportProgress(StemStatus::Downloading, p, stage); }, err);
+            if (!ok)
+            {
+                const bool wasCancelled = mStemCancel.load(std::memory_order_acquire) || downloadCancel->IsCancelled();
+                mStemStatus.store(static_cast<int>(wasCancelled ? StemStatus::Idle : StemStatus::Error),
+                                  std::memory_order_release);
+                {
+                    std::lock_guard<std::mutex> lock(mStemUiMutex);
+                    mStemError = wasCancelled ? std::string() : err;
+                    mStemStage.clear();
+                }
+                mStemStateDirty.store(true, std::memory_order_release);
+                return;
+            }
+        }
+
+        const auto& chL = buffer->channelSamples[0];
+        const auto& chR = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : buffer->channelSamples[0];
+
+        SeparatedStems result;
+        const bool ok = StemSeparator::Separate(
+            userDataRoot, buffer->contentHashHex, chL, chR, buffer->sampleRate, mStemCancel,
+            [&](float p, const std::string& stage) { reportProgress(StemStatus::Separating, p, stage); }, result, err);
+
+        if (!ok)
+        {
+            const bool wasCancelled = mStemCancel.load(std::memory_order_acquire);
+            mStemStatus.store(static_cast<int>(wasCancelled ? StemStatus::Idle : StemStatus::Error),
+                              std::memory_order_release);
+            {
+                std::lock_guard<std::mutex> lock(mStemUiMutex);
+                mStemError = wasCancelled ? std::string() : err;
+                mStemStage.clear();
+            }
+            mStemStateDirty.store(true, std::memory_order_release);
+            return;
+        }
+
+        // Only publish if the same track is still loaded.
+        const auto current = std::atomic_load_explicit(&mBuffer, std::memory_order_acquire);
+        if (!current || current.get() != buffer.get())
+        {
+            return;
+        }
+
+        auto stemsPtr = std::make_shared<SeparatedStems>(std::move(result));
+        std::array<std::vector<float>, kStemCount> computedPeaks;
+        for (int i = 0; i < kStemCount; ++i)
+        {
+            const auto& stemAudio = stemsPtr->stems[static_cast<std::size_t>(i)];
+            computedPeaks[static_cast<std::size_t>(i)] = BuildStemPeakBins(stemAudio.left, stemAudio.right, 256);
+        }
+        std::atomic_store_explicit(&mStems, stemsPtr, std::memory_order_release);
+        mStemCachedAvailable.store(true, std::memory_order_release);
+        mStemStatus.store(static_cast<int>(StemStatus::Ready), std::memory_order_release);
+        mStemProgress.store(1.0f, std::memory_order_relaxed);
+        {
+            std::lock_guard<std::mutex> lock(mStemUiMutex);
+            mStemStage = "Stems ready.";
+            mStemError.clear();
+            mStemPeaks = std::move(computedPeaks);
+        }
+        mStemPeaksPending.store(true, std::memory_order_release);
+        mStemStateDirty.store(true, std::memory_order_release);
+
+        // Upgrade the Smart Metronome beat grid using the isolated Drums stem!
+        const auto& drums = stemsPtr->stems[static_cast<std::size_t>(StemId::Drums)];
+        if (!drums.left.empty())
+        {
+            const BeatGridAnalysis drumGrid =
+                BeatGridAnalyzer::Analyze(drums.left, drums.right, stemsPtr->sampleRate, true);
+            if (drumGrid.valid)
+            {
+                mBeatGridValid.store(true, std::memory_order_release);
+                mGridBpm.store(drumGrid.bpm, std::memory_order_release);
+                mGridTimeSigNum.store(drumGrid.timeSigNum, std::memory_order_release);
+                mGridTimeSigDen.store(drumGrid.timeSigDen, std::memory_order_release);
+                mGridOffsetSec.store(drumGrid.firstDownbeatSec, std::memory_order_release);
+                mGridConfidence.store(drumGrid.confidence, std::memory_order_release);
+                mGridFromDrums.store(true, std::memory_order_release);
+                mSmartMetronomeDirty.store(true, std::memory_order_release);
+            }
+        }
+    });
+}
+
+void PracticeToolService::CancelStemSeparation()
+{
+    mStemCancel.store(true, std::memory_order_release);
+    std::shared_ptr<net::CancelToken> token;
+    {
+        std::lock_guard<std::mutex> lock(mStemUiMutex);
+        token = mStemDownloadCancel;
+    }
+    if (token)
+    {
+        token->Cancel();
+    }
+}
+
+void PracticeToolService::SetStemMix(int stemIndex, std::optional<float> gain, std::optional<bool> muted,
+                                     std::optional<bool> solo)
+{
+    if (stemIndex < 0 || stemIndex >= kStemCount)
+    {
+        return;
+    }
+
+    const auto idx = static_cast<std::size_t>(stemIndex);
+    bool changed = false;
+
+    if (gain.has_value())
+    {
+        const float clamped = std::clamp(*gain, 0.0f, 2.0f);
+        if (std::abs(mStemGain[idx].load(std::memory_order_relaxed) - clamped) > 1.0e-4f)
+        {
+            mStemGain[idx].store(clamped, std::memory_order_relaxed);
+            changed = true;
+        }
+    }
+
+    if (muted.has_value())
+    {
+        if (mStemMute[idx].exchange(*muted, std::memory_order_relaxed) != *muted)
+        {
+            changed = true;
+        }
+    }
+
+    if (solo.has_value())
+    {
+        if (mStemSolo[idx].exchange(*solo, std::memory_order_relaxed) != *solo)
+        {
+            changed = true;
+        }
+    }
+
+    if (changed)
+    {
+        FlushForStemMixChange();
+        SendStemsStateToUI();
+    }
+}
+
+void PracticeToolService::ResetStemMix()
+{
+    for (int i = 0; i < kStemCount; ++i)
+    {
+        const auto idx = static_cast<std::size_t>(i);
+        mStemGain[idx].store(1.0f, std::memory_order_relaxed);
+        mStemMute[idx].store(false, std::memory_order_relaxed);
+        mStemSolo[idx].store(false, std::memory_order_relaxed);
+    }
+
+    FlushForStemMixChange();
+    SendStemsStateToUI();
+}
+
+void PracticeToolService::SetMetronomeSyncCallback(std::function<void(double, int, int)> cb)
+{
+    mOnSyncMetronome = std::move(cb);
+}
+
+void PracticeToolService::ApplyMetronomeSyncNow()
+{
+    if (!mSmartMetronomeEnabled.load(std::memory_order_relaxed) || !mOnSyncMetronome)
+    {
+        return;
+    }
+
+    const double baseBpm = mGridBpm.load(std::memory_order_relaxed);
+    const double speed =
+        std::clamp(mSpeed.load(std::memory_order_relaxed), kPracticeToolMinSpeed, kPracticeToolMaxSpeed);
+    const double effectiveBpm = std::clamp(baseBpm * speed, 20.0, 300.0);
+    const int num = mGridTimeSigNum.load(std::memory_order_relaxed);
+    const int den = mGridTimeSigDen.load(std::memory_order_relaxed);
+    mOnSyncMetronome(effectiveBpm, num, den);
+}
+
+void PracticeToolService::SetSmartMetronomeEnabled(bool enabled)
+{
+    mSmartMetronomeEnabled.store(enabled, std::memory_order_release);
+    if (enabled)
+    {
+        ApplyMetronomeSyncNow();
+    }
+    SendSmartMetronomeStateToUI();
+}
+
+void PracticeToolService::SetSmartMetronomeParams(std::optional<double> bpm, std::optional<int> timeSigNum,
+                                                  std::optional<int> timeSigDen, std::optional<double> offsetSec)
+{
+    if (bpm.has_value())
+    {
+        mGridBpm.store(std::clamp(*bpm, 30.0, 300.0), std::memory_order_release);
+        mBeatGridValid.store(true, std::memory_order_release);
+    }
+    if (timeSigNum.has_value())
+    {
+        mGridTimeSigNum.store(std::clamp(*timeSigNum, 1, 16), std::memory_order_release);
+    }
+    if (timeSigDen.has_value())
+    {
+        const int d = *timeSigDen;
+        if (d == 2 || d == 4 || d == 8 || d == 16)
+        {
+            mGridTimeSigDen.store(d, std::memory_order_release);
+        }
+    }
+    if (offsetSec.has_value())
+    {
+        const double currentBpm = std::max(30.0, mGridBpm.load(std::memory_order_relaxed));
+        const int num = std::max(1, mGridTimeSigNum.load(std::memory_order_relaxed));
+        const int den = std::max(1, mGridTimeSigDen.load(std::memory_order_relaxed));
+        const double barSec = (60.0 / currentBpm) * (4.0 / static_cast<double>(den)) * static_cast<double>(num);
+        double wrapped = std::fmod(*offsetSec, barSec);
+        if (wrapped < 0.0)
+        {
+            wrapped += barSec;
+        }
+        mGridOffsetSec.store(wrapped, std::memory_order_release);
+    }
+
+    if (mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+    {
+        ApplyMetronomeSyncNow();
+    }
+    SendSmartMetronomeStateToUI();
+}
+
+void PracticeToolService::ReanalyzeBeatGrid()
+{
+    const auto stems = std::atomic_load_explicit(&mStems, std::memory_order_acquire);
+    const auto buffer = std::atomic_load_explicit(&mBuffer, std::memory_order_acquire);
+    if (!buffer || buffer->channelSamples.empty())
+    {
+        return;
+    }
+
+    BeatGridAnalysis grid;
+    if (stems && !stems->stems[static_cast<std::size_t>(StemId::Drums)].left.empty())
+    {
+        const auto& drums = stems->stems[static_cast<std::size_t>(StemId::Drums)];
+        grid = BeatGridAnalyzer::Analyze(drums.left, drums.right, stems->sampleRate, true);
+    }
+    else
+    {
+        const auto& chL = buffer->channelSamples[0];
+        const auto& chR = buffer->channelSamples.size() > 1 ? buffer->channelSamples[1] : buffer->channelSamples[0];
+        grid = BeatGridAnalyzer::Analyze(chL, chR, buffer->sampleRate, false);
+    }
+
+    mBeatGridValid.store(grid.valid, std::memory_order_release);
+    if (grid.valid)
+    {
+        mGridBpm.store(grid.bpm, std::memory_order_release);
+        mGridTimeSigNum.store(grid.timeSigNum, std::memory_order_release);
+        mGridTimeSigDen.store(grid.timeSigDen, std::memory_order_release);
+        mGridOffsetSec.store(grid.firstDownbeatSec, std::memory_order_release);
+        mGridConfidence.store(grid.confidence, std::memory_order_release);
+        mGridFromDrums.store(grid.fromDrumsStem, std::memory_order_release);
+        if (mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+        {
+            ApplyMetronomeSyncNow();
+        }
+    }
+    SendSmartMetronomeStateToUI();
+}
+
+LoopClickSync PracticeToolService::BuildClickSync() const noexcept
+{
+    LoopClickSync sync;
+    if (!mSmartMetronomeEnabled.load(std::memory_order_relaxed))
+    {
+        return sync;
+    }
+
+    if (mBufferTotalFrames.load(std::memory_order_acquire) == 0 || !mBeatGridValid.load(std::memory_order_acquire))
+    {
+        return sync;
+    }
+
     const int state = mState.load(std::memory_order_acquire);
-
-    double positionSec = 0.0;
-
-    if (buffer && buffer->sampleRate > 0.0 && mSeekPending.load(std::memory_order_acquire))
+    if (state != static_cast<int>(PlaybackState::Playing))
     {
-        // A seek (or Stop's rewind) the render thread has not picked up yet:
-        // the cursor still says where playback was, so report where it is going.
-        positionSec = std::min(mPendingSeekSeconds.load(std::memory_order_relaxed),
-                               static_cast<double>(buffer->totalFrames) / buffer->sampleRate);
+        sync.following = true;
+        sync.silentUntil = (std::numeric_limits<int>::max)();
+        return sync;
     }
-    else if (buffer && buffer->sampleRate > 0.0)
+
+    const double bpm = std::max(30.0, mGridBpm.load(std::memory_order_relaxed));
+    const int num = std::max(1, mGridTimeSigNum.load(std::memory_order_relaxed));
+    const int den = std::max(1, mGridTimeSigDen.load(std::memory_order_relaxed));
+    const double offsetSec = mGridOffsetSec.load(std::memory_order_relaxed);
+
+    const double beatSec = 60.0 / bpm;
+    const double beatScale = 4.0 / static_cast<double>(den);
+    const double barSec = beatSec * beatScale * static_cast<double>(num);
+    if (barSec <= 1.0e-4)
     {
-        const double speed = mSpeed.load(std::memory_order_relaxed);
-        const double cursorFrames = static_cast<double>(mReadCursorFrames.load(std::memory_order_relaxed));
-        const double aheadOutFrames = mOutputRing ? static_cast<double>(mOutputRing->AvailableToRead()) : 0.0;
-        // The stretcher holds audio too: what comes out trails what went in by
-        // its input latency plus its output latency (the latter in output frames).
-        const double aheadInFrames = (aheadOutFrames + mStretchOutputLatency.load(std::memory_order_relaxed)) * speed +
-                                     mStretchInputLatency.load(std::memory_order_relaxed);
-        // The render-thread cursor is ahead of what's actually audible by
-        // however much lookahead currently sits in the ring; back that out
-        // (converted from output-domain frames to source-domain via the
-        // current speed) for a reasonable position estimate. This is an
-        // approximation — exact positioning under variable time-stretch
-        // would require per-frame bookkeeping the UI doesn't need for a
-        // ~10-15Hz progress readout.
-        //
-        // When looping, `cursorFrames` wraps back to the loop start well
-        // before it reaches the lookahead amount buffered in the ring, so a
-        // plain subtraction can underflow to BEFORE the loop's start (or
-        // even to 0) every time the render cursor is near the top of a
-        // loop cycle — visually reading as the playhead sitting well to the
-        // left of the loop region. Do the subtraction modulo the loop's own
-        // length instead, so it wraps within the loop the same way the
-        // cursor itself does.
-        double approxFrames;
-        const bool loopingEnabled = mLoopingEnabled.load(std::memory_order_relaxed);
-        auto loop = std::atomic_load_explicit(&mActiveLoop, std::memory_order_acquire);
-
-        if (loopingEnabled && loop && loop->endFrame > loop->startFrame)
-        {
-            const double loopStart = static_cast<double>(loop->startFrame);
-            const double loopLen = static_cast<double>(loop->endFrame - loop->startFrame);
-            double offsetIntoLoop = std::fmod(cursorFrames - loopStart, loopLen);
-
-            if (offsetIntoLoop < 0.0)
-            {
-                offsetIntoLoop += loopLen;
-            }
-
-            double aheadInLoop = std::fmod(aheadInFrames, loopLen);
-            double adjusted = offsetIntoLoop - aheadInLoop;
-
-            if (adjusted < 0.0)
-            {
-                adjusted += loopLen;
-            }
-
-            approxFrames = loopStart + adjusted;
-        }
-        else
-        {
-            approxFrames = cursorFrames - aheadInFrames;
-
-            if (approxFrames < 0.0)
-            {
-                approxFrames = 0.0;
-            }
-        }
-
-        const double durationSec = static_cast<double>(buffer->totalFrames) / buffer->sampleRate;
-        positionSec = std::min(approxFrames / buffer->sampleRate, durationSec);
+        return sync;
     }
+
+    const double audibleSec = ComputeAudiblePositionSeconds();
+    double phaseSec = std::fmod(audibleSec - offsetSec, barSec);
+    if (phaseSec < 0.0)
+    {
+        phaseSec += barSec;
+    }
+
+    sync.following = true;
+    sync.barAtStart = std::clamp(phaseSec / barSec, 0.0, 0.999999);
+    return sync;
+}
+
+void PracticeToolService::SendStemsStateToUI()
+{
+    static const char* kStatusNames[] = {"idle", "downloading", "separating", "ready", "error"};
+    const int statusIdx = std::clamp(mStemStatus.load(std::memory_order_acquire), 0, 4);
+
+    std::string stage;
+    std::string error;
+    std::array<std::vector<float>, kStemCount> peaksSnapshot;
+    const bool includePeaks =
+        statusIdx == static_cast<int>(StemStatus::Ready) && mStemPeaksPending.exchange(false, std::memory_order_acq_rel);
+    {
+        std::lock_guard<std::mutex> lock(mStemUiMutex);
+        stage = mStemStage;
+        error = mStemError;
+        if (includePeaks)
+        {
+            peaksSnapshot = mStemPeaks;
+        }
+    }
+
+    nlohmann::json stemsArr = nlohmann::json::array();
+    for (int i = 0; i < kStemCount; ++i)
+    {
+        const auto idx = static_cast<std::size_t>(i);
+        nlohmann::json s;
+        s["id"] = StemIdKey(i);
+        s["label"] = StemDisplayName(i);
+        s["gain"] = mStemGain[idx].load(std::memory_order_relaxed);
+        s["muted"] = mStemMute[idx].load(std::memory_order_relaxed);
+        s["solo"] = mStemSolo[idx].load(std::memory_order_relaxed);
+        if (includePeaks && !peaksSnapshot[idx].empty())
+        {
+            s["waveformPeaks"] = peaksSnapshot[idx];
+        }
+        stemsArr.push_back(std::move(s));
+    }
+
+    nlohmann::json msg;
+    msg["type"] = "practiceToolStemsState";
+    msg["engineAvailable"] = StemSeparator::IsEngineAvailable();
+    msg["modelDownloaded"] = StemSeparator::IsModelDownloaded(mHost.GetUserDataPath());
+    msg["cachedAvailable"] = mStemCachedAvailable.load(std::memory_order_acquire);
+    msg["status"] = kStatusNames[statusIdx];
+    msg["progress"] = mStemProgress.load(std::memory_order_relaxed);
+    msg["stage"] = stage;
+    msg["error"] = error;
+    msg["stems"] = std::move(stemsArr);
+    mSendMessage(msg.dump());
+}
+
+void PracticeToolService::SendSmartMetronomeStateToUI()
+{
+    const double baseBpm = mGridBpm.load(std::memory_order_relaxed);
+    const double speed =
+        std::clamp(mSpeed.load(std::memory_order_relaxed), kPracticeToolMinSpeed, kPracticeToolMaxSpeed);
+
+    nlohmann::json msg;
+    msg["type"] = "practiceToolSmartMetronomeState";
+    msg["enabled"] = mSmartMetronomeEnabled.load(std::memory_order_acquire);
+    msg["valid"] = mBeatGridValid.load(std::memory_order_acquire);
+    msg["bpm"] = baseBpm;
+    msg["effectiveBpm"] = std::clamp(baseBpm * speed, 20.0, 300.0);
+    msg["timeSigNum"] = mGridTimeSigNum.load(std::memory_order_relaxed);
+    msg["timeSigDen"] = mGridTimeSigDen.load(std::memory_order_relaxed);
+    msg["offsetSec"] = mGridOffsetSec.load(std::memory_order_relaxed);
+    msg["confidence"] = mGridConfidence.load(std::memory_order_relaxed);
+    msg["fromDrums"] = mGridFromDrums.load(std::memory_order_relaxed);
+    mSendMessage(msg.dump());
+}
+
+void PracticeToolService::SendTransportStateToUI()
+{
+    const int state = mState.load(std::memory_order_acquire);
+    const double positionSec = ComputeAudiblePositionSeconds();
 
     static const char* kStateNames[] = {"stopped", "playing", "paused"};
     const int clampedState = std::clamp(state, 0, 2);

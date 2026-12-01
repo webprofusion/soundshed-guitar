@@ -13,6 +13,7 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/Focus.h"
 #include "ui/performance/MetronomeWidgets.h"
+#include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
 
 #include <algorithm>
@@ -588,6 +589,26 @@ std::string Shell::PracticeToolSignature() const
         }
     }
 
+    const bool stemsFeature =
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems);
+    s += stemsFeature ? "|SF1" : "|SF0";
+    if (stemsFeature)
+    {
+        const auto& st = t.stems;
+        const auto& sm = t.smartMetronome;
+        s += "|st:" + st.status + ":" + std::to_string(static_cast<int>(st.progress * 100.0)) + ":" +
+             (st.cachedAvailable ? "1" : "0") + (st.modelDownloaded ? "1" : "0") + ":" + st.error;
+        for (const auto& ch : st.stems)
+        {
+            s += "," + ch.id + (ch.muted ? "m" : "") + (ch.solo ? "s" : "");
+        }
+        s += "|sm:" + std::to_string(sm.enabled ? 1 : 0) + ":" + std::to_string(sm.valid ? 1 : 0) + ":" +
+             std::to_string(static_cast<int>(std::llround(sm.bpm * 10.0))) + ":" +
+             std::to_string(static_cast<int>(std::llround(sm.effectiveBpm * 10.0))) + ":" +
+             std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen) +
+             (sm.fromDrums ? "d" : "");
+    }
+
     return s;
 }
 
@@ -1063,6 +1084,222 @@ Ptr Shell::BuildPracticeTool(float width)
         body.push_back(Col(loops));
         body.push_back(VGap(14));
         body.push_back(Col(side));
+    }
+
+    // ── Experimental: Smart Metronome & 6-Stem Separation/Mixer ──
+    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::PracticeStems))
+    {
+        const auto& sm = track.smartMetronome;
+        const auto& st = track.stems;
+
+        auto fmtBpm = [](double bpm) {
+            char buf[32];
+            const double rounded = std::round(bpm * 10.0) / 10.0;
+            if (std::abs(rounded - std::round(rounded)) < 0.05)
+            {
+                std::snprintf(buf, sizeof(buf), "%.0f", rounded);
+            }
+            else
+            {
+                std::snprintf(buf, sizeof(buf), "%.1f", rounded);
+            }
+            return std::string(buf);
+        };
+
+        // Smart Metronome block
+        body.push_back(VGap(16));
+        auto syncBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        syncBtn->Size(156, 28)
+            .Label(sm.enabled ? "Synced to Track" : "Sync Metronome & FX", 11.0f)
+            .Disabled(!hasAudio || !sm.valid);
+        if (sm.enabled)
+        {
+            syncBtn->Ink(mTheme.Accent());
+        }
+        syncBtn->onClick = [this, enabled = sm.enabled] {
+            mSession.Commands().SetPracticeToolSmartMetronome({{"enabled", !enabled}});
+        };
+        body.push_back(FixedHeight(28, Row({Middle(Heading(mTheme, "Smart Metronome (Experimental)")), Stretch(), syncBtn})));
+        body.push_back(VGap(6));
+
+        std::string readout = "Load a backing track to detect BPM & time signature";
+        if (hasAudio && !sm.valid)
+        {
+            readout = "Could not detect a steady beat grid";
+        }
+        else if (hasAudio && sm.valid)
+        {
+            const bool speedDiff = std::abs(mPractice->Faders().speed - 1.0) > 0.005;
+            readout = speedDiff ? (fmtBpm(sm.bpm) + " BPM -> " + fmtBpm(sm.effectiveBpm) + " BPM")
+                                : (fmtBpm(sm.bpm) + " BPM");
+            readout += "  \xC2\xB7  " + std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen);
+            if (sm.fromDrums)
+            {
+                readout += "  \xC2\xB7  Drums stem";
+            }
+        }
+        auto readoutTxt = std::make_shared<Text>(mTheme, readout, 12.0f, Weight::Medium);
+        std::vector<Ptr> smRow{Middle(readoutTxt), Stretch()};
+        if (hasAudio && sm.valid)
+        {
+            auto smallBtn = [this](const std::string& lbl, float w, std::function<void()> fn) {
+                auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                b->Size(w, 26).Label(lbl, 10.5f);
+                b->onClick = std::move(fn);
+                return b;
+            };
+            smRow.push_back(smallBtn("1/2x", 42, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"halfTime", true}});
+            }));
+            smRow.push_back(HGap(4));
+            smRow.push_back(smallBtn("2x", 34, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"doubleTime", true}});
+            }));
+            smRow.push_back(HGap(4));
+            smRow.push_back(smallBtn(std::to_string(sm.timeSigNum) + "/" + std::to_string(sm.timeSigDen), 44,
+                                     [this, curNum = sm.timeSigNum, curDen = sm.timeSigDen] {
+                                         // Cycle common meters: 4/4 -> 3/4 -> 6/8 -> 5/4 -> 7/8 -> 4/4
+                                         int nextNum = 4, nextDen = 4;
+                                         if (curNum == 4 && curDen == 4)
+                                         {
+                                             nextNum = 3;
+                                             nextDen = 4;
+                                         }
+                                         else if (curNum == 3 && curDen == 4)
+                                         {
+                                             nextNum = 6;
+                                             nextDen = 8;
+                                         }
+                                         else if (curNum == 6 && curDen == 8)
+                                         {
+                                             nextNum = 5;
+                                             nextDen = 4;
+                                         }
+                                         else if (curNum == 5 && curDen == 4)
+                                         {
+                                             nextNum = 7;
+                                             nextDen = 8;
+                                         }
+                                         mSession.Commands().SetPracticeToolSmartMetronome(
+                                             {{"timeSigNum", nextNum}, {"timeSigDen", nextDen}});
+                                     }));
+            smRow.push_back(HGap(4));
+            smRow.push_back(smallBtn("-1 Beat", 56, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", -1}});
+            }));
+            smRow.push_back(HGap(4));
+            smRow.push_back(smallBtn("+1 Beat", 56, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"nudgeBeats", 1}});
+            }));
+            smRow.push_back(HGap(4));
+            smRow.push_back(smallBtn("Re-detect", 68, [this] {
+                mSession.Commands().SetPracticeToolSmartMetronome({{"reanalyze", true}});
+            }));
+        }
+        body.push_back(FixedHeight(28, Row(smRow)));
+
+        // Stem Separation & 6-Stem Mixer block
+        body.push_back(VGap(12));
+        const bool busy = st.status == "downloading" || st.status == "separating";
+        const bool ready = st.status == "ready";
+
+        std::vector<Ptr> stemHdr{Middle(Heading(mTheme, "Stem Separation & Mixer (Experimental)")), Stretch()};
+        if (busy)
+        {
+            auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            cancelBtn->Size(72, 28).Label("Cancel", 11.0f);
+            cancelBtn->onClick = [this] { mSession.Commands().CancelPracticeToolStems(); };
+            stemHdr.push_back(cancelBtn);
+        }
+        else if (ready)
+        {
+            auto resetBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            resetBtn->Size(86, 28).Label("Reset Mix", 11.0f);
+            resetBtn->onClick = [this] { mSession.Commands().ResetPracticeToolStems(); };
+            stemHdr.push_back(resetBtn);
+        }
+        else
+        {
+            const std::string splitLabel = st.cachedAvailable
+                                               ? "Load Cached Stems"
+                                               : (st.modelDownloaded ? "Split into 6 Stems" : "Download & Split (55 MB)");
+            auto splitBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+            splitBtn->Size(168, 28).Label(splitLabel, 11.0f).Disabled(!hasAudio || !st.engineAvailable);
+            splitBtn->onClick = [this] { mSession.Commands().SeparatePracticeToolStems(); };
+            stemHdr.push_back(splitBtn);
+        }
+        body.push_back(FixedHeight(28, Row(stemHdr)));
+        body.push_back(VGap(6));
+
+        if (busy)
+        {
+            const int pct = static_cast<int>(std::round(std::clamp(st.progress, 0.0, 1.0) * 100.0));
+            const std::string msg =
+                st.stage.empty() ? (st.status == "downloading" ? "Downloading model..." : "Separating stems...") : st.stage;
+            body.push_back(FixedHeight(20, hintText(msg + " (" + std::to_string(pct) + "%)", 11.0f)));
+        }
+        else if (ready)
+        {
+            static const std::array<const char*, 6> kOrder = {"guitar", "drums", "bass", "vocals", "piano", "other"};
+            for (const char* idKey : kOrder)
+            {
+                const auto chIt = std::find_if(st.stems.begin(), st.stems.end(),
+                                               [idKey](const auto& ch) { return ch.id == idKey; });
+                if (chIt == st.stems.end())
+                {
+                    continue;
+                }
+                const auto ch = *chIt;
+                auto slider = std::make_shared<ParamSlider>(mTheme, ch.label);
+                const auto fmtPct = [](double g) { return std::to_string(static_cast<int>(std::round(g * 100.0))) + "%"; };
+                slider->Update(std::clamp(ch.gain * 0.5, 0.0, 1.0), fmtPct(ch.gain));
+                slider->onChange = [this, stemId = ch.id, s = slider.get(), fmtPct](double pos) {
+                    const double g = std::clamp(pos * 2.0, 0.0, 2.0);
+                    s->Update(pos, fmtPct(g));
+                    mSession.Commands().SetPracticeToolStem(stemId, g, std::nullopt, std::nullopt);
+                };
+                slider->onReset = [this, stemId = ch.id, s = slider.get(), fmtPct] {
+                    s->Update(0.5, fmtPct(1.0));
+                    mSession.Commands().SetPracticeToolStem(stemId, 1.0, std::nullopt, std::nullopt);
+                };
+
+                auto muteBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                muteBtn->Size(28, 26).Label("M", 10.5f);
+                if (ch.muted)
+                {
+                    muteBtn->Ink(el::rgba(217, 83, 79, 255));
+                }
+                muteBtn->onClick = [this, stemId = ch.id, muted = ch.muted] {
+                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, !muted, std::nullopt);
+                };
+
+                auto soloBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+                soloBtn->Size(28, 26).Label("S", 10.5f);
+                if (ch.solo)
+                {
+                    soloBtn->Ink(el::rgba(240, 173, 78, 255));
+                }
+                soloBtn->onClick = [this, stemId = ch.id, solo = ch.solo] {
+                    mSession.Commands().SetPracticeToolStem(stemId, std::nullopt, std::nullopt, !solo);
+                };
+
+                body.push_back(FixedHeight(34, Row({Stretch(slider), HGap(6), Middle(muteBtn), HGap(4), Middle(soloBtn)})));
+            }
+        }
+        else if (st.status == "error" && !st.error.empty())
+        {
+            auto errTxt = std::make_shared<Text>(mTheme, st.error, 11.0f);
+            errTxt->Colour(el::rgba(224, 108, 117, 255));
+            body.push_back(FixedHeight(20, errTxt));
+        }
+        else
+        {
+            body.push_back(FixedHeight(
+                20, hintText(st.cachedAvailable
+                                 ? "Separated stems are cached on disk for this track and will load instantly."
+                                 : "Splits the loaded track locally into Guitar, Drums, Bass, Vocals, Piano, and Other (~55 MB one-time download).",
+                             10.5f)));
+        }
     }
 
     // ── Links: always shown, kept with the picked project ──

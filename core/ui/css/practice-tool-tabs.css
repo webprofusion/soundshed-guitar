@@ -1,0 +1,653 @@
+/* ===== Practice Tool: Supporting Tabs (Sub-tab bar, Links, Stems & Beat) =====
+   Linked immediately after practice-tool-tab.css in index.template.html,
+   reusing the --practice-* palette variables defined in practice-tool.css. */
+
+/* ── Transport Clock, Active Loop Pill & Quick Speed Presets ────────────── */
+
+.practice-tool-clock {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.practice-tool-clock-sep {
+  color: var(--practice-text-dim);
+  font-weight: 500;
+}
+
+.practice-tool-loop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--practice-amber-border);
+  background: var(--practice-amber-tint);
+  color: var(--practice-amber-text);
+  max-width: 210px;
+}
+
+.practice-tool-loop-pill[hidden] {
+  display: none;
+}
+
+.practice-tool-loop-clear-btn {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--practice-amber-text);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.practice-tool-loop-clear-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--practice-amber-border) 28%, transparent);
+}
+
+.practice-tool-speed-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-speed-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+}
+
+.practice-tool-speed-chip {
+  padding: 2px 6px;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--practice-text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.practice-tool-speed-chip:hover {
+  color: var(--text-primary);
+}
+
+.practice-tool-speed-chip.is-active {
+  background: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  color: var(--text-primary);
+}
+
+/* ── Supporting Workspace Tabs ──────────────────────────────────────────── */
+
+.practice-tool-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+.practice-tool-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-medium);
+  padding-bottom: 6px;
+}
+
+.practice-tool-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--practice-text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.practice-tool-subtab:hover {
+  color: var(--text-primary);
+  background: var(--practice-chip-bg);
+}
+
+.practice-tool-subtab.is-active {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--color-primary) 42%, transparent);
+}
+
+.practice-tool-subtab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--practice-chip-bg);
+  border: 1px solid var(--practice-chip-border);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--practice-text);
+}
+
+.practice-tool-subtab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--practice-amber-text);
+}
+
+.practice-tool-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.practice-tool-tabpanel[hidden] {
+  display: none;
+}
+
+/* ── Links Tab ──────────────────────────────────────────────────────────── */
+
+.practice-tool-links-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-tool-links-list:empty {
+  display: none;
+}
+
+.practice-tool-link-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--practice-row-border);
+  background: var(--practice-row-bg);
+  margin-bottom: 6px;
+  min-width: 0;
+}
+
+.practice-tool-link {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--practice-amber-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.practice-tool-link:hover,
+.practice-tool-link:focus-visible {
+  text-decoration: underline;
+}
+
+.practice-tool-link-url {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--practice-text-dim);
+  font-size: 11px;
+}
+
+.practice-tool-link-delete-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--practice-chip-border);
+  background: var(--practice-chip-bg);
+  color: var(--practice-chip-text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.practice-tool-links-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-link-input {
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--practice-field-border);
+  background: var(--practice-field-bg);
+  color: var(--practice-field-text);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.practice-tool-link-input:focus {
+  outline: none;
+  border-color: var(--practice-field-focus);
+}
+
+.practice-tool-link-input:disabled {
+  opacity: 0.55;
+}
+
+.practice-tool-link-title-input {
+  flex: 0 1 180px;
+}
+
+.practice-tool-link-url-input {
+  flex: 1 1 220px;
+}
+
+.practice-tool-links-add button {
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.practice-tool-links-add button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Stems & Beat Tab (Experimental) ────────────────────────────────────── */
+
+.practice-tool-stems-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--practice-text);
+}
+
+.practice-tool-stems-section button {
+  padding: 5px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.practice-tool-stems-section button:hover:not(:disabled) {
+  border-color: var(--practice-field-focus);
+}
+
+.practice-tool-stems-section button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.practice-tool-stems-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.practice-tool-stems-header h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.practice-tool-experimental-badge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  color: var(--color-primary);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent);
+}
+
+.practice-tool-smart-metronome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-medium);
+}
+
+.practice-tool-smart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.practice-tool-smart-readout {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.practice-tool-smart-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.practice-tool-smart-select {
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--practice-field-border);
+  background: var(--practice-field-bg);
+  color: var(--practice-field-text);
+  font-size: 11px;
+}
+
+#practice-tool-smart-sync-btn.is-active {
+  background: var(--color-primary);
+  color: var(--text-on-accent, #ffffff);
+  border-color: var(--color-primary);
+}
+
+.practice-tool-stems-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-tool-stems-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-stems-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.practice-tool-stems-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border-medium);
+  overflow: hidden;
+}
+
+.practice-tool-stems-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--color-primary);
+  transition: width 120ms linear;
+}
+
+/* One full-width DAW-style row per stem track: controls on the left,
+   isolated waveform + live playhead indicator on the right. */
+.practice-tool-stem-mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.practice-tool-stem-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background: var(--practice-row-bg);
+  border: 1px solid var(--practice-row-border);
+}
+
+.practice-tool-stem-row.is-silenced {
+  opacity: 0.5;
+}
+
+.practice-tool-stem-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.practice-tool-stem-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.practice-tool-stem-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.practice-tool-stem-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.practice-tool-stem-level-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-stem-slider {
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.practice-tool-stem-value {
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--practice-text-dim);
+}
+
+.practice-tool-stems-section .practice-tool-stem-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.practice-tool-stems-section .practice-tool-stem-btn.is-muted {
+  background: var(--color-danger, #d9534f);
+  color: var(--text-on-accent, #ffffff);
+  border-color: var(--color-danger, #d9534f);
+}
+
+.practice-tool-stems-section .practice-tool-stem-btn.is-solo {
+  background: var(--color-warning, #f0ad4e);
+  color: var(--bg-primary, #111111);
+  border-color: var(--color-warning, #f0ad4e);
+}
+
+.practice-tool-stem-wave-wrap {
+  position: relative;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  overflow: hidden;
+  min-height: 48px;
+}
+
+.practice-tool-stem-wave {
+  display: block;
+  width: 100%;
+  height: 48px;
+  cursor: pointer;
+}
+
+.practice-tool-stems-hint.is-error {
+  color: var(--color-danger, #e06c75);
+}
+
+/* ── Loop Row Enhancements (Timeline Rail, Saved Setting Chips, Empty State) */
+
+.practice-tool-loop-row:not(.is-editing) .practice-tool-loop-row-main {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.practice-tool-loop-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.practice-tool-loop-chip {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-tool-loop-timeline {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border-medium) 65%, transparent);
+  overflow: hidden;
+}
+
+.practice-tool-loop-timeline-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 70%, transparent);
+}
+
+.practice-tool-loop-row.is-active .practice-tool-loop-timeline-seg {
+  background: var(--practice-amber-text);
+}
+
+.practice-tool-empty-loops {
+  padding: 18px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-medium);
+  background: color-mix(in srgb, var(--bg-input) 50%, transparent);
+  color: var(--practice-text-dim);
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ── Quick Guitar Mix Presets & Track Accents (Stems Tab) ───────────────── */
+
+.practice-tool-stems-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.practice-tool-stems-presets[hidden] {
+  display: none;
+}
+
+.practice-tool-stems-presets-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--practice-text-dim);
+  margin-right: 2px;
+}
+
+.practice-tool-stems-section .practice-tool-stem-preset-btn.is-active {
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.practice-tool-stem-row[data-stem-id="guitar"] {
+  border-left: 3px solid var(--stem-accent-guitar, #f0ad4e);
+}
+
+.practice-tool-stem-row[data-stem-id="drums"] {
+  border-left: 3px solid var(--stem-accent-drums, #e06c75);
+}
+
+.practice-tool-stem-row[data-stem-id="bass"] {
+  border-left: 3px solid var(--stem-accent-bass, #4f8ef7);
+}
+
+.practice-tool-stem-row[data-stem-id="vocals"] {
+  border-left: 3px solid var(--stem-accent-vocals, #b87aff);
+}
+
+.practice-tool-stem-row[data-stem-id="piano"] {
+  border-left: 3px solid var(--stem-accent-piano, #3dc9b0);
+}
+
+.practice-tool-stem-row[data-stem-id="other"] {
+  border-left: 3px solid var(--stem-accent-other, #8a94a6);
+}
+
+@media (max-width: 640px) {
+  .practice-tool-stem-row {
+    grid-template-columns: 1fr;
+  }
+}

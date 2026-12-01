@@ -750,6 +750,40 @@ struct LooperState
 // practiceToolFileLoaded, practiceToolTransportState, practiceToolPlaybackEnded). Loops,
 // faders and projects are the UI's (uiclient/PracticeTool.h), as in the web UI.
 
+struct PracticeToolStemChannel
+{
+    std::string id;
+    std::string label;
+    double gain = 1.0;
+    bool muted = false;
+    bool solo = false;
+};
+
+struct PracticeToolStemsState
+{
+    bool engineAvailable = false;
+    bool modelDownloaded = false;
+    bool cachedAvailable = false;
+    std::string status = "idle"; // "idle" | "downloading" | "separating" | "ready" | "error"
+    double progress = 0.0;
+    std::string stage;
+    std::string error;
+    std::vector<PracticeToolStemChannel> stems;
+};
+
+struct PracticeToolSmartMetronomeState
+{
+    bool enabled = false;
+    bool valid = false;
+    double bpm = 120.0;
+    double effectiveBpm = 120.0;
+    int timeSigNum = 4;
+    int timeSigDen = 4;
+    double offsetSec = 0.0;
+    double confidence = 0.0;
+    bool fromDrums = false;
+};
+
 struct PracticeToolTrack
 {
     std::string filePath; // a real path, or a bare file name for one loaded from bytes
@@ -761,6 +795,8 @@ struct PracticeToolTrack
     double positionSec = 0.0;
     double positionAt = 0.0; // when positionSec was reported (LooperClockNow)
     int endings = 0;         // counts practiceToolPlaybackEnded
+    PracticeToolStemsState stems;
+    PracticeToolSmartMetronomeState smartMetronome;
 };
 
 struct Environment
