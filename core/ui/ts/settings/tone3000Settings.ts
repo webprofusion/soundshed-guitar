@@ -51,11 +51,11 @@ export function refreshTone3000AccountStatus(overrideMessage?: string): void {
       tone3000AccountStatus.textContent = "Complete sign-in in your browser to connect your Tone3000 account.";
     } else if (signedIn) {
       tone3000AccountStatus.textContent = username
-        ? `Signed in as @${username}. Favourites enabled; public search uses the Soundshed API.`
-        : "Signed in to Tone3000. Favourites enabled; public search uses the Soundshed API.";
+        ? `Signed in as @${username}. Favourites enabled.`
+        : "Signed in to Tone3000. Favourites enabled";
     } else {
       tone3000AccountStatus.textContent =
-        "Not signed in. Public search uses the Soundshed API; sign in with Tone3000 to view your Favourites.";
+        "Not signed in. Sign in with Tone3000 to view your Favourites.";
     }
   }
 }

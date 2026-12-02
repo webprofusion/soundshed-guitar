@@ -381,8 +381,8 @@ Ptr Shell::BuildSettingsPage()
                 signOut->MinWidth(110).TextSize(metrics::kSmallText);
                 row("Account", Row({Middle(FixedHeight(32, signOut)), Stretch()}));
                 describe(username.empty()
-                             ? "Signed in to Tone3000. Favourites enabled; public search uses the Soundshed API."
-                             : "Signed in as @" + username + ". Favourites enabled; public search uses the Soundshed API.");
+                             ? "Signed in to Tone3000. Favourites enabled."
+                             : "Signed in as @" + username + ". Favourites enabled.");
             }
             else if (pending)
             {
@@ -410,7 +410,7 @@ Ptr Shell::BuildSettingsPage()
                 row("Account", Row({Middle(FixedHeight(32, signIn)), Stretch()}));
                 describe(!tones.Tone3000OAuthError().empty()
                              ? tones.Tone3000OAuthError()
-                             : "Not signed in. Public search uses the Soundshed API; sign in with Tone3000 to view your Favourites.");
+                             : "Not signed in. sign in with Tone3000 to view your Favourites.");
             }
 
             auto check = std::make_shared<Button>(
