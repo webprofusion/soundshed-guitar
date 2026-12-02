@@ -47,7 +47,7 @@ For minimal context with high coverage, load these files:
 
 ## Building
 
-See [BUILD.md](BUILD.md) for prerequisites and platform build guides (Windows, macOS, Linux, iOS, and Android), as well as tests, optional formats (AAX), branding, and debug tools.
+See [BUILD.md](BUILD.md) for prerequisites and platform build guides (Windows, macOS, Linux, iOS, and Android), as well as [comprehensive tests](TESTING.md), optional formats (AAX), branding, and debug tools.
 
 ## Third-party Libraries and Components
 
