@@ -9,74 +9,25 @@
 #include <array>
 #include <cctype>
 #include <chrono>
-#include <cstring>
 #include <random>
-#include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include <windows.h>
 #include <bcrypt.h>
-#else
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#ifdef __APPLE__
+#elif defined(__APPLE__)
 #include <stdlib.h>
 #else
 #include <fstream>
-#endif
 #endif
 
 namespace guitarfx::net
 {
 namespace
 {
-#ifdef _WIN32
-using SocketHandle = SOCKET;
-constexpr SocketHandle kInvalidSocket = INVALID_SOCKET;
-
-void CloseSocket(SocketHandle sock)
-{
-    if (sock != kInvalidSocket)
-    {
-        closesocket(sock);
-    }
-}
-
-bool EnsureWinsock()
-{
-    static const bool ok = [] {
-        WSADATA wsa{};
-        return WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
-    }();
-    return ok;
-}
-#else
-using SocketHandle = int;
-constexpr SocketHandle kInvalidSocket = -1;
-
-void CloseSocket(SocketHandle sock)
-{
-    if (sock != kInvalidSocket)
-    {
-        ::close(sock);
-    }
-}
-
-bool EnsureWinsock()
-{
-    return true;
-}
-#endif
-
 std::int64_t CurrentEpochMs()
 {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -114,13 +65,13 @@ void FillSecureRandom(std::span<std::uint8_t> out)
     }
 }
 
-std::string TrimTrailingSlash(std::string_view origin)
+std::string TrimTrailingSlash(std::string_view origin, std::string_view fallback = kTone3000DefaultOrigin)
 {
     while (!origin.empty() && origin.back() == '/')
     {
         origin.remove_suffix(1);
     }
-    return origin.empty() ? std::string(kTone3000DefaultOrigin) : std::string(origin);
+    return origin.empty() ? std::string(fallback) : std::string(origin);
 }
 
 int HexValue(char ch)
@@ -131,76 +82,25 @@ int HexValue(char ch)
     return -1;
 }
 
-std::string MakeCallbackHtml(const Tone3000OAuthCallback& cb)
+std::string ExtractApiErrorMessage(const std::string& body, const std::string& fallback)
 {
-    std::string title;
-    std::string heading;
-    std::string message;
-
-    if (!cb.error.empty())
+    const auto payload = nlohmann::json::parse(body, nullptr, false);
+    if (payload.is_object())
     {
-        title = "Sign-in failed — Soundshed Guitar";
-        heading = "Tone3000 sign-in failed";
-        message = cb.errorDescription.empty() ? cb.error : cb.errorDescription;
-    }
-    else if (cb.canceled && cb.code.empty())
-    {
-        title = "Sign-in canceled — Soundshed Guitar";
-        heading = "Tone3000 sign-in canceled";
-        message = "You can close this tab and return to Soundshed Guitar.";
-    }
-    else
-    {
-        title = "Signed in — Soundshed Guitar";
-        heading = "Signed in to Tone3000";
-        message = "You can close this tab and return to Soundshed Guitar.";
-    }
-
-    // Minimal HTML escaping for dynamic error strings.
-    std::string escapedMessage;
-    escapedMessage.reserve(message.size());
-    for (const char ch : message)
-    {
-        switch (ch)
+        if (payload.contains("error") && payload["error"].is_object())
         {
-        case '&': escapedMessage += "&amp;"; break;
-        case '<': escapedMessage += "&lt;"; break;
-        case '>': escapedMessage += "&gt;"; break;
-        case '"': escapedMessage += "&quot;"; break;
-        default: escapedMessage.push_back(ch); break;
+            const auto& errObj = payload["error"];
+            if (errObj.contains("message") && errObj["message"].is_string() && !errObj["message"].get<std::string>().empty())
+            {
+                return errObj["message"].get<std::string>();
+            }
+        }
+        if (payload.contains("error") && payload["error"].is_string() && !payload["error"].get<std::string>().empty())
+        {
+            return payload["error"].get<std::string>();
         }
     }
-
-    return "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title +
-           "</title><style>"
-           "body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
-           "background:#121418;color:#e8ecf2;font-family:system-ui,-apple-system,Segoe UI,sans-serif;}"
-           ".card{max-width:420px;padding:28px 32px;border-radius:12px;background:#1c2028;"
-           "border:1px solid #2c3340;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.35);}"
-           "h1{margin:0 0 10px;font-size:20px;font-weight:600;}"
-           "p{margin:0;color:#aab4c4;font-size:14px;line-height:1.5;}"
-           "</style></head><body><div class=\"card\"><h1>" +
-           heading + "</h1><p>" + escapedMessage + "</p></div></body></html>";
-}
-
-void SendHttpResponse(SocketHandle client, const char* statusLine, const char* contentType, const std::string& body)
-{
-    const std::string response = std::string("HTTP/1.1 ") + statusLine +
-                                 "\r\nContent-Type: " + contentType +
-                                 "\r\nContent-Length: " + std::to_string(body.size()) +
-                                 "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + body;
-
-    std::size_t sent = 0;
-    while (sent < response.size())
-    {
-        const auto chunk = static_cast<int>(response.size() - sent);
-        const auto n = ::send(client, response.data() + sent, chunk, 0);
-        if (n <= 0)
-        {
-            break;
-        }
-        sent += static_cast<std::size_t>(n);
-    }
+    return fallback;
 }
 } // namespace
 
@@ -509,229 +409,166 @@ std::string FetchTone3000Username(HttpTransport& transport, CancelToken& cancel,
     return {};
 }
 
-// ── Loopback server ──────────────────────────────────────────────────────────
+// ── Soundshed API OAuth relay ────────────────────────────────────────────────
 
-struct Tone3000LoopbackServer::Impl
+Tone3000OAuthRelaySession ParseTone3000RelayStartResponse(int status, const std::string& body,
+                                                          const std::string& transportError)
 {
-    SocketHandle listenSock = kInvalidSocket;
-    std::uint16_t port = 0;
-    std::atomic<bool> running{false};
-    std::atomic<bool> stopRequested{false};
-    std::thread worker;
-};
+    Tone3000OAuthRelaySession result;
+    result.status = status;
 
-Tone3000LoopbackServer::Tone3000LoopbackServer() : mImpl(std::make_unique<Impl>()) {}
+    if (!transportError.empty())
+    {
+        result.error = transportError;
+        return result;
+    }
 
-Tone3000LoopbackServer::~Tone3000LoopbackServer()
-{
-    Stop();
+    if (status < 200 || status >= 300)
+    {
+        result.error =
+            ExtractApiErrorMessage(body, "Could not start Tone3000 sign-in (HTTP " + std::to_string(status) + ").");
+        return result;
+    }
+
+    const auto payload = nlohmann::json::parse(body, nullptr, false);
+    if (!payload.is_object())
+    {
+        result.error = "Invalid JSON response from Soundshed sign-in relay.";
+        return result;
+    }
+
+    const nlohmann::json& data =
+        (payload.contains("data") && payload["data"].is_object()) ? payload["data"] : payload;
+
+    if (data.contains("state") && data["state"].is_string())
+    {
+        result.state = data["state"].get<std::string>();
+    }
+    if (data.contains("pollToken") && data["pollToken"].is_string())
+    {
+        result.pollToken = data["pollToken"].get<std::string>();
+    }
+    if (data.contains("redirectUri") && data["redirectUri"].is_string())
+    {
+        result.redirectUri = data["redirectUri"].get<std::string>();
+    }
+    if (data.contains("pollIntervalMs") && data["pollIntervalMs"].is_number_integer())
+    {
+        result.pollIntervalMs = std::clamp(data["pollIntervalMs"].get<int>(), 10, 10000);
+    }
+
+    if (result.state.empty() || result.pollToken.empty() || result.redirectUri.empty())
+    {
+        result.error = "Soundshed sign-in relay returned an incomplete session.";
+        return result;
+    }
+
+    result.ok = true;
+    return result;
 }
 
-bool Tone3000LoopbackServer::IsRunning() const noexcept
+Tone3000OAuthPollResult ParseTone3000RelayPollResponse(int status, const std::string& body,
+                                                       const std::string& transportError)
 {
-    return mImpl && mImpl->running.load();
-}
+    Tone3000OAuthPollResult result;
+    result.httpStatus = status;
 
-std::uint16_t Tone3000LoopbackServer::Port() const noexcept
-{
-    return mImpl ? mImpl->port : 0;
-}
-
-std::string Tone3000LoopbackServer::RedirectUri() const
-{
-    const auto port = Port();
-    if (port == 0)
+    if (!transportError.empty())
     {
-        return {};
-    }
-    return "http://127.0.0.1:" + std::to_string(port) + "/callback";
-}
-
-bool Tone3000LoopbackServer::Start(std::function<void(const Tone3000OAuthCallback&)> onCallback, int timeoutSeconds)
-{
-    Stop();
-
-    if (!EnsureWinsock())
-    {
-        return false;
+        result.status = Tone3000OAuthPollResult::Status::Error;
+        result.error = transportError;
+        return result;
     }
 
-    SocketHandle sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (sock == kInvalidSocket)
+    if (status == 404 || status == 410)
     {
-        return false;
+        result.status = Tone3000OAuthPollResult::Status::Expired;
+        result.error = ExtractApiErrorMessage(body, "Tone3000 sign-in session expired.");
+        return result;
     }
 
-    int opt = 1;
-#ifdef _WIN32
-    ::setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&opt), sizeof(opt));
-#else
-    ::setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-#endif
-
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = 0; // ephemeral OS-assigned port
-
-    if (::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::listen(sock, 4) != 0)
+    if (status < 200 || status >= 300)
     {
-        CloseSocket(sock);
-        return false;
+        result.status = Tone3000OAuthPollResult::Status::Error;
+        result.error =
+            ExtractApiErrorMessage(body, "Tone3000 sign-in poll failed (HTTP " + std::to_string(status) + ").");
+        return result;
     }
 
-    sockaddr_in bound{};
-#ifdef _WIN32
-    int boundLen = sizeof(bound);
-#else
-    socklen_t boundLen = sizeof(bound);
-#endif
-    if (::getsockname(sock, reinterpret_cast<sockaddr*>(&bound), &boundLen) != 0)
+    const auto payload = nlohmann::json::parse(body, nullptr, false);
+    if (!payload.is_object())
     {
-        CloseSocket(sock);
-        return false;
+        result.status = Tone3000OAuthPollResult::Status::Error;
+        result.error = "Invalid JSON response from Soundshed sign-in relay.";
+        return result;
     }
 
-    mImpl->listenSock = sock;
-    mImpl->port = ntohs(bound.sin_port);
-    mImpl->stopRequested.store(false);
-    mImpl->running.store(true);
+    const nlohmann::json& data =
+        (payload.contains("data") && payload["data"].is_object()) ? payload["data"] : payload;
+    const std::string stateStr =
+        (data.contains("status") && data["status"].is_string()) ? data["status"].get<std::string>() : std::string{};
 
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(std::max(1, timeoutSeconds));
+    if (stateStr == "pending")
+    {
+        result.status = Tone3000OAuthPollResult::Status::Pending;
+        return result;
+    }
 
-    mImpl->worker = std::thread([impl = mImpl.get(), onCallback = std::move(onCallback), deadline]() mutable {
-        bool delivered = false;
-
-        while (!impl->stopRequested.load())
+    if (stateStr == "ready")
+    {
+        result.status = Tone3000OAuthPollResult::Status::Ready;
+        if (data.contains("state") && data["state"].is_string())
         {
-            if (std::chrono::steady_clock::now() >= deadline)
-            {
-                if (!delivered && onCallback)
-                {
-                    Tone3000OAuthCallback timedOut;
-                    timedOut.timedOut = true;
-                    timedOut.error = "Sign-in timed out";
-                    delivered = true;
-                    onCallback(timedOut);
-                }
-                break;
-            }
-
-            fd_set readSet;
-            FD_ZERO(&readSet);
-            FD_SET(impl->listenSock, &readSet);
-
-            timeval tv{};
-            tv.tv_sec = 0;
-            tv.tv_usec = 150000; // 150 ms poll interval for responsive Stop()
-
-#ifdef _WIN32
-            const int ready = ::select(0, &readSet, nullptr, nullptr, &tv);
-#else
-            const int ready = ::select(impl->listenSock + 1, &readSet, nullptr, nullptr, &tv);
-#endif
-            if (ready <= 0)
-            {
-                continue;
-            }
-
-            SocketHandle client = ::accept(impl->listenSock, nullptr, nullptr);
-            if (client == kInvalidSocket)
-            {
-                if (impl->stopRequested.load())
-                {
-                    break;
-                }
-                continue;
-            }
-
-            // Set a short receive timeout so a stalled connection never hangs the loop.
-#ifdef _WIN32
-            DWORD recvTimeoutMs = 2000;
-            ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&recvTimeoutMs),
-                         sizeof(recvTimeoutMs));
-#else
-            timeval recvTv{};
-            recvTv.tv_sec = 2;
-            ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &recvTv, sizeof(recvTv));
-#endif
-
-            std::string reqBuf;
-            char chunk[2048];
-            while (reqBuf.size() < 8192)
-            {
-                const auto n = ::recv(client, chunk, sizeof(chunk), 0);
-                if (n <= 0)
-                {
-                    break;
-                }
-                reqBuf.append(chunk, static_cast<std::size_t>(n));
-                if (reqBuf.find("\r\n\r\n") != std::string::npos || reqBuf.find('\n') != std::string::npos)
-                {
-                    break;
-                }
-            }
-
-            // Parse request line: "GET /callback?... HTTP/1.1"
-            const auto lineEnd = reqBuf.find('\n');
-            std::string_view firstLine =
-                (lineEnd != std::string::npos) ? std::string_view(reqBuf).substr(0, lineEnd) : std::string_view(reqBuf);
-            if (!firstLine.empty() && firstLine.back() == '\r')
-            {
-                firstLine.remove_suffix(1);
-            }
-
-            const auto sp1 = firstLine.find(' ');
-            const auto sp2 = (sp1 != std::string_view::npos) ? firstLine.find(' ', sp1 + 1) : std::string_view::npos;
-            const std::string_view target =
-                (sp1 != std::string_view::npos && sp2 != std::string_view::npos && sp2 > sp1 + 1)
-                    ? firstLine.substr(sp1 + 1, sp2 - sp1 - 1)
-                    : std::string_view{};
-
-            const bool isCallback = target == "/callback" || target.rfind("/callback?", 0) == 0;
-            if (!isCallback)
-            {
-                SendHttpResponse(client, "404 Not Found", "text/plain; charset=utf-8", "Not found");
-                CloseSocket(client);
-                continue;
-            }
-
-            const auto cb = ParseTone3000OAuthCallback(target);
-            SendHttpResponse(client, "200 OK", "text/html; charset=utf-8", MakeCallbackHtml(cb));
-            CloseSocket(client);
-
-            delivered = true;
-            if (onCallback && !impl->stopRequested.load())
-            {
-                onCallback(cb);
-            }
-            break;
+            result.callback.state = data["state"].get<std::string>();
         }
+        if (data.contains("code") && data["code"].is_string())
+        {
+            result.callback.code = data["code"].get<std::string>();
+        }
+        if (data.contains("error") && data["error"].is_string())
+        {
+            result.callback.error = data["error"].get<std::string>();
+        }
+        if (data.contains("errorDescription") && data["errorDescription"].is_string())
+        {
+            result.callback.errorDescription = data["errorDescription"].get<std::string>();
+        }
+        if (data.contains("canceled") && data["canceled"].is_boolean())
+        {
+            result.callback.canceled = data["canceled"].get<bool>();
+        }
+        return result;
+    }
 
-        CloseSocket(impl->listenSock);
-        impl->listenSock = kInvalidSocket;
-        impl->port = 0;
-        impl->running.store(false);
-    });
-
-    return true;
+    result.status = Tone3000OAuthPollResult::Status::Error;
+    result.error = "Unexpected status from Soundshed sign-in relay.";
+    return result;
 }
 
-void Tone3000LoopbackServer::Stop()
+Tone3000OAuthRelaySession StartTone3000OAuthRelaySession(HttpTransport& transport, CancelToken& cancel,
+                                                         std::string_view relayBase)
 {
-    if (!mImpl)
-    {
-        return;
-    }
+    HttpRequest req;
+    req.method = "POST";
+    req.url = TrimTrailingSlash(relayBase, kSoundshedTone3000OAuthRelayBase) + "/start";
+    req.headers = {{"Accept", "application/json"}};
+    req.timeoutMs = 15000;
 
-    mImpl->stopRequested.store(true);
-    if (mImpl->worker.joinable())
-    {
-        mImpl->worker.join();
-    }
-    CloseSocket(mImpl->listenSock);
-    mImpl->listenSock = kInvalidSocket;
-    mImpl->port = 0;
-    mImpl->running.store(false);
+    const auto resp = transport.Perform(req, cancel);
+    return ParseTone3000RelayStartResponse(resp.status, resp.body, resp.error);
+}
+
+Tone3000OAuthPollResult PollTone3000OAuthRelaySession(HttpTransport& transport, CancelToken& cancel,
+                                                      std::string_view relayBase, std::string_view state,
+                                                      std::string_view pollToken)
+{
+    HttpRequest req;
+    req.method = "GET";
+    req.url = TrimTrailingSlash(relayBase, kSoundshedTone3000OAuthRelayBase) + "/poll?state=" + UrlEncode(state);
+    req.headers = {{"Authorization", "Bearer " + std::string(pollToken)}, {"Accept", "application/json"}};
+    req.timeoutMs = 15000;
+
+    const auto resp = transport.Perform(req, cancel);
+    return ParseTone3000RelayPollResponse(resp.status, resp.body, resp.error);
 }
 } // namespace guitarfx::net

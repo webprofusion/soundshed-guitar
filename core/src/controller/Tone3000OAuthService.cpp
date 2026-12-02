@@ -4,12 +4,16 @@
 #include "MessageHandlerRegistry.h"
 #include "controller/internal/SettingsKeys.h"
 
+#include <chrono>
 #include <utility>
 
 namespace guitarfx
 {
 namespace
 {
+constexpr int kSignInTimeoutSeconds = 300;
+constexpr int kMaxConsecutivePollErrors = 5;
+
 std::string ReadStringSetting(const Tone3000OAuthService::Callbacks& cb, const char* key)
 {
     if (!cb.readSetting)
@@ -35,8 +39,7 @@ std::string ReadStringSetting(const Tone3000OAuthService::Callbacks& cb, const c
 } // namespace
 
 Tone3000OAuthService::Tone3000OAuthService(Callbacks callbacks, std::shared_ptr<net::HttpTransport> transport)
-    : mCallbacks(std::move(callbacks)), mTransport(std::move(transport)),
-      mLoopback(std::make_unique<net::Tone3000LoopbackServer>())
+    : mCallbacks(std::move(callbacks)), mTransport(std::move(transport))
 {
 }
 
@@ -45,16 +48,30 @@ Tone3000OAuthService::~Tone3000OAuthService()
     Shutdown();
 }
 
+void Tone3000OAuthService::StopActiveSignIn()
+{
+    {
+        std::lock_guard<std::mutex> lock(mSignInMutex);
+        mSignInStop = true;
+        if (mSignInCancel)
+        {
+            mSignInCancel->Cancel();
+        }
+    }
+    mSignInCv.notify_all();
+    if (mSignInThread.joinable())
+    {
+        mSignInThread.join();
+    }
+}
+
 void Tone3000OAuthService::Shutdown()
 {
     if (mAlive)
     {
         mAlive->store(false);
     }
-    if (mLoopback)
-    {
-        mLoopback->Stop();
-    }
+    StopActiveSignIn();
     mWorkers.reset();
     mRefreshInFlight = false;
     mPendingRefreshIds.clear();
@@ -66,7 +83,10 @@ void Tone3000OAuthService::RegisterMessageHandlers(MessageHandlerRegistry& regis
         const auto origin = msg.contains("apiOrigin") && msg["apiOrigin"].is_string()
                                 ? msg["apiOrigin"].get<std::string>()
                                 : std::string{};
-        StartSignIn(origin);
+        const auto relayBase = msg.contains("relayBase") && msg["relayBase"].is_string()
+                                   ? msg["relayBase"].get<std::string>()
+                                   : std::string{};
+        StartSignIn(origin, relayBase);
     });
     registry.Register("cancelTone3000OAuth", [this](const nlohmann::json&) { CancelSignIn(); });
     registry.Register("disconnectTone3000OAuth", [this](const nlohmann::json&) { Disconnect(); });
@@ -106,6 +126,15 @@ std::string Tone3000OAuthService::ResolveApiOrigin(const std::string& overrideOr
         return overrideOrigin;
     }
     return std::string(net::kTone3000DefaultOrigin);
+}
+
+std::string Tone3000OAuthService::ResolveRelayBase(const std::string& overrideBase) const
+{
+    if (!overrideBase.empty())
+    {
+        return overrideBase;
+    }
+    return std::string(net::kSoundshedTone3000OAuthRelayBase);
 }
 
 void Tone3000OAuthService::SendStatus(const std::string& status, const nlohmann::json& extra)
@@ -162,7 +191,7 @@ void Tone3000OAuthService::SendRefreshResult(const std::vector<std::string>& req
     }
 }
 
-void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride)
+void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride, const std::string& relayBaseOverride)
 {
     const std::string clientId = ResolveClientId();
     if (clientId.empty())
@@ -171,162 +200,204 @@ void Tone3000OAuthService::StartSignIn(const std::string& apiOriginOverride)
         return;
     }
 
+    StopActiveSignIn();
+
     const std::string apiOrigin = ResolveApiOrigin(apiOriginOverride);
-    const auto pkce = net::GenerateTone3000Pkce();
+    const std::string relayBase = ResolveRelayBase(relayBaseOverride);
     auto alive = mAlive;
+    auto cancel = std::make_shared<net::CancelToken>();
+    auto transport = mTransport ? mTransport : net::MakePlatformTransport();
 
-    // Bind first so we have the OS-assigned loopback port for redirect_uri.
-    const bool started = mLoopback->Start(
-        [this, alive, expectedState = pkce.state, codeVerifier = pkce.codeVerifier, clientId,
-         apiOrigin](const net::Tone3000OAuthCallback& cb) {
-            if (!alive->load())
-            {
-                return;
-            }
-            const std::string redirectUri = mLoopback ? mLoopback->RedirectUri() : std::string{};
-            HandleLoopbackCallback(cb, expectedState, codeVerifier, redirectUri, clientId, apiOrigin);
-        },
-        300);
-
-    if (!started)
     {
-        SendStatus("error", {{"error", "Could not open local sign-in listener on 127.0.0.1."}});
-        return;
+        std::lock_guard<std::mutex> lock(mSignInMutex);
+        mSignInStop = false;
+        mSignInCancel = cancel;
     }
 
-    const std::string redirectUri = mLoopback->RedirectUri();
-    const std::string authorizeUrl = net::BuildTone3000AuthorizeUrl(apiOrigin, clientId, redirectUri, pkce);
-
-    if (mCallbacks.log)
-    {
-        mCallbacks.log("Tone3000 OAuth sign-in started (loopback port " + std::to_string(mLoopback->Port()) + ")");
-    }
-
-    SendStatus("pending", {{"authorizeUrl", authorizeUrl}});
-}
-
-void Tone3000OAuthService::HandleLoopbackCallback(const net::Tone3000OAuthCallback& cb, std::string expectedState,
-                                                  std::string codeVerifier, std::string redirectUri,
-                                                  std::string clientId, std::string apiOrigin)
-{
-    auto alive = mAlive;
-    auto post = mCallbacks.postToMainThread;
-    if (!post)
-    {
-        return;
-    }
-
-    if (cb.timedOut)
-    {
-        post([this, alive]() {
-            if (!alive->load()) return;
-            SendStatus("error", {{"error", "Tone3000 sign-in timed out."}});
-        });
-        return;
-    }
-
-    if (!cb.error.empty())
-    {
-        const std::string msg = cb.errorDescription.empty() ? cb.error : cb.errorDescription;
-        post([this, alive, msg]() {
-            if (!alive->load()) return;
-            SendStatus("error", {{"error", msg}});
-        });
-        return;
-    }
-
-    if (cb.canceled && cb.code.empty())
-    {
-        post([this, alive]() {
-            if (!alive->load()) return;
-            SendStatus("canceled");
-        });
-        return;
-    }
-
-    if (cb.state != expectedState || cb.code.empty())
-    {
-        post([this, alive]() {
-            if (!alive->load()) return;
-            SendStatus("error", {{"error", "Tone3000 sign-in response failed state verification."}});
-        });
-        return;
-    }
-
-    post([this, alive, code = cb.code, codeVerifier = std::move(codeVerifier), redirectUri = std::move(redirectUri),
-          clientId = std::move(clientId), apiOrigin = std::move(apiOrigin)]() mutable {
-        if (!alive->load())
-        {
-            return;
-        }
-        EnsureWorkers();
-        mWorkers->Run([this, alive, code = std::move(code), codeVerifier = std::move(codeVerifier),
-                       redirectUri = std::move(redirectUri), clientId = std::move(clientId),
-                       apiOrigin = std::move(apiOrigin)]() {
-            if (!alive->load())
-            {
-                return;
-            }
-            net::CancelToken cancel;
-            auto transport = mTransport ? mTransport : net::MakePlatformTransport();
-            const auto exchanged =
-                net::ExchangeTone3000AuthCode(*transport, cancel, apiOrigin, clientId, code, codeVerifier, redirectUri);
-
-            std::string username;
-            if (exchanged.ok)
-            {
-                username = net::FetchTone3000Username(*transport, cancel, apiOrigin, exchanged.tokens.accessToken);
-            }
-
+    mSignInThread = std::thread([this, alive, cancel, transport, clientId, apiOrigin, relayBase]() {
+        const auto postStatus = [&](const std::string& status, nlohmann::json extra = nlohmann::json::object(),
+                                    std::string logLine = {}) {
             if (!alive->load() || !mCallbacks.postToMainThread)
             {
                 return;
             }
-
-            mCallbacks.postToMainThread([this, alive, exchanged, username = std::move(username)]() {
+            mCallbacks.postToMainThread([this, alive, status, extra = std::move(extra),
+                                         logLine = std::move(logLine)]() {
                 if (!alive->load())
                 {
                     return;
                 }
-                if (!exchanged.ok)
+                if (!logLine.empty() && mCallbacks.log)
                 {
-                    if (mCallbacks.log)
-                    {
-                        mCallbacks.log("Tone3000 OAuth token exchange failed: " + exchanged.error);
-                    }
-                    SendStatus("error", {{"error", exchanged.error}});
+                    mCallbacks.log(logLine);
+                }
+                SendStatus(status, extra);
+            });
+        };
+
+        const auto isStopped = [&]() {
+            if (!alive->load() || cancel->IsCancelled())
+            {
+                return true;
+            }
+            std::lock_guard<std::mutex> lock(mSignInMutex);
+            return mSignInStop;
+        };
+
+        const auto session = net::StartTone3000OAuthRelaySession(*transport, *cancel, relayBase);
+        if (isStopped())
+        {
+            return;
+        }
+        if (!session.ok)
+        {
+            postStatus("error", {{"error", session.error}}, "Tone3000 OAuth relay start failed: " + session.error);
+            return;
+        }
+
+        auto pkce = net::GenerateTone3000Pkce();
+        pkce.state = session.state;
+        const std::string authorizeUrl =
+            net::BuildTone3000AuthorizeUrl(apiOrigin, clientId, session.redirectUri, pkce);
+
+        postStatus("pending", {{"authorizeUrl", authorizeUrl}}, "Tone3000 OAuth sign-in started (Soundshed relay)");
+
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kSignInTimeoutSeconds);
+        const auto pollInterval = std::chrono::milliseconds(session.pollIntervalMs);
+        int consecutiveErrors = 0;
+        net::Tone3000OAuthCallback cb;
+        bool gotCallback = false;
+
+        while (!isStopped())
+        {
+            if (std::chrono::steady_clock::now() >= deadline)
+            {
+                postStatus("error", {{"error", "Tone3000 sign-in timed out."}});
+                return;
+            }
+
+            {
+                std::unique_lock<std::mutex> lock(mSignInMutex);
+                mSignInCv.wait_for(lock, pollInterval, [&]() { return mSignInStop || cancel->IsCancelled(); });
+            }
+            if (isStopped())
+            {
+                return;
+            }
+
+            const auto polled =
+                net::PollTone3000OAuthRelaySession(*transport, *cancel, relayBase, session.state, session.pollToken);
+            if (isStopped())
+            {
+                return;
+            }
+
+            if (polled.status == net::Tone3000OAuthPollResult::Status::Pending)
+            {
+                consecutiveErrors = 0;
+                continue;
+            }
+
+            if (polled.status == net::Tone3000OAuthPollResult::Status::Expired)
+            {
+                postStatus("error", {{"error", "Tone3000 sign-in timed out."}});
+                return;
+            }
+
+            if (polled.status == net::Tone3000OAuthPollResult::Status::Error)
+            {
+                if (++consecutiveErrors >= kMaxConsecutivePollErrors)
+                {
+                    postStatus("error", {{"error", polled.error}}, "Tone3000 OAuth poll failed: " + polled.error);
                     return;
                 }
+                continue;
+            }
 
-                if (mCallbacks.persistSession)
-                {
-                    mCallbacks.persistSession(exchanged.tokens, username);
-                }
+            cb = polled.callback;
+            gotCallback = true;
+            break;
+        }
+
+        if (!gotCallback || isStopped())
+        {
+            return;
+        }
+
+        if (!cb.error.empty())
+        {
+            const std::string msg = cb.errorDescription.empty() ? cb.error : cb.errorDescription;
+            postStatus("error", {{"error", msg}});
+            return;
+        }
+
+        if (cb.canceled && cb.code.empty())
+        {
+            postStatus("canceled");
+            return;
+        }
+
+        if (cb.state != pkce.state || cb.code.empty())
+        {
+            postStatus("error", {{"error", "Tone3000 sign-in response failed state verification."}});
+            return;
+        }
+
+        const auto exchanged = net::ExchangeTone3000AuthCode(*transport, *cancel, apiOrigin, clientId, cb.code,
+                                                             pkce.codeVerifier, session.redirectUri);
+        if (isStopped())
+        {
+            return;
+        }
+
+        std::string username;
+        if (exchanged.ok)
+        {
+            username = net::FetchTone3000Username(*transport, *cancel, apiOrigin, exchanged.tokens.accessToken);
+        }
+
+        if (isStopped() || !mCallbacks.postToMainThread)
+        {
+            return;
+        }
+
+        mCallbacks.postToMainThread([this, alive, exchanged, username = std::move(username)]() {
+            if (!alive->load())
+            {
+                return;
+            }
+            if (!exchanged.ok)
+            {
                 if (mCallbacks.log)
                 {
-                    mCallbacks.log("Tone3000 OAuth connected" + (username.empty() ? std::string{} : " (@" + username + ")"));
+                    mCallbacks.log("Tone3000 OAuth token exchange failed: " + exchanged.error);
                 }
-                SendStatus("connected", {{"username", username}});
-            });
+                SendStatus("error", {{"error", exchanged.error}});
+                return;
+            }
+
+            if (mCallbacks.persistSession)
+            {
+                mCallbacks.persistSession(exchanged.tokens, username);
+            }
+            if (mCallbacks.log)
+            {
+                mCallbacks.log("Tone3000 OAuth connected" + (username.empty() ? std::string{} : " (@" + username + ")"));
+            }
+            SendStatus("connected", {{"username", username}});
         });
     });
 }
 
 void Tone3000OAuthService::CancelSignIn()
 {
-    if (mLoopback)
-    {
-        mLoopback->Stop();
-    }
+    StopActiveSignIn();
     SendStatus("canceled");
 }
 
 void Tone3000OAuthService::Disconnect()
 {
-    if (mLoopback)
-    {
-        mLoopback->Stop();
-    }
+    StopActiveSignIn();
     if (mCallbacks.clearSession)
     {
         mCallbacks.clearSession();

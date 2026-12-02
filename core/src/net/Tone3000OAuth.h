@@ -1,24 +1,26 @@
 #pragma once
 
 /**
- * Tone3000OAuth.h — Tone3000 OAuth 2.0 + PKCE (S256) helpers and ephemeral loopback callback
- * listener, shared by both PluginController (Web UI) and SoundshedUiClient (Nano Q).
+ * Tone3000OAuth.h — Tone3000 OAuth 2.0 + PKCE (S256) helpers and Soundshed API callback relay
+ * client, shared by both PluginController (Web UI) and SoundshedUiClient (Nano Q).
  *
  * Tone3000 retired POST /api/v1/auth/session and moved user sign-in to OAuth 2.0 + PKCE:
  *   - GET  https://www.tone3000.com/api/v1/oauth/authorize
  *   - POST https://www.tone3000.com/api/v1/oauth/token  (authorization_code & refresh_token)
  *   - GET  https://www.tone3000.com/api/v1/users/me
  *
- * Loopback redirect URIs (http://127.0.0.1:<port>/callback) are accepted by Tone3000 without
- * registering redirect URIs on the publishable key (RFC 8252 §7.3).
+ * To avoid binding a local HTTP server inside plugins/apps (and to work cleanly on mobile and
+ * headless devices), the OAuth redirect lands on the Soundshed API relay:
+ *   - POST https://api-guitar.soundshed.com/v1/tone3000/oauth/start
+ *   - GET  https://api-guitar.soundshed.com/v1/tone3000/oauth/callback  (browser redirect target)
+ *   - GET  https://api-guitar.soundshed.com/v1/tone3000/oauth/poll      (one-time code pickup)
+ *
+ * PKCE code_verifier stays on the client, so the Soundshed API never handles Tone3000 tokens.
  */
 
 #include "net/Http.h"
 
-#include <atomic>
 #include <cstdint>
-#include <functional>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,6 +28,7 @@
 namespace guitarfx::net
 {
 inline constexpr const char* kTone3000DefaultOrigin = "https://www.tone3000.com";
+inline constexpr const char* kSoundshedTone3000OAuthRelayBase = "https://api-guitar.soundshed.com/v1/tone3000/oauth";
 
 struct Tone3000Pkce
 {
@@ -42,6 +45,33 @@ struct Tone3000OAuthCallback
     std::string errorDescription;
     bool canceled = false;
     bool timedOut = false;
+};
+
+struct Tone3000OAuthRelaySession
+{
+    bool ok = false;
+    int status = 0;
+    std::string state;
+    std::string pollToken;
+    std::string redirectUri;
+    int pollIntervalMs = 2000;
+    std::string error;
+};
+
+struct Tone3000OAuthPollResult
+{
+    enum class Status
+    {
+        Pending,
+        Ready,
+        Expired,
+        Error,
+    };
+
+    Status status = Status::Error;
+    int httpStatus = 0;
+    Tone3000OAuthCallback callback;
+    std::string error;
 };
 
 struct Tone3000OAuthTokens
@@ -82,6 +112,23 @@ struct Tone3000TokenResult
 /// Parses a callback URL or query string into its OAuth fields.
 [[nodiscard]] Tone3000OAuthCallback ParseTone3000OAuthCallback(std::string_view queryOrUrl);
 
+/// Parses a POST /v1/tone3000/oauth/start HTTP response into a relay session.
+[[nodiscard]] Tone3000OAuthRelaySession ParseTone3000RelayStartResponse(int status, const std::string& body,
+                                                                        const std::string& transportError);
+
+/// Parses a GET /v1/tone3000/oauth/poll HTTP response into a poll status/callback.
+[[nodiscard]] Tone3000OAuthPollResult ParseTone3000RelayPollResponse(int status, const std::string& body,
+                                                                     const std::string& transportError);
+
+/// Starts a short-lived Tone3000 OAuth callback relay session on the Soundshed API (blocking).
+[[nodiscard]] Tone3000OAuthRelaySession StartTone3000OAuthRelaySession(HttpTransport& transport, CancelToken& cancel,
+                                                                       std::string_view relayBase);
+
+/// Polls the Soundshed API once for a completed Tone3000 OAuth callback (blocking).
+[[nodiscard]] Tone3000OAuthPollResult PollTone3000OAuthRelaySession(HttpTransport& transport, CancelToken& cancel,
+                                                                    std::string_view relayBase, std::string_view state,
+                                                                    std::string_view pollToken);
+
 /// Builds the form-encoded POST body for grant_type=authorization_code.
 [[nodiscard]] std::string BuildTone3000TokenExchangeBody(std::string_view clientId, std::string_view code,
                                                          std::string_view codeVerifier,
@@ -109,30 +156,4 @@ struct Tone3000TokenResult
 /// Fetches the signed-in user's display username from GET /api/v1/users/me (empty on failure).
 [[nodiscard]] std::string FetchTone3000Username(HttpTransport& transport, CancelToken& cancel,
                                                 std::string_view apiOrigin, std::string_view accessToken);
-
-/// Ephemeral HTTP listener bound to 127.0.0.1:0 for receiving one OAuth redirect callback.
-class Tone3000LoopbackServer
-{
-  public:
-    Tone3000LoopbackServer();
-    ~Tone3000LoopbackServer();
-
-    Tone3000LoopbackServer(const Tone3000LoopbackServer&) = delete;
-    Tone3000LoopbackServer& operator=(const Tone3000LoopbackServer&) = delete;
-
-    /// Binds 127.0.0.1 on an OS-assigned port and starts a background accept thread.
-    /// `onCallback` fires at most once (on the accept thread) when `/callback` arrives or times out.
-    bool Start(std::function<void(const Tone3000OAuthCallback&)> onCallback, int timeoutSeconds = 300);
-
-    /// Stops waiting, closes the socket, and joins the accept thread. Safe to call repeatedly.
-    void Stop();
-
-    [[nodiscard]] bool IsRunning() const noexcept;
-    [[nodiscard]] std::uint16_t Port() const noexcept;
-    [[nodiscard]] std::string RedirectUri() const;
-
-  private:
-    struct Impl;
-    std::unique_ptr<Impl> mImpl;
-};
 } // namespace guitarfx::net

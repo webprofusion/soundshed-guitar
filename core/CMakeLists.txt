@@ -1166,7 +1166,7 @@ if(GUITARFX_CORE_ENABLE_STEM_SEPARATION AND DEFINED demucs_cpp_SOURCE_DIR AND EX
 endif()
 
 if(WIN32)
-    target_link_libraries(SoundshedGuitarCore PRIVATE winhttp ws2_32 bcrypt)
+    target_link_libraries(SoundshedGuitarCore PRIVATE winhttp bcrypt)
 elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
     target_link_libraries(SoundshedGuitarCore PRIVATE "-framework Foundation")
 elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

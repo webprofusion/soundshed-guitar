@@ -1,17 +1,5 @@
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
-
 #include "PluginController.h"
+#include "controller/Tone3000OAuthService.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/SettingsKeys.h"
 #include "net/Tone3000OAuth.h"
@@ -20,10 +8,10 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -40,50 +28,17 @@ void Check(bool cond, const char* expr, int line)
 
 #define CHECK(expr) Check((expr), #expr, __LINE__)
 
-std::string SendRawHttpGet(std::uint16_t port, const std::string& path)
+class MockHttpTransport final : public guitarfx::net::HttpTransport
 {
-#ifdef _WIN32
-    SOCKET sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (sock == INVALID_SOCKET) return {};
-#else
-    int sock = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (sock < 0) return {};
-#endif
+  public:
+    std::function<guitarfx::net::HttpResponse(const guitarfx::net::HttpRequest&)> handler;
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(port);
-
-    if (::connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0)
+    guitarfx::net::HttpResponse Perform(const guitarfx::net::HttpRequest& request,
+                                        guitarfx::net::CancelToken&) override
     {
-#ifdef _WIN32
-        closesocket(sock);
-#else
-        ::close(sock);
-#endif
-        return {};
+        return handler ? handler(request) : guitarfx::net::HttpResponse{};
     }
-
-    const std::string req = "GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
-    ::send(sock, req.data(), static_cast<int>(req.size()), 0);
-
-    std::string response;
-    char buf[1024];
-    for (;;)
-    {
-        const auto n = ::recv(sock, buf, sizeof(buf), 0);
-        if (n <= 0) break;
-        response.append(buf, static_cast<std::size_t>(n));
-    }
-
-#ifdef _WIN32
-    closesocket(sock);
-#else
-    ::close(sock);
-#endif
-    return response;
-}
+};
 
 void TestPkceRfc7636Vector()
 {
@@ -108,11 +63,13 @@ void TestAuthorizeUrlAndCallbackParsing()
     pkce.state = "state789";
 
     const auto url = guitarfx::net::BuildTone3000AuthorizeUrl(
-        "https://www.tone3000.com/", "t3k_pub_demo", "http://127.0.0.1:54321/callback", pkce);
+        "https://www.tone3000.com/", "t3k_pub_demo", "https://api-guitar.soundshed.com/v1/tone3000/oauth/callback",
+        pkce);
 
     CHECK(url.find("https://www.tone3000.com/api/v1/oauth/authorize?") == 0);
     CHECK(url.find("client_id=t3k_pub_demo") != std::string::npos);
-    CHECK(url.find("redirect_uri=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback") != std::string::npos);
+    CHECK(url.find("redirect_uri=https%3A%2F%2Fapi-guitar.soundshed.com%2Fv1%2Ftone3000%2Foauth%2Fcallback") !=
+          std::string::npos);
     CHECK(url.find("response_type=code") != std::string::npos);
     CHECK(url.find("code_challenge=challenge456") != std::string::npos);
     CHECK(url.find("code_challenge_method=S256") != std::string::npos);
@@ -161,46 +118,158 @@ void TestTokenResponseParsing()
     CHECK(netErr.error == "timeout");
 }
 
-void TestLoopbackServer()
+void TestRelayParsers()
 {
-    guitarfx::net::Tone3000LoopbackServer server;
+    const auto startOk = guitarfx::net::ParseTone3000RelayStartResponse(
+        200,
+        R"({"ok":true,"data":{"state":"st-1","pollToken":"pt-1","redirectUri":"https://api-guitar.soundshed.com/v1/tone3000/oauth/callback","pollIntervalMs":1500}})",
+        {});
+    CHECK(startOk.ok);
+    CHECK(startOk.state == "st-1");
+    CHECK(startOk.pollToken == "pt-1");
+    CHECK(startOk.redirectUri == "https://api-guitar.soundshed.com/v1/tone3000/oauth/callback");
+    CHECK(startOk.pollIntervalMs == 1500);
+
+    const auto startFail = guitarfx::net::ParseTone3000RelayStartResponse(
+        503, R"({"ok":false,"error":{"code":"UNAVAILABLE","message":"Relay down"}})", {});
+    CHECK(!startFail.ok);
+    CHECK(startFail.error == "Relay down");
+
+    const auto pending =
+        guitarfx::net::ParseTone3000RelayPollResponse(200, R"({"ok":true,"data":{"status":"pending"}})", {});
+    CHECK(pending.status == guitarfx::net::Tone3000OAuthPollResult::Status::Pending);
+
+    const auto ready = guitarfx::net::ParseTone3000RelayPollResponse(
+        200,
+        R"({"ok":true,"data":{"status":"ready","state":"st-1","code":"code-xyz","error":"","errorDescription":"","canceled":false}})",
+        {});
+    CHECK(ready.status == guitarfx::net::Tone3000OAuthPollResult::Status::Ready);
+    CHECK(ready.callback.state == "st-1");
+    CHECK(ready.callback.code == "code-xyz");
+    CHECK(!ready.callback.canceled);
+
+    const auto expired = guitarfx::net::ParseTone3000RelayPollResponse(
+        404, R"({"ok":false,"error":{"code":"SESSION_EXPIRED","message":"Expired"}})", {});
+    CHECK(expired.status == guitarfx::net::Tone3000OAuthPollResult::Status::Expired);
+}
+
+void TestRelaySignInServiceFlow()
+{
+    auto transport = std::make_shared<MockHttpTransport>();
+    std::atomic<int> pollCalls{0};
+    bool sawPollBearer = false;
+    bool sawTokenExchange = false;
+
+    transport->handler = [&](const guitarfx::net::HttpRequest& req) {
+        guitarfx::net::HttpResponse resp;
+        if (req.method == "POST" && req.url == "https://relay.test/v1/tone3000/oauth/start")
+        {
+            resp.status = 200;
+            resp.body =
+                R"({"ok":true,"data":{"state":"relay-state-1","pollToken":"relay-poll-secret","redirectUri":"https://relay.test/v1/tone3000/oauth/callback","pollIntervalMs":10}})";
+            return resp;
+        }
+        if (req.method == "GET" && req.url == "https://relay.test/v1/tone3000/oauth/poll?state=relay-state-1")
+        {
+            for (const auto& [k, v] : req.headers)
+            {
+                if (k == "Authorization" && v == "Bearer relay-poll-secret")
+                {
+                    sawPollBearer = true;
+                }
+            }
+            const int n = ++pollCalls;
+            resp.status = 200;
+            if (n == 1)
+            {
+                resp.body = R"({"ok":true,"data":{"status":"pending"}})";
+            }
+            else
+            {
+                resp.body =
+                    R"({"ok":true,"data":{"status":"ready","state":"relay-state-1","code":"auth-code-99","error":"","errorDescription":"","canceled":false}})";
+            }
+            return resp;
+        }
+        if (req.method == "POST" && req.url == "https://tone3000.test/api/v1/oauth/token")
+        {
+            sawTokenExchange = req.body.find("code=auth-code-99") != std::string::npos &&
+                               req.body.find("code_verifier=") != std::string::npos &&
+                               req.body.find("redirect_uri=https%3A%2F%2Frelay.test%2Fv1%2Ftone3000%2Foauth%2Fcallback") !=
+                                   std::string::npos;
+            resp.status = 200;
+            resp.body = R"({"access_token":"at-relay","refresh_token":"rt-relay","expires_in":3600})";
+            return resp;
+        }
+        if (req.method == "GET" && req.url == "https://tone3000.test/api/v1/users/me")
+        {
+            resp.status = 200;
+            resp.body = R"({"username":"chris"})";
+            return resp;
+        }
+        resp.status = 404;
+        return resp;
+    };
+
     std::mutex mutex;
     std::condition_variable cv;
-    bool gotCallback = false;
-    guitarfx::net::Tone3000OAuthCallback received;
+    std::vector<nlohmann::json> uiMessages;
+    guitarfx::net::Tone3000OAuthTokens persistedTokens;
+    std::string persistedUser;
+    bool connected = false;
 
-    CHECK(server.Start(
-        [&](const guitarfx::net::Tone3000OAuthCallback& cb) {
-            std::lock_guard<std::mutex> lock(mutex);
-            received = cb;
-            gotCallback = true;
+    guitarfx::Tone3000OAuthService::Callbacks callbacks;
+    callbacks.postToMainThread = [](std::function<void()> fn) {
+        if (fn) fn();
+    };
+    callbacks.sendToUI = [&](const std::string& raw) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto parsed = nlohmann::json::parse(raw, nullptr, false);
+        if (parsed.is_object())
+        {
+            if (parsed.value("status", "") == "connected")
+            {
+                connected = true;
+            }
+            uiMessages.push_back(std::move(parsed));
             cv.notify_all();
-        },
-        10));
+        }
+    };
+    callbacks.readSetting = [](const std::string& key) -> std::optional<nlohmann::json> {
+        if (key == guitarfx::controller_detail::kTone3000OAuthClientIdSettingKey)
+        {
+            return nlohmann::json("t3k_pub_test");
+        }
+        return std::nullopt;
+    };
+    callbacks.persistSession = [&](const guitarfx::net::Tone3000OAuthTokens& tokens, const std::string& username) {
+        std::lock_guard<std::mutex> lock(mutex);
+        persistedTokens = tokens;
+        persistedUser = username;
+    };
 
-    const std::uint16_t port = server.Port();
-    CHECK(port > 0);
-    CHECK(server.RedirectUri() == "http://127.0.0.1:" + std::to_string(port) + "/callback");
-
-    // Non-callback paths (e.g. favicon) return 404 and keep the listener alive.
-    const std::string favResp = SendRawHttpGet(port, "/favicon.ico");
-    CHECK(favResp.find("404 Not Found") != std::string::npos);
-
-    // Real callback returns 200 HTML and invokes the handler.
-    const std::string cbResp = SendRawHttpGet(port, "/callback?code=code-xyz&state=state-abc");
-    CHECK(cbResp.find("200 OK") != std::string::npos);
-    CHECK(cbResp.find("Signed in to Tone3000") != std::string::npos);
+    guitarfx::Tone3000OAuthService service(std::move(callbacks), transport);
+    service.StartSignIn("https://tone3000.test", "https://relay.test/v1/tone3000/oauth");
 
     {
         std::unique_lock<std::mutex> lock(mutex);
-        cv.wait_for(lock, std::chrono::seconds(3), [&] { return gotCallback; });
+        cv.wait_for(lock, std::chrono::seconds(5), [&] { return connected; });
     }
 
-    CHECK(gotCallback);
-    CHECK(received.code == "code-xyz");
-    CHECK(received.state == "state-abc");
-    server.Stop();
-    CHECK(!server.IsRunning());
+    service.Shutdown();
+
+    CHECK(connected);
+    CHECK(pollCalls.load() >= 2);
+    CHECK(sawPollBearer);
+    CHECK(sawTokenExchange);
+    CHECK(persistedTokens.accessToken == "at-relay");
+    CHECK(persistedTokens.refreshToken == "rt-relay");
+    CHECK(persistedUser == "chris");
+    CHECK(uiMessages.size() >= 2);
+    CHECK(uiMessages[0].value("status", "") == "pending");
+    CHECK(uiMessages[0].value("authorizeUrl", "").find("state=relay-state-1") != std::string::npos);
+    CHECK(uiMessages.back().value("status", "") == "connected");
+    CHECK(uiMessages.back().value("username", "") == "chris");
 }
 
 void TestAccountSettingsAndRoutingHelpers()
@@ -241,7 +310,8 @@ int main()
     TestPkceRfc7636Vector();
     TestAuthorizeUrlAndCallbackParsing();
     TestTokenResponseParsing();
-    TestLoopbackServer();
+    TestRelayParsers();
+    TestRelaySignInServiceFlow();
     TestAccountSettingsAndRoutingHelpers();
 
     if (gFailures == 0)
