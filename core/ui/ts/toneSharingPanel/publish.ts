@@ -274,7 +274,7 @@ export async function uploadAndPublishItem(): Promise<void> {
       setUploadStatus(`${outcome}${shareNote}`);
     }
 
-    await Promise.all([loadBrowse(), loadMine()]);
+    await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
     setUploadStatus(`Publish failed: ${(error as Error).message}`);
   } finally {

@@ -1181,6 +1181,8 @@ class Shell
                                            int resourceIndex, int delta);
     /// What each slot's browser keeps between opens, by slot (the web UI's persistedStateBySlot).
     std::map<std::string, std::shared_ptr<ResourceBrowserMemory>> mResourceBrowserMemory;
+    /// Cached Tone 3000 search/favourites pages for the Resource Browser (1-hour TTL).
+    guitarfx::uiclient::Tone3000ResultsCache mResourceBrowserT3Cache;
     /// A library row's menu: details, rename, recategorise, copy the path, delete.
     void OpenLibraryResourceMenu(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// A library row's details under it (libraryDetails.ts): its Tone3000 card, a way to its

@@ -20,6 +20,7 @@ export const TONE3000_RESULTS_MAX_AGE_MS = 60 * 60 * 1000;
 const MAX_ENTRIES = 40;
 
 const STORAGE_KEY = "guitarfx.tone3000Browser.lastResults.v1";
+const RESOURCE_BROWSER_STORAGE_KEY_PREFIX = "guitarfx.resourceBrowser.tone3000LastResults.v1.";
 
 export interface Tone3000ResultsRequest {
   mode: "search" | "favorites";
@@ -31,6 +32,10 @@ export interface Tone3000ResultsRequest {
   creator?: string;
   /** That creator's name as shown, for the "Tones by" chip when the view is restored. */
   creatorLabel?: string;
+  /** Resource Browser searches use a different page size (20) and optional architecture/resourceType. */
+  scope?: "resource-browser";
+  resourceType?: "nam" | "ir";
+  architecture?: string;
 }
 
 export interface Tone3000CachedResults {
@@ -45,6 +50,19 @@ export interface Tone3000CachedResults {
 const entries = new Map<string, Tone3000CachedResults>();
 
 export function tone3000ResultsKey(request: Tone3000ResultsRequest): string {
+  if (request.scope === "resource-browser") {
+    return request.mode === "favorites"
+      ? JSON.stringify(["rb:favorites", request.page])
+      : JSON.stringify([
+        "rb:search",
+        request.resourceType ?? "nam",
+        request.categoryId,
+        request.query.trim().toLowerCase(),
+        request.sort,
+        request.architecture ?? "",
+        request.page,
+      ]);
+  }
   // Favourites ignore the category, the search and the sort.
   return request.mode === "favorites"
     ? JSON.stringify(["favorites", request.page])
@@ -146,11 +164,55 @@ export function loadLastTone3000Results(now = Date.now()): Tone3000CachedResults
   return results;
 }
 
+/** Records the Resource Browser's last results for a resource type ("nam" or "ir") to reopen on. */
+export function rememberLastResourceBrowserTone3000Results(
+  resourceType: "nam" | "ir",
+  entry: Tone3000CachedResults,
+): void {
+  try {
+    storage()?.setItem(RESOURCE_BROWSER_STORAGE_KEY_PREFIX + resourceType, JSON.stringify(entry));
+  } catch {
+    // Full or unavailable.
+  }
+}
+
+/** Loads the Resource Browser's last results for a resource type if still within the hour. */
+export function loadLastResourceBrowserTone3000Results(
+  resourceType: "nam" | "ir",
+  now = Date.now(),
+): Tone3000CachedResults | null {
+  let parsed: unknown;
+  try {
+    const raw = storage()?.getItem(RESOURCE_BROWSER_STORAGE_KEY_PREFIX + resourceType);
+    if (!raw) {
+      return null;
+    }
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+
+  const entry = parsed as Partial<Tone3000CachedResults> | null;
+  if (!entry || !isRequest(entry.request) || !Array.isArray(entry.tones)
+    || typeof entry.fetchedAt !== "number" || typeof entry.page !== "number" || typeof entry.totalPages !== "number") {
+    return null;
+  }
+  const results = entry as Tone3000CachedResults;
+  if (!isTone3000ResultsFresh(results, now)) {
+    return null;
+  }
+  storeTone3000Results(results);
+  return results;
+}
+
 /** Forgets everything, e.g. when the Tone3000 account changes. */
 export function clearTone3000ResultsCache(): void {
   entries.clear();
   try {
-    storage()?.removeItem(STORAGE_KEY);
+    const store = storage();
+    store?.removeItem(STORAGE_KEY);
+    store?.removeItem(RESOURCE_BROWSER_STORAGE_KEY_PREFIX + "nam");
+    store?.removeItem(RESOURCE_BROWSER_STORAGE_KEY_PREFIX + "ir");
   } catch {
     // Nothing to forget.
   }

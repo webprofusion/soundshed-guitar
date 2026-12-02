@@ -219,7 +219,7 @@ export async function verifyCode(): Promise<void> {
     updateAuthButtonVisibility();
     setText("tone-sharing-auth-status", `Signed in as ${data.user.email}`);
     closeSignInModal();
-    await Promise.all([loadBrowse(), loadMine()]);
+    await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
     setText("tone-sharing-auth-status", `Sign-in failed: ${(error as Error).message}`);
   }
@@ -239,7 +239,7 @@ export async function signOut(): Promise<void> {
   updateAuthButtonVisibility();
   setText("tone-sharing-auth-status", "Signed out");
   closeSignInModal();
-  await loadBrowse();
+  await loadBrowse({ force: true });
 }
 
 export async function uploadProfileAvatar(file: File): Promise<string> {

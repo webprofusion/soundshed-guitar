@@ -1445,27 +1445,6 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         b->t3Page = std::max(1, page);
         b->t3Open.clear();
         b->t3Tones.clear();
-        const auto done = [b, sequence](const t3::Page<t3::Tone>& result, const std::string& error) {
-            if (sequence != b->t3Sequence)
-            {
-                return;
-            }
-
-            b->t3Loading = false;
-            b->t3Error = error;
-            b->t3Tones = result.items;
-            b->t3Pages = result.totalPages;
-
-            if (b->fillList)
-            {
-                b->fillList();
-            }
-
-            if (b->fillFooter)
-            {
-                b->fillFooter();
-            }
-        };
 
         // Without a way in, the list says so (its message) and nothing is asked.
         if ((b->t3Favourites && !canListFavourites()) || mSession.Tones().Tone3000NeedsKey())
@@ -1482,6 +1461,68 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return;
         }
 
+        const std::string arch = b->resourceType == "nam" ? b->t3Arch : std::string();
+        guitarfx::uiclient::Tone3000ResultsRequest cacheReq;
+        cacheReq.favourites = b->t3Favourites;
+        cacheReq.categoryId = b->resourceType + ":" + b->t3Gear;
+        cacheReq.query = b->t3Favourites ? std::string() : b->t3Query;
+        cacheReq.sort = b->t3Sort;
+        cacheReq.page = b->t3Page;
+        cacheReq.architecture = arch;
+
+        if (const auto cached = mResourceBrowserT3Cache.Find(cacheReq, std::chrono::system_clock::now()))
+        {
+            b->t3Loading = false;
+            b->t3Tones = cached->tones;
+            b->t3Page = cached->page;
+            b->t3Pages = cached->totalPages;
+
+            if (b->fillList)
+            {
+                b->fillList();
+            }
+
+            if (b->fillFooter)
+            {
+                b->fillFooter();
+            }
+
+            return;
+        }
+
+        const auto done = [this, b, sequence, cacheReq](const t3::Page<t3::Tone>& result, const std::string& error) {
+            if (sequence != b->t3Sequence)
+            {
+                return;
+            }
+
+            b->t3Loading = false;
+            b->t3Error = error;
+            b->t3Tones = result.items;
+            b->t3Pages = result.totalPages;
+
+            if (error.empty())
+            {
+                guitarfx::uiclient::Tone3000CachedResults entry;
+                entry.request = cacheReq;
+                entry.tones = result.items;
+                entry.page = b->t3Page;
+                entry.totalPages = std::max(1, result.totalPages);
+                entry.fetchedAt = std::chrono::system_clock::now();
+                mResourceBrowserT3Cache.Store(std::move(entry));
+            }
+
+            if (b->fillList)
+            {
+                b->fillList();
+            }
+
+            if (b->fillFooter)
+            {
+                b->fillFooter();
+            }
+        };
+
         b->t3Loading = true;
         b->fillList();
 
@@ -1496,8 +1537,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return;
         }
 
-        mSession.Tones().SearchTone3000(b->t3Query, b->t3Gear, b->t3Sort,
-                                        b->resourceType == "nam" ? b->t3Arch : std::string(), b->t3Page, done);
+        mSession.Tones().SearchTone3000(b->t3Query, b->t3Gear, b->t3Sort, arch, b->t3Page, done);
     };
 
     b->searchTone3000 = search;

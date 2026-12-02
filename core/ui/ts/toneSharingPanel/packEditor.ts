@@ -318,7 +318,7 @@ export async function savePack(publish: boolean): Promise<void> {
       setText("tone-sharing-pack-status", "Draft saved.");
     }
 
-    await Promise.all([loadBrowse(), loadMine()]);
+    await Promise.all([loadBrowse({ force: true }), loadMine()]);
   } catch (error) {
     setText("tone-sharing-pack-status", `${publish ? "Publish" : "Save"} failed: ${(error as Error).message}`);
   } finally {

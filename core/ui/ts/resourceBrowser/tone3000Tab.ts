@@ -12,6 +12,13 @@
 import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, startTone3000SignIn, subscribeTone3000OAuthStatus, tone3000AuthenticatedFetch } from "../tone3000.js";
 import { buildTone3000FavoritesUrl, buildTone3000SearchUrl, extractTone3000Tones, parseTone3000Pagination } from "../tone3000Api.js";
 import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
+import {
+  getCachedTone3000Results,
+  loadLastResourceBrowserTone3000Results,
+  rememberLastResourceBrowserTone3000Results,
+  storeTone3000Results,
+} from "../tone3000BrowserCache.js";
+import type { Tone3000CachedResults, Tone3000ResultsRequest } from "../tone3000BrowserCache.js";
 import { backfillTone3000ResourceImages, fetchTone3000Models, getTone3000ImageUrl } from "../tone3000Shared.js";
 import { escapeHtml } from "../utils.js";
 import { isDoubleClickExempt, isSecondClickOfDouble } from "./helpers.js";
@@ -152,7 +159,7 @@ export class Tone3000Tab {
     subscribeTone3000OAuthStatus((payload) => {
       this.syncTone3000ModeUi();
       if (this.tone3000FavoritesOnly && this.host.getOptions() && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
-        void this.runTone3000Search(1);
+        void this.runTone3000Search(1, { refresh: true });
       }
     });
   }
@@ -366,8 +373,9 @@ export class Tone3000Tab {
     }
   }
 
-  async runTone3000Search(page = 1): Promise<void> {
-    if (!this.tone3000List || !this.host.getOptions()) {
+  async runTone3000Search(page = 1, options: { refresh?: boolean } = {}): Promise<void> {
+    const browserOptions = this.host.getOptions();
+    if (!this.tone3000List || !browserOptions) {
       return;
     }
 
@@ -386,6 +394,55 @@ export class Tone3000Tab {
       return;
     }
 
+    const resourceType: "nam" | "ir" = browserOptions.resourceType === "ir" ? "ir" : "nam";
+    const isIr = resourceType === "ir";
+    this.tone3000Query = this.tone3000Search?.value.trim() ?? "";
+    this.tone3000Page = page;
+
+    const categoryValue = this.tone3000Category?.value
+      ?? (isIr ? "cab" : (browserOptions.tone3000CategoryFilter ?? "amp"));
+    let gear = "amp";
+    if (isIr) {
+      gear = TONE3000_IR_GEAR_OPTIONS.some((entry) => entry.value === categoryValue) ? categoryValue : "ir";
+    } else if (categoryValue === "pedal") {
+      gear = "pedal";
+    } else if (categoryValue === "preamp") {
+      gear = "outboard";
+    } else if (categoryValue === "full-rig") {
+      gear = "full-rig";
+    }
+
+    const sortValue = this.tone3000Sort?.value ?? "popular";
+    const architecture = this.host.getSelectedArchitecture();
+
+    const cacheRequest: Tone3000ResultsRequest = {
+      scope: "resource-browser",
+      resourceType,
+      mode: useFavoritesMode ? "favorites" : "search",
+      categoryId: gear,
+      query: useFavoritesMode ? "" : this.tone3000Query,
+      sort: sortValue,
+      architecture: architecture ?? "",
+      page,
+    };
+
+    if (!options.refresh) {
+      let cached = getCachedTone3000Results(cacheRequest);
+      if (!cached) {
+        loadLastResourceBrowserTone3000Results(resourceType);
+        cached = getCachedTone3000Results(cacheRequest);
+      }
+      if (cached) {
+        this.tone3000Tones = [...cached.tones];
+        this.tone3000Page = cached.page;
+        this.tone3000TotalPages = cached.totalPages;
+        this.updateTone3000Pagination(false);
+        this.renderTone3000List();
+        this.host.saveState();
+        return;
+      }
+    }
+
     await ensureTone3000Session();
     if (isStale()) {
       return;
@@ -395,9 +452,6 @@ export class Tone3000Tab {
       this.updateTone3000Pagination(false);
       return;
     }
-    
-    this.tone3000Query = this.tone3000Search?.value.trim() ?? "";
-    this.tone3000Page = page;
     
     this.tone3000List.innerHTML = `<div class="resource-browser-empty">Loading...</div>`;
     this.updateTone3000Pagination(true);
@@ -415,23 +469,9 @@ export class Tone3000Tab {
         
         // Set gear filter based on category. IRs search the select's own gear: cab IRs,
         // rooms ("space"), or every IR.
-        const isIr = this.host.getOptions()?.resourceType === "ir";
-        const categoryValue = this.tone3000Category?.value
-          ?? (isIr ? "cab" : (this.host.getOptions()?.tone3000CategoryFilter ?? "amp"));
-        if (isIr) {
-          params.set("gear", TONE3000_IR_GEAR_OPTIONS.some((gear) => gear.value === categoryValue) ? categoryValue : "ir");
-        } else if (categoryValue === "pedal") {
-          params.set("gear", "pedal");
-        } else if (categoryValue === "preamp") {
-          params.set("gear", "outboard");
-        } else if (categoryValue === "full-rig") {
-          params.set("gear", "full-rig");
-        } else {
-          params.set("gear", "amp");
-        }
+        params.set("gear", gear);
         
         // Set sort
-        const sortValue = this.tone3000Sort?.value ?? "popular";
         if (sortValue === "popular") {
           params.set("sort", "downloads-all-time");
         } else if (sortValue === "recent") {
@@ -440,7 +480,6 @@ export class Tone3000Tab {
           params.set("sort", "trending");
         }
 
-        const architecture = this.host.getSelectedArchitecture();
         if (architecture) {
           params.set("architecture", architecture);
         }
@@ -469,7 +508,17 @@ export class Tone3000Tab {
       // No client-side filtering needed - the API gear param already filters
       this.tone3000Tones = tones;
       this.updateTone3000PaginationFromData(data, tones.length);
+      const cachedEntry: Tone3000CachedResults = {
+        request: cacheRequest,
+        tones,
+        page: this.tone3000Page,
+        totalPages: this.tone3000TotalPages,
+        fetchedAt: Date.now(),
+      };
+      storeTone3000Results(cachedEntry);
+      rememberLastResourceBrowserTone3000Results(resourceType, cachedEntry);
       this.renderTone3000List();
+      this.host.saveState();
     } catch (error) {
       if (isStale()) {
         return;

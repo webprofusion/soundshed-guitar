@@ -123,7 +123,7 @@ export function bindBrowseActions(): void {
           return;
         }
         setUploadStatus(`${kind === "item" ? "Preset" : "Pack"} ${action === "approve" ? "approved" : "rejected"}.${result.authorNotified ? " The creator was emailed." : ""}`);
-        await loadBrowse();
+        await loadBrowse({ force: true });
       } catch (error) {
         setUploadStatus(`Moderation failed: ${(error as Error).message}`);
       }
@@ -139,7 +139,7 @@ export function bindBrowseActions(): void {
         syncFeatureToggleButton(button, featured);
         setUploadStatus(featured ? "Featured on the home page." : "Removed from the home page.");
         if (browseState.mode === "items" || browseState.mode === "packs") {
-          await loadBrowse();
+          await loadBrowse({ force: true });
         }
       } catch (error) {
         restoreBusy();
@@ -177,7 +177,7 @@ export function bindBrowseActions(): void {
         await deleteAsset(kind, id);
         setUploadStatus(`${kind === "item" ? "Preset" : "Pack"} deleted.`);
         await loadMine();
-        void loadBrowse().catch(() => {
+        void loadBrowse({ force: true }).catch(() => {
         });
       } catch (error) {
         setUploadStatus(`Delete failed: ${(error as Error).message}`);

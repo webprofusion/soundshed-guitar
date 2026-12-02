@@ -333,11 +333,102 @@ export async function renderStandardBrowseCollection(): Promise<void> {
   }
 }
 
-export async function loadStandardBrowsePage(page: number, append = false): Promise<void> {
+const COMMUNITY_CACHE_TTL_MS = 5 * 60 * 1000;
+const COMMUNITY_CACHE_MAX_ENTRIES = 20;
+
+interface CachedCommunityItemsPage {
+  kind: "items";
+  page: number;
+  pageSize: number;
+  items: ToneSharingItem[];
+  featuredRows: ToneSharingRow[];
+  hasMore: boolean;
+  fetchedAt: number;
+}
+
+interface CachedCommunityPacksPage {
+  kind: "packs";
+  page: number;
+  pageSize: number;
+  packs: ToneSharingPack[];
+  hasMore: boolean;
+  fetchedAt: number;
+}
+
+type CachedCommunityBrowsePage = CachedCommunityItemsPage | CachedCommunityPacksPage;
+
+const communityBrowseCache = new Map<string, CachedCommunityBrowsePage>();
+
+function communityBrowseCacheKey(mode: "items" | "packs", page: number, pageSize: number): string {
+  if (mode === "packs") {
+    return JSON.stringify(["packs", page, pageSize]);
+  }
+  return JSON.stringify([
+    "items",
+    page,
+    pageSize,
+    browseState.searchQuery.trim().toLowerCase(),
+    browseState.tagFilter.trim().toLowerCase(),
+  ]);
+}
+
+function getFreshCommunityBrowseCache(mode: "items" | "packs", page: number, pageSize: number): CachedCommunityBrowsePage | null {
+  const key = communityBrowseCacheKey(mode, page, pageSize);
+  const entry = communityBrowseCache.get(key);
+  if (!entry) {
+    return null;
+  }
+  const age = Date.now() - entry.fetchedAt;
+  if (age < 0 || age >= COMMUNITY_CACHE_TTL_MS) {
+    communityBrowseCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function storeCommunityBrowseCache(key: string, entry: CachedCommunityBrowsePage): void {
+  communityBrowseCache.delete(key);
+  communityBrowseCache.set(key, entry);
+  while (communityBrowseCache.size > COMMUNITY_CACHE_MAX_ENTRIES) {
+    const oldest = communityBrowseCache.keys().next().value;
+    if (oldest === undefined) break;
+    communityBrowseCache.delete(oldest);
+  }
+}
+
+export function clearCommunityBrowseCache(): void {
+  communityBrowseCache.clear();
+}
+
+export function hasFreshStandardBrowsePage(page: number): boolean {
+  if (browseState.activeSharedTarget !== null) {
+    return false;
+  }
+  if (browseState.mode !== "items" && browseState.mode !== "packs") {
+    return false;
+  }
+  return getFreshCommunityBrowseCache(browseState.mode, page, browseCollections.pageSize) !== null;
+}
+
+export async function loadStandardBrowsePage(page: number, append = false, force = false): Promise<void> {
   const pageSize = browseCollections.pageSize;
   const requestVersion = browseState.requestVersion;
 
   if (browseState.mode === "items") {
+    const cacheKey = communityBrowseCacheKey("items", page, pageSize);
+    if (!append && !force) {
+      const cached = getFreshCommunityBrowseCache("items", page, pageSize);
+      if (cached && cached.kind === "items") {
+        browseCollections.featuredRows = cached.featuredRows.slice();
+        browseCollections.page = cached.page;
+        browseCollections.pageSize = cached.pageSize;
+        browseCollections.items = cached.items.slice();
+        browseCollections.hasMore = cached.hasMore;
+        await renderStandardBrowseCollection();
+        return;
+      }
+    }
+
     const query = browseState.searchQuery.trim();
     const tagParam = browseState.tagFilter ? `&tag=${encodeURIComponent(browseState.tagFilter)}` : "";
     // The featured packs come with the first page of the unsearched results. They are a garnish:
@@ -355,11 +446,35 @@ export async function loadStandardBrowsePage(page: number, append = false): Prom
     browseCollections.pageSize = response.pageSize ?? pageSize;
     browseCollections.items = append ? [...browseCollections.items, ...response.items] : response.items.slice();
     browseCollections.hasMore = response.items.length >= browseCollections.pageSize;
+    if (!append) {
+      storeCommunityBrowseCache(cacheKey, {
+        kind: "items",
+        page: browseCollections.page,
+        pageSize: browseCollections.pageSize,
+        items: browseCollections.items.slice(),
+        featuredRows: browseCollections.featuredRows.slice(),
+        hasMore: browseCollections.hasMore,
+        fetchedAt: Date.now(),
+      });
+    }
     await renderStandardBrowseCollection();
     return;
   }
 
   if (browseState.mode === "packs") {
+    const cacheKey = communityBrowseCacheKey("packs", page, pageSize);
+    if (!append && !force) {
+      const cached = getFreshCommunityBrowseCache("packs", page, pageSize);
+      if (cached && cached.kind === "packs") {
+        browseCollections.page = cached.page;
+        browseCollections.pageSize = cached.pageSize;
+        browseCollections.packs = cached.packs.slice();
+        browseCollections.hasMore = cached.hasMore;
+        await renderStandardBrowseCollection();
+        return;
+      }
+    }
+
     const response = await apiFetch<{ page?: number; pageSize?: number; totalPages?: number; totalCount?: number; packs: ToneSharingPack[] }>(`/packs?page=${page}&pageSize=${pageSize}`);
     if (requestVersion !== browseState.requestVersion || browseState.mode !== "packs" || browseState.activeSharedTarget !== null) return;
     browseCollections.page = response.page ?? page;
@@ -371,6 +486,16 @@ export async function loadStandardBrowsePage(page: number, append = false): Prom
       browseCollections.hasMore = (browseCollections.page * browseCollections.pageSize) < Math.floor(response.totalCount);
     } else {
       browseCollections.hasMore = response.packs.length >= browseCollections.pageSize;
+    }
+    if (!append) {
+      storeCommunityBrowseCache(cacheKey, {
+        kind: "packs",
+        page: browseCollections.page,
+        pageSize: browseCollections.pageSize,
+        packs: browseCollections.packs.slice(),
+        hasMore: browseCollections.hasMore,
+        fetchedAt: Date.now(),
+      });
     }
     await renderStandardBrowseCollection();
   }

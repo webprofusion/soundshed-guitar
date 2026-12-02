@@ -6,20 +6,26 @@
 import { escapeHtml } from "../utils.js";
 import { apiFetch, isToneSharingAdmin } from "./api.js";
 import { element, setUploadStatus } from "./dom.js";
-import { buildSingleRow, loadStandardBrowsePage, renderFeedRows, resetBrowseCollections, updateActiveSharedFilter, updateBrowseFooter, updateCommunityPresetSearchUi } from "./feed.js";
+import { buildSingleRow, clearCommunityBrowseCache, hasFreshStandardBrowsePage, loadStandardBrowsePage, renderFeedRows, resetBrowseCollections, updateActiveSharedFilter, updateBrowseFooter, updateCommunityPresetSearchUi } from "./feed.js";
 import { renderInstalledPacks } from "./installedPacks.js";
 import { clearPackDetail, viewPack } from "./packDetail.js";
 import { setBrowseLoaders } from "./refresh.js";
 import { browseState, toneSharingState } from "./state.js";
 import type { ToneSharingItem, ToneSharingPack } from "./types.js";
 
-export async function loadBrowse(): Promise<void> {
+export async function loadBrowse(options: { force?: boolean } = {}): Promise<void> {
   const feed = element<HTMLElement>("tone-sharing-feed");
   if (!feed) {
     return;
   }
+  if (options.force) {
+    clearCommunityBrowseCache();
+  }
   clearPackDetail();
-  feed.innerHTML = `<div class="tone-sharing-status">Loading...</div>`;
+  const hasCached = !options.force && hasFreshStandardBrowsePage(1);
+  if (!hasCached) {
+    feed.innerHTML = `<div class="tone-sharing-status">Loading...</div>`;
+  }
   resetBrowseCollections();
   // Every reply is checked against this, and rendered with it, before it is shown: switching tab
   // starts another load, and a slow reply for the old tab used to land last and
@@ -54,12 +60,12 @@ export async function loadBrowse(): Promise<void> {
     }
 
     if (browseState.mode === "items") {
-      await loadStandardBrowsePage(1);
+      await loadStandardBrowsePage(1, false, Boolean(options.force));
       return;
     }
 
     if (browseState.mode === "packs") {
-      await loadStandardBrowsePage(1);
+      await loadStandardBrowsePage(1, false, Boolean(options.force));
       return;
     }
 

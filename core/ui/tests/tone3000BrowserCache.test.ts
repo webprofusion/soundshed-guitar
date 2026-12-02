@@ -5,7 +5,9 @@ import {
   describeTone3000ResultsAge,
   getCachedTone3000Results,
   isTone3000ResultsFresh,
+  loadLastResourceBrowserTone3000Results,
   loadLastTone3000Results,
+  rememberLastResourceBrowserTone3000Results,
   rememberLastTone3000Results,
   storeTone3000Results,
   tone3000ResultsKey,
@@ -58,6 +60,36 @@ describe("tone3000ResultsKey", () => {
     expect(tone3000ResultsKey(request({ mode: "favorites", categoryId: "amp", query: "x" })))
       .toBe(tone3000ResultsKey(request({ mode: "favorites", categoryId: "cab", query: "" })));
     expect(tone3000ResultsKey(request({ mode: "favorites" }))).not.toBe(tone3000ResultsKey(request()));
+  });
+
+  it("keeps resource-browser keys separate and distinguishes resourceType and architecture", () => {
+    const rbNamA2 = request({ scope: "resource-browser", resourceType: "nam", architecture: "2" });
+    const rbNamA1 = request({ scope: "resource-browser", resourceType: "nam", architecture: "1" });
+    const rbIr = request({ scope: "resource-browser", resourceType: "ir", categoryId: "cab", architecture: "" });
+    const keys = new Set([
+      tone3000ResultsKey(request()),
+      tone3000ResultsKey(rbNamA2),
+      tone3000ResultsKey(rbNamA1),
+      tone3000ResultsKey(rbIr),
+    ]);
+    expect(keys.size).toBe(4);
+  });
+});
+
+describe("resource browser last results", () => {
+  it("remembers and restores per resourceType within the hour and clears with the cache", () => {
+    const namReq = request({ scope: "resource-browser", resourceType: "nam", architecture: "2", query: "plexi" });
+    const irReq = request({ scope: "resource-browser", resourceType: "ir", categoryId: "cab", architecture: "" });
+    rememberLastResourceBrowserTone3000Results("nam", results({ request: namReq, page: 1 }));
+    rememberLastResourceBrowserTone3000Results("ir", results({ request: irReq, page: 2, totalPages: 5 }));
+
+    expect(loadLastResourceBrowserTone3000Results("nam", NOW + 10 * MINUTE)?.request).toEqual(namReq);
+    expect(loadLastResourceBrowserTone3000Results("ir", NOW + 10 * MINUTE)?.page).toBe(2);
+    expect(getCachedTone3000Results(namReq, NOW + 10 * MINUTE)?.tones).toHaveLength(1);
+
+    clearTone3000ResultsCache();
+    expect(loadLastResourceBrowserTone3000Results("nam", NOW)).toBeNull();
+    expect(loadLastResourceBrowserTone3000Results("ir", NOW)).toBeNull();
   });
 });
 

@@ -110,6 +110,8 @@ struct Tone3000ResultsRequest
     /// then ignored. Their name as shown goes with it, for the "Tones by" chip.
     std::string creator;
     std::string creatorLabel;
+    /// Optional architecture filter (used by the Resource Browser: "1", "2", "custom", or "").
+    std::string architecture;
 };
 
 struct Tone3000CachedResults

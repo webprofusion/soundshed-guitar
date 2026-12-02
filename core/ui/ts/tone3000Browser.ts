@@ -406,13 +406,13 @@ export function initTone3000Browser(): void {
     }
   });
 
-  // Search, Enter in the field and Refresh ask Tone3000 again. Everything else (a category,
-  // the sort, a page, the mode) reuses results fetched within the hour. Searching from
-  // Discover moves to Search.
+  // Refresh asks Tone3000 again. Everything else (Search/Enter with unchanged criteria,
+  // a category, the sort, a page, the mode) reuses results fetched within the hour. Searching
+  // from Discover moves to Search.
   const searchFromField = (): void => {
     leaveTonePage();
     mode = "search";
-    void runSearch(1, { refresh: true });
+    void runSearch(1);
   };
   searchButtonEl?.addEventListener("click", searchFromField);
   refreshButtonEl?.addEventListener("click", () => {

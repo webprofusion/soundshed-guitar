@@ -685,14 +685,13 @@ Ptr Shell::BuildTonesTone3000()
         }
     }
 
-    // Search, Enter in the field and Refresh ask Tone3000 again; searching from Discover or a
-    // tone page moves to Search.
+    // Refresh asks Tone3000 again; Search/Enter with unchanged criteria reuses cached results.
     const auto searchFromField = [this] {
         if (mT3)
         {
             mT3->pages.clear();
             mT3->mode = Tone3000Mode::Search;
-            BrowseTone3000(1, true);
+            BrowseTone3000(1, false);
         }
     };
 

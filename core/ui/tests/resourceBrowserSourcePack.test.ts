@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ResourceBrowserModal } from "../ts/resourceBrowser.js";
 import { uiState } from "../ts/state.js";
+import { clearTone3000ResultsCache } from "../ts/tone3000BrowserCache.js";
 import type { LibraryResource } from "../ts/types.js";
 import { tone3000ResourceMetadata, tone3000ToneFromResource } from "../ts/tone3000Shared.js";
 
@@ -30,6 +31,7 @@ describe("opening a resource's Tone3000 source pack", () => {
   let sent: Array<Record<string, unknown>>;
 
   beforeEach(() => {
+    clearTone3000ResultsCache();
     document.body.innerHTML = markup;
     uiState.resourceLibrary = { nam: [source], ir: [] };
     uiState.appSettings = {
