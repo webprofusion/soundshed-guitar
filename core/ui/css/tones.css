@@ -510,6 +510,18 @@
 
 /* ── Tone 3000 ──────────────────────────────────────────────────────────────── */
 
+.tones-tab-btn--tone3000 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tone3000-tab-logo {
+  display: block;
+  height: 13px;
+  width: auto;
+}
+
 .tones-tone3000 {
   display: flex;
   flex: 1 1 auto;
@@ -517,9 +529,36 @@
   min-height: 0;
 }
 
-.tones-tone3000-hint {
+.tones-tone3000-brand {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
   margin: 0 0 10px;
+}
+
+.tones-tone3000-brand-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tones-tone3000-brand-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.tones-tone3000-brand-logo {
+  display: block;
+  height: 18px;
+  width: auto;
+}
+
+.tones-tone3000-hint {
+  flex: 1 1 280px;
+  margin: 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-secondary);

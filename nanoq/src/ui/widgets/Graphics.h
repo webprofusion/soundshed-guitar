@@ -37,6 +37,7 @@ struct SvgIcon
         float fillOpacity = 0.0f;
         float strokeOpacity = 1.0f;
         float strokeWidth = 2.0f;
+        std::optional<el::color> fillColour;
         artist::canvas::line_cap_enum cap = artist::canvas::round;
         artist::canvas::join_enum join = artist::canvas::round_join;
     };
@@ -50,6 +51,9 @@ struct SvgIcon
 
 /// Draws an icon fitted to `bounds`, centred, in `colour`.
 void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color colour);
+
+/// Draws an icon fitted to `bounds`, centred, preserving each shape's hex `fill` colour (or `fallback`).
+void DrawColourIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color fallback);
 
 /// The icons by name ("amp", "speaker", ...: the files in images/icons, without the extension),
 /// each read the first time it is asked for.

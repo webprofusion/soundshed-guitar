@@ -734,6 +734,14 @@ void UiClient::RegisterPresetHandlers()
     });
 
     // Another instance, or the other product, changed something shared: fetch it again.
+    On("sharedSyncState", [this](const nlohmann::json& m) {
+        if (m.contains("appSettings") && m["appSettings"].is_object())
+        {
+            mState.appSettings = m["appSettings"];
+            Notify(Topic::Session);
+        }
+    });
+
     On("sharedSyncUpdated", [this](const nlohmann::json& m) {
         const auto domains = parse::StringArray(m, "domains");
         const auto touches = [&domains](const char* domain) {

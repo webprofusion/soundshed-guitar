@@ -2134,6 +2134,20 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
 
         tabs.push_back(Stretch());
+
+        if (b->tab == Tab::Tone3000)
+        {
+            auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
+            brandLabel->Colour(mTheme.TextMuted());
+            auto logoClick = std::make_shared<BrandLogo>(
+                mTheme, mIcons, "tone3000-logo", 98.0f, 15.0f,
+                [this] { mSession.Commands().OpenUrl("https://www.tone3000.com"); });
+            tabs.push_back(Middle(FixedWidth(68, brandLabel)));
+            tabs.push_back(HGap(6));
+            tabs.push_back(Middle(logoClick));
+            tabs.push_back(HGap(12));
+        }
+
         Fill(*b->tabs, Row(tabs));
     };
     b->fillControls = [this, b, libraryControls, folderControls, tone3000Controls] {

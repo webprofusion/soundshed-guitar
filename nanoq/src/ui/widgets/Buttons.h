@@ -1324,4 +1324,37 @@ class MiniSwitch final : public Pressable
     el::color mTitleInk;
     float mW = 22.0f, mH = 12.0f;
 };
+
+/// Clickable multi-colour SVG wordmark (e.g. TONE3000 logo in Tones and Resource Browser).
+class BrandLogo : public Pressable
+{
+  public:
+    BrandLogo(const Theme& theme, Icons& icons, std::string iconName, float width, float height,
+              std::function<void()> click = {})
+        : mTheme(theme), mIcons(icons), mIconName(std::move(iconName)), mW(width), mH(height)
+    {
+        onClick = std::move(click);
+        mAccessName = "TONE3000";
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{mW, mH}, {mW, mH}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        NoteDrawn(ctx);
+        if (const auto* icon = mIcons.Find(mIconName))
+        {
+            DrawColourIcon(ctx.canvas, *icon, ctx.bounds, mTheme.Text());
+        }
+    }
+
+  private:
+    const Theme& mTheme;
+    Icons& mIcons;
+    std::string mIconName;
+    float mW = 110.0f, mH = 18.0f;
+};
 } // namespace nanoq::ui

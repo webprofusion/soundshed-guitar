@@ -51,7 +51,7 @@ Shell::Shell(UiSession& session)
     // The tone service's news (a picture arrived, a download moved on): the Tones page's cards
     // read it as they draw, so a redraw shows it. Its messages show as toasts.
     mToneListener = mSession.Tones().AddListener([this] {
-        if (mPage == Page::Tones)
+        if (mPage == Page::Tones || mPage == Page::Settings)
         {
             Mark(kPage); // rebuilt only if a card's state changed (TonesPageSignature)
             mSession.View().refresh();

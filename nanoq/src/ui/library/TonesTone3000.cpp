@@ -735,16 +735,27 @@ Ptr Shell::BuildTonesTone3000()
     const float contentWidth = StageWidth() - 2.0f * padX - 14.0f;
     std::vector<Ptr> column;
 
+    // Tone3000 brand header ("Powered by [TONE3000]") + hint (.tones-tone3000-brand).
+    {
+        auto brandLabel = std::make_shared<Text>(mTheme, "Powered by", 11.0f);
+        brandLabel->Colour(mTheme.TextMuted());
+        auto logoClick = std::make_shared<BrandLogo>(
+            mTheme, mIcons, "tone3000-logo", 118.0f, 18.0f,
+            [this] { mSession.Commands().OpenUrl("https://www.tone3000.com"); });
+        column.push_back(VGap(10));
+        column.push_back(FixedHeight(22, Row({Middle(FixedWidth(68, brandLabel)), HGap(6), Middle(logoClick), Stretch()})));
+    }
+
     // The hint (.tones-tone3000-hint), left out at the compact size as the web's.
     if (mWide)
     {
         auto hint = std::make_shared<Paragraph>(
             mTheme,
-            "Browse community NAM models and IRs from Tone3000. For fastest auditioning, use the resource selector "
+            "Browse community NAM models and IRs. For fastest auditioning, use the resource selector "
             "directly on Neural FX and Neural Amp nodes in your signal chain.",
             StageWidth() - 2.0f * padX, 12.0f);
         hint->Colour(mTheme.TextSecondary());
-        column.push_back(VGap(12));
+        column.push_back(VGap(6));
         column.push_back(hint);
         column.push_back(VGap(10));
     }

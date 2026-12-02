@@ -9,7 +9,7 @@
           <div class="resource-browser-tabs">
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">Resource Library</button>
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline" data-tab="folder" type="button">Folder</button>
-            <button class="resource-browser-tab-btn tab-btn tab-btn-underline" data-tab="tone3000" type="button">Tone 3000</button>
+            <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button" aria-label="TONE3000"><img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="tone3000-tab-logo" /></button>
           </div>
           
           <!-- Library Tab Panel -->
@@ -75,9 +75,15 @@
           
           <!-- Tone3000 Tab Panel -->
           <div class="resource-browser-tab-panel" data-tab-panel="tone3000">
-            <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="Tone3000 view">
-              <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Search</button>
-              <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
+            <div class="resource-browser-tone3000-header">
+              <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="Tone3000 view">
+                <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Search</button>
+                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
+              </div>
+              <a class="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000">
+                <span class="resource-browser-tone3000-brand-label">Powered by</span>
+                <img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="resource-browser-tone3000-brand-logo" />
+              </a>
             </div>
             <div class="resource-browser-filters" id="resource-browser-tone3000-search-controls">
               <input type="text" id="resource-browser-tone3000-search" placeholder="Search amps and pedals…" />

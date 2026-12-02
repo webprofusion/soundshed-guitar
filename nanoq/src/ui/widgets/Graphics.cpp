@@ -657,6 +657,31 @@ std::optional<SvgIcon> ParseSvgIcon(const std::string& svg)
         shape.cap = paint.cap;
         shape.join = paint.join;
 
+        if (const auto fillIt = attributes.find("fill"); fillIt != attributes.end())
+        {
+            const auto& hex = fillIt->second;
+            if (hex.size() == 7 && hex[0] == '#')
+            {
+                const auto hexByte = [&](std::size_t idx) -> int {
+                    auto nibble = [](char c) -> int {
+                        if (c >= '0' && c <= '9') return c - '0';
+                        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                        return -1;
+                    };
+                    const int hi = nibble(hex[idx]);
+                    const int lo = nibble(hex[idx + 1]);
+                    return (hi >= 0 && lo >= 0) ? ((hi << 4) | lo) : -1;
+                };
+                const int r = hexByte(1), g = hexByte(3), b = hexByte(5);
+                if (r >= 0 && g >= 0 && b >= 0)
+                {
+                    shape.fillColour = el::color(static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g),
+                                                 static_cast<std::uint8_t>(b));
+                }
+            }
+        }
+
         if (shape.fillOpacity > 0.0f || shape.strokeOpacity > 0.0f)
         {
             icon.shapes.push_back(std::move(shape));
@@ -671,7 +696,7 @@ std::optional<SvgIcon> ParseSvgIcon(const std::string& svg)
     return icon;
 }
 
-void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color colour)
+void DrawIconImpl(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color colour, bool useOwnColours)
 {
     const auto& vb = icon.viewBox;
 
@@ -699,7 +724,8 @@ void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::col
 
         if (shape.fillOpacity > 0.0f)
         {
-            cnv.fill_style(colour.opacity(colour.alpha * shape.fillOpacity));
+            const el::color fillBase = (useOwnColours && shape.fillColour) ? *shape.fillColour : colour;
+            cnv.fill_style(fillBase.opacity(fillBase.alpha * shape.fillOpacity));
 
             if (stroke)
             {
@@ -720,6 +746,16 @@ void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::col
             cnv.stroke();
         }
     }
+}
+
+void DrawIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color colour)
+{
+    DrawIconImpl(cnv, icon, bounds, colour, false);
+}
+
+void DrawColourIcon(artist::canvas& cnv, const SvgIcon& icon, el::rect bounds, el::color fallback)
+{
+    DrawIconImpl(cnv, icon, bounds, fallback, true);
 }
 
 const SvgIcon* Icons::Find(const std::string& name)

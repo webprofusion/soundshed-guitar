@@ -56,6 +56,44 @@
   flex: 1;
 }
 
+.resource-browser-tab-btn--tone3000 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.resource-browser-tone3000-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.resource-browser-tone3000-header .resource-browser-tone3000-mode-tabs {
+  margin-bottom: 0;
+}
+
+.resource-browser-tone3000-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  flex: none;
+}
+
+.resource-browser-tone3000-brand-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.resource-browser-tone3000-brand-logo {
+  display: block;
+  height: 15px;
+  width: auto;
+}
+
 .resource-browser-tab-panel {
   display: none;
   flex-direction: column;
