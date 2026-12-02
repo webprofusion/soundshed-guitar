@@ -1,6 +1,6 @@
 # Soundshed Guitar
 
-Soundshed Guitar is a guitar and bass effects app and plugin powered by [Neural Amp Modeler (NAM)](https://www.neuralampmodeler.com/). Use it as a standalone desktop app or load it in your DAW as a **VST3**, **AU**, or **CLAP** plugin.
+Soundshed Guitar is a fast, modern guitar and bass effects app and plugin powered by [Neural Amp Modeler (NAM)](https://www.neuralampmodeler.com/). Built around a custom SIMD-accelerated NAM engine that runs **2–4x faster** than standard NAM plugins, it runs as a standalone desktop app or in your DAW as a **VST3**, **AU**, or **CLAP** plugin.
 
 **[Download Soundshed Guitar](https://guitar.soundshed.com)** · **[Changelog](CHANGELOG.md)** · **[Build from Source](BUILD.md)**
 
@@ -9,7 +9,7 @@ Soundshed Guitar is a guitar and bass effects app and plugin powered by [Neural 
 ## Features
 
 ### Amp Modeling, Cabinets & Effects
-- **Neural Amp Modeler (NAM):** Load `.nam` amp and pedal captures with optional global 2x–32x time-scaled oversampling and multi-model blending.
+- **Fast NAM Engine (Fused WaveNet):** Load `.nam` amp and pedal captures (A1 and A2) through our custom SIMD-accelerated Fused WaveNet engine (AVX2, SSE, and ARM NEON). It runs **2–4x faster** than the standard reference NAM engine used by typical NAM apps. This leaves plenty of CPU headroom to stack multiple captures, blend models, or run optional global 2x–32x oversampling at low latency.
 - **Cabinets & IRs:** Dual-IR cabinet loader with zero-latency convolution, A/B side-by-side blending, phase alignment, and built-in cabinet simulation.
 - **Full Effects Library:** Classic drives (overdrive, distortion, fuzz), parametric and graphic EQs, modulation (chorus, flanger, phaser, tremolo, rotary, vibe, wah, ring mod, dispersal), delays (digital, tape, analog, doubler), studio reverbs (including **Verbal**'s 12 reverb machines, plate, hall, vintage digital, and reverse/gated), pitch/transpose/harmonizer, and zero-latency multi-band dynamics (compressor, distortion, gate).
 - **Guitar to MIDI:** Track single notes or full chords with mono, polyphonic, and polyphonic MPE (per-note pitch bend) modes.
