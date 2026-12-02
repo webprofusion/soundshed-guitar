@@ -1,66 +1,244 @@
-import { uiState } from "./state.js";
+import { postMessage } from "./bridge.js";
 import { appendLog } from "./logging.js";
-import { updateAppSetting } from "./appSettingsStore.js";
-import type { AppSettings, AppSettingValue, Tone3000Session } from "./types.js";
-import type { Tone3000ApiSession, Tone3000Architecture, Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
+import { uiState } from "./state.js";
+import type { AppSettings, AppSettingValue } from "./types.js";
+import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
 import {
   buildTone3000ModelLookupUrl,
   buildTone3000ToneUrl,
   extractTone3000Models,
   fetchAllTone3000ModelPages,
   getTone3000ApiClientConfig,
-  getTone3000SessionUrl,
   TONE3000_OFFICIAL_API_BASE,
 } from "./tone3000Api.js";
 
-const TONE3000_API_KEY_SETTING = "tone3000.apiKey";
-const TONE3000_USE_SOUNDSHED_API_SETTING = "tone3000.useSoundshedToneSearchApi";
+const TONE3000_OAUTH_ACCESS_TOKEN_SETTING = "tone3000.oauthAccessToken";
+const TONE3000_OAUTH_REFRESH_TOKEN_SETTING = "tone3000.oauthRefreshToken";
+const TONE3000_OAUTH_EXPIRES_AT_SETTING = "tone3000.oauthExpiresAt";
+const TONE3000_OAUTH_USERNAME_SETTING = "tone3000.oauthUsername";
 const SESSION_REFRESH_LEAD_MS = 60_000;
-const SESSION_REFRESH_RETRY_MS = 60_000;
-const SESSION_HEARTBEAT_MS = 60_000;
+const REFRESH_TIMEOUT_MS = 25_000;
 const DEFAULT_MODEL_RESOLUTION_ARCHITECTURE: Tone3000Architecture = "2";
 
-let sessionRequest: Promise<void> | null = null;
-let sessionRefreshTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
-let sessionHeartbeatTimer: ReturnType<typeof globalThis.setInterval> | null = null;
+export type Tone3000OAuthStatusPayload = {
+  status: "pending" | "connected" | "canceled" | "disconnected" | "expired" | "error";
+  authorizeUrl?: string;
+  username?: string;
+  error?: string;
+};
 
-function getApiKeyFromSettings(): string {
-  const value: AppSettingValue = uiState.appSettings?.[TONE3000_API_KEY_SETTING] ?? null;
+type Tone3000OAuthStatusListener = (payload: Tone3000OAuthStatusPayload) => void;
+
+type Tone3000OAuthRefreshResult = {
+  ok: boolean;
+  accessToken: string;
+  invalidGrant: boolean;
+  error?: string;
+};
+
+type PendingRefresh = {
+  resolve: (result: Tone3000OAuthRefreshResult) => void;
+  timer: ReturnType<typeof globalThis.setTimeout>;
+};
+
+const oauthStatusListeners = new Set<Tone3000OAuthStatusListener>();
+const pendingRefreshes = new Map<string, PendingRefresh>();
+let refreshSequence = 0;
+let activeRefreshPromise: Promise<Tone3000OAuthRefreshResult> | null = null;
+let oauthSignInPending = false;
+
+function getStringSetting(key: string): string {
+  const value: AppSettingValue = uiState.appSettings?.[key] ?? null;
   return typeof value === "string" ? value.trim() : "";
 }
 
-function isSoundshedToneSearchApiEnabled(): boolean {
-  const value: AppSettingValue = uiState.appSettings?.[TONE3000_USE_SOUNDSHED_API_SETTING] ?? null;
-  return value === true;
-}
-
-function isProxyModeActive(): boolean {
-  return getTone3000ApiClientConfig().usingProxy || isSoundshedToneSearchApiEnabled();
+function getNumberSetting(key: string): number {
+  const value: AppSettingValue = uiState.appSettings?.[key] ?? null;
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 export function isTone3000ProxyModeEnabled(): boolean {
-  return isProxyModeActive();
+  return true;
 }
 
+export function isTone3000SignedIn(): boolean {
+  return Boolean(getStringSetting(TONE3000_OAUTH_ACCESS_TOKEN_SETTING))
+    || Boolean(getStringSetting(TONE3000_OAUTH_REFRESH_TOKEN_SETTING));
+}
+
+/** Alias kept for existing callers that check whether user-account Tone3000 features (Favourites) are available. */
 export function isTone3000ByokEnabled(): boolean {
-  if (isProxyModeActive()) {
-    return false;
-  }
-  return Boolean(getApiKeyFromSettings()) || Boolean(uiState.tone3000Session?.accessToken);
+  return isTone3000SignedIn();
 }
 
 export function isTone3000AuthReady(): boolean {
-  if (isProxyModeActive()) {
-    return true;
+  return true;
+}
+
+export function getTone3000SignedInUsername(): string {
+  return getStringSetting(TONE3000_OAUTH_USERNAME_SETTING);
+}
+
+export function isTone3000SignInPending(): boolean {
+  return oauthSignInPending;
+}
+
+export function subscribeTone3000OAuthStatus(listener: Tone3000OAuthStatusListener): () => void {
+  oauthStatusListeners.add(listener);
+  return () => {
+    oauthStatusListeners.delete(listener);
+  };
+}
+
+function emitOAuthStatus(payload: Tone3000OAuthStatusPayload): void {
+  for (const listener of oauthStatusListeners) {
+    try {
+      listener(payload);
+    } catch {
+      // Keep notifying other listeners.
+    }
   }
-  return Boolean(uiState.tone3000Session?.accessToken);
+}
+
+export function startTone3000SignIn(): void {
+  oauthSignInPending = true;
+  postMessage({ type: "startTone3000OAuth" });
+}
+
+export function cancelTone3000SignIn(): void {
+  oauthSignInPending = false;
+  postMessage({ type: "cancelTone3000OAuth" });
+}
+
+export function disconnectTone3000SignIn(): void {
+  oauthSignInPending = false;
+  postMessage({ type: "disconnectTone3000OAuth" });
+}
+
+export function onTone3000OAuthStatus(payload: Record<string, unknown>): void {
+  const status = typeof payload.status === "string" ? payload.status : "";
+  const authorizeUrl = typeof payload.authorizeUrl === "string" ? payload.authorizeUrl : undefined;
+  const username = typeof payload.username === "string" ? payload.username : undefined;
+  const error = typeof payload.error === "string" ? payload.error : undefined;
+
+  if (status === "pending") {
+    oauthSignInPending = true;
+    if (authorizeUrl) {
+      postMessage({ type: "openUrl", url: authorizeUrl });
+    }
+  } else {
+    oauthSignInPending = false;
+  }
+
+  if (
+    status === "pending"
+    || status === "connected"
+    || status === "canceled"
+    || status === "disconnected"
+    || status === "expired"
+    || status === "error"
+  ) {
+    emitOAuthStatus({ status, authorizeUrl, username, error });
+  }
+}
+
+export function onTone3000OAuthRefreshed(payload: Record<string, unknown>): void {
+  const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+  const ok = payload.ok === true;
+  const invalidGrant = payload.invalidGrant === true;
+  const accessToken = typeof payload.accessToken === "string" ? payload.accessToken : "";
+  const error = typeof payload.error === "string" ? payload.error : undefined;
+
+  const entry = pendingRefreshes.get(requestId);
+  if (entry) {
+    globalThis.clearTimeout(entry.timer);
+    pendingRefreshes.delete(requestId);
+    entry.resolve({ ok, accessToken, invalidGrant, error });
+  }
+}
+
+function requestTone3000OAuthRefresh(): Promise<Tone3000OAuthRefreshResult> {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  const requestId = `t3k-refresh-${++refreshSequence}`;
+  const promise = new Promise<Tone3000OAuthRefreshResult>((resolve) => {
+    const timer = globalThis.setTimeout(() => {
+      pendingRefreshes.delete(requestId);
+      resolve({ ok: false, accessToken: "", invalidGrant: false, error: "Tone3000 token refresh timed out" });
+    }, REFRESH_TIMEOUT_MS);
+
+    pendingRefreshes.set(requestId, { resolve, timer });
+    postMessage({ type: "refreshTone3000OAuth", requestId });
+  }).finally(() => {
+    activeRefreshPromise = null;
+  });
+
+  activeRefreshPromise = promise;
+  return promise;
+}
+
+async function getValidOAuthAccessToken(forceRefresh = false): Promise<string> {
+  const accessToken = getStringSetting(TONE3000_OAUTH_ACCESS_TOKEN_SETTING);
+  const refreshToken = getStringSetting(TONE3000_OAUTH_REFRESH_TOKEN_SETTING);
+  const expiresAt = getNumberSetting(TONE3000_OAUTH_EXPIRES_AT_SETTING);
+
+  if (!forceRefresh && accessToken && (expiresAt === 0 || (expiresAt - Date.now()) > SESSION_REFRESH_LEAD_MS)) {
+    return accessToken;
+  }
+
+  if (!refreshToken) {
+    return forceRefresh ? "" : accessToken;
+  }
+
+  const refreshed = await requestTone3000OAuthRefresh();
+  if (refreshed.ok && refreshed.accessToken) {
+    return refreshed.accessToken;
+  }
+  return "";
+}
+
+function isUserScopedTone3000Url(input: string): boolean {
+  try {
+    const parsed = new URL(input);
+    const officialBase = new URL(TONE3000_OFFICIAL_API_BASE);
+    if (parsed.host !== officialBase.host) {
+      return false;
+    }
+    const path = parsed.pathname.toLowerCase();
+    return path.includes("/tones/favorited")
+      || path.includes("/tones/downloaded")
+      || path.includes("/tones/created")
+      || path.includes("/users/me");
+  } catch {
+    return false;
+  }
+}
+
+function toOfficialTone3000Url(input: string): string {
+  try {
+    const requestUrl = new URL(input);
+    const officialBase = new URL(TONE3000_OFFICIAL_API_BASE);
+    if (requestUrl.host === officialBase.host) {
+      return input;
+    }
+    const proxyBase = new URL(getTone3000ApiClientConfig().baseUrl);
+    const proxyPrefix = proxyBase.pathname.endsWith("/") ? proxyBase.pathname : `${proxyBase.pathname}/`;
+    if (requestUrl.host === proxyBase.host && requestUrl.pathname.startsWith(proxyPrefix)) {
+      const relativePath = requestUrl.pathname.slice(proxyPrefix.length);
+      const officialPrefix = officialBase.pathname.endsWith("/") ? officialBase.pathname : `${officialBase.pathname}/`;
+      const target = new URL(relativePath, `${officialBase.origin}${officialPrefix}`);
+      target.search = requestUrl.search;
+      return target.toString();
+    }
+  } catch {
+    // Fall through.
+  }
+  return input;
 }
 
 function normalizeTone3000RequestUrl(input: string): string {
-  if (!isProxyModeActive()) {
-    return input;
-  }
-
   try {
     const requestUrl = new URL(input);
     const officialBase = new URL(TONE3000_OFFICIAL_API_BASE);
@@ -84,10 +262,7 @@ function normalizeTone3000RequestUrl(input: string): string {
 }
 
 /**
- * True when `url` is on the official Tone3000 API's origin or, in proxy mode, the configured
- * proxy's. Nothing else may be fetched through tone3000AuthenticatedFetch: its callers pass
- * URLs from API responses and from imported preset archives (`modelUrl`), and in BYOK mode
- * the session's bearer token goes with the request.
+ * True when `url` is on the official Tone3000 API's origin or the configured Soundshed proxy's.
  */
 export function isTone3000RequestUrlAllowed(url: string): boolean {
   let origin: string;
@@ -98,12 +273,10 @@ export function isTone3000RequestUrlAllowed(url: string): boolean {
   }
   const allowed = [new URL(TONE3000_OFFICIAL_API_BASE).origin];
   const config = getTone3000ApiClientConfig();
-  if (config.usingProxy) {
-    try {
-      allowed.push(new URL(config.baseUrl).origin);
-    } catch {
-      // A malformed proxy setting allows nothing extra.
-    }
+  try {
+    allowed.push(new URL(config.baseUrl).origin);
+  } catch {
+    // Malformed proxy setting allows nothing extra.
   }
   return allowed.includes(origin);
 }
@@ -116,233 +289,71 @@ function describeRequestHost(url: string): string {
   }
 }
 
-function maskApiKey(apiKey: string): string {
-  if (apiKey.length <= 6) {
-    return "***";
-  }
-  return `${apiKey.slice(0, 3)}***${apiKey.slice(-3)}`;
-}
-
-function clearSessionRefreshTimer(): void {
-  if (!sessionRefreshTimer) {
-    return;
-  }
-  globalThis.clearTimeout(sessionRefreshTimer);
-  sessionRefreshTimer = null;
-}
-
-function clearSessionHeartbeatTimer(): void {
-  if (!sessionHeartbeatTimer) {
-    return;
-  }
-  globalThis.clearInterval(sessionHeartbeatTimer);
-  sessionHeartbeatTimer = null;
-}
-
-function startSessionHeartbeat(): void {
-  if (isProxyModeActive()) {
-    clearSessionHeartbeatTimer();
-    return;
-  }
-
-  if (sessionHeartbeatTimer) {
-    return;
-  }
-
-  sessionHeartbeatTimer = globalThis.setInterval(() => {
-    const apiKey = getApiKeyFromSettings();
-    const usingProxy = isProxyModeActive();
-    if ((!usingProxy && !apiKey) || !uiState.tone3000Session?.accessToken) {
-      clearSessionHeartbeatTimer();
-      return;
-    }
-    void ensureTone3000Session();
-  }, SESSION_HEARTBEAT_MS);
-}
-
-function clearSessionTimers(): void {
-  clearSessionRefreshTimer();
-  clearSessionHeartbeatTimer();
-}
-
-function scheduleSessionRefresh(apiKey: string): void {
-  clearSessionRefreshTimer();
-
-  const session = uiState.tone3000Session;
-  if (!session?.expiresAt) {
-    return;
-  }
-
-  startSessionHeartbeat();
-
-  const msUntilRefresh = Math.max(5_000, session.expiresAt - Date.now() - SESSION_REFRESH_LEAD_MS);
-  sessionRefreshTimer = globalThis.setTimeout(() => {
-    void refreshSession(apiKey);
-  }, msUntilRefresh);
-}
-
-async function refreshSession(apiKey: string): Promise<void> {
-  const normalized = apiKey.trim();
-  const usingProxy = isProxyModeActive();
-  if (usingProxy) {
-    clearSessionTimers();
-    return;
-  }
-
-  if (!normalized) {
-    clearSessionTimers();
-    return;
-  }
-
-  await startSession(normalized || "proxy", { force: true });
-  if (uiState.tone3000Session?.accessToken) {
-    scheduleSessionRefresh(normalized || "proxy");
-    return;
-  }
-
-  clearSessionTimers();
-  sessionRefreshTimer = globalThis.setTimeout(() => {
-    void refreshSession(normalized || "proxy");
-  }, SESSION_REFRESH_RETRY_MS);
-}
-
-type StartSessionOptions = {
-  force?: boolean;
-};
-
-function parseSessionResponse(data: unknown): Tone3000Session {
-  const payload = (data ?? {}) as Partial<Tone3000ApiSession>;
-
-  const accessToken = typeof payload.access_token === "string" ? payload.access_token : "";
-  const expiresInSeconds = typeof payload.expires_in === "number" ? payload.expires_in : 0;
-  if (!accessToken || !expiresInSeconds) {
-    throw new Error("Session response missing required fields");
-  }
-
-  const refreshToken = typeof payload.refresh_token === "string" ? payload.refresh_token : "";
-  return {
-    accessToken,
-    refreshToken,
-    expiresAt: Date.now() + expiresInSeconds * 1000,
-  };
-}
-
 function withAuthorizationHeader(headers: HeadersInit | undefined, accessToken: string): Headers {
   const merged = new Headers(headers ?? {});
   merged.set("Authorization", `Bearer ${accessToken}`);
   return merged;
 }
 
-async function startSession(apiKey: string, options?: StartSessionOptions): Promise<void> {
-  if (sessionRequest) {
-    return sessionRequest;
+async function fetchDirectWithOAuth(url: string, init?: RequestInit): Promise<Response> {
+  let token = await getValidOAuthAccessToken(false);
+  if (!token) {
+    throw new Error("Sign in with Tone3000 to access this feature");
   }
 
-  const force = options?.force ?? false;
-  const existing = uiState.tone3000Session;
-  if (!force && existing?.accessToken && (existing.expiresAt - Date.now()) > SESSION_REFRESH_LEAD_MS) {
-    scheduleSessionRefresh(apiKey);
-    return;
-  }
-
-  sessionRequest = (async () => {
-    try {
-      const response = await fetch(getTone3000SessionUrl(), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ api_key: apiKey }),
-      });
-
-      if (!response.ok) {
-        const detail = await response.text();
-        throw new Error(`HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
-      }
-
-      const session = parseSessionResponse(await response.json());
-
-      uiState.tone3000Session = session;
-      appendLog(`tone3000 session started (${maskApiKey(apiKey)})`);
-      scheduleSessionRefresh(apiKey);
-    } catch (error) {
-      uiState.tone3000Session = null;
-      const message = error instanceof Error ? error.message : String(error);
-      appendLog(`tone3000 session failed (${maskApiKey(apiKey)}): ${message}`);
-      clearSessionTimers();
-    } finally {
-      sessionRequest = null;
-    }
-  })();
-
-  return sessionRequest;
-}
-
-export async function ensureTone3000Session(): Promise<void> {
-  const usingProxy = isProxyModeActive();
-  if (usingProxy) {
-    clearSessionTimers();
-    uiState.tone3000Session = null;
-    return;
-  }
-
-  const apiKey = getApiKeyFromSettings();
-  if (!apiKey) {
-    clearSessionTimers();
-    uiState.tone3000Session = null;
-    return;
-  }
-
-  const session = uiState.tone3000Session;
-  if (session?.accessToken && (session.expiresAt - Date.now()) > SESSION_REFRESH_LEAD_MS) {
-    scheduleSessionRefresh(apiKey || "proxy");
-    return;
-  }
-
-  await startSession(apiKey || "proxy");
-}
-
-export async function tone3000AuthenticatedFetch(input: string, init?: RequestInit): Promise<Response> {
-  const requestUrl = normalizeTone3000RequestUrl(input);
-  if (!isTone3000RequestUrlAllowed(requestUrl)) {
-    appendLog(`tone3000 request refused: ${describeRequestHost(requestUrl)} is not the Tone3000 API or the configured proxy`);
-    throw new Error(`Refusing a Tone3000 request to ${describeRequestHost(requestUrl)}`);
-  }
-  if (isProxyModeActive()) {
-    return fetch(requestUrl, init);
-  }
-
-  await ensureTone3000Session();
-  let session = uiState.tone3000Session;
-  if (!session?.accessToken) {
-    throw new Error("Tone3000 session required");
-  }
-
-  let response = await fetch(requestUrl, {
+  let response = await fetch(url, {
     ...init,
-    headers: withAuthorizationHeader(init?.headers, session.accessToken),
+    headers: withAuthorizationHeader(init?.headers, token),
   });
 
   if (response.status !== 401) {
     return response;
   }
 
-  const usingProxy = isProxyModeActive();
-  const apiKey = getApiKeyFromSettings();
-  if (!apiKey && !usingProxy) {
+  token = await getValidOAuthAccessToken(true);
+  if (!token) {
     return response;
   }
 
-  await startSession(apiKey || "proxy", { force: true });
-  session = uiState.tone3000Session;
-  if (!session?.accessToken) {
-    return response;
-  }
-
-  response = await fetch(requestUrl, {
+  response = await fetch(url, {
     ...init,
-    headers: withAuthorizationHeader(init?.headers, session.accessToken),
+    headers: withAuthorizationHeader(init?.headers, token),
   });
+  return response;
+}
+
+export async function ensureTone3000Session(): Promise<void> {
+  // Public traffic uses the Soundshed proxy; OAuth tokens refresh on demand when used.
+}
+
+export async function tone3000AuthenticatedFetch(input: string, init?: RequestInit): Promise<Response> {
+  if (!isTone3000RequestUrlAllowed(input)) {
+    appendLog(`tone3000 request refused: ${describeRequestHost(input)} is not the Tone3000 API or the configured proxy`);
+    throw new Error(`Refusing a Tone3000 request to ${describeRequestHost(input)}`);
+  }
+
+  // User-scoped endpoints (Favourites, user profile) go directly to Tone3000 with the user's OAuth token.
+  if (isUserScopedTone3000Url(input)) {
+    return fetchDirectWithOAuth(toOfficialTone3000Url(input), init);
+  }
+
+  // All public endpoints route through the Soundshed proxy.
+  const proxiedUrl = normalizeTone3000RequestUrl(input);
+  const response = await fetch(proxiedUrl, init);
+
+  // If the proxy cannot see a private tone/model (403/404) and the user is signed in,
+  // fall back to fetching it directly with their OAuth token.
+  if ((response.status === 403 || response.status === 404) && isTone3000SignedIn()) {
+    const officialUrl = toOfficialTone3000Url(input);
+    if (officialUrl !== proxiedUrl) {
+      try {
+        return await fetchDirectWithOAuth(officialUrl, init);
+      } catch {
+        return response;
+      }
+    }
+  }
+
   return response;
 }
 
@@ -366,12 +377,6 @@ export function isContentHash(value: string | null | undefined): value is string
   return typeof value === "string" && CONTENT_HASH_PATTERN.test(value);
 }
 
-/**
- * Tone3000 models whose content hash is `contentHash`: the same weights (NAM) or samples (IR)
- * whatever the file is called or its metadata says. Reposts share a hash, so there can be
- * several, oldest first; none is an empty list. Only the first page (25) is read: more reposts
- * than that add nothing a caller would choose between.
- */
 export async function lookupTone3000ModelsByContentHash(contentHash: string): Promise<Tone3000Model[]> {
   if (!isContentHash(contentHash)) {
     return [];
@@ -384,7 +389,7 @@ export async function lookupTone3000ModelsByContentHash(contentHash: string): Pr
   return extractTone3000Models(await response.json()) as Tone3000Model[];
 }
 
-/** One tone by id, or null when Tone3000 does not show it (private, deleted). */
+/** One tone by its id, or null when Tone3000 does not show it (private, deleted). */
 export async function fetchTone3000Tone(toneId: string | number): Promise<Tone3000Tone | null> {
   const response = await tone3000AuthenticatedFetch(buildTone3000ToneUrl(toneId));
   if (response.status === 403 || response.status === 404) {
@@ -394,11 +399,41 @@ export async function fetchTone3000Tone(toneId: string | number): Promise<Tone30
     const detail = await response.text().catch(() => "");
     throw new Error(`Tone3000 tone lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
   }
-  const payload = (await response.json()) as unknown;
-  const tone = payload && typeof payload === "object" && "data" in payload && !Array.isArray((payload as { data: unknown }).data)
-    ? (payload as { data: unknown }).data
-    : payload;
-  return tone && typeof tone === "object" && "id" in tone ? (tone as Tone3000Tone) : null;
+  const payload = await response.json();
+  if (payload && typeof payload === "object" && "tone" in payload && payload.tone && typeof payload.tone === "object") {
+    return payload.tone as Tone3000Tone;
+  }
+  return payload && typeof payload === "object" ? (payload as Tone3000Tone) : null;
+}
+
+/**
+ * All models of a tone, following `/models` pagination. Passing `architecture` asks for that
+ * architecture ("2" for A2); omitting it gets the API's default A1 + custom listing.
+ */
+export async function fetchTone3000Models(
+  toneId: string | number,
+  architecture?: Tone3000Architecture,
+): Promise<Tone3000Model[]> {
+  return fetchAllTone3000ModelPages(async (url) => {
+    const response = await tone3000AuthenticatedFetch(url);
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`Tone3000 models lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+    }
+    return response.json();
+  }, toneId, architecture);
+}
+
+/**
+ * Download a tone3000 resource file (routed through the Soundshed proxy, with OAuth fallback for private tones).
+ */
+export async function downloadTone3000ResourceByModelUrl(modelUrl: string): Promise<ArrayBuffer> {
+  const response = await tone3000AuthenticatedFetch(modelUrl);
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Tone3000 download failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
+  }
+  return response.arrayBuffer();
 }
 
 /**
@@ -410,62 +445,18 @@ export function chooseContentHashMatch<T extends { tone_id?: number | string | n
   return (preferred ? models.find((model) => String(model.tone_id ?? "") === preferred) : undefined) ?? models[0] ?? null;
 }
 
-async function fetchTone3000ModelsByToneId(
-  toneId: string,
-  architecture?: Tone3000Architecture,
-): Promise<Tone3000ModelLookup[]> {
-  return fetchAllTone3000ModelPages(async (url) => {
-    const response = await tone3000AuthenticatedFetch(url);
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      throw new Error(`Tone3000 model lookup failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
-    }
-    return response.json();
-  }, toneId, architecture);
-}
-
-export async function saveTone3000ApiKey(apiKey: string): Promise<boolean> {
-  const normalized = apiKey.trim();
-  if (!normalized) {
-    return false;
-  }
-
-  updateAppSetting(TONE3000_API_KEY_SETTING, normalized);
-  if (isProxyModeActive()) {
-    return true;
-  }
-
-  await startSession(normalized, { force: true });
-  return Boolean(uiState.tone3000Session?.accessToken);
-}
-
-/**
- * Download a tone3000 resource file using the current authenticated session.
- * Used during preset archive import when resources carry a tone3000 model URL.
- */
-export async function downloadTone3000ResourceByModelUrl(modelUrl: string): Promise<ArrayBuffer> {
-  const response = await tone3000AuthenticatedFetch(modelUrl);
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Tone3000 download failed: HTTP ${response.status}${detail ? ` - ${detail}` : ""}`);
-  }
-  return response.arrayBuffer();
-}
-
 export async function downloadTone3000ResourceByReference(reference: Tone3000ArchiveReference): Promise<ArrayBuffer> {
   try {
     return await downloadTone3000ResourceByLink(reference);
   } catch (error) {
-    // The link is gone (the model re-uploaded under a new id, its tone moved or made private): a
-    // model with the same content hash is the same file, wherever it is now.
     if (!isContentHash(reference.contentHash)) {
       throw error;
     }
     let match: Tone3000Model | null = null;
     try {
       match = chooseContentHashMatch(await lookupTone3000ModelsByContentHash(reference.contentHash), reference.toneId);
-    } catch (lookupError) {
-      appendLog(`tone3000 content hash lookup failed: ${lookupError instanceof Error ? lookupError.message : String(lookupError)}`);
+    } catch {
+      throw error;
     }
     if (!match?.model_url) {
       throw error;
@@ -475,19 +466,12 @@ export async function downloadTone3000ResourceByReference(reference: Tone3000Arc
   }
 }
 
-/** By the reference's model URL, or else its tone and model ids. */
 async function downloadTone3000ResourceByLink(reference: Tone3000ArchiveReference): Promise<ArrayBuffer> {
-  // The reference comes from an archive someone shared: a modelUrl anywhere but Tone3000 is
-  // ignored, and the model is looked up by its ids instead.
   if (reference.modelUrl && isTone3000RequestUrlAllowed(reference.modelUrl)) {
     return downloadTone3000ResourceByModelUrl(reference.modelUrl);
   }
   if (reference.modelUrl) {
     appendLog(`tone3000 archive modelUrl ignored: ${describeRequestHost(reference.modelUrl)} is not Tone3000`);
-  }
-
-  if (!isProxyModeActive() && !uiState.tone3000Session?.accessToken) {
-    throw new Error("Tone3000 session required to download this resource");
   }
   return downloadTone3000ResourceByIds(reference);
 }
@@ -496,17 +480,16 @@ async function downloadTone3000ResourceByIds(reference: Tone3000ArchiveReference
   const toneId = reference.toneId?.trim() ?? "";
   const modelId = reference.modelId?.trim() ?? "";
   if (!toneId || !modelId) {
-    throw new Error("Tone3000 resource reference is missing toneId or modelId");
+    throw new Error("Tone3000 resource reference is missing tone or model ID");
   }
 
   // Resolve known model ids without an architecture filter first so A1/other
   // legacy model variants are still discoverable from shared references.
-  const allModels = await fetchTone3000ModelsByToneId(toneId);
-  let model = allModels.find((entry) => String(entry.id ?? "") === modelId);
+  let models = await fetchTone3000Models(toneId);
+  let model = models.find((entry) => String(entry?.id ?? "") === modelId) as Tone3000ModelLookup | undefined;
   if (!model) {
-    // Compatibility fallback for environments that still prefer the A2 view.
-    const defaultModels = await fetchTone3000ModelsByToneId(toneId, DEFAULT_MODEL_RESOLUTION_ARCHITECTURE);
-    model = defaultModels.find((entry) => String(entry.id ?? "") === modelId);
+    models = await fetchTone3000Models(toneId, DEFAULT_MODEL_RESOLUTION_ARCHITECTURE);
+    model = models.find((entry) => String(entry?.id ?? "") === modelId) as Tone3000ModelLookup | undefined;
   }
   const modelUrl = typeof model?.model_url === "string" ? model.model_url : "";
   if (!modelUrl) {
@@ -516,50 +499,40 @@ async function downloadTone3000ResourceByIds(reference: Tone3000ArchiveReference
   return downloadTone3000ResourceByModelUrl(modelUrl);
 }
 
-/**
- * Follows a key or connection mode another instance changed. The key is shared by every
- * instance, so one that was cleared or replaced elsewhere must stop being used here too;
- * left alone, the session's refresh timer would keep renewing it with the old key. The
- * session is only dropped: the next request starts one from the current settings.
- */
-export function applySharedTone3000Settings(previous: AppSettings | null | undefined): void {
-  const previousKey = previous?.[TONE3000_API_KEY_SETTING];
-  const keyBefore = typeof previousKey === "string" ? previousKey.trim() : "";
-  const proxyBefore = previous?.[TONE3000_USE_SOUNDSHED_API_SETTING] === true;
-  if (keyBefore === getApiKeyFromSettings() && proxyBefore === isSoundshedToneSearchApiEnabled()) {
-    return;
-  }
-  clearSessionTimers();
-  if (uiState.tone3000Session) {
-    uiState.tone3000Session = null;
-    appendLog("tone3000 key or connection mode changed in another instance; session dropped");
-  }
+export function initTone3000FromSettings(): void {
+  // OAuth tokens live in uiState.appSettings and are read on demand.
 }
 
-export async function handleAppSettingUpdate(key: string, value: AppSettingValue): Promise<void> {
-  if (key !== TONE3000_API_KEY_SETTING && key !== TONE3000_USE_SOUNDSHED_API_SETTING) {
+export async function handleAppSettingUpdate(_key: string, _value: AppSettingValue): Promise<void> {
+  // Public traffic always uses the Soundshed proxy; OAuth tokens are managed by the engine.
+}
+
+/**
+ * Called when another instance pushed new shared appSettings: notify listeners so Settings and
+ * Favourites update immediately when another instance signs in or out of Tone3000.
+ */
+export function applySharedTone3000Settings(previous: AppSettings): void {
+  const prevToken = typeof previous?.[TONE3000_OAUTH_ACCESS_TOKEN_SETTING] === "string"
+    ? (previous[TONE3000_OAUTH_ACCESS_TOKEN_SETTING] as string).trim()
+    : "";
+  const prevRefresh = typeof previous?.[TONE3000_OAUTH_REFRESH_TOKEN_SETTING] === "string"
+    ? (previous[TONE3000_OAUTH_REFRESH_TOKEN_SETTING] as string).trim()
+    : "";
+  const prevUser = typeof previous?.[TONE3000_OAUTH_USERNAME_SETTING] === "string"
+    ? (previous[TONE3000_OAUTH_USERNAME_SETTING] as string).trim()
+    : "";
+
+  const nextToken = getStringSetting(TONE3000_OAUTH_ACCESS_TOKEN_SETTING);
+  const nextRefresh = getStringSetting(TONE3000_OAUTH_REFRESH_TOKEN_SETTING);
+  const nextUser = getStringSetting(TONE3000_OAUTH_USERNAME_SETTING);
+
+  if (prevToken === nextToken && prevRefresh === nextRefresh && prevUser === nextUser) {
     return;
   }
 
-  if (key === TONE3000_USE_SOUNDSHED_API_SETTING) {
-    uiState.tone3000Session = null;
-    clearSessionTimers();
-    await ensureTone3000Session();
-    return;
+  if (nextToken || nextRefresh) {
+    emitOAuthStatus({ status: "connected", username: nextUser || undefined });
+  } else {
+    emitOAuthStatus({ status: "disconnected" });
   }
-
-  const normalized = typeof value === "string" ? value.trim() : "";
-  if (!normalized && !isSoundshedToneSearchApiEnabled()) {
-    uiState.tone3000Session = null;
-    clearSessionTimers();
-    appendLog("tone3000 api key cleared");
-    return;
-  }
-
-  if (isProxyModeActive()) {
-    uiState.tone3000Session = null;
-    return;
-  }
-
-  await startSession(normalized || "proxy");
 }

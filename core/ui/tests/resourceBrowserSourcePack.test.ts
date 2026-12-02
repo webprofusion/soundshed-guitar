@@ -122,12 +122,11 @@ describe("opening a resource's Tone3000 source pack", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("shows how to connect when no Tone3000 session is available", async () => {
-    uiState.appSettings["tone3000.useSoundshedToneSearchApi"] = false;
-    uiState.tone3000Session = null;
+  it("routes source pack fetches through the Soundshed proxy even without a Tone3000 account", async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: models, total_pages: 1 }));
     open();
-    await vi.waitFor(() => expect(list().textContent).toContain("Add a Tone3000 API key in Settings"));
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expectModels();
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("api-guitar.soundshed.com/v1/resourcesearch/models");
   });
 
   it("shows an empty pack without importing or previewing", async () => {

@@ -245,10 +245,11 @@ bool PluginController::IsInstanceOwnedSettingKey(const std::string& key) const
 bool PluginController::IsAccountSettingKey(const std::string& key)
 {
     // Every credential, by the same test that keeps them out of debug snapshots: a DAW
-    // project is a file people send each other. The connection mode goes with the
-    // Tone3000 key, or a project could put one instance back on a mode that needs a key
-    // it does not have.
-    return IsSensitiveDebugKey(key) || key == kTone3000UseSoundshedApiSettingKey;
+    // project is a file people send each other. The connection mode and OAuth metadata go
+    // with the Tone3000 tokens so a DAW project never overwrites or leaks them.
+    return IsSensitiveDebugKey(key) || key == kTone3000UseSoundshedApiSettingKey ||
+           key == kTone3000OAuthExpiresAtSettingKey || key == kTone3000OAuthUsernameSettingKey ||
+           key == kTone3000OAuthClientIdSettingKey;
 }
 
 bool PluginController::ApplyNamQualitySettings()
@@ -897,6 +898,16 @@ bool PluginController::CleanupLegacyAppSettingsOnLoad()
     eraseKeyIfPresent("autoLevelOutput");
     eraseKeyIfPresent("app.lastUpdateCheck");
 
+    // Tone3000 retired POST /api/v1/auth/session (personal API key auth). Drop the legacy key
+    // and ensure public browsing routes through the Soundshed proxy.
+    eraseKeyIfPresent("tone3000.apiKey");
+    if (const auto it = mAppSettings.find(kTone3000UseSoundshedApiSettingKey);
+        it != mAppSettings.end() && it->is_boolean() && !it->get<bool>())
+    {
+        mAppSettings[kTone3000UseSoundshedApiSettingKey] = true;
+        settingsChanged = true;
+    }
+
     // Legacy global chain app setting was superseded by globalFx.settings.
     if (mAppSettings.contains(kGlobalFxSettingsKey))
     {
@@ -937,6 +948,11 @@ void PluginController::ApplyBundledAppSettingDefaults()
     if (std::strlen(kBundledJamYouTubeApiKey) > 0)
     {
         mAppSettings[kJamYouTubeApiKeySettingKey] = std::string{kBundledJamYouTubeApiKey};
+    }
+
+    if (std::strlen(kBundledTone3000PublishableKey) > 0)
+    {
+        mAppSettings[kTone3000OAuthClientIdSettingKey] = std::string{kBundledTone3000PublishableKey};
     }
 }
 

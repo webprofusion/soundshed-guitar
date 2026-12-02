@@ -23,27 +23,19 @@
 
             <h2 id="settings-tone3000-heading">Tone3000</h2>
             <div class="settings-section" id="settings-tone3000-section">
-              <h3>Tone3000 API</h3>
-              <div class="settings-row">
-                <label for="tone3000-use-soundshed-api-toggle">Use Soundshed Tone Search API</label>
-                <label class="toggle-switch">
-                  <input type="checkbox" id="tone3000-use-soundshed-api-toggle" />
-                  <span class="toggle-slider"></span>
-                </label>
+              <h3>Tone3000 Account</h3>
+              <div class="settings-row" id="tone3000-account-row">
+                <label>Account</label>
+                <button id="tone3000-oauth-signin" type="button">Sign in with Tone3000</button>
+                <button id="tone3000-oauth-cancel" type="button" class="secondary" hidden>Cancel</button>
+                <button id="tone3000-oauth-signout" type="button" class="secondary" hidden>Sign out</button>
               </div>
-              <div class="settings-hint" id="tone3000-proxy-info-hint">Fetch Tone 3000 results via the Soundshed API.</div>
-              <div class="settings-hint" id="tone3000-api-mode-status">Connection mode: Direct Tone3000 API</div>
+              <div class="settings-hint" id="tone3000-account-status">Not signed in. Public search uses the Soundshed API; sign in with Tone3000 to view your Favourites.</div>
               <div class="settings-row" id="tone3000-proxy-health-row">
-                <label for="tone3000-proxy-health-check">API Health</label>
+                <label for="tone3000-proxy-health-check">Soundshed API Health</label>
                 <button id="tone3000-proxy-health-check" type="button" class="secondary">Check API Health</button>
               </div>
               <div class="settings-hint" id="tone3000-proxy-health-status">API health: not checked.</div>
-              <div class="settings-row" id="tone3000-api-key-row">
-                <label for="tone3000-api-key-input">API Key</label>
-                <input type="password" id="tone3000-api-key-input" placeholder="Enter your Tone3000 API key (Settings > Legacy API Key)" />
-                <button id="tone3000-api-key-save">Save</button>
-                <button id="tone3000-api-key-clear" class="secondary">Clear</button>
-              </div>
             </div>
 
             <h2 id="settings-library-tools-heading">Library</h2>

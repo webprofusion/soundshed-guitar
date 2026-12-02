@@ -9,7 +9,7 @@
  * It reaches back into the modal only through `Tone3000TabHost`.
  */
 
-import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, tone3000AuthenticatedFetch } from "../tone3000.js";
+import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, startTone3000SignIn, subscribeTone3000OAuthStatus, tone3000AuthenticatedFetch } from "../tone3000.js";
 import { buildTone3000FavoritesUrl, buildTone3000SearchUrl, extractTone3000Tones, parseTone3000Pagination } from "../tone3000Api.js";
 import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
 import { backfillTone3000ResourceImages, fetchTone3000Models, getTone3000ImageUrl } from "../tone3000Shared.js";
@@ -139,8 +139,22 @@ export class Tone3000Tab {
       }
     });
 
-    this.tone3000List?.addEventListener("click", (event) => this.handleTone3000Click(event));
+    this.tone3000List?.addEventListener("click", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-tone3000-oauth-signin]")) {
+        startTone3000SignIn();
+        return;
+      }
+      this.handleTone3000Click(event);
+    });
     this.tone3000List?.addEventListener("dblclick", (event) => void this.handleTone3000DoubleClick(event));
+
+    subscribeTone3000OAuthStatus((payload) => {
+      this.syncTone3000ModeUi();
+      if (this.tone3000FavoritesOnly && this.host.getOptions() && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
+        void this.runTone3000Search(1);
+      }
+    });
   }
 
   /** The model row the last click landed on, for a double click whose second click lands on a repainted list. */
@@ -257,7 +271,7 @@ export class Tone3000Tab {
       this.tone3000ModeFavoritesTab.setAttribute("aria-pressed", this.tone3000FavoritesOnly ? "true" : "false");
       this.tone3000ModeFavoritesTab.title = enabled
         ? "Show your Tone3000 favourites"
-        : "Favourites require your own Tone3000 API key in Settings";
+        : "Sign in with Tone3000 to view your favourites";
     }
 
     if (this.tone3000ModeSearchTab) {

@@ -70,6 +70,8 @@ ToneService::ToneService(UiClient& client, UiCommands& commands, Host host,
         SyncFavorite(presetId, favorite);
     };
     mCommands.onPresetRatingSet = [this](const std::string& presetId, int rating) { SyncRating(presetId, rating); };
+    mClient.onTone3000OAuthStatus = [this](const nlohmann::json& msg) { OnTone3000OAuthStatusMessage(msg); };
+    mClient.onTone3000OAuthRefreshed = [this](const nlohmann::json& msg) { OnTone3000OAuthRefreshedMessage(msg); };
 }
 
 ToneService::~ToneService()
@@ -79,6 +81,8 @@ ToneService::~ToneService()
     mAlive->store(false);
     mCommands.onPresetFavoriteSet = nullptr;
     mCommands.onPresetRatingSet = nullptr;
+    mClient.onTone3000OAuthStatus = nullptr;
+    mClient.onTone3000OAuthRefreshed = nullptr;
     mWorkers.reset();
 }
 
@@ -729,109 +733,182 @@ bool ToneService::Tone3000UsesRelay() const
 
 bool ToneService::Tone3000NeedsKey() const
 {
-    return !Tone3000UsesRelay() && tone3000::ApiKey(mClient.State().appSettings).empty();
+    return false;
 }
 
-void ToneService::Tone3000Session(const std::string& key,
-                                  std::function<void(const std::string& token, const std::string& error)> done)
+bool ToneService::Tone3000SignedIn() const
 {
-    // A token for this key with a minute to spare is reused.
-    if (!mT3Token.empty() && mT3TokenKey == key && mT3Expiry - SteadySeconds() > 60.0)
+    return tone3000::IsSignedIn(mClient.State().appSettings);
+}
+
+std::string ToneService::Tone3000Username() const
+{
+    return tone3000::SignedInUsername(mClient.State().appSettings);
+}
+
+void ToneService::StartTone3000SignIn()
+{
+    mT3OAuthPending = true;
+    mT3OAuthError.clear();
+    mClient.Send("startTone3000OAuth", nlohmann::json::object());
+    Changed();
+}
+
+void ToneService::CancelTone3000SignIn()
+{
+    mT3OAuthPending = false;
+    mT3OAuthError.clear();
+    mClient.Send("cancelTone3000OAuth", nlohmann::json::object());
+    Changed();
+}
+
+void ToneService::SignOutTone3000()
+{
+    mT3OAuthPending = false;
+    mT3OAuthError.clear();
+    mClient.Send("disconnectTone3000OAuth", nlohmann::json::object());
+    Changed();
+}
+
+void ToneService::OnTone3000OAuthStatusMessage(const nlohmann::json& msg)
+{
+    const auto status = msg.value("status", std::string{});
+    if (status == "pending")
     {
-        done(mT3Token, {});
+        mT3OAuthPending = true;
+        mT3OAuthError.clear();
+        const auto authorizeUrl = msg.value("authorizeUrl", std::string{});
+        if (!authorizeUrl.empty())
+        {
+            mCommands.OpenUrl(authorizeUrl);
+        }
+    }
+    else
+    {
+        mT3OAuthPending = false;
+        if (status == "error" || status == "expired")
+        {
+            mT3OAuthError = msg.value("error", std::string{});
+        }
+        else
+        {
+            mT3OAuthError.clear();
+        }
+    }
+    Changed();
+}
+
+void ToneService::OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg)
+{
+    const bool ok = msg.value("ok", false);
+    const std::string token = ok ? msg.value("accessToken", std::string{}) : std::string{};
+    const std::string error = ok ? std::string{} : msg.value("error", std::string{"Tone3000 session expired"});
+
+    auto waiting = std::exchange(mT3Waiting, {});
+    for (auto& w : waiting)
+    {
+        w(token, error);
+    }
+    Changed();
+}
+
+void ToneService::Tone3000OAuthToken(bool forceRefresh,
+                                     std::function<void(const std::string& token, const std::string& error)> done)
+{
+    const auto& settings = mClient.State().appSettings;
+    const auto accessToken = tone3000::OAuthAccessToken(settings);
+    const auto refreshToken = tone3000::OAuthRefreshToken(settings);
+    const auto expiresAtMs = tone3000::OAuthExpiresAtMs(settings);
+    const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::system_clock::now().time_since_epoch())
+                           .count();
+
+    if (!forceRefresh && !accessToken.empty() && (expiresAtMs == 0 || (expiresAtMs - nowMs) > 60000))
+    {
+        done(accessToken, {});
+        return;
+    }
+
+    if (refreshToken.empty())
+    {
+        if (!forceRefresh && !accessToken.empty())
+        {
+            done(accessToken, {});
+        }
+        else
+        {
+            done({}, "Sign in with Tone3000 in Settings to view your favourites.");
+        }
         return;
     }
 
     mT3Waiting.push_back(std::move(done));
-
     if (mT3Waiting.size() > 1)
     {
-        return; // one being started already
+        return; // refresh already in flight
     }
 
-    const nlohmann::json body = {{"api_key", key}};
-    Request("POST", tone3000::OfficialUrl("/auth/session"), body.dump(), false, [this, key](const HttpResult& result) {
-        const auto payload = nlohmann::json::parse(result.body, nullptr, false);
-        std::string token, error;
-
-        if (result.status >= 200 && result.status < 300 && payload.is_object())
-        {
-            token = payload.value("access_token", std::string());
-            const double expires = payload.contains("expires_in") && payload["expires_in"].is_number()
-                                       ? payload["expires_in"].get<double>()
-                                       : 0.0;
-
-            if (token.empty() || expires <= 0.0)
-            {
-                token.clear();
-                error = "Tone3000 sent a session that could not be read";
-            }
-            else
-            {
-                mT3Token = token;
-                mT3TokenKey = key;
-                mT3Expiry = SteadySeconds() + expires;
-            }
-        }
-        else
-        {
-            error = result.status == 0 ? result.error
-                                       : "Tone3000 did not accept the API key (" + std::to_string(result.status) + ")";
-        }
-
-        auto waiting = std::exchange(mT3Waiting, {});
-
-        for (auto& w : waiting)
-        {
-            w(token, error);
-        }
-    });
+    const std::string requestId = "nanoq-t3k-" + std::to_string(++mT3RefreshSeq);
+    mClient.Send("refreshTone3000OAuth", {{"requestId", requestId}});
 }
 
-void ToneService::Tone3000Get(const std::string& url, BytesCallback done)
+void ToneService::Tone3000DirectGet(const std::string& url, BytesCallback done)
 {
-    const auto& settings = mClient.State().appSettings;
-
-    if (tone3000::UsesRelay(settings))
-    {
-        Request("GET", tone3000::ThroughRelay(url), {}, false, std::move(done));
-        return;
-    }
-
-    // Anything not on Tone3000's API (a download host an archive named) goes as it is: the
-    // token is Tone3000's alone.
-    if (url.rfind(std::string(tone3000::kOfficialBase) + "/", 0) != 0)
-    {
-        Request("GET", url, {}, false, std::move(done));
-        return;
-    }
-
-    const auto key = tone3000::ApiKey(settings);
-
-    if (key.empty())
-    {
-        done(HttpResult{0, {}, {}, "Tone3000 API key required: set one in Settings, or use the Soundshed API", false});
-        return;
-    }
-
-    Tone3000Session(key, [this, url, done = std::move(done)](const std::string& token, const std::string& error) {
+    Tone3000OAuthToken(false, [this, url, done = std::move(done)](const std::string& token, const std::string& error) mutable {
         if (token.empty())
         {
             done(HttpResult{0, {}, {}, error, false});
             return;
         }
 
-        Request("GET", url, {}, false, done, {{"Authorization", "Bearer " + token}});
+        Request("GET", url, {}, false,
+                [this, url, done = std::move(done)](const HttpResult& first) mutable {
+                    if (first.status != 401)
+                    {
+                        done(first);
+                        return;
+                    }
+                    Tone3000OAuthToken(
+                        true, [this, url, first, done = std::move(done)](const std::string& refreshed, const std::string&) mutable {
+                            if (refreshed.empty())
+                            {
+                                done(first);
+                                return;
+                            }
+                            Request("GET", url, {}, false, std::move(done), {{"Authorization", "Bearer " + refreshed}});
+                        });
+                },
+                {{"Authorization", "Bearer " + token}});
     });
 }
 
-void ToneService::VerifyTone3000Key(const std::string& key, std::function<void(bool, const std::string&)> callback)
+void ToneService::Tone3000Get(const std::string& url, BytesCallback done)
 {
-    // Started afresh: a token kept for the same key would answer without asking.
-    mT3Token.clear();
-    Tone3000Session(key, [callback = std::move(callback)](const std::string& token, const std::string& error) {
-        callback(!token.empty(), error);
-    });
+    // User-scoped endpoints (Favourites, profile) go directly to Tone3000 with the user's OAuth token.
+    if (tone3000::IsUserScopedUrl(url))
+    {
+        Tone3000DirectGet(url, std::move(done));
+        return;
+    }
+
+    // All public Tone3000 traffic routes through the Soundshed proxy.
+    const std::string proxiedUrl = tone3000::ThroughRelay(url);
+    Request("GET", proxiedUrl, {}, false,
+            [this, url, proxiedUrl, done = std::move(done)](const HttpResult& result) mutable {
+                // If the proxy cannot see a private tone/model and the player is signed in,
+                // fall back to fetching directly with their OAuth token.
+                if ((result.status == 403 || result.status == 404) && Tone3000SignedIn() && proxiedUrl != url)
+                {
+                    Tone3000DirectGet(url, std::move(done));
+                    return;
+                }
+                done(result);
+            });
+}
+
+void ToneService::VerifyTone3000Key(const std::string&, std::function<void(bool, const std::string&)> callback)
+{
+    callback(false, "Tone3000 replaced API keys with Sign in with Tone3000.");
 }
 
 void ToneService::CheckTone3000Health(std::function<void(const std::string&)> callback)

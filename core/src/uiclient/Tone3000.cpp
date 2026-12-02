@@ -176,24 +176,67 @@ std::string OfficialUrl(const std::string& path)
     return std::string(kOfficialBase) + path;
 }
 
-bool UsesRelay(const nlohmann::json& appSettings)
+bool UsesRelay(const nlohmann::json&)
 {
-    const auto it = appSettings.find(kUseRelaySetting);
-    return it == appSettings.end() || !it->is_boolean() || it->get<bool>();
+    return true;
 }
 
-std::string ApiKey(const nlohmann::json& appSettings)
+std::string ApiKey(const nlohmann::json&)
 {
-    const auto it = appSettings.find(kApiKeySetting);
+    return {};
+}
 
+namespace
+{
+std::string TrimmedString(const nlohmann::json& appSettings, const char* key)
+{
+    const auto it = appSettings.find(key);
     if (it == appSettings.end() || !it->is_string())
     {
         return {};
     }
+    const auto& raw = it->get_ref<const std::string&>();
+    const auto first = raw.find_first_not_of(" \t\r\n");
+    return first == std::string::npos ? std::string() : raw.substr(first, raw.find_last_not_of(" \t\r\n") - first + 1);
+}
+} // namespace
 
-    const auto& key = it->get_ref<const std::string&>();
-    const auto first = key.find_first_not_of(" \t\r\n");
-    return first == std::string::npos ? std::string() : key.substr(first, key.find_last_not_of(" \t\r\n") - first + 1);
+std::string OAuthAccessToken(const nlohmann::json& appSettings)
+{
+    return TrimmedString(appSettings, kOAuthAccessTokenSetting);
+}
+
+std::string OAuthRefreshToken(const nlohmann::json& appSettings)
+{
+    return TrimmedString(appSettings, kOAuthRefreshTokenSetting);
+}
+
+std::int64_t OAuthExpiresAtMs(const nlohmann::json& appSettings)
+{
+    const auto it = appSettings.find(kOAuthExpiresAtSetting);
+    return (it != appSettings.end() && it->is_number()) ? static_cast<std::int64_t>(it->get<double>()) : 0;
+}
+
+std::string SignedInUsername(const nlohmann::json& appSettings)
+{
+    return TrimmedString(appSettings, kOAuthUsernameSetting);
+}
+
+bool IsSignedIn(const nlohmann::json& appSettings)
+{
+    return !OAuthAccessToken(appSettings).empty() || !OAuthRefreshToken(appSettings).empty();
+}
+
+bool IsUserScopedUrl(const std::string& url)
+{
+    static constexpr std::string_view kOfficialApi = "https://www.tone3000.com/api/v1/";
+    if (url.rfind(kOfficialApi, 0) != 0)
+    {
+        return false;
+    }
+    const std::string_view rest(url.data() + kOfficialApi.size(), url.size() - kOfficialApi.size());
+    return rest.rfind("tones/favorited", 0) == 0 || rest.rfind("tones/downloaded", 0) == 0 ||
+           rest.rfind("tones/created", 0) == 0 || rest.rfind("users/me", 0) == 0;
 }
 
 std::string ThroughRelay(const std::string& url)

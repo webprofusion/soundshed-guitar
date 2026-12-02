@@ -12,4 +12,5 @@
 namespace guitarfx::controller_detail
 {
 inline constexpr const char* kBundledJamYouTubeApiKey = "@GUITARFX_JAM_YOUTUBE_API_KEY@";
+inline constexpr const char* kBundledTone3000PublishableKey = "@GUITARFX_TONE3000_PUBLISHABLE_KEY@";
 } // namespace guitarfx::controller_detail

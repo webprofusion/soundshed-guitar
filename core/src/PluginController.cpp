@@ -33,7 +33,9 @@
 #include "controller/PracticeTabMessages.h"
 #include "controller/PracticeToolService.h"
 #include "controller/RiffRecorder.h"
+#include "controller/Tone3000OAuthService.h"
 #include "controller/internal/ControllerUtils.h"
+#include "controller/internal/SettingsKeys.h"
 #include "dsp/EffectRegistry.h"
 #include "dsp/NamModelCache.h"
 #include "dsp/effects/BuiltinEffects.h"
@@ -129,6 +131,59 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                                mHost.BrowseFileAsync(BrowseFileType::TablatureFile, "Open Tablature", std::move(done));
                            },
                            [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
+    mTone3000OAuth = std::make_unique<Tone3000OAuthService>(
+        Tone3000OAuthService::Callbacks{
+            [this](std::function<void()> fn) {
+                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+                    if (!alive.expired() && fn)
+                    {
+                        fn();
+                    }
+                });
+            },
+            sendToUI,
+            [this](const std::string& line) { AppendSessionLog(line); },
+            [this](const std::string& key) -> std::optional<nlohmann::json> {
+                if (mAppSettings.is_object() && mAppSettings.contains(key))
+                {
+                    return mAppSettings[key];
+                }
+                return std::nullopt;
+            },
+            [this](const net::Tone3000OAuthTokens& tokens, const std::string& username) {
+                if (!mAppSettings.is_object())
+                {
+                    mAppSettings = nlohmann::json::object();
+                }
+                mAppSettings[controller_detail::kTone3000OAuthAccessTokenSettingKey] = tokens.accessToken;
+                if (!tokens.refreshToken.empty())
+                {
+                    mAppSettings[controller_detail::kTone3000OAuthRefreshTokenSettingKey] = tokens.refreshToken;
+                }
+                mAppSettings[controller_detail::kTone3000OAuthExpiresAtSettingKey] = tokens.expiresAtMs;
+                if (!username.empty())
+                {
+                    mAppSettings[controller_detail::kTone3000OAuthUsernameSettingKey] = username;
+                }
+                SaveAppSettings();
+                nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
+                SendMessageToUI(syncMsg.dump());
+            },
+            [this]() {
+                if (mAppSettings.is_object())
+                {
+                    mAppSettings.erase(controller_detail::kTone3000OAuthAccessTokenSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthRefreshTokenSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthExpiresAtSettingKey);
+                    mAppSettings.erase(controller_detail::kTone3000OAuthUsernameSettingKey);
+                    SaveAppSettings();
+                    nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
+                    SendMessageToUI(syncMsg.dump());
+                }
+            },
+        });
+    mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);
 }
 
@@ -166,6 +221,11 @@ PluginController::~PluginController()
     if (mLooper)
     {
         mLooper->Shutdown();
+    }
+
+    if (mTone3000OAuth)
+    {
+        mTone3000OAuth->Shutdown();
     }
 
     // Close after the workers are done, since they can still write through it.

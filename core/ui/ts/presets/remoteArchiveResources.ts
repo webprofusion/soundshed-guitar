@@ -10,13 +10,10 @@
 
 import { postMessage } from "../bridge.js";
 import { appendLog } from "../logging.js";
-import { switchMainPanel } from "../navigation.js";
 import { licencePolicy, readRemoteAttribution, remoteResourceMetadata } from "../remoteResources.js";
 import type { RemoteResourceRef } from "../remoteResources.js";
 import { getLibraryResource } from "../resourceLibrary.js";
-import { activateEquipmentTab } from "../settings.js";
-import { uiState } from "../state.js";
-import { downloadTone3000ResourceByReference, isTone3000AuthReady, isTone3000ProxyModeEnabled, isTone3000RequestUrlAllowed, saveTone3000ApiKey } from "../tone3000.js";
+import { downloadTone3000ResourceByReference, isTone3000AuthReady, isTone3000ProxyModeEnabled, isTone3000RequestUrlAllowed } from "../tone3000.js";
 import type { LibraryResource } from "../types.js";
 import { arrayBufferToBase64 } from "../utils.js";
 import { sanitizeFilename } from "../archiveUtils.js";
@@ -120,105 +117,14 @@ export function mapInstalledRemoteResources(refs: RemoteResourceRef[], idMap: Ma
   }
 }
 
-let tone3000RequirementResolve: ((value: boolean) => void) | null = null;
-
-function closeTone3000RequirementModal(result: boolean): void {
-  const modal = document.getElementById("tone3000-required-modal") as HTMLElement | null;
-  const status = document.getElementById("tone3000-required-status") as HTMLElement | null;
-  if (modal) {
-    modal.style.display = "none";
-  }
-  if (status) {
-    status.textContent = "";
-  }
-  if (tone3000RequirementResolve) {
-    tone3000RequirementResolve(result);
-    tone3000RequirementResolve = null;
-  }
-}
-
-async function promptForTone3000ApiKey(resourceCount: number): Promise<boolean> {
-  const modal = document.getElementById("tone3000-required-modal") as HTMLElement | null;
-  const message = document.getElementById("tone3000-required-message") as HTMLElement | null;
-  const status = document.getElementById("tone3000-required-status") as HTMLElement | null;
-  const input = document.getElementById("tone3000-required-api-key") as HTMLInputElement | null;
-  const saveButton = document.getElementById("tone3000-required-save") as HTMLButtonElement | null;
-  const settingsButton = document.getElementById("tone3000-required-open-settings") as HTMLButtonElement | null;
-  const cancelButton = document.getElementById("tone3000-required-cancel") as HTMLButtonElement | null;
-  const closeButton = document.getElementById("tone3000-required-close") as HTMLButtonElement | null;
-
-  if (!modal || !message || !status || !input || !saveButton || !settingsButton || !cancelButton || !closeButton) {
-    throw new Error("Tone3000 access modal is not available");
-  }
-
-  if (tone3000RequirementResolve) {
-    tone3000RequirementResolve(false);
-    tone3000RequirementResolve = null;
-  }
-
-  message.textContent = `${resourceCount} Tone3000 resource(s) in this shared preset require your own Tone3000 API key before import can continue.`;
-  status.textContent = "";
-  input.value = "";
-  modal.style.display = "flex";
-
-  return new Promise<boolean>((resolve) => {
-    tone3000RequirementResolve = resolve;
-
-    saveButton.onclick = async () => {
-      const apiKey = input.value.trim();
-      if (!apiKey) {
-        status.textContent = "Enter your Tone3000 API key to continue.";
-        return;
-      }
-      status.textContent = "Starting Tone3000 session...";
-      saveButton.disabled = true;
-      try {
-        const saved = await saveTone3000ApiKey(apiKey);
-        if (!saved) {
-          status.textContent = "Tone3000 authentication failed. Check the API key and try again.";
-          return;
-        }
-        closeTone3000RequirementModal(true);
-      } finally {
-        saveButton.disabled = false;
-      }
-    };
-
-    settingsButton.onclick = () => {
-      // The API key field is under General.
-      switchMainPanel("settings");
-      activateEquipmentTab("settings");
-      status.textContent = "Opened Settings › General.";
-    };
-
-    cancelButton.onclick = () => closeTone3000RequirementModal(false);
-    closeButton.onclick = () => closeTone3000RequirementModal(false);
-    modal.onmousedown = (event) => {
-      if (event.target === modal) {
-        closeTone3000RequirementModal(false);
-      }
-    };
-  });
-}
-
-/** Starts a Tone3000 session from the saved key when there is none. True when models can be fetched. */
+/** True when Tone3000 models can be fetched (Soundshed proxy is always ready). */
 async function startTone3000Access(): Promise<boolean> {
-  if (isTone3000ProxyModeEnabled() || isTone3000AuthReady()) {
-    return true;
-  }
-  const storedApiKey = typeof uiState.appSettings["tone3000.apiKey"] === "string"
-    ? (uiState.appSettings["tone3000.apiKey"] as string).trim()
-    : "";
-  if (storedApiKey) {
-    appendLog("tone3000 session missing; attempting auto-start from saved API key");
-    await saveTone3000ApiKey(storedApiKey);
-  }
-  return isTone3000AuthReady();
+  return isTone3000ProxyModeEnabled() || isTone3000AuthReady();
 }
 
-async function ensureTone3000Access(refCount: number): Promise<void> {
-  if (!(await startTone3000Access()) && !(await promptForTone3000ApiKey(refCount))) {
-    throw new Error("Tone3000 API key is required to import this shared preset");
+async function ensureTone3000Access(_refCount: number): Promise<void> {
+  if (!(await startTone3000Access())) {
+    throw new Error("Tone3000 access is unavailable");
   }
 }
 

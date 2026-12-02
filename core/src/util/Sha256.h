@@ -8,12 +8,16 @@
  * carries by the SHA-256 of its bytes (crypto.subtle.digest in core/ui/ts/utils.ts).
  */
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
 
 namespace guitarfx::util
 {
+/// Raw 32-byte SHA-256 digest.
+[[nodiscard]] std::array<std::uint8_t, 32> Sha256Digest(std::span<const std::uint8_t> bytes);
+
 /// 64 lowercase hex digits.
 [[nodiscard]] std::string Sha256Hex(std::span<const std::uint8_t> bytes);
 } // namespace guitarfx::util

@@ -62,32 +62,13 @@ function toApiBaseUrl(candidate: string, fallback: string): string {
 }
 
 export function getTone3000ApiClientConfig(): Tone3000ApiClientConfig {
-  const useSoundshedProxy = getBooleanSetting(TONE3000_USE_SOUNDSHED_API_SETTING);
+  // Public Tone3000 traffic always routes through the Soundshed proxy. User-scoped endpoints
+  // (e.g. tones/favorited) go directly to TONE3000_OFFICIAL_API_BASE with the user's OAuth token.
   const proxyBaseOverride = toApiBaseUrl(getStringSetting(TONE3000_PROXY_API_BASE_SETTING), "");
-  if (useSoundshedProxy) {
-    return {
-      mode: "proxy",
-      baseUrl: proxyBaseOverride || SOUNDSHED_TONE3000_PROXY_API_BASE,
-      usingProxy: true,
-    };
-  }
-
-  const modeSetting = getStringSetting(TONE3000_API_MODE_SETTING).toLowerCase();
-  const mode: Tone3000ApiMode = modeSetting === "proxy" ? "proxy" : "official";
-
-  const proxyBase = proxyBaseOverride;
-  if (mode === "proxy" && proxyBase) {
-    return {
-      mode,
-      baseUrl: proxyBase,
-      usingProxy: true,
-    };
-  }
-
   return {
-    mode,
-    baseUrl: TONE3000_OFFICIAL_API_BASE,
-    usingProxy: false,
+    mode: "proxy",
+    baseUrl: proxyBaseOverride || SOUNDSHED_TONE3000_PROXY_API_BASE,
+    usingProxy: true,
   };
 }
 
@@ -100,8 +81,12 @@ function buildTone3000ApiUrl(path: string, params?: URLSearchParams): string {
   return url.toString();
 }
 
-export function getTone3000SessionUrl(): string {
-  return buildTone3000ApiUrl("auth/session");
+function buildTone3000OfficialUrl(path: string, params?: URLSearchParams): string {
+  const url = new URL(path, withTrailingSlash(TONE3000_OFFICIAL_API_BASE));
+  if (params) {
+    url.search = params.toString();
+  }
+  return url.toString();
 }
 
 export function extractTone3000Tones(payload: unknown): Tone3000Tone[] {
@@ -246,7 +231,7 @@ export function buildTone3000SearchUrl(params: URLSearchParams): string {
 }
 
 export function buildTone3000FavoritesUrl(params: URLSearchParams): string {
-  return buildTone3000ApiUrl("tones/favorited", params);
+  return buildTone3000OfficialUrl("tones/favorited", params);
 }
 
 /** This week's ten most popular tones, optionally of one gear (`cab`, `pedal`, ...). */

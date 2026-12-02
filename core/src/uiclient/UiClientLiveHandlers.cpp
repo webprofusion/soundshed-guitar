@@ -304,5 +304,19 @@ void UiClient::RegisterLiveHandlers()
     On("demoAudioRenderFailed", [this](const nlohmann::json& m) {
         PostNotification({Notification::Kind::Error, "Render failed", m.value("message", "")});
     });
+
+    On("tone3000OAuthStatus", [this](const nlohmann::json& m) {
+        if (onTone3000OAuthStatus)
+        {
+            onTone3000OAuthStatus(m);
+        }
+    });
+
+    On("tone3000OAuthRefreshed", [this](const nlohmann::json& m) {
+        if (onTone3000OAuthRefreshed)
+        {
+            onTone3000OAuthRefreshed(m);
+        }
+    });
 }
 } // namespace guitarfx::uiclient

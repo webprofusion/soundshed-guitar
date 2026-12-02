@@ -40,7 +40,7 @@ constexpr float kActionBar = 48.0f;
 
 bool OwnKey(ToneService& service)
 {
-    return !service.Tone3000UsesRelay() && !service.Tone3000NeedsKey();
+    return service.Tone3000SignedIn();
 }
 
 std::string ResourceTypeOf(const t3::Tone& tone)
@@ -931,7 +931,12 @@ Ptr Shell::BuildTonesTone3000()
 
     if (b.Favourites() && !OwnKey(service))
     {
-        results.push_back(message("To view your favourites, add your own Tone3000 API key under Settings."));
+        results.push_back(message("Sign in with your Tone3000 account to view your favourites."));
+        auto signInBtn = std::make_shared<Button>(
+            mTheme, service.Tone3000SignInPending() ? "Waiting for browser..." : "Sign in with Tone3000",
+            [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
+        signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!service.Tone3000SignInPending());
+        results.push_back(FixedHeight(40, Row({Middle(FixedHeight(32, signInBtn)), Stretch()})));
     }
     else if (b.waitingForKey || service.Tone3000NeedsKey())
     {

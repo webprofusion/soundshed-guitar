@@ -5,6 +5,8 @@ import {
   ensureTone3000Session,
   isTone3000AuthReady,
   isTone3000ByokEnabled,
+  startTone3000SignIn,
+  subscribeTone3000OAuthStatus,
   tone3000AuthenticatedFetch,
 } from "./tone3000.js";
 import { escapeHtml } from "./utils.js";
@@ -119,7 +121,7 @@ function syncBrowseModeUi(): void {
     favoritesModeTabEl.setAttribute("aria-pressed", favoritesMode ? "true" : "false");
     favoritesModeTabEl.title = enabled
       ? "Show your Tone3000 favourites"
-      : "Favourites require your own Tone3000 API key in Settings";
+      : "Sign in with Tone3000 to view your favourites";
   }
 
   if (searchModeTabEl) {
@@ -183,7 +185,10 @@ function setBrowseMode(next: BrowseMode): void {
 }
 
 function renderFavoritesPrompt(): string {
-  return `<div class="tone3000-empty">To view your favourites, add your own Tone3000 API key under Settings.</div>`;
+  return `<div class="tone3000-empty">
+    <p>Sign in with your Tone3000 account to view your favourites.</p>
+    <button type="button" class="tone3000-oauth-signin-inline" data-tone3000-oauth-signin>Sign in with Tone3000</button>
+  </div>`;
 }
 
 /**
@@ -440,6 +445,20 @@ export function initTone3000Browser(): void {
   nextButtonEl?.addEventListener("click", () => {
     if (currentPage < totalPages) {
       void runSearch(currentPage + 1);
+    }
+  });
+
+  resultsEl?.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("[data-tone3000-oauth-signin]")) {
+      startTone3000SignIn();
+    }
+  });
+
+  subscribeTone3000OAuthStatus((payload) => {
+    syncBrowseModeUi();
+    if (mode === "favorites" && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
+      void runSearch(1, { refresh: true });
     }
   });
 

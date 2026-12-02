@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../ts/compactMode.js", () => ({ isCompact: () => false }));
 vi.mock("../ts/settings.js", () => ({
   initSettingsPanel: vi.fn(),
-  refreshTone3000ApiKeyField: vi.fn(),
+  refreshTone3000AccountStatus: vi.fn(),
   activateEquipmentTab: vi.fn(),
   activateLibraryTab: vi.fn(),
   activateAdvancedSubTab: vi.fn(),

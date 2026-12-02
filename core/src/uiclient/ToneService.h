@@ -195,12 +195,28 @@ class ToneService
     using DownloadCallback = std::function<void(const std::string& base64, const std::string& error)>;
     void DownloadTone3000(const tone3000::Model& model, const std::string& resourceType, DownloadCallback callback);
 
-    /// Whether Tone3000 is reached through the relay (else directly, with the player's key).
+    /// Public Tone3000 traffic always goes through the Soundshed relay.
     [[nodiscard]] bool Tone3000UsesRelay() const;
-    /// Off the relay with no key stored: nothing can be fetched until one is.
+    /// Always false now that public traffic routes through the Soundshed relay.
     [[nodiscard]] bool Tone3000NeedsKey() const;
-    /// Starts a Tone3000 session with `key` (POST auth/session), as the web UI's Save does before
-    /// it keeps a key: true when Tone3000 took it.
+    /// True when the player has signed in to Tone3000 via OAuth (unlocks Favourites).
+    [[nodiscard]] bool Tone3000SignedIn() const;
+    /// True while a browser OAuth sign-in is waiting for the loopback callback.
+    [[nodiscard]] bool Tone3000SignInPending() const
+    {
+        return mT3OAuthPending;
+    }
+    /// Signed-in Tone3000 username, or empty if not signed in / unknown.
+    [[nodiscard]] std::string Tone3000Username() const;
+    /// Last OAuth error message (cleared on next sign-in or disconnect).
+    [[nodiscard]] const std::string& Tone3000OAuthError() const
+    {
+        return mT3OAuthError;
+    }
+    void StartTone3000SignIn();
+    void CancelTone3000SignIn();
+    void SignOutTone3000();
+    /// Legacy API key verification stub (Tone3000 removed POST /auth/session).
     void VerifyTone3000Key(const std::string& key, std::function<void(bool ok, const std::string& error)> callback);
     /// The relay's health (GET <relay>/health), as Settings words it: "API health: OK" or
     /// "API health: failed (...)".
@@ -233,8 +249,11 @@ class ToneService
     /// off it, with a session started from the player's key, which is kept until near its expiry.
     void Tone3000Get(const std::string& url, BytesCallback done);
     /// A session token for `key`, started or reused; empty with an error when Tone3000 refused.
-    void Tone3000Session(const std::string& key,
-                         std::function<void(const std::string& token, const std::string& error)> done);
+    void Tone3000OAuthToken(bool forceRefresh,
+                            std::function<void(const std::string& token, const std::string& error)> done);
+    void Tone3000DirectGet(const std::string& url, BytesCallback done);
+    void OnTone3000OAuthStatusMessage(const nlohmann::json& msg);
+    void OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg);
     void Changed();
 
     void InstallItem(const tones::Tone& tone);
@@ -286,10 +305,10 @@ class ToneService
     std::set<std::string> mDownloading;
     std::map<std::string, std::string> mAwaiting; // entry id -> title: installs sent to the engine
     std::set<std::string> mImporting;             // Tone3000 model ids being imported
-    // The direct Tone3000 session (relay off): its token, the key it was started with, when it
-    // lapses (steady seconds), and the requests waiting on one being started.
-    std::string mT3Token, mT3TokenKey;
-    double mT3Expiry = 0.0;
+    // Tone3000 OAuth state (user-scoped requests like Favourites).
+    bool mT3OAuthPending = false;
+    std::string mT3OAuthError;
+    int mT3RefreshSeq = 0;
     std::vector<std::function<void(const std::string&, const std::string&)>> mT3Waiting;
     std::map<std::string, ImportCallback> mPendingImports; // request id -> callback
     std::map<int, std::function<void()>> mListeners;

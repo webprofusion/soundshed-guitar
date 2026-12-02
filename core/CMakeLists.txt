@@ -639,6 +639,8 @@ set(GUITARFX_CORE_SOURCES
     src/controller/ScaleGuideMessages.cpp
     src/controller/PracticeTabMessages.h
     src/controller/PracticeTabMessages.cpp
+    src/controller/Tone3000OAuthService.h
+    src/controller/Tone3000OAuthService.cpp
     src/controller/GateLearnService.h
     src/controller/GateLearnService.cpp
     src/controller/TelemetryPublisher.h
@@ -914,6 +916,8 @@ set(GUITARFX_CORE_SOURCES
     src/dsp/StemSeparator.cpp
     src/net/Http.h
     src/net/Http.cpp
+    src/net/Tone3000OAuth.h
+    src/net/Tone3000OAuth.cpp
     src/util/Base64.h
     src/util/Base64.cpp
     src/util/FileIO.h
@@ -1070,6 +1074,18 @@ if(GUITARFX_JAM_YOUTUBE_API_KEY STREQUAL "")
 else()
     message(STATUS "Jam YouTube API key: bundled")
 endif()
+if(NOT DEFINED GUITARFX_TONE3000_PUBLISHABLE_KEY)
+    set(GUITARFX_TONE3000_PUBLISHABLE_KEY "$ENV{GUITARFX_TONE3000_PUBLISHABLE_KEY}")
+endif()
+string(STRIP "${GUITARFX_TONE3000_PUBLISHABLE_KEY}" GUITARFX_TONE3000_PUBLISHABLE_KEY)
+if(GUITARFX_TONE3000_PUBLISHABLE_KEY MATCHES "[\"\\\\]")
+    message(FATAL_ERROR "GUITARFX_TONE3000_PUBLISHABLE_KEY contains a quote or backslash")
+endif()
+if(GUITARFX_TONE3000_PUBLISHABLE_KEY STREQUAL "")
+    message(STATUS "Tone3000 publishable key: not set; Tone3000 OAuth sign-in will use runtime setting if configured")
+else()
+    message(STATUS "Tone3000 publishable key: bundled")
+endif()
 configure_file("${GUITARFX_CORE_ROOT}/config/BundledApiKeys.h.in"
                "${CMAKE_CURRENT_BINARY_DIR}/generated/BundledApiKeys.h" @ONLY)
 
@@ -1150,7 +1166,7 @@ if(GUITARFX_CORE_ENABLE_STEM_SEPARATION AND DEFINED demucs_cpp_SOURCE_DIR AND EX
 endif()
 
 if(WIN32)
-    target_link_libraries(SoundshedGuitarCore PRIVATE winhttp)
+    target_link_libraries(SoundshedGuitarCore PRIVATE winhttp ws2_32 bcrypt)
 elseif(APPLE AND "OBJCXX" IN_LIST _guitarfx_languages)
     target_link_libraries(SoundshedGuitarCore PRIVATE "-framework Foundation")
 elseif(GUITARFX_UICLIENT_CURL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

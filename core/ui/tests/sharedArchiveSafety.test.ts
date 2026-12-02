@@ -217,16 +217,31 @@ describe("importing a shared archive", () => {
     expect(fetched.some((url) => url.includes("evil.example"))).toBe(false);
   });
 
-  it("previews without a Tone3000 model when there is no access, and never asks for a key", async () => {
-    uiState.tone3000Session = null;
-    uiState.appSettings = { ...uiState.appSettings, "tone3000.apiKey": "", "tone3000.useSoundshedToneSearchApi": false };
+  it("previews without a Tone3000 model when the download fails, and never asks for a key", async () => {
     const archive = await (await archiveFile()).arrayBuffer();
     const fetched: string[] = [];
-    globalThis.fetch = previewFetch(archive, fetched);
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetched.push(url);
+      if (url.includes("/items/item-1/download")) {
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => archive,
+          headers: new Headers(),
+          text: async () => "",
+        } as Response;
+      }
+      return {
+        ok: false,
+        status: 503,
+        headers: new Headers(),
+        text: async () => "unavailable",
+      } as Response;
+    }) as typeof fetch;
 
     await previewPreset("item-1", "Shared Lead");
 
-    expect(fetched.every((url) => url.includes("/items/item-1/download"))).toBe(true);
     expect(sent.map((message) => message.type)).toEqual(["previewPresetArchive"]);
     expect(sent[0].fetchedResources).toEqual([]);
     const { showNotification } = await import("../ts/notifications.js");
@@ -264,14 +279,18 @@ describe("importing a shared archive", () => {
 
 describe("Tone3000 credentials", () => {
   it("go only to the Tone3000 API", async () => {
-    uiState.appSettings = { ...uiState.appSettings, "tone3000.useSoundshedToneSearchApi": false };
+    uiState.appSettings = {
+      ...uiState.appSettings,
+      "tone3000.oauthAccessToken": "session-token",
+      "tone3000.oauthExpiresAt": Date.now() + 600_000,
+    };
     const fetchMock = vi.fn(async () => okBytes());
     globalThis.fetch = fetchMock as typeof fetch;
 
     await expect(tone3000AuthenticatedFetch(EVIL_MODEL_URL)).rejects.toThrow(/evil\.example/);
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await tone3000AuthenticatedFetch("https://www.tone3000.com/api/v1/models/m1/download/m1.nam");
+    await tone3000AuthenticatedFetch("https://www.tone3000.com/api/v1/tones/favorited?page=1");
     const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
     expect(new Headers(init.headers).get("authorization")).toBe("Bearer session-token");
   });

@@ -27,6 +27,7 @@ import { onResourceFileContentHash } from "./resourceBrowser/folderTone3000.js";
 import { onResourceThumbnails } from "./resourceBrowser/libraryThumbnails.js";
 import { onUiBackgroundImageSelected } from "./visualizerBackground.js";
 import { onSharedSyncState, onSharedSyncUpdated } from "./messages/sharedSync.js";
+import { onTone3000OAuthRefreshed, onTone3000OAuthStatus } from "./tone3000.js";
 import { onInputLevelling, onInputLevellingSaved, onInputLevellingTraining } from "./settings/inputCalibration.js";
 import { onGlobalSignalChainChanged, onSignalPathNodeConfigUpdated, onSignalPathNodeParamUpdated, onSignalPathTestResult, onSpatialPosition } from "./messages/signalPathHandlers.js";
 import { onAmpCabStateChanged, onAppInfo, onAppSettingChanged, onError, onInputModeChanged, onOutputMutedChanged, onResourceLibrary, onState, onTheme } from "./messages/stateHandlers.js";
@@ -125,6 +126,8 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "audioDeviceLevels": onAudioDeviceLevels,
   "sharedSyncUpdated": onSharedSyncUpdated,
   "sharedSyncState": onSharedSyncState,
+  "tone3000OAuthStatus": onTone3000OAuthStatus,
+  "tone3000OAuthRefreshed": onTone3000OAuthRefreshed,
   "presetData": onPresetData,
   "presetFolders": onPresetFolders,
   "presetFavorites": onPresetFavorites,

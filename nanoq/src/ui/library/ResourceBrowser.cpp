@@ -1435,9 +1435,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     };
 
     // ── Tone 3000 ───────────────────────────────────────────────────────────────
-    // Favourites are the player's own (tones/favorited), so only with their own key.
+    // Favourites are the player's own (tones/favorited), unlocked when signed in with Tone3000.
     const auto canListFavourites = [this] {
-        return !mSession.Tones().Tone3000UsesRelay() && !mSession.Tones().Tone3000NeedsKey();
+        return mSession.Tones().Tone3000SignedIn();
     };
     const auto search = [this, b, canListFavourites](int page) {
         const int sequence = ++b->t3Sequence;

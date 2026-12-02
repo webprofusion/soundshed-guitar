@@ -70,7 +70,7 @@ void CompressBlock(std::array<std::uint32_t, 8>& state, const std::uint8_t* bloc
 }
 } // namespace
 
-std::string Sha256Hex(std::span<const std::uint8_t> bytes)
+std::array<std::uint8_t, 32> Sha256Digest(std::span<const std::uint8_t> bytes)
 {
     std::array<std::uint32_t, 8> state = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                                           0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
@@ -106,16 +106,30 @@ std::string Sha256Hex(std::span<const std::uint8_t> bytes)
         CompressBlock(state, tail.data() + offset);
     }
 
+    std::array<std::uint8_t, 32> digest{};
+
+    for (std::size_t i = 0; i < 8; ++i)
+    {
+        digest[i * 4 + 0] = static_cast<std::uint8_t>((state[i] >> 24) & 0xff);
+        digest[i * 4 + 1] = static_cast<std::uint8_t>((state[i] >> 16) & 0xff);
+        digest[i * 4 + 2] = static_cast<std::uint8_t>((state[i] >> 8) & 0xff);
+        digest[i * 4 + 3] = static_cast<std::uint8_t>(state[i] & 0xff);
+    }
+
+    return digest;
+}
+
+std::string Sha256Hex(std::span<const std::uint8_t> bytes)
+{
+    const auto digest = Sha256Digest(bytes);
     static constexpr char kHex[] = "0123456789abcdef";
     std::string hex;
     hex.reserve(64);
 
-    for (const std::uint32_t word : state)
+    for (const std::uint8_t byte : digest)
     {
-        for (int shift = 28; shift >= 0; shift -= 4)
-        {
-            hex.push_back(kHex[(word >> shift) & 0xf]);
-        }
+        hex.push_back(kHex[(byte >> 4) & 0xf]);
+        hex.push_back(kHex[byte & 0xf]);
     }
 
     return hex;

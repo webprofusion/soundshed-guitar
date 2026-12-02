@@ -136,8 +136,9 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         env:
-          # Bundled into the build at configure time; empty leaves Jam search unavailable.
+          # Bundled into the build at configure time; empty leaves the matching feature unavailable.
           GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.JAM_YOUTUBE_API_KEY }}
+          GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.TONE3000_PUBLISHABLE_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
           $env:GUITARFX_WINDOWS_CMAKE_GENERATOR = 'Visual Studio 18 2026'

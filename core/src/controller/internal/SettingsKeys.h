@@ -19,9 +19,16 @@ namespace guitarfx::controller_detail
 inline constexpr const char* kJamYouTubeApiKeySettingKey = "jam.youtubeApiKey";
 
 // ── Tone3000 ────────────────────────────────────────────────────────
-// Whether Tone3000 requests go through the Soundshed proxy, which needs no API key. An
-// account setting, like the key itself (see IsAccountSettingKey).
+// Public Tone3000 requests route through the Soundshed proxy. User-scoped features (Favorites,
+// profile) use OAuth 2.0 + PKCE tokens stored as account settings (see IsAccountSettingKey).
 inline constexpr const char* kTone3000UseSoundshedApiSettingKey = "tone3000.useSoundshedToneSearchApi";
+inline constexpr const char* kTone3000OAuthAccessTokenSettingKey = "tone3000.oauthAccessToken";
+inline constexpr const char* kTone3000OAuthRefreshTokenSettingKey = "tone3000.oauthRefreshToken";
+inline constexpr const char* kTone3000OAuthExpiresAtSettingKey = "tone3000.oauthExpiresAt";
+inline constexpr const char* kTone3000OAuthUsernameSettingKey = "tone3000.oauthUsername";
+// Bundled from GUITARFX_TONE3000_PUBLISHABLE_KEY (BundledApiKeys.h); may also be overridden in
+// settings during local development.
+inline constexpr const char* kTone3000OAuthClientIdSettingKey = "tone3000.oauthClientId";
 
 // ── DSP levels ──────────────────────────────────────────────────────
 inline constexpr const char* kNominalOperatingLevelSettingKey = "audio.dsp.nominalOperatingLevelDbfs";

@@ -601,7 +601,10 @@ export class ResourceBrowserModal {
   }
 
   private renderFavoritesPrompt(): string {
-    return `<div class="resource-browser-empty">To view your favourites, add your own Tone3000 API key under Settings.</div>`;
+    return `<div class="resource-browser-empty">
+      <p>Sign in with your Tone3000 account to view your favourites.</p>
+      <button type="button" class="btn btn-primary" data-tone3000-oauth-signin>Sign in with Tone3000</button>
+    </div>`;
   }
 
   private resolveDefaultImportCategory(fallbackCategory: string): string {

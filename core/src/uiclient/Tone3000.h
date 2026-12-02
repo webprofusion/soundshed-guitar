@@ -24,14 +24,27 @@ namespace guitarfx::uiclient::tone3000
 inline constexpr const char* kProxyBase = "https://api-guitar.soundshed.com/v1/resourcesearch";
 /// Tone3000's own API, used with the player's own key while the relay is off.
 inline constexpr const char* kOfficialBase = "https://www.tone3000.com/api/v1";
-/// On (the default): requests go through the relay. Off: straight to Tone3000 with `kApiKeySetting`.
+/// Public requests always route through the Soundshed proxy; user-scoped endpoints (Favourites,
+/// profile) go directly to kOfficialBase with the user's OAuth 2.0 Bearer token.
 inline constexpr const char* kUseRelaySetting = "tone3000.useSoundshedToneSearchApi";
 inline constexpr const char* kApiKeySetting = "tone3000.apiKey";
+inline constexpr const char* kOAuthAccessTokenSetting = "tone3000.oauthAccessToken";
+inline constexpr const char* kOAuthRefreshTokenSetting = "tone3000.oauthRefreshToken";
+inline constexpr const char* kOAuthExpiresAtSetting = "tone3000.oauthExpiresAt";
+inline constexpr const char* kOAuthUsernameSetting = "tone3000.oauthUsername";
 
-/// Whether requests go through the relay: unless the setting is false.
+/// Public Tone3000 traffic always goes through the Soundshed relay.
 [[nodiscard]] bool UsesRelay(const nlohmann::json& appSettings);
-/// The stored key, trimmed; empty for none.
+/// Legacy API key reader (retired; always returns empty).
 [[nodiscard]] std::string ApiKey(const nlohmann::json& appSettings);
+/// True when the player has signed in to Tone3000 via OAuth.
+[[nodiscard]] bool IsSignedIn(const nlohmann::json& appSettings);
+[[nodiscard]] std::string OAuthAccessToken(const nlohmann::json& appSettings);
+[[nodiscard]] std::string OAuthRefreshToken(const nlohmann::json& appSettings);
+[[nodiscard]] std::int64_t OAuthExpiresAtMs(const nlohmann::json& appSettings);
+[[nodiscard]] std::string SignedInUsername(const nlohmann::json& appSettings);
+/// True for user-scoped endpoints (/tones/favorited, /users/me, etc.) that require user OAuth.
+[[nodiscard]] bool IsUserScopedUrl(const std::string& url);
 
 /// Results a search page holds, and the models one page of a tone holds, as the web UI asks.
 inline constexpr int kSearchPageSize = 20;

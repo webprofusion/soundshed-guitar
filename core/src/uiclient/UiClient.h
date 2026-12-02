@@ -181,6 +181,10 @@ class UiClient
         return mLastFullStateApplyMs;
     }
 
+    /// Engine OAuth status / refresh replies (Tone3000OAuthService), consumed by ToneService.
+    std::function<void(const nlohmann::json&)> onTone3000OAuthStatus;
+    std::function<void(const nlohmann::json&)> onTone3000OAuthRefreshed;
+
   private:
     friend class Subscription;
 

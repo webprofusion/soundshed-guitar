@@ -1,63 +1,102 @@
 /**
- * The Tone3000 account settings: the API key, and the choice between talking to
- * Tone3000 directly or through the Soundshed proxy.
+ * Tone3000 account settings: OAuth 2.0 + PKCE sign-in for user Favourites, and the
+ * Soundshed proxy health check. Public Tone3000 traffic always routes through the Soundshed API.
  */
 
 import { getApiBaseUrl } from "../apiConfig.js";
-import { updateAppSetting } from "../appSettingsStore.js";
-import { appendLog } from "../logging.js";
 import { showNotification } from "../notifications.js";
-import { handleAppSettingUpdate, saveTone3000ApiKey } from "../tone3000.js";
-import { getTone3000ApiClientConfig } from "../tone3000Api.js";
-import { apiKeyInput, saveButton, tone3000ApiKeyRow, tone3000ApiModeStatus, tone3000ProxyHealthCheckButton, tone3000ProxyHealthRow, tone3000ProxyHealthStatus, tone3000ProxyInfoHint, tone3000UseSoundshedApiToggle } from "./dom.js";
-import { API_KEY_SETTING, TONE3000_USE_SOUNDSHED_API_SETTING } from "./keys.js";
-import { getSettingValue } from "./values.js";
+import {
+  cancelTone3000SignIn,
+  disconnectTone3000SignIn,
+  getTone3000SignedInUsername,
+  isTone3000SignedIn,
+  isTone3000SignInPending,
+  startTone3000SignIn,
+  subscribeTone3000OAuthStatus,
+} from "../tone3000.js";
+import {
+  tone3000AccountStatus,
+  tone3000OAuthCancelButton,
+  tone3000OAuthSignInButton,
+  tone3000OAuthSignOutButton,
+  tone3000ProxyHealthCheckButton,
+  tone3000ProxyHealthStatus,
+} from "./dom.js";
 
-/**
- * Says whether a key is stored, without ever putting the key in the field. The key can be
- * saved from outside this panel (the prompt a Tone3000 import raises) or by another instance,
- * so this runs whenever the panel is shown, not only when it is first built.
- */
-export function refreshTone3000ApiKeyField(): void {
-  if (!apiKeyInput) {
-    return;
+let accountControlsBound = false;
+
+export function refreshTone3000AccountStatus(overrideMessage?: string): void {
+  const signedIn = isTone3000SignedIn();
+  const pending = isTone3000SignInPending();
+  const username = getTone3000SignedInUsername();
+
+  if (tone3000OAuthSignInButton) {
+    tone3000OAuthSignInButton.hidden = signedIn;
+    tone3000OAuthSignInButton.disabled = pending;
+    tone3000OAuthSignInButton.textContent = pending ? "Waiting for browser…" : "Sign in with Tone3000";
   }
-  const stored = getSettingValue(API_KEY_SETTING);
-  apiKeyInput.placeholder = typeof stored === "string" && stored.trim() ? "API key stored" : "Enter your Tone3000 API key";
+
+  if (tone3000OAuthCancelButton) {
+    tone3000OAuthCancelButton.hidden = !pending;
+  }
+
+  if (tone3000OAuthSignOutButton) {
+    tone3000OAuthSignOutButton.hidden = !signedIn;
+  }
+
+  if (tone3000AccountStatus) {
+    if (overrideMessage) {
+      tone3000AccountStatus.textContent = overrideMessage;
+    } else if (pending) {
+      tone3000AccountStatus.textContent = "Complete sign-in in your browser to connect your Tone3000 account.";
+    } else if (signedIn) {
+      tone3000AccountStatus.textContent = username
+        ? `Signed in as @${username}. Favourites enabled; public search uses the Soundshed API.`
+        : "Signed in to Tone3000. Favourites enabled; public search uses the Soundshed API.";
+    } else {
+      tone3000AccountStatus.textContent =
+        "Not signed in. Public search uses the Soundshed API; sign in with Tone3000 to view your Favourites.";
+    }
+  }
 }
 
-export function initTone3000UseSoundshedApiToggle(): void {
-  // Bound to a local so the null check narrows inside the listener; a
-  // narrowing on an imported binding does not survive into a closure.
-  const toggle = tone3000UseSoundshedApiToggle;
-  if (!toggle || toggle.dataset.bound === "true") return;
-  toggle.dataset.bound = "true";
-  toggle.addEventListener("change", () => {
-    const enabled = Boolean(toggle.checked);
-    updateAppSetting(TONE3000_USE_SOUNDSHED_API_SETTING, enabled);
-    void handleAppSettingUpdate(TONE3000_USE_SOUNDSHED_API_SETTING, enabled);
-    applyTone3000ModeVisibility(enabled);
-    updateTone3000ApiModeStatus();
+export function initTone3000AccountControls(): void {
+  if (accountControlsBound) {
+    return;
+  }
+  accountControlsBound = true;
+
+  tone3000OAuthSignInButton?.addEventListener("click", () => {
+    startTone3000SignIn();
+    refreshTone3000AccountStatus();
   });
-}
 
-export function updateTone3000ApiModeStatus(): void {
-  if (!tone3000ApiModeStatus) {
-    return;
-  }
+  tone3000OAuthCancelButton?.addEventListener("click", () => {
+    cancelTone3000SignIn();
+    refreshTone3000AccountStatus();
+  });
 
-  const config = getTone3000ApiClientConfig();
-  tone3000ApiModeStatus.textContent = config.usingProxy
-    ? "Connection mode: Soundshed API"
-    : "Connection mode: Direct Tone3000 API with user API Key";
-}
+  tone3000OAuthSignOutButton?.addEventListener("click", () => {
+    disconnectTone3000SignIn();
+    refreshTone3000AccountStatus();
+    showNotification("Signed out of Tone3000");
+  });
 
-export function applyTone3000ModeVisibility(proxyEnabled: boolean): void {
-  tone3000ApiKeyRow?.toggleAttribute("hidden", proxyEnabled);
-  tone3000ProxyInfoHint?.toggleAttribute("hidden", !proxyEnabled);
-  tone3000ApiModeStatus?.toggleAttribute("hidden", !proxyEnabled);
-  tone3000ProxyHealthRow?.toggleAttribute("hidden", !proxyEnabled);
-  tone3000ProxyHealthStatus?.toggleAttribute("hidden", !proxyEnabled);
+  subscribeTone3000OAuthStatus((payload) => {
+    if (payload.status === "connected") {
+      refreshTone3000AccountStatus();
+      showNotification(
+        payload.username ? `Signed in to Tone3000 as @${payload.username}` : "Signed in to Tone3000",
+      );
+    } else if (payload.status === "error") {
+      refreshTone3000AccountStatus(payload.error || "Tone3000 sign-in failed.");
+      showNotification("Tone3000 sign-in failed", payload.error || "");
+    } else if (payload.status === "expired") {
+      refreshTone3000AccountStatus(payload.error || "Tone3000 session expired. Sign in again to access Favourites.");
+    } else {
+      refreshTone3000AccountStatus();
+    }
+  });
 }
 
 export function updateTone3000ProxyHealthStatus(message: string): void {
@@ -112,61 +151,4 @@ export function initTone3000ProxyHealthCheck(): void {
       tone3000ProxyHealthCheckButton.disabled = false;
     }
   });
-}
-
-export async function saveApiKey(): Promise<void> {
-  const apiKey = apiKeyInput?.value.trim() ?? "";
-  if (!apiKey) {
-    showNotification("Tone3000 API key required");
-    return;
-  }
-
-  // Remember the currently stored key so we can roll back if the new key fails auth.
-  const previousStored = getSettingValue(API_KEY_SETTING);
-  const rollbackKey = typeof previousStored === "string" && previousStored.trim()
-    ? previousStored.trim()
-    : null;
-
-  const saveBtn = saveButton as HTMLButtonElement | null;
-  saveBtn?.setAttribute("disabled", "true");
-  showNotification("Verifying Tone3000 API key\u2026");
-
-  try {
-    // saveTone3000ApiKey persists the key and verifies it by starting an authenticated
-    // Tone3000 session; it returns true only when authentication succeeds (or proxy mode).
-    const authenticated = await saveTone3000ApiKey(apiKey);
-    if (authenticated) {
-      appendLog("tone3000 api key saved and verified");
-      if (apiKeyInput) {
-        apiKeyInput.value = "";
-      }
-      refreshTone3000ApiKeyField();
-      showNotification("Tone3000 API key saved");
-      return;
-    }
-
-    // Authentication failed: roll back to the previously stored key so an invalid key
-    // is not retained or used for subsequent requests.
-    updateAppSetting(API_KEY_SETTING, rollbackKey);
-    await handleAppSettingUpdate(API_KEY_SETTING, rollbackKey);
-    refreshTone3000ApiKeyField();
-    appendLog("tone3000 api key rejected (authentication failed)");
-    showNotification("Tone3000 API key is invalid");
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    appendLog(`tone3000 api key verification error: ${message}`);
-    showNotification("Tone3000 API key is invalid");
-  } finally {
-    saveBtn?.removeAttribute("disabled");
-  }
-}
-
-export async function clearApiKey(): Promise<void> {
-  updateAppSetting(API_KEY_SETTING, null);
-  if (apiKeyInput) {
-    apiKeyInput.value = "";
-  }
-  refreshTone3000ApiKeyField();
-
-  await handleAppSettingUpdate(API_KEY_SETTING, null);
 }
