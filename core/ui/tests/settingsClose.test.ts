@@ -107,4 +107,20 @@ describe("closing Settings", () => {
     escape();
     expect(panel()).toBe("sharing");
   });
+
+  it("leaves Escape to a document-level flyout handler", () => {
+    switchMainPanel("settings");
+    const onFlyoutEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener("keydown", onFlyoutEscape);
+    try {
+      escape();
+      expect(panel()).toBe("settings");
+    } finally {
+      document.removeEventListener("keydown", onFlyoutEscape);
+    }
+  });
 });

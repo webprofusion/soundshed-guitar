@@ -988,6 +988,11 @@ void Shell::ShowPage(Page page)
         return;
     }
 
+    if (page == Page::Settings && mPage != Page::Settings)
+    {
+        mPageBeforeSettings = mPage;
+    }
+
     // The pads and the editor share the play stage's lower half: going between them refills it
     // even when the editor's signature has not moved.
     if (page == Page::Pads)
@@ -999,6 +1004,14 @@ void Shell::ShowPage(Page page)
 
     mPage = page;
     Mark(kTopBar | kPage | kRail | kTransport);
+}
+
+void Shell::CloseSettings()
+{
+    if (mPage == Page::Settings)
+    {
+        ShowPage(mPageBeforeSettings == Page::Settings ? Page::Chain : mPageBeforeSettings);
+    }
 }
 
 // ── Starting ────────────────────────────────────────────────────────────────────

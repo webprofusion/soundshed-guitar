@@ -184,6 +184,8 @@ function initFooterActionsPopup(): void {
     if (isFooterCompact()) {
       toggle.focus();
     }
+    event.preventDefault();
+    event.stopPropagation();
   });
 
   compactQuery.addEventListener("change", syncMode);

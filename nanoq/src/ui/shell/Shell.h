@@ -420,6 +420,8 @@ class Shell
     void SetChainSlot(guitarfx::uiclient::ChainHistory::Slot slot);
     void CopyChainSlot();
     void ShowPage(Page page);
+    /// Leaves Settings for the page it was opened from, as the web UI's closeSettings (navigation.ts).
+    void CloseSettings();
     void SelectNode(const std::string& nodeId);
     void EnsureSelection();
     void SelectAddedNode();
@@ -1438,6 +1440,7 @@ class Shell
     void ShowBar(const SlotPtr& slot, Ptr bar);
 
     Page mPage = Page::Chain;
+    Page mPageBeforeSettings = Page::Chain;
     bool mWide = false;               // the full layout is in force
     bool mSplit = false;              // compact, with the chain over the editor (WantsSplit)
     bool mStack = false;              // compact, its bars stacked with no rail (WantsStack)

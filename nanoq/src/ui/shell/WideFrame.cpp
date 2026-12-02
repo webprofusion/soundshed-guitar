@@ -248,7 +248,16 @@ Ptr Shell::BuildStackTabs()
 
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
     settings->Size(28, 28).IconSize(15).Lit(mPage == Page::Settings);
-    settings->onClick = [this] { ShowPage(mPage == Page::Settings ? Page::Chain : Page::Settings); };
+    settings->onClick = [this] {
+        if (mPage == Page::Settings)
+        {
+            CloseSettings();
+        }
+        else
+        {
+            ShowPage(Page::Settings);
+        }
+    };
     row.insert(row.end(), {HGap(4), Pad(0, 4, 0, 4, settings), HGap(8)});
     return Dressed(mTheme, mTheme.Background(), &Backdrops::header, Row(row));
 }
@@ -268,7 +277,16 @@ Ptr Shell::BuildTabBar()
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Edged);
     settings->Size(26, 26).IconSize(15).Lit(mPage == Page::Settings);
     settings->Ink(mPage == Page::Settings ? mTheme.Accent() : mTheme.TextSecondary());
-    settings->onClick = [this] { ShowPage(mPage == Page::Settings ? Page::Chain : Page::Settings); };
+    settings->onClick = [this] {
+        if (mPage == Page::Settings)
+        {
+            CloseSettings();
+        }
+        else
+        {
+            ShowPage(Page::Settings);
+        }
+    };
 
     // The tabs sit in the middle of the row whatever is beside them.
     std::vector<Ptr> tabItems{tab("PLAY", play, play ? mPage : Page::Chain)};

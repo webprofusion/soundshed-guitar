@@ -45,7 +45,16 @@ Ptr Shell::BuildRail()
     auto settings = std::make_shared<IconButton>(mTheme, mIcons, "ui-gear", IconButton::Look::Boxed);
     settings->Size(42, 42).IconSize(20).Lit(mPage == Page::Settings);
     settings->Ink(mPage == Page::Settings ? mTheme.Accent() : mTheme.TextSecondary());
-    settings->onClick = [this] { ShowPage(mPage == Page::Settings ? Page::Chain : Page::Settings); };
+    settings->onClick = [this] {
+        if (mPage == Page::Settings)
+        {
+            CloseSettings();
+        }
+        else
+        {
+            ShowPage(Page::Settings);
+        }
+    };
 
     std::vector<Ptr> items{VGap(6)};
 

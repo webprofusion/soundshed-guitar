@@ -165,6 +165,13 @@ bool Shell::HandleKey(const el::key_info& k)
             return true;
         }
 
+        // Settings returns to the page it was opened from, as the web UI's (navigation.ts).
+        if (mPage == Page::Settings)
+        {
+            CloseSettings();
+            return true;
+        }
+
         return false;
     }
 

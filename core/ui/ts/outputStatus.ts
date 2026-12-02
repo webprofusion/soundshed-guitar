@@ -211,6 +211,8 @@ export function initializeOutputStatusReadout(): void {
     if (event.key === "Escape" && isOutputStatusOpen()) {
       closeOutputStatus();
       triggerEl()?.focus();
+      event.preventDefault();
+      event.stopPropagation();
     }
   });
 

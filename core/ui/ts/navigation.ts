@@ -138,7 +138,8 @@ function isTextEntry(target: EventTarget | null): boolean {
  */
 export function initSettingsClose(): void {
   document.getElementById("settings-close-btn")?.addEventListener("click", closeSettings);
-  document.addEventListener("keydown", (event) => {
+  // On window in bubble phase so document-level flyout/popover/dialog Escape handlers run first.
+  window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || !isSettingsOpen()) {
       return;
     }

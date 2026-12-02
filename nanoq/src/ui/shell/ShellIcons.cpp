@@ -64,6 +64,7 @@ void AddShellIcons(Icons& icons)
     icons.Add("ui-up", Svg("0 0 24 24", 2.0f, R"(<polyline points="6 15 12 9 18 15"/>)"));
     icons.Add("ui-chevron-right", Svg("0 0 24 24", 2.0f, R"(<polyline points="9 6 15 12 9 18"/>)"));
     icons.Add("ui-presets", Svg("0 0 24 24", 1.8f, R"(<path d="M4 6h16M4 12h16M4 18h10"/>)"));
+    icons.Add("ui-close", Svg("0 0 24 24", 2.0f, R"(<path d="M6 6l12 12M18 6L6 18"/>)"));
     icons.Add(
         "ui-gear",
         Svg("0 0 24 24", 1.5f,

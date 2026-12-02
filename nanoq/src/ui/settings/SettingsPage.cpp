@@ -1002,6 +1002,17 @@ Ptr Shell::BuildSettingsPage()
 
     auto content = VScroll(mWide ? Pad(24, 20, 24, 12, Col(page))
                                  : Pad(metrics::kPagePad, metrics::kPagePadTop, 14, 12, Col(page)));
-    return Dressed(mTheme, mTheme.Background(), &Backdrops::main, WithSectionNav(std::move(nav), content));
+    auto title = std::make_shared<Text>(mTheme, "Settings", 16.0f, Weight::SemiBold);
+    title->AccessHeading(1);
+    auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close", IconButton::Look::Boxed);
+    closeBtn->Label("Close", 12.0f).Size(78.0f, 30.0f).IconSize(14.0f);
+    closeBtn->AccessName("Close Settings");
+    closeBtn->Tooltip("Close Settings (Esc)");
+    closeBtn->onClick = [this] { CloseSettings(); };
+    const float headerPadX = mWide ? 24.0f : metrics::kPagePad;
+    auto header = FixedHeight(44, Pad(headerPadX, 8, headerPadX, 6, Row({Middle(title), Stretch(), Middle(closeBtn)})));
+    auto headerRule = FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>()));
+    return Dressed(mTheme, mTheme.Background(), &Backdrops::main,
+                   Col({header, headerRule, WithSectionNav(std::move(nav), content)}));
 }
 } // namespace nanoq::ui
