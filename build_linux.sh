@@ -414,7 +414,7 @@ check_linux_dependencies() {
         echo "" >&2
         echo "✗ Missing Linux build dependencies: ${missing_modules[*]}" >&2
         echo "  Install the JUCE Linux packages, for example on Ubuntu:" >&2
-        echo "  sudo apt-get update && sudo apt-get install libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxi-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfreetype6-dev libfontconfig1-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libgl1-mesa-dev libglu1-mesa-dev ninja-build" >&2
+        echo "  sudo apt-get update && sudo apt-get install build-essential pkg-config cmake ninja-build libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxi-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfreetype-dev libfontconfig1-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev libgl1-mesa-dev libegl-dev libglu1-mesa-dev" >&2
         exit 1
     fi
 }

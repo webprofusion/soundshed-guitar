@@ -1,0 +1,197 @@
+# Building Soundshed Guitar
+
+This guide covers building Soundshed Guitar from source on Windows, macOS, Linux, and mobile platforms.
+
+## Common Prerequisites
+
+- **Git** with submodules initialized:
+  ```bash
+  git clone --recursive <repo-url>
+  # or, in an existing clone:
+  git submodule update --init --recursive
+  ```
+- **CMake 3.25+** and a **C++20** compiler
+- **Node.js and npm** (for the WebView UI in `core/ui/`)
+
+CMake fetches core C++ dependencies (NeuralAmpModelerCore, nlohmann/json, Signalsmith, Cycfi Elements, etc.) via `FetchContent`. Every desktop build includes the native (Nano Q) UI alongside the WebView UI (`SOUNDSHED_NANOQ_UI=ON`).
+
+To build the WebView UI on its own:
+
+```bash
+cd core/ui
+npm ci
+npm run build
+```
+
+---
+
+## Windows
+
+### Prerequisites
+
+- **Visual Studio 2022 or 2026** with the *Desktop development with C++* workload (plus ARM64 / ARM64EC build tools if targeting `arm64`)
+- **CMake 3.25+**
+- **Node.js and npm**
+- **Inno Setup** (only required for installer packaging in `build_windows.bat`)
+
+### Release Build Script
+
+Run from the repository root:
+
+```powershell
+.\build_windows.bat [x86|x64|arm64] [--simd=avx2|avx|sse2] [--refresh-deps] [--reconfigure]
+```
+
+- `--simd=avx2` *(default)*: `/arch:AVX2` (Intel Haswell 2013+, AMD Excavator 2015+)
+- `--simd=avx` (alias `--no-avx2`): `/arch:AVX` (Intel Sandy Bridge / AMD Bulldozer 2011+)
+- `--simd=sse2` (alias `--no-avx`): no AVX instructions
+- `arm64` builds both native ARM64 and ARM64EC plugins so ARM64EC DAWs (such as REAPER on Windows ARM) and native ARM64 hosts are both supported.
+
+### Manual CMake Build
+
+```powershell
+# Clean rebuild
+Remove-Item -Recurse -Force juce/builds -ErrorAction SilentlyContinue
+cmake -G "Visual Studio 18 2026" -A x64 -S juce -B juce/builds
+cmake --build juce/builds --config RelWithDebInfo --parallel
+```
+
+Built artefacts are placed under `juce/builds/SoundshedGuitar_artefacts/<Config>/`.
+
+### Local Plugin Install Paths
+
+- **VST3**: `C:\Program Files\Common Files\VST3\`
+- **CLAP**: `C:\Program Files\Common Files\CLAP\`
+
+---
+
+## macOS
+
+### Prerequisites
+
+- **Xcode** (with Command Line Tools; minimum deployment target is macOS 11.0)
+- **CMake 3.25+** and optionally **Ninja** (auto-detected if installed)
+- **Node.js and npm**
+
+### Release Build Script
+
+Run from the repository root:
+
+```bash
+./build_macos.sh [options]
+```
+
+Common options:
+
+- `--universal` *(default)*: build universal binary (`arm64` + `x86_64`)
+- `--native`: build only for the host architecture
+- `--pkg` *(default)* / `--no-pkg`: assemble or skip the `.pkg` installer
+- `--skip-ts`: skip the `core/ui` TypeScript build
+- `--skip-build`: re-stage existing artefacts without rebuilding
+
+This builds Standalone, VST3, AU, and CLAP targets and stages them into `macos-dist/`.
+
+### Local Plugin Install Paths
+
+- **VST3**: `~/Library/Audio/Plug-Ins/VST3/`
+- **AU**: `~/Library/Audio/Plug-Ins/Components/`
+- **CLAP**: `~/Library/Audio/Plug-Ins/CLAP/`
+
+---
+
+## Linux
+
+### Prerequisites (Ubuntu 22.04–26.04)
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential pkg-config cmake ninja-build zip nodejs npm \
+  libasound2-dev libx11-dev libxext-dev libxinerama-dev libxi-dev \
+  libfreetype-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+  libgl1-mesa-dev libegl-dev libglu1-mesa-dev
+# The native (Nano Q) UI, built into every desktop build: Elements' X11 host and Cairo.
+sudo apt-get install libxrandr-dev libxcursor-dev libcairo2-dev libharfbuzz-dev libwebp-dev libfontconfig1-dev
+```
+
+*(Release CI builds inside an `ubuntu:20.04` container with GCC 13 for a glibc 2.31 baseline; see [.github/workflows/build-linux.yml](.github/workflows/build-linux.yml).)*
+
+### Release Build Script
+
+Run from the repository root:
+
+```bash
+./build_linux.sh --arch x64
+./build_linux.sh --arch arm64
+./build_linux.sh --arch all
+```
+
+Common options:
+
+- `--arch <native|x64|arm64|all>`: target architecture (default: `native`)
+- `--no-lv2`: skip building the LV2 bundle (LV2 is built by default)
+- `--no-zip`: skip creating the `.zip` archive (zip is created by default)
+- `--skip-ts`: skip the `core/ui` TypeScript build
+- `--jobs <n>` / `--lv2-jobs <n>`: parallel build jobs
+
+This configures `juce/builds-linux-<arch>`, builds Standalone, VST3, CLAP, and LV2 targets, stages the distribution into `linux-dist-<arch>/` (with the standalone binary at `opt/Soundshed/soundshed-guitar/soundshed-guitar`), and creates `SoundshedGuitar-<version>-Linux-<arch>.zip`.
+
+When cross-compiling, the helper uses the toolchain files under `cmake/toolchains/`. Install the matching cross compiler and target sysroot, and set `GUITARFX_LINUX_SYSROOT`, `GUITARFX_LINUX_PKG_CONFIG_LIBDIR`, and `GUITARFX_LINUX_PKG_CONFIG_SYSROOT_DIR` if your target packages live outside the default search paths.
+
+### Native UI Flag on Linux
+
+The app can draw itself with the native (Nano Q) UI instead of WebKitGTK, which is useful on desktops where WebKitGTK is missing or misbehaves. Start it once with `--native-ui` and the choice persists (switch back via **Standard** under **App UI** in the Theme flyout, or pass `--web-ui`):
+
+```bash
+/opt/Soundshed/soundshed-guitar/soundshed-guitar --native-ui
+```
+
+---
+
+## Mobile (iOS & Android)
+
+- **Shipped mobile apps (Soundshed Nano Q, native UI only):**
+  - iOS / iPadOS: [docs/plans/nano-q-ios.md](docs/plans/nano-q-ios.md)
+  - Android: [docs/plans/nano-q-android.md](docs/plans/nano-q-android.md)
+- **JUCE WebView mobile builds** *(kept for development, not shipped)*:
+  - iOS: [docs/ios-build.md](docs/ios-build.md)
+  - Android: [docs/android-build.md](docs/android-build.md)
+
+---
+
+## Optional Formats & Branding
+
+- **AAX (Pro Tools):** Disabled by default. Enable with `GUITARFX_ENABLE_AAX=1` (build scripts) or `-DGUITARFX_ENABLE_AAX=ON` (CMake). Requires Avid AAX SDK access. On Windows, AAX is built on `x64` only and requires PACE signing for retail Pro Tools (see comments in [build_windows.bat](build_windows.bat)).
+- **Branding:** Edit `core/config/GuitarFXConfig.h` to customize plugin name and manufacturer, then rebuild.
+
+---
+
+## Tests & Debug Tools
+
+### Core C++ Tests
+
+```powershell
+cmake -S core -B core/build -DGUITARFX_CORE_BUILD_TESTS=ON
+cmake --build core/build --config Debug --parallel
+ctest --test-dir core/build -C Debug --output-on-failure
+```
+
+### Web UI Checks
+
+```bash
+cd core/ui
+npm run verify
+```
+
+### Debug Tools
+
+- **Offline Processing Test:**
+  ```powershell
+  cmake --build build --config Debug --target GuitarFX_OfflineProcessingTest
+  ./GuitarFX_OfflineProcessingTest.exe input.wav output.wav [model.nam] [cabinet.wav]
+  ```
+- **VST3 Debug Host:**
+  ```powershell
+  cmake --build build --config Debug --target VST3DebugHost
+  ./VST3DebugHost.exe --windowed
+  ```
+- Plugin validation can be run with `pluginval` against the built VST3.
