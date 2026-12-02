@@ -453,9 +453,9 @@ void PluginProcessorAdapter::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The play head may only be asked here, on the audio thread; the controller reads tempo
     // and transport on the message thread (the metronome, a riff's tempo), so each block
     // leaves them behind. Asking from the message thread is undefined in the AU wrapper.
-    if (auto* playHead = getPlayHead())
+    if (auto* hostPlayHead = getPlayHead())
     {
-        if (const auto position = playHead->getPosition())
+        if (const auto position = hostPlayHead->getPosition())
         {
             const auto bpm = position->getBpm();
             mHostTempoBpm.store(bpm.hasValue() ? *bpm : 0.0, std::memory_order_relaxed);

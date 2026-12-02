@@ -264,7 +264,7 @@ class MainWindow : public juce::DocumentWindow
         {
             auto* editor =
                 processor->hasEditor()
-                    ? processor->createEditorIfNeeded()
+                    ? processor->createEditorAndMakeActive()
                     : static_cast<juce::AudioProcessorEditor*>(new juce::GenericAudioProcessorEditor(*processor));
 
             if (auto* adapter = getAdapter())
@@ -431,7 +431,7 @@ class MainWindow : public juce::DocumentWindow
         // Note this deliberately does not call setFullScreen(). On Android that
         // collapses the window to 0x0 — the peer already covers the activity, so
         // there is no separate full-screen state to ask for.
-        setBounds(juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea);
+        setBounds(juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt());
 #elif JUCE_IOS
         // The opposite of Android: on iOS full screen is exactly what is wanted. The peer
         // takes the display's user area (the screen less the safe-area insets, so the UI
@@ -516,9 +516,10 @@ class MainWindow : public juce::DocumentWindow
 
         if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         {
-            if (isVisible() && getBounds() != display->userArea)
+            const auto userBounds = display->userBounds.toNearestInt();
+            if (isVisible() && getBounds() != userBounds)
             {
-                setBounds(display->userArea);
+                setBounds(userBounds);
             }
         }
     }
@@ -606,12 +607,13 @@ class MainWindow : public juce::DocumentWindow
             return {state.width, state.height};
         }
 
+        const auto userBounds = primary->userBounds.toNearestInt();
         if (state.maximized || hasCommandLineFlag("--fullscreen"))
         {
-            return primary->userArea;
+            return userBounds;
         }
 
-        return juce::Rectangle<int>(state.width, state.height).withCentre(primary->userArea.getCentre());
+        return juce::Rectangle<int>(state.width, state.height).withCentre(userBounds.getCentre());
     }
 
     // Whether the curtain should boot the WebView's browser process: not for a native UI,
@@ -680,7 +682,7 @@ class MainWindow : public juce::DocumentWindow
         mShowsNativeEditor = adapter->wantsNativeEditor();
         updateTitle();
 
-        if (auto* editor = processor->createEditorIfNeeded())
+        if (auto* editor = processor->createEditorAndMakeActive())
         {
             setContentOwned(editor, true);
             setResizable(editor->isResizable(), true);
@@ -755,9 +757,9 @@ class MainWindow : public juce::DocumentWindow
 
         if (auto* primary = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         {
-            const auto userArea = primary->userArea;
-            state.width = juce::jmin(state.width, userArea.getWidth());
-            state.height = juce::jmin(state.height, userArea.getHeight());
+            const auto userBounds = primary->userBounds.toNearestInt();
+            state.width = juce::jmin(state.width, userBounds.getWidth());
+            state.height = juce::jmin(state.height, userBounds.getHeight());
         }
 
         return state;

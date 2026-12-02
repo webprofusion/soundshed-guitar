@@ -310,6 +310,11 @@ q_plug_settings()
 if(MSVC AND TARGET artist)
     target_compile_options(artist PRIVATE /wd4714)
 endif()
+if(MSVC AND TARGET elements)
+    # Third-party noise from Quill (alignas padding C4324, unused params C4100) and
+    # Cycfi Elements itself (shadowing C4458/C4459, deprecated enum bitwise op C5054) under /W4.
+    target_compile_options(elements PRIVATE /wd4324 /wd4100 /wd4458 /wd4459 /wd5054)
+endif()
 
 # ── Nano Q ──────────────────────────────────────────────────────────────────────
 set(NANOQ_ID "com.soundshed.guitar.nanoq")

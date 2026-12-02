@@ -1118,12 +1118,12 @@ elseif(TARGET nam)
 endif()
 
 if(DEFINED NeuralAmpModelerCore_SOURCE_DIR)
-    target_include_directories(SoundshedGuitarCore PUBLIC
+    target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC
         "${NeuralAmpModelerCore_SOURCE_DIR}"
         "${NeuralAmpModelerCore_SOURCE_DIR}/Dependencies/eigen"
     )
     if(NOT TARGET nlohmann_json::nlohmann_json)
-        target_include_directories(SoundshedGuitarCore PUBLIC
+        target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC
             "${NeuralAmpModelerCore_SOURCE_DIR}/Dependencies/nlohmann"
         )
     endif()
@@ -1162,24 +1162,24 @@ if(DEFINED nam_oversampler_audio_dsp_tools_SOURCE_DIR)
     include("${CMAKE_CURRENT_LIST_DIR}/cmake/GuitarfxAudioDSPTools.cmake")
     guitarfx_prepare_audio_dsp_tools("${nam_oversampler_audio_dsp_tools_SOURCE_DIR}"
                                      _guitarfx_audio_dsp_tools_include)
-    target_include_directories(SoundshedGuitarCore PUBLIC "${_guitarfx_audio_dsp_tools_include}")
+    target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC "${_guitarfx_audio_dsp_tools_include}")
 endif()
 
 # Signalsmith headers
 if(TARGET signalsmith_linear::headers)
     target_link_libraries(SoundshedGuitarCore PUBLIC signalsmith_linear::headers)
 elseif(DEFINED signalsmith_linear_SOURCE_DIR)
-    target_include_directories(SoundshedGuitarCore PUBLIC "${signalsmith_linear_SOURCE_DIR}/include")
+    target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC "${signalsmith_linear_SOURCE_DIR}/include")
 endif()
 
 if(TARGET signalsmith_stretch::headers)
     target_link_libraries(SoundshedGuitarCore PUBLIC signalsmith_stretch::headers)
 elseif(DEFINED signalsmith_stretch_SOURCE_DIR)
-    target_include_directories(SoundshedGuitarCore PUBLIC "${signalsmith_stretch_SOURCE_DIR}")
+    target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC "${signalsmith_stretch_SOURCE_DIR}")
 endif()
 
 if(DEFINED stftpitchshift_SOURCE_DIR AND EXISTS "${stftpitchshift_SOURCE_DIR}/cpp/StftPitchShift/STFT.h")
-    target_include_directories(SoundshedGuitarCore PUBLIC "${stftpitchshift_SOURCE_DIR}/cpp")
+    target_include_directories(SoundshedGuitarCore SYSTEM PUBLIC "${stftpitchshift_SOURCE_DIR}/cpp")
 else()
     message(FATAL_ERROR "stftPitchShift sources are required for transpose_stft. Set stftpitchshift_SOURCE_DIR or enable GUITARFX_CORE_FETCH_DEPS.")
 endif()

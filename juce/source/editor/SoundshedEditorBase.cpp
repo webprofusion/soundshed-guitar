@@ -137,11 +137,11 @@ juce::Point<int> SoundshedEditorBase::defaultEditorSize() const
     auto height = sizeLimits.preferredHeight;
 
     // There is no peer yet while the editor is being constructed, so this is the primary
-    // display rather than the one the host's window will end up on. userArea excludes the
+    // display rather than the one the host's window will end up on. userBounds excludes the
     // taskbar and is in the same logical units the editor is sized in.
     if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
     {
-        const auto usable = display->userArea;
+        const auto usable = display->userBounds.toNearestInt();
         width = juce::jmin(width, juce::roundToInt((double)usable.getWidth() * displayFraction));
         height = juce::jmin(height, juce::roundToInt((double)usable.getHeight() * displayFraction));
     }

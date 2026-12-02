@@ -57,8 +57,8 @@ class UiLink
 
     /// A smaller copy of a large layout image (1024, 2048 or 4096 px on its longest edge), made for
     /// its current file, or nullopt; the original is drawn then. Thread-safe as above.
-    [[nodiscard]] virtual std::optional<std::filesystem::path> ResolveLayoutRenditionFile(const std::string& imageId,
-                                                                                          int edge)
+    [[nodiscard]] virtual std::optional<std::filesystem::path> ResolveLayoutRenditionFile(
+        const std::string& /*imageId*/, int /*edge*/)
     {
         return std::nullopt;
     }

@@ -39,13 +39,14 @@ endif()
 # same directory recompiles everything that inherits it.
 get_filename_component(_guitarfx_nam_compat_dir "${CMAKE_CURRENT_LIST_DIR}/../../src/compat" ABSOLUTE)
 target_include_directories(NeuralAmpModelerCore PUBLIC
-    "${_guitarfx_nam_compat_dir}"
+    "${_guitarfx_nam_compat_dir}")
+target_include_directories(NeuralAmpModelerCore SYSTEM PUBLIC
     "${NeuralAmpModelerCore_SOURCE_DIR}"
     "${NeuralAmpModelerCore_SOURCE_DIR}/Dependencies/eigen")
 if(TARGET nlohmann_json::nlohmann_json)
     target_link_libraries(NeuralAmpModelerCore PUBLIC nlohmann_json::nlohmann_json)
 else()
-    target_include_directories(NeuralAmpModelerCore PUBLIC
+    target_include_directories(NeuralAmpModelerCore SYSTEM PUBLIC
         "${NeuralAmpModelerCore_SOURCE_DIR}/Dependencies/nlohmann")
 endif()
 

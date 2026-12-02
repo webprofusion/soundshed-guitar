@@ -64,9 +64,18 @@ add_subdirectory("${cycfi_elements_SOURCE_DIR}" "${cycfi_elements_BINARY_DIR}" E
 if(MSVC AND TARGET artist)
     target_compile_options(artist PRIVATE /wd4714)
     if(NOT GUITARFX_ENABLE_MSVC_LTO)
-        # artist/lib/CMakeLists.txt appends /GL to CMAKE_CXX_FLAGS_RELEASE; even one /GL
-        # object in artist.lib forces link.exe to restart into /LTCG for every format.
-        target_compile_options(artist PRIVATE $<$<CONFIG:Release>:/GL->)
+        # artist/lib/CMakeLists.txt turns on INTERPROCEDURAL_OPTIMIZATION in Release; even one /GL
+        # object in artist.lib forces link.exe to restart into /LTCG for every format. Turning IPO
+        # off on the target avoids passing /GL at all (and avoids D9025 overriding /GL with /GL-).
+        set_target_properties(artist PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+    endif()
+endif()
+if(MSVC AND TARGET elements)
+    # Third-party noise from Quill (alignas padding C4324, unused params C4100) and
+    # Cycfi Elements itself (shadowing C4458/C4459, deprecated enum bitwise op C5054) under /W4.
+    target_compile_options(elements PRIVATE /wd4324 /wd4100 /wd4458 /wd4459 /wd5054)
+    if(NOT GUITARFX_ENABLE_MSVC_LTO)
+        set_target_properties(elements PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
     endif()
 endif()
 

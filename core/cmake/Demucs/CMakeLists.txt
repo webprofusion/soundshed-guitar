@@ -25,7 +25,7 @@ set_target_properties(SoundshedGuitarDemucs PROPERTIES
 guitarfx_disable_linux_gnu_unique(SoundshedGuitarDemucs)
 guitarfx_apply_release_optimizations(SoundshedGuitarDemucs)
 
-target_include_directories(SoundshedGuitarDemucs PUBLIC
+target_include_directories(SoundshedGuitarDemucs SYSTEM PUBLIC
     "${_demucs_src}"
     "${NeuralAmpModelerCore_SOURCE_DIR}/Dependencies/eigen"
 )
