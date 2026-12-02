@@ -156,7 +156,8 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
 
     /// The standalone's command line (--native-ui, --web-ui): the editor to choose before the
     /// first one is built. The first createEditor stores it as the setting, as Settings would,
-    /// so it lasts. Call before the plugin holder exists.
+    /// so it lasts. Call before the plugin holder exists. Not called on Linux, which builds
+    /// only the native UI (NativeEditorOnly).
     static void setLaunchEditorChoice(std::optional<bool> nativeEditor);
     /// For the standalone's launch, before any adapter has read the settings: whether the first
     /// editor will most likely be the native UI, so the WebView's browser process need not be

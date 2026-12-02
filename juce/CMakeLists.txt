@@ -616,16 +616,23 @@ target_link_libraries(SharedCode
 # Link the JUCE plugin targets our SharedCode target
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 
-# Experimental: Nano Q's native UI as a second editor beside the WebView (cmake/NanoQUi.cmake),
-# picked in Settings (PluginProcessorAdapter::wantsNativeEditor). On for every desktop build
-# (Windows, macOS, Linux), so it is always there to switch to. The JUCE iOS and Android builds
-# stay on the WebView and are not shipped: mobile ships Nano Q's own apps (nanoq/ios, nanoq/android).
+# Nano Q's native UI as a second editor beside the WebView (cmake/NanoQUi.cmake), picked in the
+# theme flyout (PluginProcessorAdapter::wantsNativeEditor). On for every desktop build (Windows,
+# macOS, Linux), so it is always there to switch to. On Linux it is the only UI the app opens
+# (PluginProcessorAdapter's NativeEditorOnly), so it cannot be turned off there. The JUCE iOS and
+# Android builds stay on the WebView and are not shipped: mobile ships Nano Q's own apps
+# (nanoq/ios, nanoq/android).
 set(_soundshed_nanoq_ui_default ON)
 if(SSG_MOBILE)
     set(_soundshed_nanoq_ui_default OFF)
 endif()
-option(SOUNDSHED_NANOQ_UI "Build Nano Q's native UI as an experimental second editor (desktop)"
+option(SOUNDSHED_NANOQ_UI "Build Nano Q's native UI as a second editor (desktop; the only UI on Linux)"
     ${_soundshed_nanoq_ui_default})
+if(LINUX AND NOT SOUNDSHED_NANOQ_UI)
+    message(FATAL_ERROR
+        "SOUNDSHED_NANOQ_UI=OFF: the native UI is the only UI on Linux, so a Linux build needs it. "
+        "Reconfigure with -DSOUNDSHED_NANOQ_UI=ON (an older build tree may have cached OFF).")
+endif()
 if(SOUNDSHED_NANOQ_UI)
     include(NanoQUi)
 endif()

@@ -2,8 +2,9 @@
  * The theme flyout's "App UI" choice: this UI, or the native UI from Soundshed Nano Q (beta).
  *
  * Only where the host can build either editor (environment.nativeEditor: the desktop app and
- * plugins on Windows, macOS and Linux, where SOUNDSHED_NANOQ_UI is on). Never on iOS, iPadOS or
- * Android: those ship Soundshed Nano Q's own apps (nanoq/ios, nanoq/android). The setting is the
+ * plugins on Windows and macOS, where SOUNDSHED_NANOQ_UI is on). Never on iOS, iPadOS or
+ * Android: those ship Soundshed Nano Q's own apps (nanoq/ios, nanoq/android). Nor on Linux, which
+ * uses only the native UI, so this page is never loaded there. The setting is the
  * engine's (guitarfx::kNativeEditorSettingKey): the standalone app swaps its editor as soon as it
  * changes, and a plugin's next window follows it. The native UI's theme flyout has the same
  * choice, the way back, and says it is a beta the first time it opens.

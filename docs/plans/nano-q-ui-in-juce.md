@@ -6,7 +6,10 @@ Settings → User Interface → Interface → Native UI (Nano) (`ui.nativeEditor
 standalone swaps its editor in place, and a plugin's next window follows the setting
 ([user-interface.md](../user-interface.md#settings--features)); the native UI's footer has a
 **Standard UI** button back. Since 2026-11-20 it is on by default for every desktop build
-(Windows on any architecture, macOS, Linux), so the native UI is always there to switch to. The
+(Windows on any architecture, macOS, Linux), so the native UI is always there to switch to. Since
+2026-12-02 Linux uses only the native UI: no switch, the WebKitGTK editor is never opened, and
+`SOUNDSHED_NANOQ_UI` cannot be turned off there
+([user-interface.md](../user-interface.md#settings--features), "Native UI only"). The
 JUCE iOS and Android builds stay on the WebView and are not shipped: mobile ships Nano Q's own
 apps. The installer ships the fonts beside each binary, where Elements
 looks for them. An existing build tree keeps the value it cached; pass `-DSOUNDSHED_NANOQ_UI=ON`
@@ -84,7 +87,12 @@ take the list. Run on a throwaway profile with `--native-ui`: the native UI draw
 (checked with a `SOUNDSHED_NANOQ_DRIVE` offscreen shot), and its Standard UI button swaps to the
 WebView editor without a crash. Not tried: the VST3/AU/CLAP in a DAW.
 
-Not built or run yet: Linux and Windows ARM64/ARM64EC. Expect the first Linux CI run to need fixes.
+**Linux, 2026-12-02**: the x64 standalone (Ubuntu 24.04, GCC 13, Release, LV2 off) builds, links
+and runs under Xvfb: the native UI draws in the window, with the WebKitGTK libraries removed from
+the system too, and `--web-ui` changes nothing. Not tried: a real X server or desktop, audio (the
+container has no ALSA device), arm64, and the VST3/CLAP/LV2 in a DAW.
+
+Not built or run yet: Windows ARM64/ARM64EC.
 
 ## Build
 

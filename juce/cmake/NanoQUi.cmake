@@ -2,8 +2,9 @@
 # With SOUNDSHED_NANOQ_UI (on by default for every desktop build, juce/CMakeLists.txt) the JUCE
 # app can draw itself with Nano Q's native UI (nanoq/src/ui, drawn with Cycfi's Elements) beside
 # the WebView editor: source/NanoQUiEditor.cpp hosts it in a child window, and the
-# "ui.nativeEditor" setting picks which editor PluginProcessorAdapter::createEditor builds. The UI
-# sources are Nano Q's own, compiled here; nothing of QPlug comes along.
+# "ui.nativeEditor" setting picks which editor PluginProcessorAdapter::createEditor builds (on
+# Linux always this one). The UI sources are Nano Q's own, compiled here; nothing of QPlug comes
+# along.
 #
 # Elements' host per platform: Win32 with Direct2D, Cocoa with Quartz, and on Linux X11 with
 # Cairo (x11, xcursor, xrandr, cairo, cairo-xlib, cairo-ft, fontconfig, harfbuzz and libwebp from

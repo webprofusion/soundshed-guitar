@@ -14,6 +14,12 @@ It runs either UI, and the `--dist` folder you give it decides which:
 | Needs | GTK and WebKitGTK | Cairo, no GTK or WebKit |
 | Goes full screen with | `--kiosk` ([Main.cpp](../../juce/source/Main.cpp)) | `SOUNDSHED_KIOSK=1` ([the clap-wrapper patch](../../nanoq/patches/clap-wrapper-x11-standalone.patch)) |
 
+**Since 2026-12-02 Soundshed Guitar on Linux opens only the native UI** (the same one as Nano
+Q's, hosted in the JUCE app; [BUILD.md](../../BUILD.md), "The UI on Linux"), so the first
+column's "web UI" rows, `packages-web.txt` and the WebKit notes below describe builds from
+before that. The scripts still treat that `--dist` as the web one and install WebKitGTK for it,
+which a current build no longer loads; they have not been reworked or rerun for it yet.
+
 Everything here is the boot setup around the app. Nano Q is the one to try on a Pi 4 first,
 since it should leave more of the CPU for DSP, but it does less on Linux so far: see
 [Nano Q on Linux](#nano-q-on-linux).

@@ -837,6 +837,10 @@ Ptr Shell::BuildSettingsPage()
 
             // Hosted in Soundshed Guitar, which can draw itself with either UI: the way back to the web
             // UI is the theme flyout's App UI choice (ThemeFlyout.cpp), as the web UI's way here is.
+            // Where there is no way back, on Windows, say why. Not on Linux, where this is simply
+            // the app's UI (IPluginHost::NativeEditorOnly).
+#if defined(_WIN32)
+
             if (mState.environment.nativeEditorOnly)
             {
                 beginCard("Native UI");
@@ -844,6 +848,8 @@ Ptr Shell::BuildSettingsPage()
                          "the WebView2 runtime the standard UI needs is not installed.");
                 endCard();
             }
+
+#endif
         }
         else
         {

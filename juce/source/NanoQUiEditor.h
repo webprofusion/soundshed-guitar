@@ -2,9 +2,9 @@
 
 /**
  * NanoQUiEditor - Soundshed Guitar's editor drawn by Nano Q's native UI (nanoq/src/ui), not
- * the WebView. Experimental: built with SOUNDSHED_NANOQ_UI (juce/cmake/NanoQUi.cmake, on by
- * default on the desktop) and made in place of the WebView editor when the "ui.nativeEditor"
- * setting is on (PluginProcessorAdapter::wantsNativeEditor).
+ * the WebView. Built with SOUNDSHED_NANOQ_UI (juce/cmake/NanoQUi.cmake, on by default on the
+ * desktop) and made in place of the WebView editor when the "ui.nativeEditor" setting is on,
+ * and always on Linux (PluginProcessorAdapter::wantsNativeEditor).
  *
  * JUCE gives the window and nothing else. The UI is an Elements view in a child window of the
  * editor's peer (nanoq::ui::EmbeddedUi: an HWND, an NSView or an X11 window), placed over the

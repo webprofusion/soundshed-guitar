@@ -858,6 +858,10 @@ bool nativeEditorOnlyHere()
 #if JUCE_WINDOWS && SOUNDSHED_NANOQ_UI
     // Installed that way, or no WebView2 for the web UI to run in.
     return installedNativeEditorOnly() || !webView2RuntimeInstalled();
+#elif JUCE_LINUX && SOUNDSHED_NANOQ_UI
+    // Linux always: the native UI is the app's UI there and the WebKitGTK editor is never
+    // opened, whatever the setting says (juce/CMakeLists.txt keeps SOUNDSHED_NANOQ_UI on for Linux).
+    return true;
 #else
     return false;
 #endif
@@ -913,12 +917,13 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
 #endif
 
 #if SOUNDSHED_NANOQ_UI
-    // Experimental: Nano Q's native UI instead of the WebView, when chosen in Settings, perhaps
-    // from another instance's window since this one's was last open.
+    // Nano Q's native UI instead of the WebView: always on Linux (NativeEditorOnly), elsewhere
+    // when chosen in the theme flyout, perhaps from another instance's window since this one's
+    // was last open.
     mController.CatchUpWithSharedSettings();
 
     // The standalone's --native-ui or --web-ui, stored as Settings' switch would store it, so it
-    // lasts and the UI shows it.
+    // lasts and the UI shows it. (Never set on Linux, which has no choice to make: Main.cpp.)
     if (auto& choice = launchEditorChoice(); choice.has_value())
     {
         const nlohmann::json message{

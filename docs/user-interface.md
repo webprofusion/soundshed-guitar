@@ -679,8 +679,9 @@ which controls development/authoring tools.
 **App UI** (`ui.nativeEditor`, `core/ui/ts/settings/nativeEditor.ts`) is a Standard | Native
 (Nano) Beta choice at the bottom of the footer's theme flyout, shown only when `environment.nativeEditor`
 is true: the host can build either editor (`IPluginHost::SupportsNativeEditor`; every desktop
-build on Windows, macOS and Linux, where `SOUNDSHED_NANOQ_UI` is on by default, and never the
-JUCE iOS or Android builds, which are not shipped: mobile ships Nano Q's own apps). On, the JUCE app draws itself with Nano Q's
+build on Windows and macOS, where `SOUNDSHED_NANOQ_UI` is on by default, and never the
+JUCE iOS or Android builds, which are not shipped: mobile ships Nano Q's own apps). Linux has no
+choice to show: it uses the native UI only (below). On, the JUCE app draws itself with Nano Q's
 native UI (`juce/source/NanoQUiEditor.*`, see [plans/nano-q-ui-in-juce.md](plans/nano-q-ui-in-juce.md))
 instead of the WebView. It is an ordinary `setSetting`; the JUCE adapter also passes the change to
 the standalone window, which swaps its editor in place with no relaunch (`MainWindow::switchEditorIfChosen`
@@ -697,10 +698,15 @@ instance.
 
 Two more ways in, for a machine where the WebView cannot run:
 
-- **Command line** (the standalone, any desktop): `--native-ui` (or `--nano`) and `--web-ui` store
-  the setting before the first editor is built (`PluginProcessorAdapter::setLaunchEditorChoice`,
-  read in `juce/source/Main.cpp`), so the choice lasts. Meant for Linux without a working
-  WebKitGTK.
+- **Command line** (the standalone on Windows and macOS): `--native-ui` (or `--nano`) and
+  `--web-ui` store the setting before the first editor is built
+  (`PluginProcessorAdapter::setLaunchEditorChoice`, read in `juce/source/Main.cpp`), so the
+  choice lasts.
+- **Native UI only** (Linux, always): the app and plugins build only the native UI
+  (`IPluginHost::NativeEditorOnly` is true in every Linux build, and `juce/CMakeLists.txt`
+  refuses `SOUNDSHED_NANOQ_UI=OFF` there). `ui.nativeEditor` is ignored, the command-line flags
+  do nothing, and the native UI shows no App UI choice, beta notice or Settings note. WebKitGTK
+  is not loaded, so it need not be installed to run the app; building still needs its headers.
 - **Native UI only** (Windows): the installer's advanced task "Use only the native (Nano) UI"
   writes `NativeUiOnly=1` under `Software\Soundshed\Soundshed Guitar\Installer` (HKLM, or HKCU for a
   per-user install), and the app and plugins then build only the native UI

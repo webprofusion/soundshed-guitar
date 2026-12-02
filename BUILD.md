@@ -13,7 +13,7 @@ This guide covers building Soundshed Guitar from source on Windows, macOS, Linux
 - **CMake 3.25+** and a **C++20** compiler
 - **Node.js and npm** (for the WebView UI in `core/ui/`)
 
-CMake fetches core C++ dependencies (NeuralAmpModelerCore, nlohmann/json, Signalsmith, Cycfi Elements, etc.) via `FetchContent`. Every desktop build includes the native (Nano Q) UI alongside the WebView UI (`SOUNDSHED_NANOQ_UI=ON`).
+CMake fetches core C++ dependencies (NeuralAmpModelerCore, nlohmann/json, Signalsmith, Cycfi Elements, etc.) via `FetchContent`. Every desktop build includes the native (Nano Q) UI alongside the WebView UI (`SOUNDSHED_NANOQ_UI=ON`); on Linux it is the only UI the app uses.
 
 To build the WebView UI on its own:
 
@@ -137,13 +137,9 @@ This configures `juce/builds-linux-<arch>`, builds Standalone, VST3, CLAP, and L
 
 When cross-compiling, the helper uses the toolchain files under `cmake/toolchains/`. Install the matching cross compiler and target sysroot, and set `GUITARFX_LINUX_SYSROOT`, `GUITARFX_LINUX_PKG_CONFIG_LIBDIR`, and `GUITARFX_LINUX_PKG_CONFIG_SYSROOT_DIR` if your target packages live outside the default search paths.
 
-### Native UI Flag on Linux
+### The UI on Linux
 
-The app can draw itself with the native (Nano Q) UI instead of WebKitGTK, which is useful on desktops where WebKitGTK is missing or misbehaves. Start it once with `--native-ui` and the choice persists (switch back via **Standard** under **App UI** in the Theme flyout, or pass `--web-ui`):
-
-```bash
-/opt/Soundshed/soundshed-guitar/soundshed-guitar --native-ui
-```
+On Linux the app and its plugins always draw themselves with the native (Nano Q) UI. The WebKitGTK (Standard) UI is not used there and there is no switch to it: the Theme flyout has no **App UI** choice, and `--native-ui` / `--web-ui` do nothing. WebKitGTK does not need to be installed to run the app. It is still needed to build it (`libwebkit2gtk-4.1-dev`), because JUCE's web view module is still compiled in. A Linux build cannot turn the native UI off: configuring with `-DSOUNDSHED_NANOQ_UI=OFF` fails.
 
 ---
 

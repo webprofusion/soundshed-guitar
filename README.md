@@ -31,7 +31,7 @@ Soundshed Guitar is a fast, modern guitar and bass effects app and plugin powere
 
 ### Interface & Customization
 - **Themes & Custom Layouts:** Switch between multiple built-in themes, set custom panel backgrounds, or design custom effect layouts.
-- **Choice of UI:** Use the standard WebView UI or switch to the fast Native UI (beta) on Windows, macOS, and Linux.
+- **Choice of UI:** On Windows and macOS, use the standard WebView UI or switch to the fast Native UI (beta). On Linux the app always uses the Native UI.
 
 ## Platforms & System Requirements
 

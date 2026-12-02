@@ -894,10 +894,11 @@ class SoundshedGuitarApplication : public juce::JUCEApplication
 
 #endif
 
-#if !SOUNDSHED_MOBILE
+#if !SOUNDSHED_MOBILE && !JUCE_LINUX
         // --native-ui (or --nano) opens the native UI and --web-ui the standard one, and the
-        // choice stays, as Settings' switch would keep it: a way in where the WebView cannot run
-        // (a Linux desktop without WebKitGTK, say). Read when the first editor is built.
+        // choice stays, as the theme flyout's App UI would keep it. Read when the first editor
+        // is built. Not on Linux, where the native UI is the only one
+        // (IPluginHost::NativeEditorOnly): the flags are accepted and do nothing.
         const auto arguments = juce::JUCEApplicationBase::getCommandLineParameterArray();
 
         if (arguments.contains("--native-ui") || arguments.contains("--nano"))
