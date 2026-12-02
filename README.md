@@ -17,7 +17,7 @@ Soundshed Guitar is a fast, modern guitar and bass effects app and plugin powere
 ### Signal Chain & Live Control
 - **Flexible Signal Graph:** Arrange effects in any order with parallel splits (copy, blend, A/B switch, dynamics, pitch, or stereo routing), nested branches, and global pre/post chains.
 - **Multi-Rig & Scenes:** Run multiple rigs in parallel through a built-in mixer and switch tones mid-song with scenes.
-- **MIDI & DAW Automation:** Map MIDI controllers, footswitches, expression pedals, and DAW automation lanes to effect parameters, bypasses, and scenes.
+- **MIDI & DAW Automation:** Map MIDI controllers with MIDI Learn, footswitches, expression pedals, and DAW automation lanes to effect parameters, bypasses, and scenes.
 - **Setlists:** Organize your favorite presets into performance banks for quick switching.
 
 ### Tone Discovery & Presets
