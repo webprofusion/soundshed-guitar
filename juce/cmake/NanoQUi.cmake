@@ -51,6 +51,11 @@ elseif(APPLE)
 else()
     # A child of the plugin host's X11 window, as QPlug's Linux view is.
     set(ELEMENTS_HOST_UI_LIBRARY "x11" CACHE STRING "" FORCE)
+    # Drawn with Cairo, as nanoq/CMakeLists.txt pins it: Elements picks Cairo by itself only on a
+    # first configure. On the next (build_linux.sh configures every run) the cached ARTIST_CAIRO
+    # stops it choosing, its X11 host goes the OpenGL way and drops libXext, and the link fails
+    # on XShmQueryExtension.
+    set(ELEMENTS_CAIRO ON CACHE BOOL "" FORCE)
 endif()
 add_subdirectory("${cycfi_elements_SOURCE_DIR}" "${cycfi_elements_BINARY_DIR}" EXCLUDE_FROM_ALL)
 
@@ -69,6 +74,15 @@ endif()
 # (the system harfbuzz headers) and juce_graphics' bundled harfbuzz in one LTO link (-Wodr
 # warnings about hb_script_t), and GCC 13's LTO stage crashed linking the Linux Standalone. GCC
 # builds use no LTO at all now (GUITARFX_ENABLE_GCC_LTO, juce/CMakeLists.txt), these included.
+#
+# Without LTO their objects must be PIC in their own right, or the Linux VST3 and CLAP shared
+# objects fail to link (R_X86_64_TPOFF32 / R_AARCH64_ADR_PREL_PG_HI21 "recompile with -fPIC").
+# LTO had hidden that: the code was generated at the .so's link, with its flags.
+foreach(_nanoq_lib elements artist libunibreak)
+    if(TARGET ${_nanoq_lib})
+        set_target_properties(${_nanoq_lib} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    endif()
+endforeach()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     foreach(_nanoq_lib elements artist)
         if(TARGET ${_nanoq_lib})
@@ -126,7 +140,8 @@ target_compile_definitions(SoundshedNanoQUi PRIVATE
     NANOQ_ID="${BUNDLE_ID}"
     NANOQ_VERSION="${CURRENT_VERSION}")
 target_link_libraries(SoundshedNanoQUi PRIVATE elements SoundshedGuitarCore SoundshedUiClient)
-set_target_properties(SoundshedNanoQUi PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+# PIC: the VST3 and CLAP are shared objects on Linux, and this library is linked into them.
+set_target_properties(SoundshedNanoQUi PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
 
 # As Nano Q: Elements and ui/shell/Shell.h precompiled, for the sources that include Shell.h.
 target_precompile_headers(SoundshedNanoQUi PRIVATE <elements.hpp> "${_nanoq_dir}/src/ui/shell/Shell.h")

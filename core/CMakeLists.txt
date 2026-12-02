@@ -1228,9 +1228,11 @@ target_link_libraries(SoundshedUiClient PUBLIC SoundshedGuitarCore)
 target_include_directories(SoundshedUiClient PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(SoundshedUiClient PRIVATE $<TARGET_PROPERTY:SoundshedGuitarCore,COMPILE_OPTIONS>)
 guitarfx_apply_release_optimizations(SoundshedUiClient)
+# PIC, as SoundshedGuitarCore: the JUCE VST3/CLAP shared objects link it on Linux.
 set_target_properties(SoundshedUiClient PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
     FOLDER "GuitarFX"
 )
 
