@@ -160,8 +160,6 @@ jobs:
         if: ${{ matrix.arch == 'arm64' }}
         uses: actions/upload-artifact@v7
         with:
-          # Not named "windows-*": build-all.yml merges every artifact of that
-          # pattern into the release set.
           name: validation-arm64ec-plugins
           path: |
             juce/builds-arm64ec/SoundshedGuitar_artefacts/Release/VST3/Soundshed Guitar.vst3/Contents/arm64ec-win
