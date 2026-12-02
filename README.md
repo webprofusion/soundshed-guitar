@@ -1,66 +1,58 @@
 # Soundshed Guitar
 
-Soundshed Guitar is a guitar/bass effects app and plugin combining Neural Amp Modeler (NAM) with a modern UI. It targets VST3, AU and CLAP formats (AAX is disabled by default; see [BUILD.md](BUILD.md)) with an extensible signal graph architecture.
+Soundshed Guitar is a guitar and bass effects app and plugin powered by [Neural Amp Modeler (NAM)](https://www.neuralampmodeler.com/). Use it as a standalone desktop app or load it in your DAW as a **VST3**, **AU**, or **CLAP** plugin.
 
-Downloads: https://guitar.soundshed.com
+**[Download Soundshed Guitar](https://guitar.soundshed.com)** · **[Changelog](CHANGELOG.md)** · **[Build from Source](BUILD.md)**
 
-Requirements: x64 CPU with AVX2 support (Intel Haswell 2013+, AMD Excavator 2015+), or M1 onwards for macOS. Windows builds can drop to a lower SIMD baseline with `build_windows.bat --simd avx` (Intel Sandy Bridge 2011+, AMD Bulldozer 2011+, still fully vectorised) or `--simd sse2` (no AVX at all).
-
-![Screenshot](https://guitar.soundshed.com/img/site/amp.png)
+![Soundshed Guitar main interface](https://guitar.soundshed.com/img/site/amp.png)
 
 ## Features
 
-- Neural Amp Modeler DSP for amp/pedal captures, with optional global 2x–32x time-scaled oversampling
-- Flexible signal graph with arbitrary effect ordering and parallel paths
-- Preset management with category support and content-addressed resource deduplication
-- Remote preset search/download for community sharing
-- WebView UI (HTML/CSS/TypeScript)
+### Amp Modeling, Cabinets & Effects
+- **Neural Amp Modeler (NAM):** Load `.nam` amp and pedal captures with optional global 2x–32x time-scaled oversampling and multi-model blending.
+- **Cabinets & IRs:** Dual-IR cabinet loader with zero-latency convolution, A/B side-by-side blending, phase alignment, and built-in cabinet simulation.
+- **Full Effects Library:** Classic drives (overdrive, distortion, fuzz), parametric and graphic EQs, modulation (chorus, flanger, phaser, tremolo, rotary, vibe, wah, ring mod, dispersal), delays (digital, tape, analog, doubler), studio reverbs (including **Verbal**'s 12 reverb machines, plate, hall, vintage digital, and reverse/gated), pitch/transpose/harmonizer, and zero-latency multi-band dynamics (compressor, distortion, gate).
+- **Guitar to MIDI:** Track single notes or full chords with mono, polyphonic, and polyphonic MPE (per-note pitch bend) modes.
 
-## Documentation
+### Signal Chain & Live Control
+- **Flexible Signal Graph:** Arrange effects in any order with parallel splits (copy, blend, A/B switch, dynamics, pitch, or stereo routing), nested branches, and global pre/post chains.
+- **Multi-Rig & Scenes:** Run multiple rigs in parallel through a built-in mixer and switch tones mid-song with scenes.
+- **MIDI & DAW Automation:** Map MIDI controllers, footswitches, expression pedals, and DAW automation lanes to effect parameters, bypasses, and scenes.
+- **Setlists:** Organize your favorite presets into performance banks for quick switching.
 
-See [docs/](docs/) for architecture and reference documentation:
+### Tone Discovery & Presets
+- **Tone 3000 Integration:** Browse trending captures, top creators, and full tone pages directly inside the app.
+- **Community Preset Sharing:** Search, preview, and install community presets and tone packs, or share your own.
 
-| Document | Description |
-|----------|-------------|
-| [Build Guide](BUILD.md) | Building from source on Windows, macOS, Linux, iOS, and Android |
-| [Testing & Benchmarks](TESTING.md) | Test suites, benchmarks, audio A/B, memory probes, and validators |
-| [Agent Quickstart](docs/agent-quickstart.md) | Minimal, high-signal guide for AI agents |
-| [Architecture Overview](docs/architecture-overview.md) | System layers, design principles, performance targets |
-| [Signal Chain](docs/signal-chain.md) | Graph model, execution, buffer management |
-| [FX Library](docs/fx-library.md) | Effect types, registry, resource configuration |
-| [Data Models](docs/data-models.md) | Preset schema, storage layout |
-| [User Interface](docs/user-interface.md) | WebView architecture, message protocol |
-| [Network API](docs/network-api.md) | REST API, client, plugin formats |
-| [Theme System](docs/theme-system.md) | CSS theming |
+### Practice & Utility Tools
+- **Guitar Looper:** Record and overdub multi-layer loops synced to the metronome, save them as projects, and re-amp layers through different presets.
+- **Tuner & Intonation Check:** High-accuracy chromatic tuner with bass range support and a fret-by-fret intonation check with setup guidance.
+- **Practice Tool & Trainer:** Play along with backing tracks, load Guitar Pro / MusicXML / alphaTex tablature synced to audio, and practice with the built-in Scale, Chord, and Arpeggio trainer.
 
-## Agent Context Bundle
+### Interface & Customization
+- **Themes & Custom Layouts:** Switch between multiple built-in themes, set custom panel backgrounds, or design custom effect layouts.
+- **Choice of UI:** Use the standard WebView UI or switch to the fast Native UI (beta) on Windows, macOS, and Linux.
 
-For minimal context with high coverage, load these files:
+## Platforms & System Requirements
 
-- docs/agent-quickstart.md
-- docs/architecture-overview.md
-- docs/signal-chain.md
-- docs/fx-library.md
-- docs/data-models.md
-- docs/user-interface.md
-- .github/copilot-instructions.md
+- **Formats:** Standalone app, VST3, AU (macOS), and CLAP.
+- **Windows:** 64-bit Windows with an AVX2-capable CPU (Intel Haswell 2013+ / AMD Excavator 2015+). Older x64 CPUs (AVX or SSE2) and Windows ARM64 are supported when building from source—see [BUILD.md](BUILD.md).
+- **macOS:** Apple Silicon (M1 or later).
+- **Linux:** 64-bit Linux with an AVX2-capable CPU.
 
-## Building
+## Building from Source & Developer Docs
 
-See [BUILD.md](BUILD.md) for prerequisites and platform build guides (Windows, macOS, Linux, iOS, and Android), as well as [comprehensive tests](TESTING.md), optional formats (AAX), branding, and debug tools.
+Want to compile Soundshed Guitar yourself or explore the internals?
 
-## Third-party Libraries and Components
+- **[BUILD.md](BUILD.md)** — Prerequisites, platform build guides (Windows, macOS, Linux, iOS, Android), SIMD options, and optional formats (such as AAX).
+- **[TESTING.md](TESTING.md)** — Test suites, benchmarks, audio A/B checks, and plugin validators.
+- **[docs/](docs/)** — Architecture overview, signal chain internals, effect library reference, UI protocol, and theme documentation.
 
-This repository depends on or vendors the following third-party libraries and SDK components:
+## Third-Party Libraries and Components
 
-- JUCE and the CLAP JUCE extensions in `juce/`
-- Microsoft WebView2 for the Windows WebView host path
-- NeuralAmpModelerCore, NAM-Oversampler AudioDSPTools, and Eigen used by the NAM DSP stack in `core/`
-- nlohmann/json, Signalsmith Audio linear/stretch, stftPitchShift, miniz, and the Wasmtime C API in the core CMake dependency setup
-- jszip, TypeScript, and Vitest in `core/ui/`
+Soundshed Guitar is built with open-source and third-party components including JUCE (and CLAP JUCE extensions), NeuralAmpModelerCore, AudioDSPTools, Eigen, Signalsmith Audio, Wasmtime, Microsoft WebView2, nlohmann/json, and others.
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the upstream LICENSE files,
-and package manifests for the exact license terms of each dependency.
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), upstream `LICENSE` files, and package manifests for the exact license terms of each dependency.
 
 ## License
 
@@ -68,7 +60,7 @@ AGPL-3.0. Third-party components retain their upstream licenses.
 
 ## Copyright
 
-- Soundshed and Soundshed Guitar are copyright Webprofusion Pty Ltd via soundshed.com and permission to re-use the Soundshed/Soundshed Guitar brand is not granted.
-- All services/APIs used by the app are excusively for use by our own software unless permission to use has been granted in writing to your project.
-- All content resources (NAM, IR etc) are copyright their respective creators. 
-- For DMCA requests etc contact guitar at soundshed.com.
+- Soundshed and Soundshed Guitar are copyright Webprofusion Pty Ltd via soundshed.com, and permission to reuse the Soundshed or Soundshed Guitar brand is not granted.
+- All services and APIs used by the app are exclusively for use by our own software unless permission to use them has been granted in writing to your project.
+- All content resources (NAM models, IRs, etc.) are copyright their respective creators.
+- For DMCA or licensing inquiries, contact guitar at soundshed.com.
