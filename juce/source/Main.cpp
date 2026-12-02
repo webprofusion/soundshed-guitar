@@ -517,6 +517,7 @@ class MainWindow : public juce::DocumentWindow
         if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         {
             const auto userBounds = display->userBounds.toNearestInt();
+
             if (isVisible() && getBounds() != userBounds)
             {
                 setBounds(userBounds);
@@ -608,6 +609,7 @@ class MainWindow : public juce::DocumentWindow
         }
 
         const auto userBounds = primary->userBounds.toNearestInt();
+
         if (state.maximized || hasCommandLineFlag("--fullscreen"))
         {
             return userBounds;
