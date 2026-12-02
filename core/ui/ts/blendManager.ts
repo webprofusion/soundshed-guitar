@@ -3,10 +3,10 @@ import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
 import { postMessage } from "./bridge.js";
 import { showNotification } from "./notifications.js";
 import { showConfirm } from "./dialogs.js";
-import type { BlendDefinition, Preset } from "./types.js";
-import { EffectGuids } from "./effectGuids.js";
+import type { BlendDefinition } from "./types.js";
 import { escapeHtml } from "./utils.js";
 import { collectBlendModelIds } from "./blendUtils.js";
+import { findBlendUsage, formatBlendUsageReason } from "./blendUsage.js";
 import { exportBlendArchive, importBlendArchive } from "./blendArchive.js";
 
 const blendList = document.getElementById("blend-list");
@@ -143,9 +143,9 @@ async function confirmDeleteBlend(blendId: string): Promise<void> {
     return;
   }
 
-  const usageCount = countBlendUsage(blendId);
-  if (usageCount > 0) {
-    showNotification("Delete blocked", `Blend is used by ${usageCount} preset(s).`);
+  const reason = formatBlendUsageReason(findBlendUsage(blendId));
+  if (reason) {
+    showNotification("Delete blocked", reason);
     return;
   }
 
@@ -161,34 +161,6 @@ async function confirmDeleteBlend(blendId: string): Promise<void> {
     type: "deleteBlendDefinition",
     blendId,
   });
-}
-
-function countBlendUsage(blendId: string): number {
-  let count = 0;
-  const seen = new Set<string>();
-
-  const scanPreset = (preset?: Preset | null): void => {
-    if (!preset || seen.has(preset.id)) {
-      return;
-    }
-    seen.add(preset.id);
-    const nodes = preset.graph?.nodes ?? [];
-    const used = nodes.some((node) => {
-      if (node.type !== EffectGuids.kAmpNamBlend) {
-        return false;
-      }
-      const nodeBlendId = (node.config?.blendId ?? "").trim();
-      return nodeBlendId === blendId;
-    });
-    if (used) {
-      count += 1;
-    }
-  };
-
-  uiState.presets.forEach((preset) => scanPreset(preset));
-  uiState.presetCache.forEach((preset) => scanPreset(preset));
-
-  return count;
 }
 
 

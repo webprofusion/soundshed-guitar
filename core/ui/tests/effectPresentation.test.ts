@@ -24,6 +24,7 @@ describe("the shared presentation table reproduces the web UI's old tables", () 
     expect(Object.entries(CATEGORY_METADATA)).toEqual([
       ["amp", { name: "Amplifiers", color: "#e07848" }],
       ["cab", { name: "Cabinets", color: "#a86830" }],
+      ["blend", { name: "Blends", color: "#d05898" }],
       ["drive", { name: "Drive", color: "#e04848" }],
       ["dynamics", { name: "Dynamics", color: "#e08030" }],
       ["eq", { name: "Equalizers", color: "#48a8e0" }],
@@ -72,9 +73,9 @@ describe("the shared presentation table reproduces the web UI's old tables", () 
   });
 
   it("icons by category and by effect, with gear for anything unlisted", () => {
-    const categoryIcons = ["amp", "cab", "drive", "dynamics", "eq", "modulation", "pitch", "delay", "reverb", "synth", "utility", "channel", "unknown"]
+    const categoryIcons = ["amp", "cab", "blend", "drive", "dynamics", "eq", "modulation", "pitch", "delay", "reverb", "synth", "utility", "channel", "unknown"]
       .map((id) => iconOf(getFxCategoryIcon(id)));
-    expect(categoryIcons).toEqual(["amp", "speaker", "flame", "bolt", "sliders", "wave", "note", "delay", "reverb", "note", "wrench", "gear", "gear"]);
+    expect(categoryIcons).toEqual(["amp", "speaker", "blend", "flame", "bolt", "sliders", "wave", "note", "delay", "reverb", "note", "wrench", "gear", "gear"]);
 
     const effectIcons: Array<[string, string]> = [
       [EffectGuids.kDynamicsGate, "door"], [EffectGuids.kCompressorVca, "meter"], [EffectGuids.kCompressorOpto, "bulb"],
@@ -99,8 +100,8 @@ describe("the shared presentation table reproduces the web UI's old tables", () 
     expect(getNodeCategory({ id: "n", type: "x", category: "pedal", params: {} } as never)).toBe("pedal");
   });
 
-  it("blends by gear category", () => {
+  it("all blends list under the Blends category regardless of gear category", () => {
     const listed = ["pedal", "preamp", "amp", "full-rig", "cab", "other"].map((category) => BLEND_CATEGORIES[category] ?? DEFAULT_BLEND_CATEGORY);
-    expect(listed).toEqual(["utility", "amp", "amp", "amp", "cab", "amp"]);
+    expect(listed).toEqual(["blend", "blend", "blend", "blend", "blend", "blend"]);
   });
 });

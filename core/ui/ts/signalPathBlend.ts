@@ -369,29 +369,16 @@ export function updateBlendMatchSummary(
 // ---------------------------------------------------------------------------
 
 export function getBlendEntriesForCategory(categoryId: string): Array<{ id: string; name: string; category: string; originalCategory: string }> {
+  if (categoryId !== "blend") {
+    return [];
+  }
   const blends = uiState.blendLibrary ?? [];
-  const mapCategory = (value: string): string => {
-    switch (value) {
-      case "cab":
-        return "cab";
-      case "pedal":
-        return "utility";
-      case "preamp":
-      case "amp":
-      case "full-rig":
-      default:
-        return "amp";
-    }
-  };
-
-  return blends
-    .map((blend) => ({
-      id: blend.id,
-      name: blend.name,
-      category: mapCategory(blend.category),
-      originalCategory: blend.category,
-    }))
-    .filter((blend) => blend.category === categoryId);
+  return blends.map((blend) => ({
+    id: blend.id,
+    name: blend.name,
+    category: "blend",
+    originalCategory: blend.category,
+  }));
 }
 
 // ---------------------------------------------------------------------------

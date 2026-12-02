@@ -48,7 +48,8 @@ function findNode(preset: Preset | null | undefined, presetId: string, nodeId: s
 export function openReplaceChooser(node: GraphNode, preset: Preset, replaceNode: ReplaceNodeWithFxItem): void {
   const presetId = preset.id;
   const nodeId = node.id;
-  focusFxSelectorCategory(getNodeCategory(node), {
+  const category = node.config?.blendId ? "blend" : getNodeCategory(node);
+  focusFxSelectorCategory(category, {
     expand: true,
     clearSearch: true,
     replace: isProtectedSignalPathNode(node) ? undefined : {

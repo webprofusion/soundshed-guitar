@@ -9,6 +9,7 @@
  */
 
 import { requestResourceData } from "./archiveUtils.js";
+import { findBlendUsage, formatBlendUsageReason } from "./blendUsage.js";
 import { describeBlendMix, getBlendParamSpec, normalizeBlendValue, denormalizeBlendValue } from "./blendUtils.js";
 import { postMessage } from "./bridge.js";
 import { GenericKnob } from "./controls.js";
@@ -81,6 +82,7 @@ export class BlendEditorModal {
   private testControls = document.getElementById("blend-test-controls");
   private matchLine = document.getElementById("blend-match-line");
   private testNote = document.getElementById("blend-test-note");
+  private deleteBtn = document.getElementById("blend-editor-delete") as HTMLButtonElement | null;
 
   private readonly addDialog: BlendAddModelsDialog;
   private state: BlendEditState | null = null;
@@ -111,6 +113,7 @@ export class BlendEditorModal {
     document.getElementById("blend-editor-modal-close")?.addEventListener("click", () => this.close());
     document.getElementById("blend-editor-cancel")?.addEventListener("click", () => this.close());
     document.getElementById("blend-editor-save")?.addEventListener("click", () => this.save());
+    this.deleteBtn?.addEventListener("click", () => void this.deleteBlend());
     document.getElementById("blend-add-models-btn")?.addEventListener("click", () => this.openAddModels());
     this.fillBtn?.addEventListener("click", () => this.edit(() => {
       fillValuesFromNames(this.state!, this.library());
@@ -192,6 +195,9 @@ export class BlendEditorModal {
     }
     if (this.title) {
       this.title.textContent = saved ? "Edit Blend" : "New Blend";
+    }
+    if (this.deleteBtn) {
+      this.deleteBtn.hidden = !saved || Boolean(saved.factory);
     }
     if (this.nameInput) {
       this.nameInput.value = this.state.name;
@@ -475,7 +481,39 @@ export class BlendEditorModal {
     if (this.title) {
       this.title.textContent = "Edit Blend";
     }
+    if (this.deleteBtn) {
+      this.deleteBtn.hidden = false;
+    }
     this.render();
+  }
+
+  private async deleteBlend(): Promise<void> {
+    const state = this.state;
+    const original = this.original;
+    if (!state || !original || original.factory) {
+      return;
+    }
+    const reason = formatBlendUsageReason(findBlendUsage(original.id));
+    if (reason) {
+      showNotification("Delete blocked", reason);
+      return;
+    }
+    const confirmed = await showConfirm(
+      `Delete blend "${original.name || original.id}"? This cannot be undone.`,
+      "Delete blend",
+      { ok: "Delete", cancel: "Cancel" },
+    );
+    if (!confirmed || this.state !== state) {
+      return;
+    }
+    if (this.auditionTimer) {
+      clearTimeout(this.auditionTimer);
+      this.auditionTimer = null;
+    }
+    // Do not re-save the original on close.
+    this.auditioned = false;
+    postMessage({ type: "deleteBlendDefinition", blendId: original.id });
+    this.close();
   }
 
   private save(): void {

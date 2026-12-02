@@ -3,6 +3,7 @@
   "categoryOrder": [
     "amp",
     "cab",
+    "blend",
     "drive",
     "dynamics",
     "eq",
@@ -32,16 +33,10 @@
     "reverb": "reverb",
     "utility": "utility"
   },
-  "blendCategories": {
-    "pedal": "utility",
-    "preamp": "amp",
-    "amp": "amp",
-    "full-rig": "amp",
-    "cab": "cab"
-  },
+  "blendCategories": {},
   "defaultNodeClass": "utility",
   "defaultIcon": "gear",
-  "defaultBlendCategory": "amp",
+  "defaultBlendCategory": "blend",
   "categories": {
     "amp": {
       "name": "Amplifiers",
@@ -62,6 +57,11 @@
         "rgba(16, 20, 30, 0.96)"
       ],
       "equipmentImage": "images/equipment/cabs/cab-02.png"
+    },
+    "blend": {
+      "name": "Blends",
+      "color": "#d05898",
+      "icon": "blend"
     },
     "drive": {
       "name": "Drive",

@@ -818,7 +818,7 @@ class PluginController
     void RebuildSlotsForChangedBlends(const nlohmann::json& previousLibrary);
     /// The first preset (working copy, mixer slot, user or factory archive) with a node
     /// playing `blendId`, in any scene.
-    [[nodiscard]] std::optional<std::string> FindFirstPresetUsingBlend(const std::string& blendId) const;
+    [[nodiscard]] std::optional<std::string> FindFirstBlendUsage(const std::string& blendId) const;
     /**
      * A node's config as its running processor in mixer slot `presetId` reports it, or the
      * slot graph's stored value when the node has no processor. Empty if there is no such slot.

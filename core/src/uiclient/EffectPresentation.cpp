@@ -108,8 +108,8 @@ std::optional<Argb> ParseCssColour(const std::string& raw)
 EffectPresentation::EffectPresentation()
 {
     // Enough to draw something sensible when the table cannot be read.
-    mCategoryOrder = {"amp",   "cab",   "drive",  "dynamics", "eq",     "modulation",
-                      "pitch", "delay", "reverb", "synth",    "utility"};
+    mCategoryOrder = {"amp",   "cab",   "blend", "drive",  "dynamics", "eq",
+                      "modulation", "pitch", "delay", "reverb", "synth", "utility"};
 }
 
 EffectPresentation EffectPresentation::Load(const std::filesystem::path& file)
@@ -149,6 +149,8 @@ EffectPresentation EffectPresentation::FromJson(const nlohmann::json& document)
     const auto readStringMap = [&document](const char* key, std::map<std::string, std::string>& target) {
         if (document.contains(key) && document[key].is_object())
         {
+            target.clear();
+
             for (const auto& [from, to] : document[key].items())
             {
                 if (to.is_string())

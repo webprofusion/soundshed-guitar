@@ -55,6 +55,7 @@ export interface EffectPresentation {
 export const CATEGORY_ORDER: readonly string[] = [
   "amp",
   "cab",
+  "blend",
   "drive",
   "dynamics",
   "eq",
@@ -94,19 +95,14 @@ export const DEFAULT_NODE_CLASS = "utility";
 export const DEFAULT_ICON: PresentationIcon = "gear";
 
 /** The FX library category a blend is listed under, by its gear category. */
-export const BLEND_CATEGORIES: Readonly<Record<string, string>> = {
-  "pedal": "utility",
-  "preamp": "amp",
-  "amp": "amp",
-  "full-rig": "amp",
-  "cab": "cab",
-};
+export const BLEND_CATEGORIES: Readonly<Record<string, string>> = {};
 
-export const DEFAULT_BLEND_CATEGORY = "amp";
+export const DEFAULT_BLEND_CATEGORY = "blend";
 
 export const CATEGORIES: Readonly<Record<string, CategoryPresentation>> = {
   "amp": { name: "Amplifiers", color: "#e07848", icon: "amp", visualBackground: ["rgba(44, 62, 94, 0.92)", "rgba(15, 20, 32, 0.96)"], equipmentImage: "images/equipment/amps/full-rig-1.jpg" },
   "cab": { name: "Cabinets", color: "#a86830", icon: "speaker", visualBackground: ["rgba(62, 76, 96, 0.92)", "rgba(16, 20, 30, 0.96)"], equipmentImage: "images/equipment/cabs/cab-02.png" },
+  "blend": { name: "Blends", color: "#d05898", icon: "blend" },
   "drive": { name: "Drive", color: "#e04848", icon: "flame" },
   "dynamics": { name: "Dynamics", color: "#e08030", icon: "bolt", visualBackground: ["rgba(132, 64, 64, 0.95)", "rgba(38, 18, 24, 0.95)"] },
   "eq": { name: "Equalizers", color: "#48a8e0", icon: "sliders", visualBackground: ["rgba(56, 96, 132, 0.95)", "rgba(18, 24, 44, 0.95)"] },

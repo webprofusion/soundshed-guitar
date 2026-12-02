@@ -1111,9 +1111,9 @@ void PluginController::HandleDeleteBlendDefinitionRequest(const nlohmann::json& 
 
     if (!restoresFactoryBlend)
     {
-        if (const auto presetName = FindFirstPresetUsingBlend(id))
+        if (const auto usage = FindFirstBlendUsage(id))
         {
-            ReportErrorToUI("Blend delete failed", "Used by preset: " + *presetName);
+            ReportErrorToUI("Blend delete failed", *usage);
             return;
         }
     }
@@ -1619,22 +1619,25 @@ void PluginController::RebuildSlotsForChangedBlends(const nlohmann::json& previo
     }
 }
 
-std::optional<std::string> PluginController::FindFirstPresetUsingBlend(const std::string& blendId) const
+std::optional<std::string> PluginController::FindFirstBlendUsage(const std::string& blendId) const
 {
-    const auto displayName = [](const Preset& preset) {
+    const auto presetLabel = [](const Preset& preset) {
         return !preset.name.empty() ? preset.name : (!preset.id.empty() ? preset.id : std::string{"Unnamed preset"});
+    };
+    const auto compositeLabel = [](const CompositeEffectDefinition& def) {
+        return !def.name.empty() ? def.name : (!def.id.empty() ? def.id : std::string{"Unnamed composite"});
     };
 
     if (mActivePreset && PresetUsesBlend(*mActivePreset, blendId))
     {
-        return displayName(*mActivePreset);
+        return "Used by preset: " + presetLabel(*mActivePreset);
     }
 
     for (const auto& [slotId, json] : mMixerPresetJsonCache)
     {
         if (const auto preset = PresetStorage::DeserializeFromJson(json); preset && PresetUsesBlend(*preset, blendId))
         {
-            return displayName(*preset);
+            return "Used by preset: " + presetLabel(*preset);
         }
     }
 
@@ -1642,7 +1645,7 @@ std::optional<std::string> PluginController::FindFirstPresetUsingBlend(const std
     {
         if (PresetUsesBlend(preset, blendId))
         {
-            return displayName(preset);
+            return "Used by preset: " + presetLabel(preset);
         }
     }
 
@@ -1650,8 +1653,31 @@ std::optional<std::string> PluginController::FindFirstPresetUsingBlend(const std
     {
         if (PresetUsesBlend(preset, blendId))
         {
-            return displayName(preset);
+            return "Used by preset: " + presetLabel(preset);
         }
+    }
+
+    if (mEditingComposite && GraphPlaysBlend(mEditingComposite->innerGraph, blendId))
+    {
+        return "Used by composite: " + compositeLabel(*mEditingComposite);
+    }
+
+    for (const auto& def : mCompositeLibrary.GetAllDefinitions())
+    {
+        if (GraphPlaysBlend(def.innerGraph, blendId))
+        {
+            return "Used by composite: " + compositeLabel(def);
+        }
+    }
+
+    const auto& globalChain = mPresetMixer.GetGlobalChainConfig();
+    if (GraphPlaysBlend(globalChain.preChainGraph, blendId))
+    {
+        return "Used by global pre-chain";
+    }
+    if (GraphPlaysBlend(globalChain.postChainGraph, blendId))
+    {
+        return "Used by global post-chain";
     }
 
     return std::nullopt;

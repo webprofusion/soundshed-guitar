@@ -1390,9 +1390,9 @@ void TestEffectPresentationTable()
            "category colours, with pedal folded into amp");
     Expect(table.NodeClass("channel") == "amp" && table.NodeClass("drive") == "utility",
            "node classes as the web UI's");
-    Expect(table.BlendCategory("pedal") == "utility" && table.BlendCategory("cab") == "cab" &&
-               table.BlendCategory("full-rig") == "amp" && table.BlendCategory("") == "amp",
-           "a blend's gear puts it in an FX Library category");
+    Expect(table.BlendCategory("pedal") == "blend" && table.BlendCategory("cab") == "blend" &&
+               table.BlendCategory("full-rig") == "blend" && table.BlendCategory("") == "blend",
+           "all blends fall in the Blends FX Library category");
 
     // The FX Library's blends and saved Custom Effects, and the nodes they add (catalog.ts).
     ClientState state;
@@ -1402,7 +1402,7 @@ void TestEffectPresentationTable()
          "moduleResourceId":"m1","defaultParams":{"gain":0.5,"bad":"x"}},
         {"id":"ce2","name":"No module"}])"));
     const auto blends = BlendFxItems(state, table);
-    Expect(blends.size() == 1 && blends[0].type == EffectGuids::kAmpNamBlend && blends[0].category == "utility" &&
+    Expect(blends.size() == 1 && blends[0].type == EffectGuids::kAmpNamBlend && blends[0].category == "blend" &&
                blends[0].Key() == std::string(EffectGuids::kAmpNamBlend) + "|b1|" &&
                blends[0].options.config.at("blendId") == "b1" && blends[0].options.label == "Edge Blend" &&
                blends[0].options.category == "pedal",

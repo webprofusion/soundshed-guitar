@@ -62,8 +62,7 @@ class EffectPresentation
 
     [[nodiscard]] Argb CategoryColour(const std::string& category) const;
 
-    /// The FX Library category a blend of this gear falls in (pedal: utility, cab: cab, the
-    /// rest: amp).
+    /// The FX Library category a blend falls in ("blend" for all blends).
     [[nodiscard]] std::string BlendCategory(const std::string& gearCategory) const;
 
     /// The chain node's colour class ("amp", "cab", ...; "utility" for anything else).
@@ -92,8 +91,8 @@ class EffectPresentation
     bool mLoaded = false;
     std::string mDefaultIcon = "gear";
     std::string mDefaultNodeClass = "utility";
-    std::string mDefaultBlendCategory = "amp";
-    std::map<std::string, std::string> mBlendCategories{{"pedal", "utility"}, {"cab", "cab"}};
+    std::string mDefaultBlendCategory = "blend";
+    std::map<std::string, std::string> mBlendCategories;
     std::vector<std::string> mCategoryOrder;
     std::map<std::string, std::string> mNodeCategoryAliases;
     std::map<std::string, std::string> mNodeClasses;
