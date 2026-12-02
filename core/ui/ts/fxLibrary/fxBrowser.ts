@@ -84,6 +84,11 @@ function encodeDatasetJson(value: unknown): string {
   return encodeURIComponent(JSON.stringify(value ?? {}));
 }
 
+/** Alphabetical by display name, numbers by value and case ignored. */
+function compareFxItems(a: FxLibraryItem, b: FxLibraryItem): number {
+  return a.displayName.localeCompare(b.displayName, undefined, { numeric: true, sensitivity: "base" });
+}
+
 /** The items a list of keys names, in the list's order; keys for deleted items are skipped. */
 function itemsForKeys(keys: string[], items: FxLibraryItem[]): FxLibraryItem[] {
   const byKey = new Map(items.map((item) => [fxItemKey(fxItemIdentity(item)), item]));
@@ -271,12 +276,14 @@ export class FxBrowser {
   private visibleItems(): FxLibraryItem[] {
     const items = this.items();
     if (this.searchFilter) {
-      return items.filter((item) => [item.displayName, item.type, item.category, item.description ?? ""]
-        .join(" ").toLowerCase().includes(this.searchFilter));
+      return items
+        .filter((item) => [item.displayName, item.type, item.category, item.description ?? ""]
+          .join(" ").toLowerCase().includes(this.searchFilter))
+        .sort(compareFxItems);
     }
-    if (this.tab === FX_FAVORITES_TAB) return itemsForKeys(getFxFavoriteKeys(), items);
+    if (this.tab === FX_FAVORITES_TAB) return itemsForKeys(getFxFavoriteKeys(), items).sort(compareFxItems);
     if (this.tab === FX_RECENT_TAB) return itemsForKeys(getFxRecentKeys(), items);
-    return items.filter((item) => item.category === this.tab);
+    return items.filter((item) => item.category === this.tab).sort(compareFxItems);
   }
 
   renderList(): void {

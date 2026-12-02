@@ -301,4 +301,34 @@ describe("the chooser's library", () => {
 
     expect(onChoose.mock.calls[0]?.[0]).toMatchObject({ effectType: "test-whammy" });
   });
+
+  it("sorts category, search and favourite lists alphabetically while keeping Recent most-recent-first", () => {
+    library.items = [
+      effect("test-whammy", "Whammy", "pitch"),
+      effect("test-band-10", "Band 10", "pitch"),
+      effect("test-auto-arp", "auto Arp", "pitch"),
+      effect("test-band-2", "Band 2", "pitch"),
+      effect("test-wah", "Wah", "filter"),
+    ];
+    settings.current = {
+      zoom: 1,
+      fxFavorites: ["test-whammy||", "test-auto-arp||", "test-wah||"],
+      fxRecents: ["test-whammy||", "test-auto-arp||"],
+    };
+
+    const dropdown = openFrom("amp", "__output__");
+    expect(openTab(dropdown)).toBe("favorites");
+    expect(listed(dropdown)).toEqual(["test-auto-arp", "test-wah", "test-whammy"]);
+
+    showTab(dropdown, "pitch");
+    expect(listed(dropdown)).toEqual(["test-auto-arp", "test-band-2", "test-band-10", "test-whammy"]);
+
+    showTab(dropdown, "recent");
+    expect(listed(dropdown)).toEqual(["test-whammy", "test-auto-arp"]);
+
+    const search = dropdown.querySelector<HTMLInputElement>(".fx-selector-search input")!;
+    search.value = "a";
+    search.dispatchEvent(new Event("input"));
+    expect(listed(dropdown)).toEqual(["test-auto-arp", "test-band-2", "test-band-10", "test-wah", "test-whammy"]);
+  });
 });

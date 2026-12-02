@@ -94,6 +94,10 @@ std::vector<FxLibraryItem> Shell::OfferedEffects() const
         }
     }
 
+    std::stable_sort(offered.begin(), offered.end(), [](const FxLibraryItem& a, const FxLibraryItem& b) {
+        return guitarfx::uiclient::CompareNamesNaturally(a.name, b.name) < 0;
+    });
+
     return offered;
 }
 
@@ -324,7 +328,11 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
             all.push_back(&e);
         }
 
-        const auto favourites = marked(guitarfx::uiclient::FxFavoriteKeys(mState));
+        // Favourites are sorted alphabetically like category tabs; Recent keeps most-recent-first.
+        auto favourites = marked(guitarfx::uiclient::FxFavoriteKeys(mState));
+        std::stable_sort(favourites.begin(), favourites.end(), [](const FxLibraryItem* a, const FxLibraryItem* b) {
+            return guitarfx::uiclient::CompareNamesNaturally(a->name, b->name) < 0;
+        });
         const auto recents = marked(guitarfx::uiclient::FxRecentKeys(mState));
 
         std::vector<Ptr> left;
