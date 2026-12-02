@@ -23,6 +23,7 @@ See [docs/](docs/) for architecture and reference documentation:
 | Document | Description |
 |----------|-------------|
 | [Build Guide](BUILD.md) | Building from source on Windows, macOS, Linux, iOS, and Android |
+| [Testing & Benchmarks](TESTING.md) | Test suites, benchmarks, audio A/B, memory probes, and validators |
 | [Agent Quickstart](docs/agent-quickstart.md) | Minimal, high-signal guide for AI agents |
 | [Architecture Overview](docs/architecture-overview.md) | System layers, design principles, performance targets |
 | [Signal Chain](docs/signal-chain.md) | Graph model, execution, buffer management |

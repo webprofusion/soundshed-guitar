@@ -167,6 +167,8 @@ The app can draw itself with the native (Nano Q) UI instead of WebKitGTK, which 
 
 ## Tests & Debug Tools
 
+See [TESTING.md](TESTING.md) for the full catalogue of test suites, benchmarks, audio A/B comparisons, memory probes, and plugin validators.
+
 ### Core C++ Tests
 
 ```powershell
