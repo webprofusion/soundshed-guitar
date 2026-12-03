@@ -653,9 +653,19 @@ export class FolderTab {
     if (lookupBtn) {
       const file = this.folderListing?.files.find((entry) => entry.path === lookupBtn.dataset.path);
       if (file) {
-        void lookUpFolderFileOnTone3000(lookupBtn, file, () => {
+        void lookUpFolderFileOnTone3000(lookupBtn, file, (matched) => {
+          if (matched) {
+            this.groupToggles.set(`tone:${matched.toneId}`, true);
+            this.expandedFolderItemPath = matched.path;
+          }
           this.host.renderLibraryList();
           this.renderFolderList();
+          if (matched) {
+            const row = this.folderList?.querySelector(
+              `[data-kind="file"][data-path="${CSS.escape(matched.path)}"]`,
+            ) as HTMLElement | null;
+            row?.scrollIntoView({ behavior: "instant", block: "center" });
+          }
         });
       }
       return;

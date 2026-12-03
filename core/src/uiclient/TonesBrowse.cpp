@@ -455,6 +455,11 @@ void Tone3000ResultsCache::Store(Tone3000CachedResults results)
     }
 }
 
+void Tone3000ResultsCache::ClearFavourites()
+{
+    std::erase_if(mEntries, [](const auto& entry) { return entry.second.request.favourites; });
+}
+
 void Tone3000ResultsCache::Clear()
 {
     mEntries.clear();

@@ -140,6 +140,8 @@ class Tone3000ResultsCache
     [[nodiscard]] std::optional<Tone3000CachedResults> Find(const Tone3000ResultsRequest& request,
                                                             std::chrono::system_clock::time_point now);
     void Store(Tone3000CachedResults results);
+    /// Drops only cached Favourites result pages (e.g. after toggling a favourite), leaving searches intact.
+    void ClearFavourites();
     void Clear();
 
   private:

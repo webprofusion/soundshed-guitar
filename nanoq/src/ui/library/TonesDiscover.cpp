@@ -512,6 +512,10 @@ void Shell::LoadTone3000Discover(bool refresh)
     auto& b = *mT3;
     auto& d = b.discover;
     auto& service = mSession.Tones();
+    if (service.Tone3000SignedIn())
+    {
+        service.EnsureTone3000FavoritesLoaded(refresh);
+    }
     const auto now = std::chrono::system_clock::now();
     d.started = true;
     ++b.version;
@@ -790,7 +794,7 @@ Ptr Shell::BuildTone3000Discover(float width)
         };
         mLive.Bind(hero, [view] { return view.lock() ? view.lock()->hero : -1; }, [](HeroView&, int) {});
 
-        // Details and Import (.t3k-hero-actions), for the slide showing.
+        // Details, Import, and (when signed in) Favourite (.t3k-hero-actions), for the slide showing.
         auto details = std::make_shared<t3k::PillButton>(mTheme, "Details", t3k::PillLook::Outline, true);
         details->onClick = hero->onClick;
         auto import = std::make_shared<t3k::PillButton>(mTheme, "Import", t3k::PillLook::Glass, true);
@@ -814,8 +818,43 @@ Ptr Shell::BuildTone3000Discover(float width)
                 }
             });
 
+        std::shared_ptr<t3k::PillButton> fav;
+        if (mSession.Tones().Tone3000SignedIn())
+        {
+            const auto* initialTone = SlideOf(*view.lock());
+            const bool initialFav = initialTone != nullptr && mSession.Tones().IsTone3000Favorited(initialTone->id);
+            fav = std::make_shared<t3k::PillButton>(
+                mTheme, initialFav ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite", t3k::PillLook::Glass, true);
+            fav->onClick = [this, view] {
+                const auto v = view.lock();
+                if (const auto* tone = v ? SlideOf(*v) : nullptr)
+                {
+                    mSession.Tones().ToggleTone3000Favorite(t3::Tone(*tone));
+                }
+            };
+            mLive.Bind(
+                fav,
+                [this, view] {
+                    const int slide = view.lock() ? view.lock()->hero : -1;
+                    return (slide << 16) ^ mSession.Tones().Tone3000FavoritesVersion();
+                },
+                [this, view](t3k::PillButton& button, int) {
+                    const auto v = view.lock();
+                    if (const auto* tone = v ? SlideOf(*v) : nullptr)
+                    {
+                        const bool favorited = mSession.Tones().IsTone3000Favorited(tone->id);
+                        const bool pending = mSession.Tones().IsTone3000FavoritePending(tone->id);
+                        button.Label(favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite").Disabled(pending);
+                        const std::string tip =
+                            favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+                        button.Tooltip(tip);
+                        button.AccessName(tip + ": " + TitleOf(*tone));
+                    }
+                });
+        }
+
         mLive.Feed(hero, [view, detailsWeak = std::weak_ptr(details), importWeak = std::weak_ptr(import),
-                          still = ReducedMotion()](HeroView& h) {
+                          favWeak = std::weak_ptr(fav), still = ReducedMotion()](HeroView& h) {
             const auto v = view.lock();
 
             if (!v || !v->data || v->data->trending.size() < 2)
@@ -835,10 +874,12 @@ Ptr Shell::BuildTone3000Discover(float width)
             // Held while the pointer is on the hero or its buttons, or the keyboard is in it.
             const auto details = detailsWeak.lock();
             const auto import = importWeak.lock();
+            const auto favBtn = favWeak.lock();
             const bool keyboard = Focusable::FocusVisible() &&
-                                  (h.HasFocus() || (details && details->HasFocus()) || (import && import->HasFocus()));
-            const bool held =
-                keyboard || h.Hovered() || (details && details->Hovered()) || (import && import->Hovered());
+                                  (h.HasFocus() || (details && details->HasFocus()) ||
+                                   (import && import->HasFocus()) || (favBtn && favBtn->HasFocus()));
+            const bool held = keyboard || h.Hovered() || (details && details->Hovered()) ||
+                              (import && import->Hovered()) || (favBtn && favBtn->Hovered());
 
             if (!held)
             {
@@ -854,9 +895,15 @@ Ptr Shell::BuildTone3000Discover(float width)
         });
 
         const float actionsTop = layout.ActionsTop(heroHeight);
-        auto actions = Col({FixedHeight(actionsTop, std::make_shared<NoHit>()),
-                            FixedHeight(34, Row({HGap(layout.padX), FixedWidth(details->Width(), details), HGap(10),
-                                                 FixedWidth(import->Width(), import), std::make_shared<NoHit>()})),
+        std::vector<Ptr> actionRow{HGap(layout.padX), FixedWidth(details->Width(), details), HGap(10),
+                                   FixedWidth(import->Width(), import)};
+        if (fav)
+        {
+            actionRow.push_back(HGap(10));
+            actionRow.push_back(FixedWidth(fav->Width(), fav));
+        }
+        actionRow.push_back(std::make_shared<NoHit>());
+        auto actions = Col({FixedHeight(actionsTop, std::make_shared<NoHit>()), FixedHeight(34, Row(actionRow)),
                             FixedHeight(heroHeight - actionsTop - 34.0f, std::make_shared<NoHit>())});
         Ptr heroElement = FixedHeight(heroHeight, Over(actions, hero));
 
@@ -922,7 +969,16 @@ Ptr Shell::BuildTone3000Discover(float width)
                         const float right = ctx.bounds.right - 7.0f;
                         FillText(cnv, count, countFont, active ? mTheme.Accent() : mTheme.TextSecondary(),
                                  el::rect{right - countWidth - 1.0f, cy - 8.0f, right, cy + 8.0f}, HAlign::Right);
-                        const float textRight = right - countWidth - 8.0f;
+                        float textRight = right - countWidth - 8.0f;
+                        if (mSession.Tones().IsTone3000Favorited(tone.id))
+                        {
+                            const auto heartFont = Font(Weight::Regular).size(11.0f);
+                            const float heartW = MeasureTextWidth(kHeart, heartFont);
+                            FillText(cnv, kHeart, heartFont, mTheme.PresetFavorite(),
+                                     el::rect{textRight - heartW - 1.0f, cy - 8.0f, textRight, cy + 8.0f},
+                                     HAlign::Right);
+                            textRight -= heartW + 6.0f;
+                        }
                         const auto titleFont = Font(Weight::SemiBold).size(12.0f);
                         const auto creatorFont = Font(Weight::Regular).size(10.0f);
                         FillText(cnv, Ellipsize(cnv, TitleOf(tone), titleFont, textRight - x), titleFont, mTheme.Text(),

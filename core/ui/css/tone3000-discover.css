@@ -133,6 +133,28 @@
   background: var(--bg-browser-hover);
 }
 
+.t3k-btn--favorite {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.t3k-btn--favorite.is-active {
+  border-color: color-mix(in srgb, var(--color-preset-favorite, #f472b6) 65%, transparent);
+}
+
+.t3k-btn--favorite:hover:not(:disabled) .t3k-fav-heart,
+.t3k-btn--favorite.is-active .t3k-fav-heart {
+  color: var(--color-preset-favorite, #f472b6);
+}
+
+.t3k-chart-fav {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-preset-favorite, #d8852f);
+}
+
 /* ── Hero ── */
 
 /* The slides share one grid cell, so the hero is as tall as its tallest slide's text. */

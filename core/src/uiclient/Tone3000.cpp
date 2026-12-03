@@ -143,6 +143,11 @@ std::string FavoritesPath(int page, int pageSize)
     return "/tones/favorited?page=" + std::to_string(std::max(1, page)) + "&page_size=" + std::to_string(pageSize);
 }
 
+std::string FavoritePath(const std::string& toneId)
+{
+    return "/tones/" + tones::EncodeQueryValue(toneId) + "/favorite";
+}
+
 std::string ModelsPath(const std::string& toneId, int page, const std::string& architecture, int pageSize)
 {
     std::string path = "/models?tone_id=" + tones::EncodeQueryValue(toneId) +
@@ -235,8 +240,26 @@ bool IsUserScopedUrl(const std::string& url)
         return false;
     }
     const std::string_view rest(url.data() + kOfficialApi.size(), url.size() - kOfficialApi.size());
-    return rest.rfind("tones/favorited", 0) == 0 || rest.rfind("tones/downloaded", 0) == 0 ||
-           rest.rfind("tones/created", 0) == 0 || rest.rfind("users/me", 0) == 0;
+    if (rest.rfind("tones/favorited", 0) == 0 || rest.rfind("tones/downloaded", 0) == 0 ||
+        rest.rfind("tones/created", 0) == 0 || rest.rfind("users/me", 0) == 0)
+    {
+        return true;
+    }
+    // PUT/DELETE /tones/<id>/favorite
+    if (rest.rfind("tones/", 0) == 0)
+    {
+        const auto afterTones = rest.substr(6);
+        const auto slash = afterTones.find('/');
+        if (slash != std::string_view::npos && slash > 0)
+        {
+            const auto tail = afterTones.substr(slash + 1);
+            if (tail == "favorite" || tail.rfind("favorite?", 0) == 0 || tail.rfind("favorite/", 0) == 0)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 std::string ThroughRelay(const std::string& url)

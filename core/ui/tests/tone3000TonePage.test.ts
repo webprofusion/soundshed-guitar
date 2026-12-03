@@ -12,7 +12,10 @@ vi.mock("../ts/notifications.js", () => ({ showNotification: vi.fn() }));
 vi.mock("../ts/tone3000Discover.js", () => ({ getTone3000HotListRank: () => null }));
 vi.mock("../ts/tone3000.js", () => ({
   ensureTone3000Session: vi.fn(async () => undefined),
+  getTone3000SignedInUsername: () => "",
   isTone3000AuthReady: () => true,
+  isTone3000SignedIn: () => false,
+  subscribeTone3000OAuthStatus: () => () => undefined,
   tone3000AuthenticatedFetch: vi.fn(async () => ({ ok: true, json: async () => ({ data: [] }) })),
 }));
 

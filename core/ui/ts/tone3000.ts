@@ -210,7 +210,8 @@ function isUserScopedTone3000Url(input: string): boolean {
     return path.includes("/tones/favorited")
       || path.includes("/tones/downloaded")
       || path.includes("/tones/created")
-      || path.includes("/users/me");
+      || path.includes("/users/me")
+      || /\/tones\/[^/]+\/favorite(?:\/|$)/.test(path);
   } catch {
     return false;
   }

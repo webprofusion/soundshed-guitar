@@ -9,9 +9,17 @@
  * It reaches back into the modal only through `Tone3000TabHost`.
  */
 
-import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, startTone3000SignIn, subscribeTone3000OAuthStatus, tone3000AuthenticatedFetch } from "../tone3000.js";
+import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, isTone3000SignedIn, startTone3000SignIn, subscribeTone3000OAuthStatus, tone3000AuthenticatedFetch } from "../tone3000.js";
 import { buildTone3000FavoritesUrl, buildTone3000SearchUrl, extractTone3000Tones, parseTone3000Pagination } from "../tone3000Api.js";
 import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
+import {
+  ensureTone3000FavoritesLoaded,
+  isTone3000ToneFavoritePending,
+  isTone3000ToneFavorited,
+  recordTone3000FavoritePage,
+  subscribeTone3000Favorites,
+  toggleTone3000ToneFavorite,
+} from "../tone3000Favorites.js";
 import {
   getCachedTone3000Results,
   loadLastResourceBrowserTone3000Results,
@@ -158,8 +166,19 @@ export class Tone3000Tab {
 
     subscribeTone3000OAuthStatus((payload) => {
       this.syncTone3000ModeUi();
+      if (payload.status === "connected" && this.host.getOptions()) {
+        void ensureTone3000FavoritesLoaded();
+      }
       if (this.tone3000FavoritesOnly && this.host.getOptions() && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
         void this.runTone3000Search(1, { refresh: true });
+      } else if (this.tone3000Tones.length && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
+        this.renderTone3000List();
+      }
+    });
+
+    subscribeTone3000Favorites(() => {
+      if (this.tone3000Tones.length) {
+        this.renderTone3000List();
       }
     });
   }
@@ -328,6 +347,9 @@ export class Tone3000Tab {
     this.tone3000Query = "";
     this.tone3000FavoritesOnly = false;
     this.syncTone3000ModeUi();
+    if (isTone3000SignedIn()) {
+      void ensureTone3000FavoritesLoaded();
+    }
     this.tone3000Tones = [];
     this.toneModelsCache.clear();
     this.toneModelErrors.clear();
@@ -388,6 +410,9 @@ export class Tone3000Tab {
     this.syncTone3000ModeUi();
     
     const useFavoritesMode = this.canUseTone3000FavoritesMode() && this.tone3000FavoritesOnly;
+    if (!useFavoritesMode && isTone3000SignedIn()) {
+      void ensureTone3000FavoritesLoaded();
+    }
     if (this.tone3000FavoritesOnly && !this.canUseTone3000FavoritesMode()) {
       this.tone3000List.innerHTML = this.host.renderFavoritesPrompt();
       this.updateTone3000Pagination(false);
@@ -508,6 +533,9 @@ export class Tone3000Tab {
       // No client-side filtering needed - the API gear param already filters
       this.tone3000Tones = tones;
       this.updateTone3000PaginationFromData(data, tones.length);
+      if (useFavoritesMode) {
+        recordTone3000FavoritePage(tones, this.tone3000Page, this.tone3000TotalPages);
+      }
       const cachedEntry: Tone3000CachedResults = {
         request: cacheRequest,
         tones,
@@ -589,6 +617,17 @@ export class Tone3000Tab {
         const displayTitle = tone.title || tone.name || "Untitled Tone";
         const metaParts = renderToneMetaParts(tone, modelCount, this.tone3000FavoritesOnly);
         const toggleLabel = isExpanded ? "Hide models" : "Show models";
+        const signedIn = isTone3000SignedIn();
+        const favorited = signedIn && isTone3000ToneFavorited(tone.id);
+        const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
+        const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+        const favButton = signedIn
+          ? `<button class="resource-browser-action-icon-btn resource-browser-tone-fav-toggle${favorited ? " is-active" : ""}"`
+            + ` type="button" data-tone-id="${escapeHtml(String(tone.id))}"`
+            + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
+            + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
+            + `${favorited ? "♥" : "♡"}</button>`
+          : "";
 
         return `
           <div class="${expandedClass}" data-tone-id="${escapeHtml(String(tone.id))}">
@@ -598,6 +637,7 @@ export class Tone3000Tab {
                 <div class="resource-browser-tone-title">${escapeHtml(displayTitle)}</div>
                 <div class="resource-browser-tone-meta">${metaParts}${this.bulkImport.renderToneBadge(tone, cachedModels, resourceType)}</div>
               </div>
+              ${favButton}
               <button class="resource-browser-tone-expand" type="button" data-tone-id="${escapeHtml(String(tone.id))}" title="${toggleLabel}" aria-label="${toggleLabel}" aria-expanded="${isExpanded ? "true" : "false"}">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
@@ -683,6 +723,17 @@ export class Tone3000Tab {
       return;
     }
     
+    // Handle favourite toggle button (before header click so it does not expand/collapse)
+    const favBtn = target.closest(".resource-browser-tone-fav-toggle") as HTMLButtonElement | null;
+    if (favBtn) {
+      const toneId = favBtn.dataset.toneId;
+      const tone = this.tone3000Tones.find((t) => String(t.id) === toneId);
+      if (tone) {
+        await toggleTone3000ToneFavorite(tone);
+      }
+      return;
+    }
+
     // Handle expand button
     const expandBtn = target.closest(".resource-browser-tone-expand") as HTMLButtonElement | null;
     if (expandBtn) {

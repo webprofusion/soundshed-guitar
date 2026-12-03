@@ -400,7 +400,7 @@ class BrowserRow final : public el::element, public Focusable, public TapTarget
         // The actions, last first from the right, while hovered or chosen.
         mActionRects.assign(actions.size(), el::rect{});
 
-        if (mHover || selected)
+        if (!actions.empty() && (mHover || selected))
         {
             const float cy = face.top + face.height() * 0.5f;
 

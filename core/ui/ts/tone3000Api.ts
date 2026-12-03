@@ -234,6 +234,11 @@ export function buildTone3000FavoritesUrl(params: URLSearchParams): string {
   return buildTone3000OfficialUrl("tones/favorited", params);
 }
 
+/** PUT to favourite a tone, DELETE to unfavourite it; always user-scoped on the official API. */
+export function buildTone3000FavoriteUrl(toneId: string | number): string {
+  return buildTone3000OfficialUrl(`tones/${encodeURIComponent(String(toneId))}/favorite`);
+}
+
 /** This week's ten most popular tones, optionally of one gear (`cab`, `pedal`, ...). */
 export function buildTone3000TrendingUrl(gear?: string): string {
   const params = new URLSearchParams();

@@ -118,16 +118,22 @@ export function applyTone3000Match(resourceType: string, resource: LibraryResour
 }
 
 /**
- * The library details panel's "Find on Tone3000": the row's model at Tone3000 by its content hash,
- * applied to the row when found, with what happened in a notification. `done` redraws the list.
+ * The library details panel's "Match on Tone3000": the row's model at Tone3000 by its content hash,
+ * applied to the row when found, with what happened in a notification. `done` redraws the list
+ * (receiving the matched resource and tone ids when a match was applied so the UI can reveal it).
  */
-export async function lookUpOnTone3000(button: HTMLButtonElement, resourceType: ResourceType, done: () => void): Promise<void> {
+export async function lookUpOnTone3000(
+  button: HTMLButtonElement,
+  resourceType: ResourceType,
+  done: (matched?: { resourceId: string; toneId: string }) => void,
+): Promise<void> {
   const resource = findResourceById(uiState.resourceLibrary[resourceType] ?? [], button.dataset.resourceId ?? "");
   if (!resource || !canLookUpOnTone3000(resource) || button.disabled) {
     return;
   }
   button.disabled = true;
-  button.textContent = "Looking on Tone3000…";
+  button.textContent = "Matching on Tone3000…";
+  let matched: { resourceId: string; toneId: string } | undefined;
   try {
     const match = await findTone3000ByContentHash(resource);
     if (!match) {
@@ -135,12 +141,13 @@ export async function lookUpOnTone3000(button: HTMLButtonElement, resourceType: 
       return;
     }
     applyTone3000Match(resourceType, resource, match);
+    matched = { resourceId: resource.id, toneId: String(match.tone.id) };
     const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
     const reposts = match.others > 0 ? ` (${match.others} other upload${match.others === 1 ? "" : "s"} share it)` : "";
     showNotification("Found on Tone3000", `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {
     showNotification("Tone3000 lookup failed", error instanceof Error ? error.message : String(error));
   } finally {
-    done();
+    done(matched);
   }
 }

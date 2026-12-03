@@ -539,6 +539,11 @@ void Shell::OpenTone3000TonePage(const t3::Tone& tone)
     ++b.version;
     Mark(kPage);
 
+    if (mSession.Tones().Tone3000SignedIn())
+    {
+        mSession.Tones().EnsureTone3000FavoritesLoaded(false);
+    }
+
     // Each page keeps its own list: one that comes after the user has moved on lands on its own
     // page, never on the one showing.
     mSession.Tones().Tone3000Models(
@@ -937,6 +942,34 @@ Ptr Shell::BuildTone3000TonePage(float width)
         import->Disabled(!ready || count == 0);
         import->onClick = [this] { ImportTone3000PageSelection(); };
         std::vector<std::pair<float, Ptr>> actions{{import->Width(), import}};
+
+        if (mSession.Tones().Tone3000SignedIn())
+        {
+            const bool favorited = mSession.Tones().IsTone3000Favorited(tone.id);
+            const bool pending = mSession.Tones().IsTone3000FavoritePending(tone.id);
+            auto fav = std::make_shared<t3k::PillButton>(
+                mTheme, favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite", t3k::PillLook::Glass, true);
+            fav->Disabled(pending);
+            const std::string tip = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+            fav->Tooltip(tip);
+            fav->AccessName(tip + ": " + tone.title);
+            fav->onClick = [this, weakPage = std::weak_ptr(b.pages.back()), tone, wasFav = favorited] {
+                if (const auto page = weakPage.lock())
+                {
+                    page->tone.favorites = std::max<std::int64_t>(0, page->tone.favorites + (wasFav ? -1 : 1));
+                }
+                mSession.Tones().ToggleTone3000Favorite(tone, [weakPage, wasFav](bool nowFav) {
+                    if (nowFav == wasFav)
+                    {
+                        if (const auto page = weakPage.lock())
+                        {
+                            page->tone.favorites = std::max<std::int64_t>(0, page->tone.favorites + (wasFav ? 1 : -1));
+                        }
+                    }
+                });
+            };
+            actions.emplace_back(fav->Width(), fav);
+        }
 
         if (tone.url.rfind("https://", 0) == 0 || tone.url.rfind("http://", 0) == 0)
         {

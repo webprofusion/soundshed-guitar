@@ -121,16 +121,21 @@ async function lookUpFolderFile(file: FolderListingFile, toneCache?: Map<string,
 }
 
 /**
- * Looks the file up on Tone3000 by its content hash (the details panel's "Find on Tone3000").
+ * Looks the file up on Tone3000 by its content hash (the details panel's "Match on Tone3000").
  * What happened goes in a notification; `done` redraws the list.
  */
-export async function lookUpFolderFileOnTone3000(button: HTMLButtonElement, file: FolderListingFile, done: () => void): Promise<void> {
+export async function lookUpFolderFileOnTone3000(
+  button: HTMLButtonElement,
+  file: FolderListingFile,
+  done: (matched?: { path: string; toneId: string }) => void,
+): Promise<void> {
   if (button.disabled) {
     return;
   }
   button.disabled = true;
-  button.textContent = "Looking on Tone3000…";
+  button.textContent = "Matching on Tone3000…";
   const what = file.resourceType === "ir" ? "samples" : "weights";
+  let matched: { path: string; toneId: string } | undefined;
   try {
     const result = await lookUpFolderFile(file);
     if (result.kind === "unreadable") {
@@ -142,13 +147,14 @@ export async function lookUpFolderFileOnTone3000(button: HTMLButtonElement, file
       return;
     }
     const { match } = result;
+    matched = { path: file.path, toneId: String(match.tone.id) };
     const creator = match.tone.user?.username ? ` by ${match.tone.user.username}` : "";
     const reposts = match.others > 0 ? ` (${match.others} other upload${match.others === 1 ? "" : "s"} share it)` : "";
     showNotification("Found on Tone3000", `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {
     showNotification("Tone3000 lookup failed", error instanceof Error ? error.message : String(error));
   } finally {
-    done();
+    done(matched);
   }
 }
 

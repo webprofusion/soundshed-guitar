@@ -116,8 +116,8 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
 
   const tone3000Lookup = options.tone3000Lookup
     ? `<button class="resource-browser-details-tone3000-lookup-btn" type="button" data-resource-id="${escapeHtml(res.id)}"
-               title="Look for a Tone3000 model with the same ${res.metadata?.contentHash?.startsWith("ir-") ? "samples" : "weights"}, whatever this file is called, and take its tone's details">
-         Find on Tone3000
+               title="Match a Tone3000 model with the same ${res.metadata?.contentHash?.startsWith("ir-") ? "samples" : "weights"}, whatever this file is called, and take its tone's details">
+         Match on Tone3000
        </button>`
     : "";
 

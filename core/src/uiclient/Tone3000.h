@@ -140,6 +140,8 @@ template <typename T> struct Page
 [[nodiscard]] std::string UsersPath(const std::string& sort = "downloads", int pageSize = 10);
 /// The player's favourite tones (tones/favorited), on Tone3000's own API with their own key.
 [[nodiscard]] std::string FavoritesPath(int page, int pageSize = kSearchPageSize);
+/// PUT to favourite a tone, DELETE to unfavourite it; always user-scoped on the official API.
+[[nodiscard]] std::string FavoritePath(const std::string& toneId);
 [[nodiscard]] std::string Url(const std::string& path);
 /// A path on Tone3000's own API.
 [[nodiscard]] std::string OfficialUrl(const std::string& path);

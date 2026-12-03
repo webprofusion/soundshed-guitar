@@ -290,7 +290,8 @@ std::string Shell::TonesTone3000Signature() const
 
     std::string s = std::to_string(mT3->version) + "|" + (mWide ? "W" : "") +
                     std::to_string(static_cast<int>(ViewSize().x / 32.0f)) + "|" +
-                    (OwnKey(mSession.Tones()) ? "k" : "") + (mSession.Tones().Tone3000NeedsKey() ? "n" : "");
+                    (OwnKey(mSession.Tones()) ? "k" : "") + (mSession.Tones().Tone3000NeedsKey() ? "n" : "") +
+                    "|f" + std::to_string(mSession.Tones().Tone3000FavoritesVersion());
 
     // The import badges follow the library.
     for (const char* type : {"nam", "ir"})
@@ -318,6 +319,15 @@ void Shell::BrowseTone3000(int page, bool refresh)
 
     auto& b = *mT3;
     auto& service = mSession.Tones();
+    if (b.favoritesInvalidation != service.Tone3000FavoritesInvalidationVersion())
+    {
+        b.favoritesInvalidation = service.Tone3000FavoritesInvalidationVersion();
+        b.cache.ClearFavourites();
+    }
+    if (!b.Favourites() && service.Tone3000SignedIn())
+    {
+        service.EnsureTone3000FavoritesLoaded(refresh);
+    }
     const int sequence = ++b.sequence;
     b.started = true;
     b.page = std::max(1, page);
@@ -996,8 +1006,10 @@ Ptr Shell::BuildTonesTone3000()
                 const auto& badge = badges[j - i];
                 auto face = std::make_shared<Tone3000CardFace>(mTheme, tone, badge, image, cardWidth, height);
 
-                // The buttons (.tone3000-details-btn, .tone3000-import-btn), sharing the bar.
-                const float buttonWidth = (cardWidth - 20.0f - 6.0f) * 0.5f;
+                // The buttons (.tone3000-favorite-btn when signed in, .tone3000-details-btn, .tone3000-import-btn).
+                const bool signedIn = OwnKey(service);
+                const float buttonWidth =
+                    signedIn ? (cardWidth - 20.0f - 30.0f - 12.0f) * 0.5f : (cardWidth - 20.0f - 6.0f) * 0.5f;
                 auto details = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                 details->Size(buttonWidth, 30).Label("Details", 10.5f);
                 details->AccessName("Details of " + tone.title);
@@ -1019,7 +1031,31 @@ Ptr Shell::BuildTonesTone3000()
                 import->AccessName(importLabel + " " + tone.title);
                 import->onClick = [this, tone] { ImportTone3000Tone(tone); };
 
-                auto buttons = FixedHeight(kActionBar, Pad(10, 8, 10, 10, Row({details, HGap(6), import})));
+                std::vector<Ptr> actionButtons;
+                if (signedIn)
+                {
+                    const bool favorited = service.IsTone3000Favorited(tone.id);
+                    const bool favPending = service.IsTone3000FavoritePending(tone.id);
+                    auto fav = std::make_shared<IconButton>(mTheme, mIcons, favorited ? "heart-filled" : "heart",
+                                                            IconButton::Look::Boxed);
+                    fav->Size(30, 30)
+                        .IconSize(14)
+                        .Lit(favorited)
+                        .LitColour(mTheme.PresetFavorite())
+                        .Disabled(favPending);
+                    const std::string favLabel =
+                        favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+                    fav->Tooltip(favLabel);
+                    fav->AccessName(favLabel + ": " + tone.title);
+                    fav->onClick = [this, tone] { mSession.Tones().ToggleTone3000Favorite(tone); };
+                    actionButtons.push_back(fav);
+                    actionButtons.push_back(HGap(6));
+                }
+                actionButtons.push_back(details);
+                actionButtons.push_back(HGap(6));
+                actionButtons.push_back(import);
+
+                auto buttons = FixedHeight(kActionBar, Pad(10, 8, 10, 10, Row(actionButtons)));
                 auto card = Over(Col({FixedHeight(height - kActionBar, std::make_shared<NoHit>()), buttons}), face);
 
                 if (!row.empty())

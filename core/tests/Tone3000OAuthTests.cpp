@@ -299,8 +299,11 @@ void TestAccountSettingsAndRoutingHelpers()
     CHECK(!uiclient::tone3000::IsSignedIn(nlohmann::json::object()));
     CHECK(uiclient::tone3000::IsSignedIn({{kTone3000OAuthAccessTokenSettingKey, "tok"}}));
     CHECK(uiclient::tone3000::IsUserScopedUrl("https://www.tone3000.com/api/v1/tones/favorited?page=1"));
+    CHECK(uiclient::tone3000::IsUserScopedUrl("https://www.tone3000.com/api/v1/tones/42/favorite"));
+    CHECK(uiclient::tone3000::FavoritePath("42") == "/tones/42/favorite");
     CHECK(uiclient::tone3000::IsUserScopedUrl("https://www.tone3000.com/api/v1/users/me"));
     CHECK(!uiclient::tone3000::IsUserScopedUrl("https://www.tone3000.com/api/v1/tones/search?page=1"));
+    CHECK(!uiclient::tone3000::IsUserScopedUrl("https://www.tone3000.com/api/v1/tones/42"));
     CHECK(!uiclient::tone3000::IsUserScopedUrl("https://api-guitar.soundshed.com/v1/resourcesearch/tones/search"));
 }
 } // namespace

@@ -5,10 +5,19 @@ import {
   ensureTone3000Session,
   isTone3000AuthReady,
   isTone3000ByokEnabled,
+  isTone3000SignedIn,
   startTone3000SignIn,
   subscribeTone3000OAuthStatus,
   tone3000AuthenticatedFetch,
 } from "./tone3000.js";
+import {
+  ensureTone3000FavoritesLoaded,
+  isTone3000ToneFavoritePending,
+  isTone3000ToneFavorited,
+  recordTone3000FavoritePage,
+  subscribeTone3000Favorites,
+  toggleTone3000ToneFavorite,
+} from "./tone3000Favorites.js";
 import { escapeHtml } from "./utils.js";
 import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
 import {
@@ -242,6 +251,9 @@ function restoreLastView(): void {
  * may be one now. Results still within the hour are left as they are.
  */
 export function refreshTone3000BrowserOnShow(): void {
+  if (isTone3000SignedIn()) {
+    void ensureTone3000FavoritesLoaded();
+  }
   if (isTone3000TonePageOpen()) {
     return;
   }
@@ -357,6 +369,15 @@ export function initTone3000Browser(): void {
     resultsEl.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
       if (!target) return;
+      const favoriteButton = target.closest(".tone3000-favorite-btn") as HTMLButtonElement | null;
+      if (favoriteButton) {
+        const toneId = favoriteButton.dataset.toneId;
+        const tone = currentTones.find((item) => String(item.id) === toneId);
+        if (tone) {
+          void toggleTone3000ToneFavorite(tone);
+        }
+        return;
+      }
       const detailsButton = target.closest(".tone3000-details-btn") as HTMLButtonElement | null;
       if (detailsButton) {
         const toneId = detailsButton.dataset.toneId;
@@ -457,9 +478,26 @@ export function initTone3000Browser(): void {
 
   subscribeTone3000OAuthStatus((payload) => {
     syncBrowseModeUi();
+    if (payload.status === "connected") {
+      void ensureTone3000FavoritesLoaded();
+    }
     if (mode === "favorites" && (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired")) {
       void runSearch(1, { refresh: true });
+    } else if (payload.status === "connected" || payload.status === "disconnected" || payload.status === "expired") {
+      if (currentTones.length) {
+        renderResults(currentTones);
+      }
+      refreshTone3000DiscoverStatus();
+      refreshTone3000TonePageStatus();
     }
+  });
+
+  subscribeTone3000Favorites(() => {
+    if (currentTones.length) {
+      renderResults(currentTones);
+    }
+    refreshTone3000DiscoverStatus();
+    refreshTone3000TonePageStatus();
   });
 
   restoreLastView();
@@ -554,6 +592,9 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
   syncBrowseModeUi();
 
   const useFavoritesMode = mode === "favorites";
+  if (!useFavoritesMode && isTone3000SignedIn()) {
+    void ensureTone3000FavoritesLoaded();
+  }
   if (useFavoritesMode && !canUseFavoritesMode()) {
     shownResults = null;
     resultsEl.innerHTML = renderFavoritesPrompt();
@@ -666,6 +707,9 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
       : tones;
 
     updatePagination(false, data);
+    if (useFavoritesMode) {
+      recordTone3000FavoritePage(filtered, currentPage, totalPages);
+    }
     const results: Tone3000CachedResults = { request, tones: filtered, page: currentPage, totalPages, fetchedAt: Date.now() };
     storeTone3000Results(results);
     showResults(results);
@@ -743,6 +787,18 @@ function renderResults(tones: Tone3000Tone[]): void {
           </div>
         `;
 
+      const signedIn = isTone3000SignedIn();
+      const favorited = signedIn && isTone3000ToneFavorited(toneId);
+      const favPending = signedIn && isTone3000ToneFavoritePending(toneId);
+      const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+      const favButton = signedIn
+        ? `<button class="tone3000-favorite-btn${favorited ? " is-active" : ""}"`
+          + ` data-tone-id="${escapeHtml(toneId)}" type="button"`
+          + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
+          + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
+          + `${favorited ? "♥" : "♡"}</button>`
+        : "";
+
       return `
         <div class="results-item tone3000-item" data-tone-id="${escapeHtml(toneId)}">
           ${imageMarkup}
@@ -762,6 +818,7 @@ function renderResults(tones: Tone3000Tone[]): void {
             </div>
           </div>
           <div class="results-item-actions tone3000-item-actions">
+            ${favButton}
             <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">Details</button>
             <button class="tone3000-import-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${buttonLabel}</button>
           </div>

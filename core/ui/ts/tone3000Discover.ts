@@ -12,7 +12,13 @@
  */
 
 import { escapeHtml } from "./utils.js";
-import { ensureTone3000Session, isTone3000AuthReady, tone3000AuthenticatedFetch } from "./tone3000.js";
+import { ensureTone3000Session, isTone3000AuthReady, isTone3000SignedIn, tone3000AuthenticatedFetch } from "./tone3000.js";
+import {
+  ensureTone3000FavoritesLoaded,
+  isTone3000ToneFavoritePending,
+  isTone3000ToneFavorited,
+  toggleTone3000ToneFavorite,
+} from "./tone3000Favorites.js";
 import { buildTone3000TrendingUrl, buildTone3000UsersUrl, extractTone3000Tones } from "./tone3000Api.js";
 import { backfillTone3000ResourceImages, getTone3000ImageUrl } from "./tone3000Shared.js";
 import type { Tone3000PublicUser, Tone3000Tone } from "./tone3000ApiTypes.js";
@@ -82,6 +88,18 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
   const picture = getTone3000ImageUrl(tone);
   const toneId = escapeHtml(String(tone.id));
   const title = escapeHtml(tone.title?.trim() || "Untitled tone");
+  const signedIn = isTone3000SignedIn();
+  const favorited = signedIn && isTone3000ToneFavorited(tone.id);
+  const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
+  const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+  const favButton = signedIn
+    ? `<button type="button" class="t3k-btn t3k-btn--glass t3k-btn--favorite${favorited ? " is-active" : ""}"`
+      + ` data-t3k-action="favorite" data-tone-id="${toneId}"`
+      + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
+      + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
+      + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
+      + ` ${favorited ? "Favourited" : "Favourite"}</button>`
+    : "";
   return `
     <article class="t3k-hero-slide${active ? " is-active" : ""}" data-slide="${index}" aria-roledescription="slide" aria-label="${index + 1} of ${data?.trending.length ?? 0}"${active ? "" : " inert"}>
       ${picture
@@ -100,6 +118,7 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
         <div class="t3k-hero-actions">
           <button type="button" class="t3k-btn t3k-btn--outline" data-t3k-action="open" data-tone-id="${toneId}">Details</button>
           <button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="import" data-tone-id="${toneId}">${importLabel(tone)}</button>
+          ${favButton}
         </div>
       </div>
     </article>`;
@@ -124,6 +143,9 @@ function chartMarkup(trending: Tone3000Tone[]): string {
   }
   const rows = trending.map((tone, index) => {
     const picture = getTone3000ImageUrl(tone);
+    const favMark = isTone3000SignedIn() && isTone3000ToneFavorited(tone.id)
+      ? `<span class="t3k-chart-fav" title="Favourited" aria-label="Favourited">♥</span>`
+      : "";
     return `
       <li>
         <button type="button" class="t3k-chart-row${index === heroIndex ? " is-active" : ""}" data-t3k-hero-index="${index}">
@@ -136,6 +158,7 @@ function chartMarkup(trending: Tone3000Tone[]): string {
             <span class="t3k-chart-title">${escapeHtml(tone.title?.trim() || "Untitled tone")}</span>
             <span class="t3k-chart-creator">${escapeHtml(getTone3000CreatorLabel(tone.user))}</span>
           </span>
+          ${favMark}
           <span class="t3k-chart-downloads" title="${escapeHtml((tone.downloads_count ?? 0).toLocaleString())} downloads"><span aria-hidden="true">↓</span> ${formatTone3000CompactCount(tone.downloads_count)}</span>
         </button>
       </li>`;
@@ -335,6 +358,9 @@ export async function loadTone3000Discover(options: { refresh?: boolean } = {}):
   if (!root) {
     return;
   }
+  if (isTone3000SignedIn()) {
+    void ensureTone3000FavoritesLoaded({ force: options.refresh });
+  }
   if (!options.refresh) {
     const cached = getCachedTone3000Discover();
     if (cached) {
@@ -457,6 +483,9 @@ function handleClick(event: MouseEvent): void {
       break;
     case "import":
       if (tone && target instanceof HTMLButtonElement) hooks.importTone(target, tone);
+      break;
+    case "favorite":
+      if (tone) void toggleTone3000ToneFavorite(tone);
       break;
     case "creator":
       if (target.dataset.username) hooks.browseCreator(target.dataset.username, target.dataset.label || target.dataset.username);

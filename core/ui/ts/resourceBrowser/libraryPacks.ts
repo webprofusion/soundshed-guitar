@@ -132,6 +132,11 @@ export class LibraryPackGrouping {
     });
   }
 
+  /** Expands `key` (e.g. after matching a model into a pack). */
+  revealPack(key: string): void {
+    this.toggled.set(key, true);
+  }
+
   private syncButton(enabled: boolean): void {
     const button = document.getElementById("resource-browser-library-group");
     button?.classList.toggle("is-active", enabled);

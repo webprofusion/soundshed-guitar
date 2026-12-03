@@ -113,8 +113,8 @@ export function renderFolderFileDetails(file: FolderListingFile, state?: FolderR
   const tone3000 = state?.tone3000 ? folderFileTone3000Details(file, state) : undefined;
   const lookup = state?.tone3000?.canLookUp(file) && !tone3000
     ? `<button class="resource-browser-details-tone3000-lookup-btn" type="button" data-path="${escapeHtml(file.path)}"
-               title="Look for a Tone3000 model with the same ${file.resourceType === "ir" ? "samples" : "weights"}, whatever this file is called, and show its tone's details">
-         Find on Tone3000
+               title="Match a Tone3000 model with the same ${file.resourceType === "ir" ? "samples" : "weights"}, whatever this file is called, and show its tone's details">
+         Match on Tone3000
        </button>`
     : "";
   rows.push(`<tr><td class="resource-browser-details-label">File Path</td><td class="resource-browser-details-value resource-browser-details-mono">${escapeHtml(file.path)}</td></tr>`);

@@ -1418,7 +1418,17 @@ export class ResourceBrowserModal {
 
     const lookupButton = target.closest(".resource-browser-details-tone3000-lookup-btn") as HTMLButtonElement | null;
     if (lookupButton) {
-      void lookUpOnTone3000(lookupButton, this.options?.resourceType ?? "nam", () => this.renderLibraryList());
+      void lookUpOnTone3000(lookupButton, this.options?.resourceType ?? "nam", (matched) => {
+        if (matched) {
+          this.packGrouping.revealPack(`tone:${matched.toneId}`);
+          this.selectedResourceId = matched.resourceId;
+          this.expandedLibraryItemId = matched.resourceId;
+          this.renderLibraryList();
+          this.scrollSelectedLibraryItemIntoView();
+          return;
+        }
+        this.renderLibraryList();
+      });
       return;
     }
 

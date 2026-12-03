@@ -11,7 +11,13 @@
 
 import { escapeHtml } from "./utils.js";
 import { showNotification } from "./notifications.js";
-import { ensureTone3000Session, isTone3000AuthReady, tone3000AuthenticatedFetch } from "./tone3000.js";
+import { ensureTone3000Session, isTone3000AuthReady, isTone3000SignedIn, tone3000AuthenticatedFetch } from "./tone3000.js";
+import {
+  ensureTone3000FavoritesLoaded,
+  isTone3000ToneFavoritePending,
+  isTone3000ToneFavorited,
+  toggleTone3000ToneFavorite,
+} from "./tone3000Favorites.js";
 import { buildTone3000SearchUrl, extractTone3000Tones } from "./tone3000Api.js";
 import { backfillTone3000ResourceImages, getTone3000ImageUrl } from "./tone3000Shared.js";
 import type { Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
@@ -128,9 +134,22 @@ function actionsMarkup(entry: PageEntry): string {
     : entry.models === null
       ? "Import"
       : `Import ${count === 1 ? "1 model" : `${count} models`}`;
+  const signedIn = isTone3000SignedIn();
+  const favorited = signedIn && isTone3000ToneFavorited(tone.id);
+  const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
+  const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
+  const favButton = signedIn
+    ? `<button type="button" class="t3k-btn t3k-btn--glass t3k-btn--favorite${favorited ? " is-active" : ""}"`
+      + ` data-t3k-action="favorite"`
+      + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
+      + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
+      + `<span class="t3k-fav-heart" aria-hidden="true">${favorited ? "♥" : "♡"}</span>`
+      + ` ${favorited ? "Favourited" : "Favourite"}</button>`
+    : "";
   return `
     <button type="button" class="t3k-btn t3k-btn--solid" data-t3k-action="import"${ready && count ? "" : " disabled"}>${escapeHtml(label)}</button>
     ${blend}
+    ${favButton}
     ${sourceUrl ? `<a class="t3k-btn t3k-btn--glass t3k-btn--link" href="${escapeHtml(sourceUrl)}" rel="noopener" title="Open this tone on tone3000.com">Tone3000 <span aria-hidden="true">↗</span></a>` : ""}
     <span class="t3k-page-progress" aria-live="polite">${escapeHtml(entry.progress)}</span>`;
 }
@@ -294,6 +313,12 @@ function renderLive(): void {
   }
   const actions = root.querySelector(".t3k-page-actions");
   if (actions) actions.innerHTML = actionsMarkup(entry);
+  const stats = root.querySelector(".t3k-hero-stats");
+  if (stats) {
+    stats.innerHTML = `
+      <span><span aria-hidden="true">↓</span> <strong>${(entry.tone.downloads_count ?? 0).toLocaleString()}</strong> downloads</span>
+      <span><span aria-hidden="true">♥</span> <strong>${(entry.tone.favorites_count ?? 0).toLocaleString()}</strong> favourites</span>`;
+  }
   const facts = root.querySelector(".t3k-page-facts");
   if (facts) facts.innerHTML = factsMarkup(entry.tone);
   const models = root.querySelector(".t3k-page-models");
@@ -476,6 +501,9 @@ export function openTone3000TonePage(tone: Tone3000Tone): void {
   render();
   root.scrollTop = 0;
   root.querySelector<HTMLElement>(".t3k-back")?.focus({ preventScroll: true });
+  if (isTone3000SignedIn()) {
+    void ensureTone3000FavoritesLoaded();
+  }
   void loadModels(entry);
 }
 
@@ -539,6 +567,9 @@ function handleClick(event: MouseEvent): void {
       break;
     case "blend":
       void importSelected(true);
+      break;
+    case "favorite":
+      void toggleTone3000ToneFavorite(entry.tone);
       break;
     case "select-all":
       entry.selected = new Set((entry.models ?? []).map((model) => String(model.id)));

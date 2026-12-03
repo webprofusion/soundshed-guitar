@@ -26,6 +26,7 @@
 #include "uiclient/UiCommands.h"
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -181,6 +182,22 @@ class ToneService
     void Tone3000Models(const std::string& toneId, const std::string& architecture, ModelsCallback callback);
     /// The player's favourite tones, a page at a time: only with their own key (the relay off).
     void Tone3000Favourites(int page, TonesCallback callback);
+    /// Signed-in player's Tone3000 favourite status (cached for 1 hour; user-scoped OAuth).
+    [[nodiscard]] bool IsTone3000Favorited(const std::string& toneId) const;
+    [[nodiscard]] bool IsTone3000FavoritePending(const std::string& toneId) const;
+    /// Bumped whenever the cached favourite ID set or pending state changes.
+    [[nodiscard]] int Tone3000FavoritesVersion() const noexcept
+    {
+        return mT3FavoritesVersion;
+    }
+    /// Bumped when a toggle succeeds or OAuth disconnects, so views can drop cached Favourites pages.
+    [[nodiscard]] int Tone3000FavoritesInvalidationVersion() const noexcept
+    {
+        return mT3FavoritesInvalidationVersion;
+    }
+    void EnsureTone3000FavoritesLoaded(bool force = false);
+    void RecordTone3000FavoritePage(const std::vector<tone3000::Tone>& tones, int page, int totalPages);
+    void ToggleTone3000Favorite(const tone3000::Tone& tone, std::function<void(bool favorited)> onDone = {});
     /// Tone3000's models whose content hash is `contentHash` (reposts share one), oldest first.
     void Tone3000ModelsByContentHash(const std::string& contentHash, ModelsCallback callback);
     /// One tone by its id; nullopt with no error when Tone3000 does not show it (private, deleted).
@@ -251,7 +268,9 @@ class ToneService
     /// A session token for `key`, started or reused; empty with an error when Tone3000 refused.
     void Tone3000OAuthToken(bool forceRefresh,
                             std::function<void(const std::string& token, const std::string& error)> done);
+    void Tone3000DirectRequest(const std::string& method, const std::string& url, BytesCallback done);
     void Tone3000DirectGet(const std::string& url, BytesCallback done);
+    void ClearTone3000FavoritesCache(bool invalidatePages);
     void OnTone3000OAuthStatusMessage(const nlohmann::json& msg);
     void OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg);
     void Changed();
@@ -310,6 +329,16 @@ class ToneService
     std::string mT3OAuthError;
     int mT3RefreshSeq = 0;
     std::vector<std::function<void(const std::string&, const std::string&)>> mT3Waiting;
+    // Signed-in Tone3000 favourite tone IDs (1-hour cache).
+    std::set<std::string> mT3Favorites;
+    std::set<std::string> mT3FavoritesPending;
+    std::map<std::string, bool> mT3FavoritesOverrides; // toggles made while a full load is in flight
+    std::optional<std::chrono::system_clock::time_point> mT3FavoritesLoadedAt;
+    std::string mT3FavoritesUser;
+    bool mT3FavoritesLoading = false;
+    int mT3FavoritesGeneration = 0;
+    int mT3FavoritesVersion = 0;
+    int mT3FavoritesInvalidationVersion = 0;
     std::map<std::string, ImportCallback> mPendingImports; // request id -> callback
     std::map<int, std::function<void()>> mListeners;
     int mNextListener = 1;

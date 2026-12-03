@@ -205,6 +205,35 @@ export function loadLastResourceBrowserTone3000Results(
   return results;
 }
 
+/** Forgets cached Favourites result pages (e.g. after toggling a favourite), leaving searches intact. */
+export function clearTone3000FavoritesResultsCache(): void {
+  for (const [key, entry] of entries) {
+    if (entry.request.mode === "favorites") {
+      entries.delete(key);
+    }
+  }
+  const store = storage();
+  if (!store) {
+    return;
+  }
+  for (const storageKey of [
+    STORAGE_KEY,
+    RESOURCE_BROWSER_STORAGE_KEY_PREFIX + "nam",
+    RESOURCE_BROWSER_STORAGE_KEY_PREFIX + "ir",
+  ]) {
+    try {
+      const raw = store.getItem(storageKey);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<Tone3000CachedResults> | null;
+      if (parsed?.request?.mode === "favorites") {
+        store.removeItem(storageKey);
+      }
+    } catch {
+      // Ignore malformed cache entries.
+    }
+  }
+}
+
 /** Forgets everything, e.g. when the Tone3000 account changes. */
 export function clearTone3000ResultsCache(): void {
   entries.clear();

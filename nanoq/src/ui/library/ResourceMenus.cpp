@@ -325,7 +325,8 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
 }
 
 Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
-                               std::function<void()> onOpenTone, std::function<void()> redraw)
+                               std::function<void()> onOpenTone, std::function<void()> redraw,
+                               std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched)
 {
     const auto* r = mState.FindLibraryResource(resourceType, resourceId);
 
@@ -361,7 +362,7 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
         }
     }
 
-    // Find on Tone3000: the model with the same content, whatever this file is called, and its
+    // Match on Tone3000: the model with the same content, whatever this file is called, and its
     // tone's details written onto the entry (tone3000ContentHash.ts's lookUpOnTone3000).
     auto& lookup = mSession.FolderLookup();
 
@@ -370,13 +371,13 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
         const bool busy = lookup.LookingUpEntry(resourceType, resourceId);
         const auto what = text("contentHash").rfind("ir-", 0) == 0 ? "samples" : "weights";
         auto find = std::make_shared<Button>(
-            mTheme, busy ? "Looking on Tone3000\xE2\x80\xA6" : "Find on Tone3000",
-            [this, resourceType, resourceId, redraw, alive = std::weak_ptr<bool>(mAlive)] {
+            mTheme, busy ? "Matching on Tone3000\xE2\x80\xA6" : "Match on Tone3000",
+            [this, resourceType, resourceId, redraw, onMatched, alive = std::weak_ptr<bool>(mAlive)] {
                 const auto* entry = mState.FindLibraryResource(resourceType, resourceId);
                 const auto name = entry != nullptr ? entry->name : resourceId;
                 mSession.FolderLookup().LookUpEntry(
                     resourceType, resourceId,
-                    [this, alive, resourceType, name, redraw](const EntryLookupResult& result) {
+                    [this, alive, resourceType, resourceId, name, redraw, onMatched](const EntryLookupResult& result) {
                         if (!alive.lock())
                         {
                             return;
@@ -384,6 +385,12 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
 
                         const auto notice = NoticeFor(result, resourceType, name);
                         ShowToast(notice.title, notice.body, notice.error);
+
+                        if (result.found && result.tone && !result.tone->id.empty() && onMatched)
+                        {
+                            onMatched(resourceId, result.tone->id);
+                            return;
+                        }
 
                         if (redraw)
                         {
@@ -397,7 +404,7 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
                 }
             });
         find->TextSize(11.0f).Enabled(!busy);
-        find->Tooltip(std::string("Look for a Tone3000 model with the same ") + what +
+        find->Tooltip(std::string("Match a Tone3000 model with the same ") + what +
                       ", whatever this file is called, and take its tone's details");
         column.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }

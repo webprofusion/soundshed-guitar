@@ -81,6 +81,7 @@ struct Shell::Tone3000Browse
     std::optional<std::chrono::system_clock::time_point> fetchedAt; // of the results on screen
     int sequence = 0;                                               // an older search's answer is dropped
     int version = 0;                                                // bumped by every change it shows
+    int favoritesInvalidation = 0;                                  // last ToneService invalidation version seen
     guitarfx::uiclient::Tone3000ResultsCache cache;
     std::shared_ptr<el::basic_input_box> box;
     Ptr boxElement;

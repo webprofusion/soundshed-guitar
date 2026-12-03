@@ -178,7 +178,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         SlotPtr tabs = MakeSlot(), controls = MakeSlot(), list = MakeSlot(), footer = MakeSlot();
         SlotPtr pager = MakeSlot();             // Tone 3000's Prev / Page / Next, under its list
         std::weak_ptr<el::element> selectedRow; // the Library row of the choice, brought into view on open
-        std::function<void()> fillTabs, fillControls, fillList, fillFooter;
+        std::function<void()> fillTabs, fillControls, fillList, fillFooter, showSelected;
+        std::string pendingRevealId; // library row to scroll into view once its Tone3000 match regroups it
         std::function<void(int)> searchTone3000;
         std::shared_ptr<el::basic_input_box> searchBox, filterBox, t3Box;
         Ptr searchElement, filterElement, t3Element;
@@ -512,7 +513,20 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 };
             }
 
-            return Col({row, LibraryDetailsPanel(b->resourceType, r->id, listWidth, openTone, refillList)});
+            const auto onMatched = [b, refillList](const std::string& resourceId, const std::string& toneId) {
+                const std::string packKey = "tone:" + toneId;
+                b->openPacks[packKey] = true;
+                b->selectedId = resourceId;
+                b->expandedId = resourceId;
+                b->pendingRevealId = resourceId;
+                refillList();
+                if (b->showSelected)
+                {
+                    b->showSelected();
+                }
+            };
+
+            return Col({row, LibraryDetailsPanel(b->resourceType, r->id, listWidth, openTone, refillList, onMatched)});
         };
 
         if (IsPackGroupingEnabled(mState))
@@ -1462,6 +1476,15 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         }
 
         const std::string arch = b->resourceType == "nam" ? b->t3Arch : std::string();
+        if (mResourceBrowserT3FavInvalidation != mSession.Tones().Tone3000FavoritesInvalidationVersion())
+        {
+            mResourceBrowserT3FavInvalidation = mSession.Tones().Tone3000FavoritesInvalidationVersion();
+            mResourceBrowserT3Cache.ClearFavourites();
+        }
+        if (!b->t3Favourites && mSession.Tones().Tone3000SignedIn())
+        {
+            mSession.Tones().EnsureTone3000FavoritesLoaded(forceRefresh);
+        }
         guitarfx::uiclient::Tone3000ResultsRequest cacheReq;
         cacheReq.favourites = b->t3Favourites;
         cacheReq.categoryId = b->resourceType + ":" + b->t3Gear;
@@ -1704,6 +1727,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             row->picture = [this, url = tone.imageUrl] { return RemoteImage(url); };
             row->pictureSlot = true; // .resource-browser-tone-image, or its placeholder
             row->note = open ? "\xE2\x96\xB4" : "\xE2\x96\xBE";
+            if (mSession.Tones().Tone3000SignedIn())
+            {
+                row->star = mSession.Tones().IsTone3000Favorited(tone.id) ? 1 : 0;
+                row->onStar = [this, tone] { mSession.Tones().ToggleTone3000Favorite(tone); };
+            }
             row->onClick = [this, b, tone, refillList] {
                 if (b->t3Open == tone.id)
                 {
@@ -2474,6 +2502,15 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             b->fillList();
+
+            if (!b->pendingRevealId.empty() && b->selectedId == b->pendingRevealId)
+            {
+                b->pendingRevealId.clear();
+                if (b->showSelected)
+                {
+                    b->showSelected();
+                }
+            }
         }
     }));
     // A star turned on or off (an appSettingChanged, on the Session topic) redraws the stars.
@@ -2504,14 +2541,37 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     }));
     // A tone's picture arriving (a Tone3000 result's, or a library row's thumbnail), or an import
     // moving on.
-    b->toneListener = mSession.Tones().AddListener([this, b] {
-        if (b->thumbnails)
-        {
-            b->thumbnails->Update();
-        }
+    b->toneListener = mSession.Tones().AddListener(
+        [this, b, lastSignedIn = std::make_shared<bool>(mSession.Tones().Tone3000SignedIn()),
+         lastFavVersion = std::make_shared<int>(mSession.Tones().Tone3000FavoritesVersion())] {
+            if (b->thumbnails)
+            {
+                b->thumbnails->Update();
+            }
 
-        mSession.View().refresh();
-    });
+            const bool signedIn = mSession.Tones().Tone3000SignedIn();
+            const int favVersion = mSession.Tones().Tone3000FavoritesVersion();
+            const bool signInChanged = signedIn != *lastSignedIn;
+            const bool favChanged = favVersion != *lastFavVersion;
+            *lastSignedIn = signedIn;
+            *lastFavVersion = favVersion;
+
+            if (b->open && b->tab == Tab::Tone3000)
+            {
+                if (signInChanged && signedIn)
+                {
+                    mSession.Tones().EnsureTone3000FavoritesLoaded();
+                }
+
+                if ((signInChanged || favChanged) && b->fillList)
+                {
+                    b->fillList();
+                    return;
+                }
+            }
+
+            mSession.View().refresh();
+        });
 
     b->fillTabs();
     b->fillControls();
@@ -2533,6 +2593,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
         });
     };
+    b->showSelected = [showSelected, weak = std::weak_ptr<Browser>(state)] { showSelected(weak); };
 
     // A tone on the Tone 3000 tab with its models, as a click on it asks (models fetched before
     // are used again); a pack that cannot be listed leaves the Library showing the model (the
@@ -2587,6 +2648,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         st->t3Error.clear();
         ++st->t3Sequence; // a search still on its way must not replace it
         st->t3Tones = {tone};
+        if (mSession.Tones().Tone3000SignedIn())
+        {
+            mSession.Tones().EnsureTone3000FavoritesLoaded();
+        }
         st->t3Open = tone.id;
         st->t3Models.clear();
         st->t3ModelsLoading = true;
