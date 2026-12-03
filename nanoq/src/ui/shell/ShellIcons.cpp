@@ -205,6 +205,11 @@ void AddShellIcons(Icons& icons)
                   R"(<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 )"
                   R"(1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 )"
                   R"(6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>)"));
+    icons.Add("ui-group",
+              Svg("0 0 24 24", 2.0f,
+                  R"(<rect x="3" y="3" width="18" height="4" rx="1"/>)"
+                  R"(<path d="M7 7v11a1 1 0 0 0 1 1h3"/><path d="M7 13h4"/>)"
+                  R"(<line x1="14" y1="13" x2="21" y2="13"/><line x1="14" y1="19" x2="21" y2="19"/>)"));
     icons.Add("ui-upload",
               Svg("0 0 24 24", 2.0f,
                   R"(<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 5 17 10"/>)"

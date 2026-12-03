@@ -146,8 +146,7 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
     key: "features.blendTools.enabled",
     label: "Blend Tools",
     description: "Enables tone-group blend creation and the blend manager.",
-    defaultEnabled: false,
-    legacyAdvanced: true,
+    defaultEnabled: true,
   },
   {
     id: Features.EffectLayout,
@@ -196,7 +195,7 @@ FEATURE_DEFINITIONS.push({
   key: "features.looper.enabled",
   label: "Looper",
   description: "Standalone: a phrase looper docked above the footer. Record a loop, layer overdubs on it, and mix, mute or remove each layer. Each layer keeps the tone it was played with. Adds a Loop button to the footer.",
-  defaultEnabled: false,
+  defaultEnabled: true,
 });
 
 FEATURE_DEFINITIONS.push({
@@ -212,13 +211,13 @@ export const FEATURE_GROUPS: FeatureGroupDefinition[] = [
     id: "core",
     title: "Core Features",
     description: "These are the default features enabled in the app which you can optionally switch off.",
-    featureIds: [Features.FactoryPresetPacks, Features.Tone3000, Features.ResourceLibrary, Features.RiffLibrary, Features.ToneSharing, Features.Jam, Features.PracticeTool, Features.PracticeStems, Features.MultiRig],
+    featureIds: [Features.FactoryPresetPacks, Features.Tone3000, Features.ResourceLibrary, Features.BlendTools, Features.RiffLibrary, Features.ToneSharing, Features.Jam, Features.PracticeTool, Features.PracticeStems, Features.MultiRig, Features.Looper],
   },
   {
     id: "power",
     title: "Power Features",
     description: "These features are optional and may be under development or designed for advanced users.",
-    featureIds: [Features.ToneBuilder, Features.ExperimentalEffects, Features.PickupMatch, Features.CustomEffects, Features.CompositeEffects, Features.BlendTools, Features.EffectLayout, Features.ResourceCleanup, Features.FactoryPresetArchives, Features.DebugStateCapture, Features.EffectsPerformancePads, Features.Looper],
+    featureIds: [Features.ToneBuilder, Features.ExperimentalEffects, Features.PickupMatch, Features.CustomEffects, Features.CompositeEffects, Features.EffectLayout, Features.ResourceCleanup, Features.FactoryPresetArchives, Features.DebugStateCapture, Features.EffectsPerformancePads],
   },
 ];
 

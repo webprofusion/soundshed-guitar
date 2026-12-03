@@ -10,7 +10,7 @@ import type { LibraryResource } from "../types.js";
 import { showNotification } from "../notifications.js";
 import { showPrompt } from "../dialogs.js";
 import { copyTextToClipboard, escapeHtml, findResourceById } from "../utils.js";
-import { getResourceTags } from "./helpers.js";
+import { getResourceCreator, getResourceTags } from "./helpers.js";
 import { hasTone3000Card, renderTone3000Card, TONE3000_CARD_KEYS } from "./tone3000Card.js";
 
 const METADATA_LABELS: Record<string, string> = {
@@ -132,6 +132,75 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
           ${rows.join("")}
         </tbody>
       </table>
+    </div>
+  `;
+}
+
+export interface LibraryPackDetailsOptions {
+  /** The title of the Tone3000 tone the pack came from, when the Tone3000 tab can open it. */
+  tone3000Title?: string;
+  /** The library resource id used to open the pack in Tone3000. */
+  representativeId?: string;
+  resourceType?: string;
+}
+
+/**
+ * The Details tab inside an expanded Library pack group: pack-level Tone3000 card, a link to
+ * open the full collection on the Tone3000 tab, the pack description, and shared metadata/tags.
+ */
+export function renderLibraryPackDetailsPanel(
+  items: LibraryResource[],
+  options: LibraryPackDetailsOptions = {},
+): string {
+  const representative = items.find((item) => hasTone3000Card(item.metadata)) ?? items[0];
+  if (!representative) {
+    return "";
+  }
+  const metadata = representative.metadata ?? {};
+  const showCard = hasTone3000Card(metadata);
+  const description = items.map((item) => (item.description ?? "").trim()).find(Boolean) ?? "";
+  const creator = items.map((item) => getResourceCreator(item)).find(Boolean) ?? "";
+  const gear = (metadata.gear || metadata.tone3000Category || representative.category || "").trim();
+  const platform = (metadata.platform || "").trim();
+  const noun = options.resourceType === "ir" ? "IRs" : "models";
+  const allTags = Array.from(new Set(items.flatMap((item) => getResourceTags(item))));
+
+  const infoRows: Array<[string, string]> = [];
+  if (gear) {
+    infoRows.push(["Gear", gear]);
+  }
+  if (platform) {
+    infoRows.push(["Platform", platform]);
+  }
+  infoRows.push(["In Library", `${items.length} ${noun}`]);
+  if (creator) {
+    infoRows.push(["Author", creator]);
+  }
+
+  const tone3000Action = options.tone3000Title && options.representativeId
+    ? `<button class="resource-browser-details-tone3000-btn" type="button" data-resource-id="${escapeHtml(options.representativeId)}"
+               title="Open this pack's tone on the Tone3000 tab, with the rest of its models">
+         Open "${escapeHtml(options.tone3000Title)}" in Tone3000
+       </button>`
+    : "";
+
+  const metaHtml = infoRows.map(([label, value]) => `
+    <span class="resource-browser-tone-metadata-badge">
+      <span class="resource-browser-tone-metadata-label">${escapeHtml(label)}</span>
+      <span class="resource-browser-tone-metadata-value">${escapeHtml(value)}</span>
+    </span>
+  `).join("");
+  const tagsHtml = allTags.length
+    ? allTags.map((tag) => `<span class="resource-browser-tone-details-tag">${escapeHtml(tag)}</span>`).join("")
+    : `<span class="resource-browser-tone-details-tag is-empty">No tags</span>`;
+
+  return `
+    <div class="resource-browser-tone-details-panel resource-browser-pack-details-panel">
+      ${showCard ? renderTone3000Card(metadata, { packLevel: true }) : ""}
+      ${tone3000Action ? `<div>${tone3000Action}</div>` : ""}
+      <div class="resource-browser-tone-metadata">${metaHtml}</div>
+      <div class="resource-browser-tone-details-description">${escapeHtml(description || "No description provided.")}</div>
+      <div class="resource-browser-tone-details-tags">${tagsHtml}</div>
     </div>
   `;
 }

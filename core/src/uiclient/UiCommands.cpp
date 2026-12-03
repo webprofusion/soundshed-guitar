@@ -1222,6 +1222,16 @@ void UiCommands::DeleteEffectLayout(const std::string& effectType, const std::st
     mClient.Send("deleteLayout", {{"effectType", effectType}, {"blendId", blendId}, {"layoutId", layoutId}});
 }
 
+void UiCommands::DeleteBlendDefinition(const std::string& blendId)
+{
+    mClient.Send("deleteBlendDefinition", {{"blendId", blendId}});
+}
+
+void UiCommands::DeleteCompositeDefinition(const std::string& compositeId)
+{
+    mClient.Send("deleteCompositeDefinition", {{"id", compositeId}});
+}
+
 void UiCommands::BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex,
                                    const std::string& paramKey, const std::string& pickerId)
 {

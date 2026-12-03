@@ -110,6 +110,7 @@ class IconButton final : public Pressable
             {"ui-jump-back", "Back to start"},
             {"ui-wrap", "Wrap"},
             {"ui-box", "Composite"},
+            {"ui-group", "Group models by pack"},
             {"ui-caret", "Open"},
             {"ui-undo", "Undo"},
             {"ui-redo", "Redo"},

@@ -597,6 +597,7 @@ void FolderToneLookup::LookUpEntry(const std::string& resourceType, const std::s
                  result.toneTitle = match->tone.title;
                  result.creator = match->tone.creatorUsername;
                  result.others = match->others;
+                 result.tone = match->tone;
              }
 
              if (done)

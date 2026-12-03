@@ -136,11 +136,26 @@ struct BlendSummary
     std::string name;
     std::string category;                  // its gear: "amp", "pedal", "preamp", "full-rig", "cab" (or empty)
     std::string blendMode = "interpolate"; // "interpolate" or "snap"
+    bool factory = false;
+    std::string toneGroupTitle;
     std::size_t modelCount = 0;
     /// The models, in the definition's order: its mappings, else its plain model list.
     std::vector<BlendModelMapping> mappings;
     /// The parameters the definition lists, in its order (BlendMix.h MappedBlendParamIds).
     std::vector<std::string> parameters;
+};
+
+/// A saved Composite Effect definition (compositeLibrary): an inner graph surfaced as one effect.
+struct CompositeSummary
+{
+    std::string id;
+    std::string name;
+    std::string category;
+    std::string description;
+    std::size_t effectCount = 0;
+    std::size_t paramCount = 0;
+    std::vector<std::string> innerEffectTypes;
+    std::vector<std::string> innerBlendIds;
 };
 
 /// A Custom Effect saved to the library (customEffectLibrary): a WebAssembly module with its
@@ -980,6 +995,7 @@ struct ClientState
     /// The engine has sent the library at least once (an empty one has no types in `resources`).
     bool resourcesKnown = false;
     std::vector<BlendSummary> blends;
+    std::vector<CompositeSummary> composites;
     std::vector<CustomEffectEntry> customEffects; // the saved Custom Effects (Topic::Catalog)
 
     /// What uses each library resource, by "type:id", as queryResourceUsage answered.

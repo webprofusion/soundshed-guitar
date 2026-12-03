@@ -103,4 +103,32 @@ describe("library pack grouping", () => {
     expect(list.querySelector(".resource-browser-pack")).toBeNull();
     expect(grouping.order(library, noFavourites)).toBe(library);
   });
+
+  it("renders Models and Details tabs inside an expanded pack when a details renderer is provided", () => {
+    uiState.appSettings = { ...uiState.appSettings, [LIBRARY_GROUP_PACKS_SETTING]: true };
+    const list = document.createElement("div");
+    const row = (resource: LibraryResource, titleInPack?: string): string =>
+      `<div class="row" data-id="${resource.id}">${titleInPack ?? resource.name}</div>`;
+    const details = (pack: { title: string }, items: LibraryResource[]): string =>
+      `<div class="pack-details">Details for ${pack.title} (${items.length})</div>`;
+    const redraw = vi.fn(() => {
+      list.innerHTML = grouping.render(list, library, { selectedId: "j8", openAll: false, isFavorite: noFavourites }, row, details);
+    });
+    const grouping = new LibraryPackGrouping(redraw);
+    redraw();
+
+    // Opens on Models by default.
+    expect(list.querySelector(".pack-details")).toBeNull();
+    expect(list.querySelectorAll('.resource-browser-pack.is-open .row')).toHaveLength(2);
+
+    // Clicking Details switches to the pack details panel.
+    list.querySelector<HTMLButtonElement>('[data-pack-key="tone:1071"][data-pack-section="details"]')!.click();
+    expect(list.querySelector(".pack-details")?.textContent).toBe("Details for Marshall JCM 800 2203 (2)");
+    expect(list.querySelectorAll('.resource-browser-pack.is-open .row')).toHaveLength(0);
+
+    // Clicking Models switches back.
+    list.querySelector<HTMLButtonElement>('[data-pack-key="tone:1071"][data-pack-section="models"]')!.click();
+    expect(list.querySelector(".pack-details")).toBeNull();
+    expect(list.querySelectorAll('.resource-browser-pack.is-open .row')).toHaveLength(2);
+  });
 });

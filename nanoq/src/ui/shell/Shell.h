@@ -1184,6 +1184,7 @@ class Shell
     /// Cached Tone 3000 search/favourites pages for the Resource Browser (1-hour TTL).
     guitarfx::uiclient::Tone3000ResultsCache mResourceBrowserT3Cache;
     int mResourceBrowserT3FavInvalidation = 0;
+    std::set<std::string> mResourceBrowserLookedUpHashes;
     /// A library row's menu: details, rename, recategorise, copy the path, delete.
     void OpenLibraryResourceMenu(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// A library row's details under it (libraryDetails.ts): its Tone3000 card, a way to its
@@ -1194,6 +1195,11 @@ class Shell
         const std::string& resourceType, const std::string& resourceId, float width, std::function<void()> onOpenTone,
         std::function<void()> redraw = {},
         std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched = {});
+    /// The Details tab inside an expanded Library pack group: pack-level Tone3000 card, link to
+    /// Tone 3000, description, and shared metadata/tags.
+    [[nodiscard]] Ptr LibraryPackDetailsPanel(const std::string& resourceType,
+                                              const std::vector<std::string>& memberIds, float width,
+                                              std::function<void()> onOpenTone = {});
     /// A library entry's name, category and tags (the web UI's row edit dialog).
     void EditLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// The Edit resource popover over `anchor`: name, category (an IR's offering cab and reverb) and
@@ -1207,7 +1213,7 @@ class Shell
     [[nodiscard]] Ptr FolderFileDetailsPanel(const guitarfx::uiclient::ResourceFolderListing::File& file,
                                              const nlohmann::json* tone, float width);
     /// The Tone3000 card (tone3000Card.ts) for a tone's metadata, added to a details column.
-    void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner);
+    void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel = false);
     /// Asks before deleting a library entry; one in use is refused, saying where.
     void ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// A one-line prompt on the drop-down layer, so it stacks over a dialog.
@@ -1225,19 +1231,25 @@ class Shell
         Help
     };
     SettingsSection mSettingsSection = SettingsSection::General; // the section Settings shows
-    int mDspSettingsTab = 0; // DSP Performance: Diagnostics, Processing, Levels & Switching
-    int mUiSettingsTab = 0;  // UI: Interface, Features
+    int mDspSettingsTab = 0;     // DSP Performance: Diagnostics, Processing, Levels & Switching
+    int mUiSettingsTab = 0;      // UI: Interface, Features
+    int mLibrarySettingsTab = 0; // Library: Resource Library, Advanced
+    int mLibraryAdvancedTab = 0; // Advanced: Composite Effects, Blends, Effect Layouts
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);
 
-    // LibrarySection.cpp: Settings > Library's Resource Library manager, as the web UI's.
+    // LibrarySection.cpp: Settings > Library's Resource Library manager and Advanced tabs, as the web UI's.
     struct LibraryManagerUi
     {
         guitarfx::uiclient::library_manager::Filter filter;
         std::shared_ptr<el::basic_input_box> searchBox; // kept, with its focus, across rebuilds
         Ptr searchElement;
         SlotPtr results; // refilled alone by the search and the library's changes
+        std::string advancedQuery;
+        std::shared_ptr<el::basic_input_box> advancedSearchBox;
+        Ptr advancedSearchElement;
+        SlotPtr advancedResults;
         float textWidth = 600.0f;
         std::string cleanupScope = "all";
         bool moreFilters = false;
@@ -1248,6 +1260,8 @@ class Shell
     LibraryManagerUi mLibraryManager;
     [[nodiscard]] Ptr BuildLibrarySection(float textWidth);
     [[nodiscard]] Ptr BuildLibraryResults(float textWidth);
+    [[nodiscard]] Ptr BuildLibraryAdvancedSection(float textWidth);
+    [[nodiscard]] Ptr BuildLibraryAdvancedResults(float textWidth);
     /// The library or what uses it changed: the results again, once per burst.
     void RefreshLibraryResults();
     bool mSettingsLibraryShown = false; // whether the Settings page was built with Library listed

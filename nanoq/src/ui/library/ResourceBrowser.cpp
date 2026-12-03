@@ -26,6 +26,7 @@
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/ResourceThumbnails.h"
+#include "uiclient/TonesBrowse.h"
 #include "util/PathEncoding.h"
 
 #include <algorithm>
@@ -67,6 +68,7 @@ struct ResourceBrowserMemory
     std::string t3Open;
     std::vector<t3::Model> t3Models;
     bool t3Favourites = false;
+    std::optional<std::chrono::system_clock::time_point> t3FetchedAt;
 
     // What the slot's previous and next walk: the list its choice was last picked from.
     int stepFrom = 0;                                     // the Tab it was picked on
@@ -109,6 +111,21 @@ std::string SourceArch(const std::string& resourceType, const std::string& arch)
 {
     return resourceType == "nam" && (arch == "1" || arch == "2" || arch == "custom") ? arch : std::string();
 }
+
+std::string FormatArchitectureBadge(const std::string& arch)
+{
+    if (arch.empty())
+    {
+        return {};
+    }
+
+    if (arch == "custom" || arch == "Custom")
+    {
+        return "Custom";
+    }
+
+    return arch.front() == 'A' || arch.front() == 'a' ? arch : "A" + arch;
+}
 } // namespace
 
 void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
@@ -148,6 +165,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::vector<std::string> tags;
         bool favouritesOnly = false;
         std::map<std::string, bool> openPacks; // a pack the user opened or closed
+        std::map<std::string, std::string> openPackSections; // "models" | "details" per open pack
         std::string filter;                    // Folder
         std::string rootId;
         // The files the Folder list shows after its filter: what "Look up details" looks up.
@@ -157,6 +175,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::string t3Query, t3Gear, t3Sort = "downloads-all-time", t3Arch;
         int t3Page = 1, t3Pages = 1;
         bool t3Loading = false;
+        bool t3LookingUp = false; // looking up the selected model's content hash on Tone3000
         std::string t3Error;
         std::vector<t3::Tone> t3Tones;
         std::string t3Open;    // the tone showing its models
@@ -167,20 +186,22 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         bool t3ModelsLoading = false;
         int t3ModelsGeneration = 0;       // bumped by an architecture change: older model lists are dropped
         std::string t3ModelsError;        // why the open tone's models could not be listed
-        bool t3Favourites = false;        // Search | Favourites
+        bool t3Favourites = false;        // Browse | Favourites
         std::string t3Section = "models"; // the open tone's Models | Details
         bool t3HearingLoading = false;    // the heard model's download still on its way
         std::string t3BulkTone;           // the tone Import All is working through
         std::size_t t3BulkTotal = 0;
         int t3Sequence = 0; // bumped by every search: an older answer is dropped
-        bool open = true;   // until the dialog closes
+        std::optional<std::chrono::system_clock::time_point> t3FetchedAt;
+        bool t3ControlsTwoRows = false; // Tone 3000 search over filters on a narrow window
+        bool open = true;               // until the dialog closes
 
         SlotPtr tabs = MakeSlot(), controls = MakeSlot(), list = MakeSlot(), footer = MakeSlot();
-        SlotPtr pager = MakeSlot();             // Tone 3000's Prev / Page / Next, under its list
+        SlotPtr pager = MakeSlot();             // Tone 3000's Refresh + Prev / Page / Next, under its list
         std::weak_ptr<el::element> selectedRow; // the Library row of the choice, brought into view on open
         std::function<void()> fillTabs, fillControls, fillList, fillFooter, showSelected;
         std::string pendingRevealId; // library row to scroll into view once its Tone3000 match regroups it
-        std::function<void(int)> searchTone3000;
+        std::function<void(int, bool)> searchTone3000;
         std::shared_ptr<el::basic_input_box> searchBox, filterBox, t3Box;
         Ptr searchElement, filterElement, t3Element;
         std::vector<Subscription> subscriptions;
@@ -265,6 +286,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     b->t3Open = memory->t3Open;
     b->t3Models = memory->t3Models;
     b->t3Favourites = memory->t3Favourites;
+    b->t3FetchedAt = memory->t3FetchedAt;
 
     // The library opens on the slot's category (the reverb IR on reverbs, Neural FX on pedals),
     // or on everything when the library has none; on the chosen entry's own when it is elsewhere.
@@ -516,6 +538,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             const auto onMatched = [b, refillList](const std::string& resourceId, const std::string& toneId) {
                 const std::string packKey = "tone:" + toneId;
                 b->openPacks[packKey] = true;
+                b->openPackSections[packKey] = "models";
                 b->selectedId = resourceId;
                 b->expandedId = resourceId;
                 b->pendingRevealId = resourceId;
@@ -579,17 +602,59 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 head->pictureSlot = true;
                 head->onClick = [b, refillList, key, open] {
                     b->openPacks[key] = !open;
+                    if (open)
+                    {
+                        b->openPackSections.erase(key);
+                    }
                     refillList();
                 };
                 rows.push_back(head);
 
                 if (open)
                 {
-                    for (const auto* r : entry.items)
+                    const auto secIt = b->openPackSections.find(key);
+                    const std::string section = secIt != b->openPackSections.end() ? secIt->second : "models";
+                    auto sections = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Models", "Details"});
+                    sections->Select(section == "details" ? 1 : 0);
+                    sections->onSelect = [b, refillList, key](int index) {
+                        b->openPackSections[key] = index == 1 ? "details" : "models";
+                        refillList();
+                    };
+                    rows.push_back(Pad(16, 4, 0, 4, FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
+
+                    if (section == "details")
                     {
-                        auto row = rowFor(r, NameWithinPack(r->name.empty() ? r->id : r->name, *entry.pack));
-                        row->groupMember = true;
-                        rows.push_back(withDetails(row, r));
+                        std::function<void()> openTone;
+                        if (tone3000On)
+                        {
+                            for (const auto* r : entry.items)
+                            {
+                                if (const auto tone = t3::SourceToneOf(*r))
+                                {
+                                    openTone = [b, tone = *tone, arch = MetaText(r->metadata, "architectureVersion")] {
+                                        if (b->openSource)
+                                        {
+                                            b->openSource(tone, arch);
+                                        }
+                                    };
+                                    break;
+                                }
+                            }
+                        }
+
+                        rows.push_back(LibraryPackDetailsPanel(b->resourceType, members, listWidth, openTone));
+                    }
+                    else
+                    {
+                        for (const auto* r : entry.items)
+                        {
+                            auto row = rowFor(r, NameWithinPack(r->name.empty() ? r->id : r->name, *entry.pack));
+                            row->groupMember = true;
+                            // The group header already shows the pack's thumbnail; don't repeat it per item.
+                            row->picture = nullptr;
+                            row->pictureSlot = false;
+                            rows.push_back(withDetails(row, r));
+                        }
                     }
                 }
             }
@@ -634,6 +699,16 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 {
                     b->fillList(); // the list is its own slot: the box keeps its focus
                 }
+            };
+            b->searchBox->on_enter = [b](std::string_view text) {
+                b->query = std::string(text);
+
+                if (b->fillList)
+                {
+                    b->fillList();
+                }
+
+                return true;
             };
         }
 
@@ -762,8 +837,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             refillList();
         };
         const bool grouped = IsPackGroupingEnabled(mState);
-        auto group = std::make_shared<IconButton>(mTheme, mIcons, "ui-box", IconButton::Look::Boxed);
-        group->Size(32, 32).IconSize(15).Lit(grouped);
+        auto group = std::make_shared<IconButton>(mTheme, mIcons, "ui-group", IconButton::Look::Boxed);
+        group->Size(32, 32).IconSize(15).Lit(grouped).Tooltip("Group models from the same pack");
         group->onClick = [this, refillList, grouped] {
             mSession.Commands().SetSetting("resources.library.groupPacks", !grouped);
             refillList();
@@ -824,11 +899,20 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             toolsWidth += 70.0f;
         }
 
+        auto searchBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        searchBtn->Size(68, 30).Label("Search", 11.0f);
+        searchBtn->onClick = [b] {
+            if (b->fillList)
+            {
+                b->fillList();
+            }
+        };
+
         // The search keeps at least 220 px. Where that and everything else do not fit across the
         // dialog (800 wide squeezed it to "Searc"), the search and the tools take the first row
         // and the filters a second.
         const float inner = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f;
-        b->controlsTwoRows = 220.0f + 8.0f + filtersWidth + 6.0f + toolsWidth > inner;
+        b->controlsTwoRows = 220.0f + 6.0f + 68.0f + 8.0f + filtersWidth + 6.0f + toolsWidth > inner;
 
         const auto withTags = [&tagBar](Ptr controls) {
             return tagBar ? Col({controls, VGap(6), FixedHeight(28, tagBar)}) : controls;
@@ -836,13 +920,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         if (b->controlsTwoRows)
         {
-            std::vector<Ptr> first{WidthRange(160.0f, el::full_extent, b->searchElement), HGap(8)};
+            std::vector<Ptr> first{WidthRange(160.0f, el::full_extent, b->searchElement), HGap(6), Middle(searchBtn),
+                                   HGap(8)};
             first.insert(first.end(), tools.begin(), tools.end());
             row.push_back(Stretch());
             return withTags(Col({FixedHeight(34, Row(first)), VGap(6), FixedHeight(30, Row(row))}));
         }
 
-        std::vector<Ptr> one{WidthRange(220.0f, el::full_extent, b->searchElement), HGap(8)};
+        std::vector<Ptr> one{WidthRange(220.0f, el::full_extent, b->searchElement), HGap(6), Middle(searchBtn), HGap(8)};
         one.insert(one.end(), row.begin(), row.end());
         one.push_back(HGap(6));
         one.insert(one.end(), tools.begin(), tools.end());
@@ -1328,6 +1413,16 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     b->fillList();
                 }
             };
+            b->filterBox->on_enter = [b](std::string_view text) {
+                b->filter = std::string(text);
+
+                if (b->fillList)
+                {
+                    b->fillList();
+                }
+
+                return true;
+            };
         }
 
         // Where the listing is, with the way up.
@@ -1453,18 +1548,25 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     const auto canListFavourites = [this] {
         return mSession.Tones().Tone3000SignedIn();
     };
-    const auto search = [this, b, canListFavourites](int page) {
+    const auto search = [this, b, memory, canListFavourites](int page, bool forceRefresh) {
         const int sequence = ++b->t3Sequence;
         b->t3Error.clear();
         b->t3Page = std::max(1, page);
         b->t3Open.clear();
         b->t3Tones.clear();
 
+        if (forceRefresh)
+        {
+            memory->t3ModelsByTone.clear();
+            ++b->t3ModelsGeneration;
+        }
+
         // Without a way in, the list says so (its message) and nothing is asked.
         if ((b->t3Favourites && !canListFavourites()) || mSession.Tones().Tone3000NeedsKey())
         {
             b->t3Loading = false;
             b->t3Pages = 1;
+            b->t3FetchedAt.reset();
             b->fillList();
 
             if (b->fillFooter)
@@ -1493,24 +1595,28 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         cacheReq.page = b->t3Page;
         cacheReq.architecture = arch;
 
-        if (const auto cached = mResourceBrowserT3Cache.Find(cacheReq, std::chrono::system_clock::now()))
+        if (!forceRefresh)
         {
-            b->t3Loading = false;
-            b->t3Tones = cached->tones;
-            b->t3Page = cached->page;
-            b->t3Pages = cached->totalPages;
-
-            if (b->fillList)
+            if (const auto cached = mResourceBrowserT3Cache.Find(cacheReq, std::chrono::system_clock::now()))
             {
-                b->fillList();
-            }
+                b->t3Loading = false;
+                b->t3Tones = cached->tones;
+                b->t3Page = cached->page;
+                b->t3Pages = cached->totalPages;
+                b->t3FetchedAt = cached->fetchedAt;
 
-            if (b->fillFooter)
-            {
-                b->fillFooter();
-            }
+                if (b->fillList)
+                {
+                    b->fillList();
+                }
 
-            return;
+                if (b->fillFooter)
+                {
+                    b->fillFooter();
+                }
+
+                return;
+            }
         }
 
         const auto done = [this, b, sequence, cacheReq](const t3::Page<t3::Tone>& result, const std::string& error) {
@@ -1526,13 +1632,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             if (error.empty())
             {
+                const auto fetchedAt = std::chrono::system_clock::now();
+                b->t3FetchedAt = fetchedAt;
                 guitarfx::uiclient::Tone3000CachedResults entry;
                 entry.request = cacheReq;
                 entry.tones = result.items;
                 entry.page = b->t3Page;
                 entry.totalPages = std::max(1, result.totalPages);
-                entry.fetchedAt = std::chrono::system_clock::now();
+                entry.fetchedAt = fetchedAt;
                 mResourceBrowserT3Cache.Store(std::move(entry));
+            }
+            else
+            {
+                b->t3FetchedAt.reset();
             }
 
             if (b->fillList)
@@ -1565,7 +1677,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
     b->searchTone3000 = search;
 
-    const auto tone3000List = [this, b, preview, refillList, canListFavourites]() -> Ptr {
+    const auto tone3000List = [this, b, memory, preview, refillList, canListFavourites]() -> Ptr {
         std::vector<Ptr> rows;
         const auto message = [this](const std::string& text, el::color colour) {
             auto t = std::make_shared<Text>(mTheme, text, 12.0f);
@@ -1576,13 +1688,23 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         // The web UI's states (.resource-browser-empty).
         if (b->t3Favourites && !canListFavourites())
         {
-            return message("To view your favourites, add your own Tone3000 API key under Settings.",
-                           mTheme.TextMuted());
+            const bool pending = mSession.Tones().Tone3000SignInPending();
+            auto signInBtn = std::make_shared<Button>(
+                mTheme, pending ? "Waiting for browser..." : "Sign in with Tone3000",
+                [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
+            signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!pending);
+            return Col({message("Sign in with your Tone3000 account to view your favourites.", mTheme.TextMuted()),
+                        FixedHeight(36, Row({Stretch(), Middle(FixedHeight(32, signInBtn)), Stretch()}))});
         }
 
         if (mSession.Tones().Tone3000NeedsKey())
         {
             return message("Add a Tone3000 API key in Settings to browse.", mTheme.TextMuted());
+        }
+
+        if (b->t3LookingUp)
+        {
+            return message("Looking up model on Tone3000...", mTheme.TextMuted());
         }
 
         if (b->t3Loading)
@@ -1732,7 +1854,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 row->star = mSession.Tones().IsTone3000Favorited(tone.id) ? 1 : 0;
                 row->onStar = [this, tone] { mSession.Tones().ToggleTone3000Favorite(tone); };
             }
-            row->onClick = [this, b, tone, refillList] {
+            row->onClick = [this, b, memory, tone, refillList] {
                 if (b->t3Open == tone.id)
                 {
                     b->t3Open.clear();
@@ -1744,10 +1866,21 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 b->t3Section = "models";
                 b->t3Models.clear();
                 b->t3ModelsError.clear();
+                const auto listed = ListedArch(b->resourceType, b->t3Arch);
+
+                if (const auto* cached = memory->ModelsOf(tone.id, listed); cached != nullptr && !cached->empty())
+                {
+                    b->t3Models = *cached;
+                    b->t3ModelsLoading = false;
+                    refillList();
+                    return;
+                }
+
                 b->t3ModelsLoading = true;
                 refillList();
-                const auto arrived = [weak = b->self, id = tone.id, generation = b->t3ModelsGeneration](
-                                         const std::vector<t3::Model>& models, const std::string& error) {
+                const auto arrived = [weak = b->self, memory, id = tone.id, listed,
+                                      generation = b->t3ModelsGeneration](const std::vector<t3::Model>& models,
+                                                                          const std::string& error) {
                     const auto st = weak.lock();
 
                     if (!st || st->t3Open != id || st->t3ModelsGeneration != generation)
@@ -1759,12 +1892,17 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     st->t3ModelsError = models.empty() ? error : std::string();
                     st->t3ModelsLoading = false;
 
+                    if (error.empty() && !models.empty())
+                    {
+                        memory->RememberModels(id, listed, models);
+                    }
+
                     if (st->fillList)
                     {
                         st->fillList();
                     }
                 };
-                mSession.Tones().Tone3000Models(tone.id, ListedArch(b->resourceType, b->t3Arch), arrived);
+                mSession.Tones().Tone3000Models(tone.id, listed, arrived);
             };
             rows.push_back(row);
 
@@ -1938,8 +2076,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             for (const auto& model : b->t3Models)
             {
-                auto modelRow = std::make_shared<BrowserRow>(
-                    mTheme, mIcons, model.name, model.architecture.empty() ? std::string() : "A" + model.architecture);
+                auto modelRow = std::make_shared<BrowserRow>(mTheme, mIcons, model.name,
+                                                             FormatArchitectureBadge(model.architecture));
                 modelRow->indent = true;
                 const auto* imported = t3::FindImported(mState, b->resourceType, model);
                 const bool hearing = b->t3Hearing == model.id;
@@ -2003,10 +2141,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         return Col(rows);
     };
 
-    const auto tone3000Controls = [this, b, search]() -> Ptr {
-        // Search | Favourites (.resource-browser-tone3000-mode-tabs); favourites need no filters.
-        auto mode = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Search", "Favourites"});
+    const auto tone3000Controls = [this, b, search, canListFavourites]() -> Ptr {
+        // Browse | Favourites (.resource-browser-tone3000-mode-tabs); favourites need no filters.
+        auto mode = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Browse", "Favourites"});
         mode->Select(b->t3Favourites ? 1 : 0);
+        mode->Tooltip(1, canListFavourites() ? "Show your Tone3000 favourites"
+                                             : "Sign in with Tone3000 to view your favourites");
         mode->onSelect = [this, b, search](int index) {
             if ((index == 1) == b->t3Favourites)
             {
@@ -2019,13 +2159,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 if (const auto st = weak.lock(); st && st->fillControls)
                 {
                     st->fillControls();
-                    search(1);
+                    search(1, false);
                 }
             });
         };
 
         if (b->t3Favourites)
         {
+            b->t3ControlsTwoRows = false;
             return Row({FixedWidth(170, mode), Stretch()});
         }
 
@@ -2039,14 +2180,14 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             b->t3Box->on_text = [b](std::string_view text) { b->t3Query = std::string(text); };
             b->t3Box->on_enter = [b, search](std::string_view text) {
                 b->t3Query = std::string(text);
-                search(1);
+                search(1, false);
                 return true;
             };
         }
 
-        auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        go->Size(70, 30).Label("Search", 11.0f);
-        go->onClick = [search] { search(1); };
+        auto go = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        go->Size(72, 30).Label("Search", 11.5f);
+        go->onClick = [search] { search(1, false); };
 
         const auto choice = [this, b, search](const std::string& label,
                                               std::vector<std::pair<std::string, std::string>> options,
@@ -2072,7 +2213,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                                          b->*field = value;
                                          b->fillControls();
-                                         search(1);
+                                         search(1, false);
                                      }});
                 }
 
@@ -2098,23 +2239,34 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         const std::vector<std::pair<std::string, std::string>> architectures{
             {"2", "A2"}, {"1", "A1"}, {"custom", "Custom"}, {"", "Any Architecture"}};
 
-        std::vector<Ptr> row{FixedWidth(170, mode),
-                             HGap(8),
-                             b->t3Element,
-                             HGap(8),
-                             go,
-                             HGap(8),
-                             choice(labelOf(b->role.gears, b->t3Gear), b->role.gears, &Browser::t3Gear,
-                                    b->resourceType == "ir" ? 150.0f : 120.0f),
-                             HGap(6),
-                             choice(labelOf(sorts, b->t3Sort), sorts, &Browser::t3Sort, 96)};
+        const float gearWidth = b->resourceType == "ir" ? 150.0f : 120.0f;
+        std::vector<Ptr> filters{
+            choice(labelOf(b->role.gears, b->t3Gear), b->role.gears, &Browser::t3Gear, gearWidth), HGap(6),
+            choice(labelOf(sorts, b->t3Sort), sorts, &Browser::t3Sort, 96)};
+        float filtersWidth = gearWidth + 6.0f + 96.0f;
 
         if (b->resourceType == "nam")
         {
-            row.push_back(HGap(6));
-            row.push_back(choice(labelOf(architectures, b->t3Arch), architectures, &Browser::t3Arch, 132));
+            filters.push_back(HGap(6));
+            filters.push_back(choice(labelOf(architectures, b->t3Arch), architectures, &Browser::t3Arch, 132));
+            filtersWidth += 6.0f + 132.0f;
         }
 
+        // Keep at least 160 px for the search box; wrap filters onto a second row on narrow windows.
+        const float inner = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f;
+        b->t3ControlsTwoRows = 170.0f + 8.0f + 160.0f + 8.0f + 72.0f + 8.0f + filtersWidth > inner;
+
+        if (b->t3ControlsTwoRows)
+        {
+            filters.push_back(Stretch());
+            return Col({FixedHeight(30, Row({FixedWidth(170, mode), HGap(8),
+                                             WidthRange(120.0f, el::full_extent, b->t3Element), HGap(8), go})),
+                        VGap(6), FixedHeight(30, Row(filters))});
+        }
+
+        std::vector<Ptr> row{FixedWidth(170, mode), HGap(8), WidthRange(160.0f, el::full_extent, b->t3Element),
+                             HGap(8), go, HGap(8)};
+        row.insert(row.end(), filters.begin(), filters.end());
         return Row(row);
     };
 
@@ -2130,10 +2282,60 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
                 b->tab = which;
 
-                // Tone 3000 opens on its popular tones for the slot's gear, as the web UI's does.
-                if (which == Tab::Tone3000 && b->t3Tones.empty() && !b->t3Loading && b->searchTone3000)
+                // Tone 3000 opens on the selected model's tone collection (via content hash if
+                // not yet attributed), else on its popular tones for the slot's gear.
+                if (which == Tab::Tone3000 && !b->t3Loading && !b->t3LookingUp)
                 {
-                    b->searchTone3000(1);
+                    bool startedLookup = false;
+
+                    if (!b->selectedId.empty() && !mSession.Tones().Tone3000NeedsKey())
+                    {
+                        if (const auto* chosen = mState.FindLibraryResource(b->resourceType, b->selectedId);
+                            chosen != nullptr && !t3::SourceToneOf(*chosen) && FolderToneLookup::CanLookUpEntry(*chosen))
+                        {
+                            const auto hash = MetaText(chosen->metadata, "contentHash");
+                            const auto arch = MetaText(chosen->metadata, "architectureVersion");
+
+                            if (!hash.empty() && mResourceBrowserLookedUpHashes.insert(hash).second)
+                            {
+                                startedLookup = true;
+                                b->t3LookingUp = true;
+                                const int seq = ++b->t3Sequence;
+                                mSession.FolderLookup().LookUpEntry(
+                                    b->resourceType, b->selectedId,
+                                    [weak = b->self, seq, arch](const EntryLookupResult& result) {
+                                        const auto st = weak.lock();
+
+                                        if (!st || st->t3Sequence != seq)
+                                        {
+                                            return;
+                                        }
+
+                                        st->t3LookingUp = false;
+
+                                        if (result.found && result.tone && st->openSource)
+                                        {
+                                            st->openSource(*result.tone, arch);
+                                            return;
+                                        }
+
+                                        if (st->tab == Tab::Tone3000 && st->t3Tones.empty() && st->searchTone3000)
+                                        {
+                                            st->searchTone3000(1, false);
+                                        }
+                                        else if (st->fillList)
+                                        {
+                                            st->fillList();
+                                        }
+                                    });
+                            }
+                        }
+                    }
+
+                    if (!startedLookup && b->t3Tones.empty() && b->searchTone3000)
+                    {
+                        b->searchTone3000(1, false);
+                    }
                 }
 
                 mSession.View().post([weak = b->self] {
@@ -2183,7 +2385,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                        : b->tab == Tab::Folder ? folderControls()
                                                : tone3000Controls();
         const float library = (b->controlsTwoRows ? 34.0f + 6.0f + 30.0f : 34.0f) + (b->tagBar ? 6.0f + 28.0f : 0.0f);
-        const float height = b->tab == Tab::Folder ? 68.0f : b->tab == Tab::Library ? library : 30.0f;
+        const float t3Height = b->t3ControlsTwoRows && !b->t3Favourites ? 66.0f : 30.0f;
+        const float height = b->tab == Tab::Folder ? 68.0f : b->tab == Tab::Library ? library : t3Height;
         Fill(*b->controls, FixedHeight(height, content));
         mSession.View().layout();
         mSession.View().refresh();
@@ -2201,23 +2404,55 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         mSession.View().layout();
         mSession.View().refresh();
     };
-    b->fillFooter = [this, b, search, entryFor, saveFolderFile] {
+    b->fillFooter = [this, b, search, canListFavourites, entryFor, saveFolderFile] {
         std::vector<Ptr> row;
 
-        // Tone 3000's pages go under its list (.resource-browser-pagination), the hint staying.
-        if (b->tab == Tab::Tone3000 && !b->t3Tones.empty())
+        // Tone 3000's age, Refresh and pages go under its list (.resource-browser-pagination),
+        // keeping Refresh reachable even on an empty favourites list.
+        const bool blockedT3 = (b->t3Favourites && !canListFavourites()) || mSession.Tones().Tone3000NeedsKey();
+        if (b->tab == Tab::Tone3000 && !blockedT3)
         {
-            auto prev = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-            prev->Size(60, 30).Label("Prev", 11.0f).Disabled(b->t3Page <= 1);
-            prev->onClick = [b, search] { search(b->t3Page - 1); };
-            auto next = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-            next->Size(60, 30).Label("Next", 11.0f).Disabled(b->t3Page >= b->t3Pages);
-            next->onClick = [b, search] { search(b->t3Page + 1); };
-            auto page = std::make_shared<Text>(
-                mTheme, "Page " + std::to_string(b->t3Page) + " of " + std::to_string(b->t3Pages), 11.0f);
-            page->Colour(mTheme.TextSecondary()).Fixed(true);
-            Fill(*b->pager,
-                 FixedHeight(40, Pad(0, 8, 0, 0, Row({Stretch(), prev, HGap(6), page, HGap(6), next, Stretch()}))));
+            std::vector<Ptr> pagerRow;
+
+            if (b->t3FetchedAt)
+            {
+                auto age = std::make_shared<Text>(
+                    mTheme, "Updated " + DescribeTone3000ResultsAge(*b->t3FetchedAt, std::chrono::system_clock::now()),
+                    11.0f);
+                age->Colour(mTheme.TextMuted()).Fixed(true);
+                pagerRow.push_back(Middle(age));
+                pagerRow.push_back(HGap(8));
+            }
+
+            auto refresh = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+            refresh->Size(68, 28).Label("Refresh", 11.0f).Disabled(b->t3Loading);
+            refresh->Tooltip("Fetch these results from Tone3000 again");
+            refresh->onClick = [b, search] { search(b->t3Page, true); };
+            pagerRow.push_back(refresh);
+            pagerRow.push_back(Stretch());
+
+            if (!b->t3Tones.empty())
+            {
+                auto prev = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+                prev->Size(60, 28).Label("Prev", 11.0f).Disabled(b->t3Loading || b->t3Page <= 1);
+                prev->onClick = [b, search] { search(b->t3Page - 1, false); };
+                auto next = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+                next->Size(60, 28).Label("Next", 11.0f).Disabled(b->t3Loading || b->t3Page >= b->t3Pages);
+                next->onClick = [b, search] { search(b->t3Page + 1, false); };
+                const std::string pageLabel = b->t3Pages > 1
+                                                  ? "Page " + std::to_string(b->t3Page) + " of " +
+                                                        std::to_string(b->t3Pages)
+                                                  : "Page " + std::to_string(b->t3Page);
+                auto page = std::make_shared<Text>(mTheme, pageLabel, 11.0f);
+                page->Colour(mTheme.TextSecondary()).Fixed(true);
+                pagerRow.push_back(prev);
+                pagerRow.push_back(HGap(6));
+                pagerRow.push_back(Middle(page));
+                pagerRow.push_back(HGap(6));
+                pagerRow.push_back(next);
+            }
+
+            Fill(*b->pager, FixedHeight(38, Pad(0, 8, 0, 0, Row(pagerRow))));
         }
         else
         {
@@ -2539,10 +2774,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         mSession.View().refresh();
     }));
-    // A tone's picture arriving (a Tone3000 result's, or a library row's thumbnail), or an import
-    // moving on.
+    // A tone's picture arriving (a Tone3000 result's, or a library row's thumbnail), an import
+    // moving on, or Tone3000 sign-in finishing while the Favourites view is open.
     b->toneListener = mSession.Tones().AddListener(
         [this, b, lastSignedIn = std::make_shared<bool>(mSession.Tones().Tone3000SignedIn()),
+         lastPending = std::make_shared<bool>(mSession.Tones().Tone3000SignInPending()),
          lastFavVersion = std::make_shared<int>(mSession.Tones().Tone3000FavoritesVersion())] {
             if (b->thumbnails)
             {
@@ -2550,20 +2786,34 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             }
 
             const bool signedIn = mSession.Tones().Tone3000SignedIn();
+            const bool pending = mSession.Tones().Tone3000SignInPending();
             const int favVersion = mSession.Tones().Tone3000FavoritesVersion();
             const bool signInChanged = signedIn != *lastSignedIn;
+            const bool pendingChanged = pending != *lastPending;
             const bool favChanged = favVersion != *lastFavVersion;
             *lastSignedIn = signedIn;
+            *lastPending = pending;
             *lastFavVersion = favVersion;
 
             if (b->open && b->tab == Tab::Tone3000)
             {
+                if (b->t3Favourites && signInChanged && b->searchTone3000)
+                {
+                    if (b->fillControls)
+                    {
+                        b->fillControls();
+                    }
+
+                    b->searchTone3000(1, true);
+                    return;
+                }
+
                 if (signInChanged && signedIn)
                 {
                     mSession.Tones().EnsureTone3000FavoritesLoaded();
                 }
 
-                if ((signInChanged || favChanged) && b->fillList)
+                if ((signInChanged || favChanged || (b->t3Favourites && pendingChanged)) && b->fillList)
                 {
                     b->fillList();
                     return;
@@ -2596,10 +2846,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     b->showSelected = [showSelected, weak = std::weak_ptr<Browser>(state)] { showSelected(weak); };
 
     // A tone on the Tone 3000 tab with its models, as a click on it asks (models fetched before
-    // are used again); a pack that cannot be listed leaves the Library showing the model (the
-    // web UI's openSourceTone and fallBackToLibrary).
-    b->openSource = [this, showSelected, libraryFilter, memory,
-                     weak = std::weak_ptr<Browser>(state)](const t3::Tone& tone, const std::string& arch) {
+    // are used again); a pack that cannot be listed tries content-hash recovery before leaving the
+    // Library showing the model (the web UI's openSourceTone and fallBackToLibrary).
+    auto openSourceImpl = std::make_shared<std::function<void(const t3::Tone&, const std::string&, bool)>>();
+    *openSourceImpl = [this, showSelected, libraryFilter, memory, openSourceImpl,
+                       weak = std::weak_ptr<Browser>(state)](const t3::Tone& tone, const std::string& arch,
+                                                             bool allowHashFallback) {
         const auto st = weak.lock();
 
         if (!st || !st->fillTabs)
@@ -2645,6 +2897,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         st->t3ModelsError.clear();
         st->t3Page = st->t3Pages = 1;
         st->t3Loading = false;
+        st->t3LookingUp = false;
         st->t3Error.clear();
         ++st->t3Sequence; // a search still on its way must not replace it
         st->t3Tones = {tone};
@@ -2686,10 +2939,91 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return;
         }
 
+        const auto finishModels = [this, fallBack, memory, openSourceImpl, weak, id = tone.id, arch,
+                                   allowHashFallback](const std::vector<t3::Model>& models, const std::string& error,
+                                                      const std::string& resolvedArch) {
+            const auto st = weak.lock();
+
+            if (!st)
+            {
+                return;
+            }
+
+            st->t3Models = models;
+            st->t3ModelsLoading = false;
+
+            if (!error.empty() || models.empty())
+            {
+                // If the saved toneId failed or is empty, try recovering via content hash first.
+                if (allowHashFallback && !st->selectedId.empty())
+                {
+                    if (const auto* chosen = mState.FindLibraryResource(st->resourceType, st->selectedId);
+                        chosen != nullptr && FolderToneLookup::CanLookUpEntry(*chosen))
+                    {
+                        const int seq = st->t3Sequence;
+                        st->t3LookingUp = true;
+
+                        if (st->fillList)
+                        {
+                            st->fillList();
+                        }
+
+                        const auto reason = !error.empty() ? "Its models could not be loaded (" + error + ")."
+                                                           : std::string("It has no models to show.");
+                        mSession.FolderLookup().LookUpEntry(
+                            st->resourceType, st->selectedId,
+                            [weak, seq, id, arch, openSourceImpl, fallBack, reason](const EntryLookupResult& result) {
+                                const auto st = weak.lock();
+
+                                if (!st || st->t3Sequence != seq)
+                                {
+                                    return;
+                                }
+
+                                st->t3LookingUp = false;
+
+                                if (result.found && result.tone && result.tone->id != id && *openSourceImpl)
+                                {
+                                    (*openSourceImpl)(*result.tone, arch, false);
+                                    return;
+                                }
+
+                                st->t3Open.clear();
+                                fallBack(reason);
+                            });
+                        return;
+                    }
+                }
+
+                st->t3Open.clear();
+                fallBack(!error.empty() ? "Its models could not be loaded (" + error + ")."
+                                        : std::string("It has no models to show."));
+                return;
+            }
+
+            if (st->t3Arch != resolvedArch)
+            {
+                st->t3Arch = resolvedArch;
+
+                if (st->fillControls)
+                {
+                    st->fillControls();
+                }
+            }
+
+            memory->RememberModels(id, resolvedArch, models);
+
+            if (st->fillList)
+            {
+                st->fillList();
+                st->fillFooter();
+            }
+        };
+
         const auto listed = ListedArch(st->resourceType, st->t3Arch);
         mSession.Tones().Tone3000Models(
             tone.id, listed,
-            [fallBack, memory, weak, id = tone.id, listed,
+            [this, finishModels, weak, id = tone.id, listed,
              generation = st->t3ModelsGeneration](const std::vector<t3::Model>& models, const std::string& error) {
                 const auto st = weak.lock();
 
@@ -2698,25 +3032,38 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     return;
                 }
 
-                st->t3Models = models;
-                st->t3ModelsLoading = false;
-
-                if (!error.empty() || models.empty())
+                // If filtering to one architecture showed at most the imported model itself, check
+                // without an architecture filter so the rest of the collection can be shown.
+                if (error.empty() && !listed.empty() && models.size() == 1)
                 {
-                    st->t3Open.clear();
-                    fallBack(!error.empty() ? "Its models could not be loaded (" + error + ")."
-                                            : std::string("It has no models to show."));
+                    mSession.Tones().Tone3000Models(
+                        id, "",
+                        [finishModels, weak, id, listed, generation,
+                         models](const std::vector<t3::Model>& allModels, const std::string& allError) {
+                            const auto st = weak.lock();
+
+                            if (!st || st->t3Open != id || st->t3ModelsGeneration != generation)
+                            {
+                                return;
+                            }
+
+                            if (allError.empty() && allModels.size() > models.size())
+                            {
+                                finishModels(allModels, {}, {});
+                            }
+                            else
+                            {
+                                finishModels(models, {}, listed);
+                            }
+                        });
                     return;
                 }
 
-                memory->RememberModels(id, listed, models);
-
-                if (st->fillList)
-                {
-                    st->fillList();
-                    st->fillFooter();
-                }
+                finishModels(models, error, listed);
             });
+    };
+    b->openSource = [openSourceImpl](const t3::Tone& tone, const std::string& arch) {
+        (*openSourceImpl)(tone, arch, true);
     };
 
     if (sourceTone)
@@ -2726,7 +3073,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     else if (b->tab == Tab::Tone3000 && b->t3Tones.empty())
     {
         // Back on Tone 3000 with nothing kept (the last search was still on its way).
-        b->searchTone3000(b->t3Page);
+        b->searchTone3000(b->t3Page, false);
     }
 
     auto cancel = [this, b] {
@@ -2774,7 +3121,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 .onClose = cancel,
                 .stretch = true});
     showSelected(state);
-    mOnOverlayClosed = [this, state, memory] {
+    mOnOverlayClosed = [this, state, memory, openSourceImpl] {
         state->open = false;
         // Kept for the slot's next open; a list still on its way is asked for again then.
         memory->tab = static_cast<int>(state->tab);
@@ -2793,6 +3140,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         memory->t3Page = state->t3Page;
         memory->t3Pages = state->t3Pages;
         memory->t3Tones = state->t3Loading ? std::vector<t3::Tone>() : state->t3Tones;
+        memory->t3FetchedAt = state->t3Loading ? std::nullopt : state->t3FetchedAt;
         memory->t3Open = state->t3ModelsLoading ? std::string() : state->t3Open;
         memory->t3Models = state->t3ModelsLoading ? std::vector<t3::Model>() : state->t3Models;
 
@@ -2817,6 +3165,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         state->fillTabs = state->fillControls = state->fillList = state->fillFooter = nullptr;
         state->searchTone3000 = nullptr;
         state->openSource = nullptr;
+        *openSourceImpl = nullptr;
     };
     (void)commands;
 }

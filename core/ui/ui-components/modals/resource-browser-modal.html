@@ -9,13 +9,18 @@
           <div class="resource-browser-tabs">
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">Resource Library</button>
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline" data-tab="folder" type="button">Folder</button>
-            <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button" aria-label="TONE3000"><img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="tone3000-tab-logo" /></button>
+            <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button">Tone 3000</button>
+            <a class="resource-browser-tone3000-brand" id="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000" hidden>
+              <span class="resource-browser-tone3000-brand-label">Powered by</span>
+              <img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="resource-browser-tone3000-brand-logo" />
+            </a>
           </div>
           
           <!-- Library Tab Panel -->
           <div class="resource-browser-tab-panel active" data-tab-panel="library">
             <div class="resource-browser-filters">
               <input type="text" id="resource-browser-library-search" placeholder="Search models…" />
+              <button class="btn btn-primary" id="resource-browser-library-search-btn" type="button">Search</button>
               <select id="resource-browser-library-category">
                 <option value="all">All Categories</option>
               </select>
@@ -32,7 +37,7 @@
                 <button class="resource-browser-segment" id="resource-browser-library-favorites-only" type="button" aria-pressed="false">Favourites</button>
               </div>
               <button class="resource-browser-toolbar-icon-btn resource-browser-group-toggle is-active" id="resource-browser-library-group" type="button" aria-pressed="true" title="Group models from the same pack" aria-label="Group models from the same pack">
-                <span class="resource-browser-icon" style="--icon-url: url('/images/icons/package.svg')" aria-hidden="true"></span>
+                <span class="resource-browser-icon" style="--icon-url: url('/images/icons/group-models.svg')" aria-hidden="true"></span>
               </button>
               <div class="resource-browser-library-nav" aria-label="Browse selected resource">
                 <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-prev" type="button" title="Previous resource" aria-label="Previous resource" disabled>
@@ -75,49 +80,51 @@
           
           <!-- Tone3000 Tab Panel -->
           <div class="resource-browser-tab-panel" data-tab-panel="tone3000">
-            <div class="resource-browser-tone3000-header">
+            <div class="resource-browser-filters resource-browser-tone3000-toolbar">
               <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="Tone3000 view">
-                <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Search</button>
+                <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Browse</button>
                 <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
               </div>
-              <a class="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000">
-                <span class="resource-browser-tone3000-brand-label">Powered by</span>
-                <img src="/images/icons/tone3000-logo.svg" alt="TONE3000" class="resource-browser-tone3000-brand-logo" />
-              </a>
-            </div>
-            <div class="resource-browser-filters" id="resource-browser-tone3000-search-controls">
-              <input type="text" id="resource-browser-tone3000-search" placeholder="Search amps and pedals…" />
-              <button class="btn btn-secondary" id="resource-browser-tone3000-search-btn" type="button">Search</button>
-              <select id="resource-browser-tone3000-category">
-                <option value="amp" selected>Amps</option>
-                <option value="pedal">Pedals (FX)</option>
-                <option value="preamp">Preamps</option>
-                <option value="full-rig">Full Rigs</option>
-              </select>
-              <select id="resource-browser-tone3000-sort">
-                <option value="popular" selected>Popular</option>
-                <option value="recent">Recent</option>
-                <option value="trending">Trending</option>
-              </select>
-              <select id="resource-browser-tone3000-architecture">
-                <option value="2" selected>A2</option>
-                <option value="1">A1</option>
-                <option value="custom">Custom</option>
-                <option value="all">Any Architecture</option>
-              </select>
+              <div class="resource-browser-tone3000-search-controls" id="resource-browser-tone3000-search-controls">
+                <input type="text" id="resource-browser-tone3000-search" placeholder="Search amps and pedals…" />
+                <button class="btn btn-primary" id="resource-browser-tone3000-search-btn" type="button">Search</button>
+                <select id="resource-browser-tone3000-category">
+                  <option value="amp" selected>Amps</option>
+                  <option value="pedal">Pedals (FX)</option>
+                  <option value="preamp">Preamps</option>
+                  <option value="full-rig">Full Rigs</option>
+                </select>
+                <select id="resource-browser-tone3000-sort">
+                  <option value="popular" selected>Popular</option>
+                  <option value="recent">Recent</option>
+                  <option value="trending">Trending</option>
+                </select>
+                <select id="resource-browser-tone3000-architecture">
+                  <option value="2" selected>A2</option>
+                  <option value="1">A1</option>
+                  <option value="custom">Custom</option>
+                  <option value="all">Any Architecture</option>
+                </select>
+              </div>
             </div>
             <div id="resource-browser-tone3000-status" class="resource-browser-status"></div>
             <div id="resource-browser-tone3000-list" class="results results--compact resource-browser-list resource-browser-tone3000-list"></div>
             <div id="resource-browser-tone3000-pagination" class="resource-browser-pagination">
-             <button class="resource-browser-page-btn" id="resource-browser-tone3000-prev" type="button">
-               <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-               Prev
-             </button>
-             <span id="resource-browser-tone3000-page-label">Page 1</span>
-             <button class="resource-browser-page-btn" id="resource-browser-tone3000-next" type="button">
-               Next
-               <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-             </button>
+              <div class="resource-browser-pagination-meta">
+                <span id="resource-browser-tone3000-results-age" class="resource-browser-results-age" aria-live="polite"></span>
+                <button class="resource-browser-page-btn" id="resource-browser-tone3000-refresh" type="button" title="Fetch these results from Tone3000 again">Refresh</button>
+              </div>
+              <div class="resource-browser-pagination-nav" id="resource-browser-tone3000-pagination-nav">
+                <button class="resource-browser-page-btn" id="resource-browser-tone3000-prev" type="button">
+                  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                  Prev
+                </button>
+                <span id="resource-browser-tone3000-page-label">Page 1</span>
+                <button class="resource-browser-page-btn" id="resource-browser-tone3000-next" type="button">
+                  Next
+                  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+              </div>
             </div>
           </div>
 

@@ -300,6 +300,8 @@ class UiCommands
     void SaveEffectLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId,
                           const nlohmann::json& layout);
     void DeleteEffectLayout(const std::string& effectType, const std::string& blendId, const std::string& layoutId);
+    void DeleteBlendDefinition(const std::string& blendId);
+    void DeleteCompositeDefinition(const std::string& compositeId);
     /// The host's file dialog for a picture for layout `layoutId`; the pick arrives as
     /// LayoutState::lastImagePick, its image in LayoutState::images.
     void BrowseLayoutImage(const std::string& layoutId, const std::string& purpose, int layerIndex = 0,

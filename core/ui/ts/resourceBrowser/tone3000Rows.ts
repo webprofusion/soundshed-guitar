@@ -38,6 +38,17 @@ export interface ToneModelRowState {
   canPreview: boolean;
 }
 
+export function formatTone3000Architecture(version: string | null | undefined): string {
+  const trimmed = version?.trim() ?? "";
+  if (!trimmed) {
+    return "";
+  }
+  if (trimmed.toLowerCase() === "custom") {
+    return "Custom";
+  }
+  return trimmed.startsWith("A") || trimmed.startsWith("a") ? trimmed.toUpperCase() : `A${trimmed}`;
+}
+
 export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, state: ToneModelRowState): string {
   const { isPreviewing, isLoadingPreview, isImported, canPreview } = state;
   // A loading preview button stays enabled (aria-disabled only): a disabled one
@@ -56,11 +67,15 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
   const toneId = escapeHtml(String(tone.id));
   const modelId = escapeHtml(String(model.id));
   const modelUrl = escapeHtml(model.model_url);
+  const archLabel = formatTone3000Architecture(model.architecture_version);
+  const archBadge = archLabel ? `<span class="resource-browser-model-arch">${escapeHtml(archLabel)}</span>` : "";
+  const importedBadge = isImported ? `<span class="resource-browser-model-imported" title="Already in your library">In library</span>` : "";
 
   return `
     <div class="${rowClass}${isImported ? " is-imported" : ""}" data-model-id="${modelId}">
       <span class="resource-browser-model-name">${escapeHtml(model.name)}</span>
-      ${isImported ? `<span class="resource-browser-model-imported" title="Already in your library">In library</span>` : ""}
+      ${archBadge}
+      ${importedBadge}
       <div class="resource-browser-model-actions">
         <button class="resource-browser-model-preview" type="button" ${DOUBLE_CLICK_SELECTS_ATTR}
                 data-tone-id="${toneId}" data-model-id="${modelId}" data-model-url="${modelUrl}"

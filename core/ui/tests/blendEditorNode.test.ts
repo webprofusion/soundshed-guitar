@@ -9,6 +9,8 @@ vi.mock("../ts/logging.js", () => ({ appendLog: vi.fn() }));
 document.body.innerHTML = `<div id="blend-editor-modal" style="display: none;"></div>`;
 
 const { EffectGuids } = await import("../ts/effectGuids.js");
+const { postMessage } = await import("../ts/bridge.js");
+const { showNotification } = await import("../ts/notifications.js");
 const { uiState } = await import("../ts/state.js");
 const { BlendEditorModal } = await import("../ts/blendEditor.js");
 
@@ -37,5 +39,45 @@ describe("blend editor Test knobs", () => {
 
     const node = (editor as unknown as { getActiveNode(): GraphNode | null }).getActiveNode();
     expect(node).toBe(draft.graph.nodes[0]);
+  });
+});
+
+describe("blend editor duplicate name guard", () => {
+  it("prevents saving a new blend when another blend with the same name exists (case-insensitive)", () => {
+    vi.mocked(postMessage).mockClear();
+    vi.mocked(showNotification).mockClear();
+    const existing = { id: "existing-1", name: "JCM800 Blend", category: "amp" as const, models: ["m1"] };
+    const editor = new BlendEditorModal({
+      getBlendLibrary: () => [existing],
+      getResourceLibrary: () => ({ nam: [{ id: "m1", name: "M1", filePath: "" }], ir: [] }),
+    });
+    const onSaved = vi.fn();
+    editor.openWithDefinition({ id: "new-1", name: "  jcm800 blend  ", category: "amp", models: ["m1"] }, onSaved);
+
+    (editor as unknown as { save(): void }).save();
+
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(showNotification).toHaveBeenCalledWith(
+      "Blend name already exists",
+      expect.stringContaining("jcm800 blend"),
+    );
+  });
+
+  it("allows saving an existing blend under its own name", () => {
+    vi.mocked(postMessage).mockClear();
+    vi.mocked(showNotification).mockClear();
+    const existing = { id: "existing-1", name: "JCM800 Blend", category: "amp" as const, models: ["m1"] };
+    const editor = new BlendEditorModal({
+      getBlendLibrary: () => [existing],
+      getResourceLibrary: () => ({ nam: [{ id: "m1", name: "M1", filePath: "" }], ir: [] }),
+    });
+    const onSaved = vi.fn();
+    editor.openWithDefinition(existing, onSaved);
+
+    (editor as unknown as { save(): void }).save();
+
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "saveBlendDefinition" }));
+    expect(onSaved).toHaveBeenCalledOnce();
   });
 });

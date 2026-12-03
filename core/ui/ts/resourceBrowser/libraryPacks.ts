@@ -10,6 +10,7 @@
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
 import type { LibraryResource } from "../types.js";
+import { escapeHtml } from "../utils.js";
 import { groupCountLabel, renderGroupHeader, sharedCreator } from "./groupHeader.js";
 import { getResourceCreator } from "./helpers.js";
 import { isThumbnailCandidate, libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
@@ -109,6 +110,8 @@ export function isPackGroupingEnabled(): boolean {
 export class LibraryPackGrouping {
   /** A group the user opened (true) or closed (false); otherwise the default rule applies. */
   private readonly toggled = new Map<string, boolean>();
+  /** Which tab ("models" or "details") is active inside an open pack group. */
+  private readonly sectionByPack = new Map<string, "models" | "details">();
   private bound = false;
 
   constructor(private readonly redraw: () => void) {}
@@ -123,18 +126,41 @@ export class LibraryPackGrouping {
       this.redraw();
     });
     list.addEventListener("click", (event) => {
-      const header = (event.target as HTMLElement | null)?.closest<HTMLElement>(".resource-browser-pack-header");
+      const target = event.target as HTMLElement | null;
+      const tabBtn = target?.closest<HTMLButtonElement>(".resource-browser-pack-section-tab");
+      if (tabBtn) {
+        const key = tabBtn.dataset.packKey;
+        const section = tabBtn.dataset.packSection;
+        if (key && (section === "models" || section === "details")) {
+          this.sectionByPack.set(key, section);
+          this.redraw();
+        }
+        return;
+      }
+      const header = target?.closest<HTMLElement>(".resource-browser-pack-header");
       const key = header?.dataset.packKey;
       if (header && key) {
-        this.toggled.set(key, header.getAttribute("aria-expanded") !== "true");
+        const nextOpen = header.getAttribute("aria-expanded") !== "true";
+        this.toggled.set(key, nextOpen);
+        if (!nextOpen) {
+          this.sectionByPack.delete(key);
+        }
         this.redraw();
       }
     });
   }
 
-  /** Expands `key` (e.g. after matching a model into a pack). */
+  /** Expands `key` and switches it to its Models section (e.g. after matching a model into a pack). */
   revealPack(key: string): void {
     this.toggled.set(key, true);
+    this.sectionByPack.set(key, "models");
+  }
+
+  private renderSectionTabs(packKey: string, active: "models" | "details"): string {
+    const keyAttr = escapeHtml(packKey);
+    const modelsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "models" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "models" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="models">Models</button>`;
+    const detailsTab = `<button class="resource-browser-tone-section-tab resource-browser-pack-section-tab${active === "details" ? " is-active" : ""}" type="button" role="tab" aria-selected="${active === "details" ? "true" : "false"}" data-pack-key="${keyAttr}" data-pack-section="details">Details</button>`;
+    return `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="Pack sections">${modelsTab}${detailsTab}</div>`;
   }
 
   private syncButton(enabled: boolean): void {
@@ -159,6 +185,7 @@ export class LibraryPackGrouping {
     resources: LibraryResource[],
     options: { selectedId: string; openAll: boolean; isFavorite: (resourceId: string) => boolean; resourceType?: string },
     renderRow: (resource: LibraryResource, titleInPack?: string) => string,
+    renderDetails?: (pack: LibraryPack, items: LibraryResource[]) => string,
   ): string {
     this.bind(list);
     const enabled = isPackGroupingEnabled();
@@ -175,9 +202,7 @@ export class LibraryPackGrouping {
         }
         const holdsSelected = entry.items.some((item) => item.id === options.selectedId);
         const open = this.toggled.get(pack.key) ?? (holdsSelected || options.openAll);
-        const rows = open
-          ? entry.items.map((item) => renderRow(item, nameWithinPack(item.name?.trim() || item.id, pack))).join("")
-          : "";
+        const activeSection = renderDetails ? (this.sectionByPack.get(pack.key) ?? "models") : "models";
         // A Tone3000 tone's group shows the tone's picture, as its models do (libraryThumbnails.ts).
         const pictured = options.resourceType ? entry.items.find((item) => isThumbnailCandidate(item)) : undefined;
         const thumbAttr = pictured ? libraryThumbnailAttr(options.resourceType!, pictured) : "";
@@ -197,10 +222,19 @@ export class LibraryPackGrouping {
           thumbAttr,
           thumbSlot: libraryThumbnailSlot(options.resourceType ?? "", pictured),
         });
+        let body = "";
+        if (open) {
+          const panelContent = activeSection === "details" && renderDetails
+            ? renderDetails(pack, entry.items)
+            : `<div class="resource-browser-pack-items">${entry.items.map((item) => renderRow(item, nameWithinPack(item.name?.trim() || item.id, pack))).join("")}</div>`;
+          body = renderDetails
+            ? `<div class="resource-browser-tone-sections">${this.renderSectionTabs(pack.key, activeSection)}<div class="resource-browser-tone-section-panel" role="tabpanel">${panelContent}</div></div>`
+            : panelContent;
+        }
         return `
           <div class="resource-browser-pack${open ? " is-open" : ""}${holdsSelected ? " holds-selected" : ""}">
             ${header}
-            ${open ? `<div class="resource-browser-pack-items">${rows}</div>` : ""}
+            ${body}
           </div>`;
       })
       .join("");

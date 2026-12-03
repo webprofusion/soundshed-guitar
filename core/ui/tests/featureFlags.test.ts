@@ -76,3 +76,42 @@ describe("Pickup Match feature flag", () => {
     expect(isFeatureEnabled(Features.PickupMatch)).toBe(true);
   });
 });
+
+describe("Blend Tools feature flag", () => {
+  beforeEach(() => {
+    uiState.appSettings = {} as typeof uiState.appSettings;
+  });
+
+  it("is on by default and listed under Core Features", () => {
+    expect(isFeatureEnabled(Features.BlendTools)).toBe(true);
+    expect(FEATURE_GROUPS.find((group) => group.id === "core")?.featureIds).toContain(Features.BlendTools);
+    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).not.toContain(Features.BlendTools);
+  });
+
+  it("no longer follows the legacy advanced-options switch", () => {
+    uiState.appSettings = { "ui.advancedOptionsEnabled": false } as unknown as typeof uiState.appSettings;
+    expect(isFeatureEnabled(Features.BlendTools)).toBe(true);
+  });
+
+  it("stays off for a user who switched it off explicitly", () => {
+    uiState.appSettings = { "features.blendTools.enabled": false } as unknown as typeof uiState.appSettings;
+    expect(isFeatureEnabled(Features.BlendTools)).toBe(false);
+  });
+});
+
+describe("Looper feature flag", () => {
+  beforeEach(() => {
+    uiState.appSettings = {} as typeof uiState.appSettings;
+  });
+
+  it("is on by default and listed under Core Features", () => {
+    expect(isFeatureEnabled(Features.Looper)).toBe(true);
+    expect(FEATURE_GROUPS.find((group) => group.id === "core")?.featureIds).toContain(Features.Looper);
+    expect(FEATURE_GROUPS.find((group) => group.id === "power")?.featureIds).not.toContain(Features.Looper);
+  });
+
+  it("stays off for a user who switched it off explicitly", () => {
+    uiState.appSettings = { "features.looper.enabled": false } as unknown as typeof uiState.appSettings;
+    expect(isFeatureEnabled(Features.Looper)).toBe(false);
+  });
+});

@@ -520,9 +520,20 @@ export class BlendEditorModal {
     if (!this.state || !this.modal) {
       return;
     }
-    if (!this.state.name.trim()) {
+    const trimmedName = this.state.name.trim();
+    if (!trimmedName) {
       this.nameInput?.focus();
       showNotification("Name the blend", "A blend needs a name to be saved.");
+      return;
+    }
+    const normalizedName = trimmedName.toLowerCase();
+    const duplicate = this.deps.getBlendLibrary().find(
+      (entry) => entry.id !== this.state!.id && (entry.name ?? "").trim().toLowerCase() === normalizedName,
+    );
+    if (duplicate) {
+      this.nameInput?.focus();
+      this.nameInput?.select();
+      showNotification("Blend name already exists", `A blend named "${trimmedName}" already exists. Choose a different name.`);
       return;
     }
     if (!this.state.rows.length) {

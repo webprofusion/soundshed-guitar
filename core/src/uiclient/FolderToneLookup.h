@@ -91,6 +91,7 @@ struct EntryLookupResult
     std::string creator;    // the tone's creator's username, or empty
     std::size_t others = 0; // other Tone3000 models with the same content (reposts of the file)
     std::string error;      // set when a request failed
+    std::optional<tone3000::Tone> tone;
 };
 
 /// The notification for it, as the web UI's lookUpOnTone3000 words it: "Found on Tone3000",

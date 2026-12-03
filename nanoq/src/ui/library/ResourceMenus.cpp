@@ -261,7 +261,7 @@ std::string TrimmedText(std::string text)
 }
 } // namespace
 
-void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner)
+void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel)
 {
     const auto text = [&metadata](const char* key) {
         const auto it = metadata.is_object() ? metadata.find(key) : metadata.end();
@@ -289,10 +289,13 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         auto modelName = text("modelName");
         modelName = modelName.empty() ? text("entryName") : modelName;
 
-        if (const auto modelId = text("modelId"); !modelName.empty() || !modelId.empty())
+        if (!packLevel)
         {
-            facts = "Model: " + (modelName.empty() ? std::string("unnamed") : modelName) +
-                    (modelId.empty() ? "" : " #" + modelId) + "   ";
+            if (const auto modelId = text("modelId"); !modelName.empty() || !modelId.empty())
+            {
+                facts = "Model: " + (modelName.empty() ? std::string("unnamed") : modelName) +
+                        (modelId.empty() ? "" : " #" + modelId) + "   ";
+            }
         }
 
         facts += "Tone: #" + toneId;
@@ -322,6 +325,145 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
         column.push_back(Pad(60, 2, 0, 0, factsText));
         column.push_back(Pad(56, 2, 0, 6, Row({page, Stretch()})));
     }
+}
+
+Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::vector<std::string>& memberIds,
+                                   float width, std::function<void()> onOpenTone)
+{
+    std::vector<const LibraryResource*> items;
+    const LibraryResource* representative = nullptr;
+
+    for (const auto& id : memberIds)
+    {
+        if (const auto* r = mState.FindLibraryResource(resourceType, id))
+        {
+            items.push_back(r);
+
+            if (representative == nullptr && !resource_browser::MetaText(r->metadata, "toneId").empty())
+            {
+                representative = r;
+            }
+        }
+    }
+
+    if (items.empty())
+    {
+        return std::make_shared<el::element>();
+    }
+
+    if (representative == nullptr)
+    {
+        representative = items.front();
+    }
+
+    const float inner = std::max(200.0f, width - 36.0f);
+    std::vector<Ptr> column;
+    AppendToneCard(column, representative->metadata, inner, true);
+
+    if (onOpenTone)
+    {
+        if (const auto tone = guitarfx::uiclient::tone3000::SourceToneOf(*representative))
+        {
+            auto open = std::make_shared<Button>(mTheme, "Open \"" + tone->title + "\" in Tone3000", onOpenTone);
+            open->TextSize(11.0f);
+            column.push_back(Pad(0, 0, 0, 8, Row({open, Stretch()})));
+        }
+    }
+
+    std::string description;
+    std::string creator;
+    std::vector<std::string> tags;
+
+    for (const auto* r : items)
+    {
+        if (description.empty() && r->description.find_first_not_of(" \t\r\n") != std::string::npos)
+        {
+            description = r->description;
+        }
+
+        if (creator.empty())
+        {
+            creator = resource_browser::CreatorOf(r->metadata);
+        }
+
+        for (const auto& t : ResourceTags(*r))
+        {
+            if (std::find(tags.begin(), tags.end(), t) == tags.end())
+            {
+                tags.push_back(t);
+            }
+        }
+    }
+
+    const auto badge = [this](const std::string& label, const std::string& value) -> Ptr {
+        auto name = std::make_shared<Text>(mTheme, label, 10.5f);
+        name->Colour(mTheme.TextMuted()).Fixed(true);
+        auto text = std::make_shared<Text>(mTheme, value, 11.0f, Weight::SemiBold);
+        text->Colour(mTheme.Ink()).Fixed(true);
+        return Over(PadXY(8, 0, Middle(Row({name, HGap(5), text}))),
+                    el::share(Surface(mTheme.Input(), mTheme.Border(), 4.0f)));
+    };
+
+    std::string gear = resource_browser::MetaText(representative->metadata, "gear");
+    if (gear.empty())
+    {
+        gear = resource_browser::MetaText(representative->metadata, "tone3000Category");
+    }
+    if (gear.empty())
+    {
+        gear = representative->category;
+    }
+
+    const std::string platform = resource_browser::MetaText(representative->metadata, "platform");
+    const std::string noun = resourceType == "ir" ? "IRs" : "models";
+    std::vector<std::pair<std::string, std::string>> info;
+    if (!gear.empty())
+    {
+        info.emplace_back("Gear", gear);
+    }
+    if (!platform.empty())
+    {
+        info.emplace_back("Platform", platform);
+    }
+    info.emplace_back("In Library", std::to_string(items.size()) + " " + noun);
+    if (!creator.empty())
+    {
+        info.emplace_back("Author", creator);
+    }
+
+    std::vector<Ptr> badges;
+    for (const auto& [label, value] : info)
+    {
+        badges.push_back(badge(label, value));
+        badges.push_back(HGap(6));
+    }
+    badges.push_back(Stretch());
+    column.push_back(FixedHeight(24, HScroll(Row(badges))));
+    column.push_back(VGap(8));
+
+    auto paragraph = std::make_shared<Paragraph>(
+        mTheme, description.empty() ? std::string("No description provided.") : description, inner, 11.5f);
+    paragraph->Colour(mTheme.TextSecondary());
+    column.push_back(paragraph);
+    column.push_back(VGap(8));
+
+    std::vector<Ptr> tagChips;
+    for (const auto& tag : tags)
+    {
+        tagChips.push_back(badge("", tag));
+        tagChips.push_back(HGap(4));
+    }
+    if (tagChips.empty())
+    {
+        auto none = std::make_shared<Text>(mTheme, "No tags", 11.0f);
+        none->Colour(mTheme.TextMuted()).Fixed(true);
+        tagChips.push_back(none);
+    }
+    tagChips.push_back(Stretch());
+    column.push_back(FixedHeight(24, HScroll(Row(tagChips))));
+
+    return Pad(16, 2, 0, 8,
+               Over(PadXY(12, 10, Col(column)), el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
 }
 
 Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,

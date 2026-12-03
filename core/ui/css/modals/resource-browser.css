@@ -47,39 +47,29 @@
 
 .resource-browser-tabs {
   display: flex;
+  align-items: center;
   gap: 0;
   background: var(--bg-browser-header);
   border-bottom: 1px solid var(--border-browser);
 }
 
 .resource-browser-tab-btn {
-  flex: 1;
-}
-
-.resource-browser-tab-btn--tone3000 {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.resource-browser-tone3000-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.resource-browser-tone3000-header .resource-browser-tone3000-mode-tabs {
-  margin-bottom: 0;
+  flex: 0 0 auto;
+  padding-inline: 18px;
 }
 
 .resource-browser-tone3000-brand {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
+  padding: 0 14px;
   text-decoration: none;
   flex: none;
+}
+
+.resource-browser-tone3000-brand[hidden] {
+  display: none;
 }
 
 .resource-browser-tone3000-brand-label {
@@ -221,8 +211,16 @@
 }
 
 .resource-browser-tone3000-mode-tabs {
-  align-self: flex-start;
-  margin-bottom: 10px;
+  flex: none;
+}
+
+.resource-browser-tone3000-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 420px;
+  min-width: 0;
 }
 
 /* Tag filter chips: quiet until chosen, and chosen is a tint rather than a fill. */
@@ -726,6 +724,16 @@ span.resource-browser-item-thumb {
   min-width: 0;
 }
 
+.resource-browser-model-arch {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--modal-text-muted);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--bg-browser-hover);
+}
+
 .resource-browser-model.is-preview-loading .resource-browser-model-preview {
   cursor: wait;
 }
@@ -822,12 +830,31 @@ span.resource-browser-item-thumb {
 /* Pagination */
 .resource-browser-pagination {
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
   gap: 12px;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--rb-divider);
+}
+
+.resource-browser-pagination[hidden] {
+  display: none;
+}
+
+.resource-browser-pagination-meta,
+.resource-browser-pagination-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resource-browser-pagination-nav[hidden] {
+  display: none;
+}
+
+.resource-browser-results-age:empty {
+  display: none;
 }
 
 .resource-browser-page-btn {

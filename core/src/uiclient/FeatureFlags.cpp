@@ -190,12 +190,14 @@ bool FeatureDefault(Feature feature)
     case Feature::FactoryPresetPacks:
     case Feature::Tone3000:
     case Feature::ResourceLibrary:
+    case Feature::BlendTools:
     case Feature::RiffLibrary:
     case Feature::ToneSharing:
     case Feature::Jam:
     case Feature::PracticeTool:
     case Feature::PracticeStems:
     case Feature::MultiRig:
+    case Feature::Looper:
         return true;
     default:
         return false;

@@ -145,7 +145,11 @@ Ptr Shell::BuildSettingsPage()
 
     // ── The sections ──
     // Library only while Blend Tools is on, as the web UI's (settings/tabs.ts).
-    mSettingsLibraryShown = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools);
+    mSettingsLibraryShown =
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary) ||
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
 
     if (!mSettingsLibraryShown && mSettingsSection == SettingsSection::Library)
     {
@@ -936,7 +940,27 @@ Ptr Shell::BuildSettingsPage()
     case SettingsSection::Library: {
         heading("Library");
 
-        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
+        const bool hasAdvanced =
+            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
+            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
+            guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
+
+        if (hasAdvanced)
+        {
+            page.push_back(BuildSettingsTabs({"Resource Library", "Advanced"}, mLibrarySettingsTab));
+            page.push_back(VGap(12));
+        }
+        else
+        {
+            mLibrarySettingsTab = 0;
+        }
+
+        if (mLibrarySettingsTab == 1 && hasAdvanced)
+        {
+            page.push_back(BuildLibraryAdvancedSection(textWidth));
+            page.push_back(VGap(18));
+        }
+        else if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
         {
             page.push_back(BuildLibrarySection(textWidth));
             page.push_back(VGap(18));

@@ -19,7 +19,7 @@ import { DOUBLE_CLICK_SELECTS_ATTR, normalizeArchitectureBadge, formatGearDescri
 import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
 import { LibraryPackGrouping } from "./resourceBrowser/libraryPacks.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
-import { copyLibraryResourcePath, renderLibraryItemDetailsPanel } from "./resourceBrowser/libraryDetails.js";
+import { copyLibraryResourcePath, renderLibraryItemDetailsPanel, renderLibraryPackDetailsPanel } from "./resourceBrowser/libraryDetails.js";
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./resourceBrowser/libraryThumbnails.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
@@ -133,12 +133,14 @@ export class ResourceBrowserModal {
   
   // Tab elements
   private tabsContainer: HTMLElement | null = null;
+  private tone3000BrandLink: HTMLElement | null = null;
   private tabButtons: HTMLButtonElement[] = [];
   private tabPanels: HTMLElement[] = [];
   private activeTab: ResourceBrowserTab = "library";
   
   // Library tab elements
   private librarySearch: HTMLInputElement | null = null;
+  private librarySearchBtn: HTMLButtonElement | null = null;
   private libraryCategory: HTMLSelectElement | null = null;
   private libraryArchitecture: HTMLSelectElement | null = null;
   private libraryCreator: HTMLSelectElement | null = null;
@@ -363,11 +365,13 @@ export class ResourceBrowserModal {
     
     // Tab buttons and panels
     this.tabsContainer = this.modal.querySelector(".resource-browser-tabs") as HTMLElement | null;
+    this.tone3000BrandLink = document.getElementById("resource-browser-tone3000-brand");
     this.tabButtons = Array.from(this.modal.querySelectorAll(".resource-browser-tab-btn")) as HTMLButtonElement[];
     this.tabPanels = Array.from(this.modal.querySelectorAll(".resource-browser-tab-panel")) as HTMLElement[];
     
     // Library tab elements
     this.librarySearch = document.getElementById("resource-browser-library-search") as HTMLInputElement | null;
+    this.librarySearchBtn = document.getElementById("resource-browser-library-search-btn") as HTMLButtonElement | null;
     this.libraryCategory = document.getElementById("resource-browser-library-category") as HTMLSelectElement | null;
     this.libraryArchitecture = document.getElementById("resource-browser-library-architecture") as HTMLSelectElement | null;
     this.libraryCreator = document.getElementById("resource-browser-library-creator") as HTMLSelectElement | null;
@@ -414,10 +418,18 @@ export class ResourceBrowserModal {
     });
     
     // Library search
-    this.librarySearch?.addEventListener("input", () => {
+    const runLibrarySearch = (): void => {
       this.renderLibraryList();
       this.saveCurrentStateForResourceType();
+    };
+    this.librarySearch?.addEventListener("input", runLibrarySearch);
+    this.librarySearch?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        runLibrarySearch();
+      }
     });
+    this.librarySearchBtn?.addEventListener("click", runLibrarySearch);
     this.libraryCategory?.addEventListener("change", () => {
       this.renderLibraryList();
       this.saveCurrentStateForResourceType();
@@ -759,7 +771,7 @@ export class ResourceBrowserModal {
     const sourceTone = isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(currentResource) : null;
     this.setActiveTab(sourceTone ? "tone3000" : (options.initialTab ?? this.activeTab), !sourceTone);
     if (sourceTone) {
-      void this.tone3000Tab.openSourceTone(sourceTone, currentResource?.metadata?.architectureVersion).then((reason) => this.fallBackToLibrary(reason));
+      void this.tone3000Tab.openSourceTone(sourceTone, currentResource?.metadata?.architectureVersion, currentResource).then((reason) => this.fallBackToLibrary(reason));
     }
     
     // Update select button state
@@ -858,6 +870,7 @@ export class ResourceBrowserModal {
       const isActive = panel.dataset.tabPanel === this.activeTab && !panel.hasAttribute("hidden");
       panel.classList.toggle("active", isActive);
     });
+    this.tone3000BrandLink?.toggleAttribute("hidden", !tone3000Enabled || this.activeTab !== "tone3000");
   }
   
   private setActiveTab(tab: ResourceBrowserTab, loadInitialResults = true): void {
@@ -872,10 +885,21 @@ export class ResourceBrowserModal {
       const isActive = panel.dataset.tabPanel === resolvedTab && !panel.hasAttribute("hidden");
       panel.classList.toggle("active", isActive);
     });
+    this.tone3000BrandLink?.toggleAttribute("hidden", resolvedTab !== "tone3000");
     
-    // Run initial Tone3000 search if switching to that tab
-    if (loadInitialResults && resolvedTab === "tone3000" && !this.tone3000Tab.tone3000Tones.length) {
-      void this.tone3000Tab.runTone3000Search();
+    // Run initial Tone3000 lookup/search if switching to that tab
+    if (loadInitialResults && resolvedTab === "tone3000") {
+      const resourceType = this.options?.resourceType ?? "nam";
+      const selected = findResourceById(uiState.resourceLibrary[resourceType] ?? [], this.selectedResourceId || this.options?.currentId || "");
+      if (selected && !tone3000ToneFromResource(selected) && canLookUpOnTone3000(selected)) {
+        void this.tone3000Tab.openSourceToneByContentHash(selected).then((opened) => {
+          if (!opened && this.activeTab === "tone3000" && !this.tone3000Tab.tone3000Tones.length) {
+            void this.tone3000Tab.runTone3000Search();
+          }
+        });
+      } else if (!this.tone3000Tab.tone3000Tones.length) {
+        void this.tone3000Tab.runTone3000Search();
+      }
     }
 
     if (resolvedTab === "folder") {
@@ -1335,9 +1359,12 @@ export class ResourceBrowserModal {
 
         const isDetailsExpanded = this.expandedLibraryItemId === res.id;
         const entryClass = `resource-browser-library-entry${isDetailsExpanded ? " is-details-expanded" : ""}`;
+        const inPack = titleInPack !== undefined;
+        const thumbAttr = inPack ? "" : libraryThumbnailAttr(resourceType, res);
+        const thumbSlot = inPack ? "" : libraryThumbnailSlot(resourceType, res);
         return `
           <div class="${escapeHtml(entryClass)}" data-source="library">
-            <div class="${selectedClass} resource-browser-item-row" data-resource-id="${escapeHtml(res.id)}"${libraryThumbnailAttr(resourceType, res)}>${libraryThumbnailSlot(resourceType, res)}
+            <div class="${selectedClass} resource-browser-item-row" data-resource-id="${escapeHtml(res.id)}"${thumbAttr}>${thumbSlot}
               <div class="results-item-main resource-browser-item-info">
                 <div class="results-item-title resource-browser-item-title">${escapeHtml(title)}</div>
                 <div class="results-item-meta resource-browser-item-meta">${metaParts}</div>
@@ -1356,6 +1383,13 @@ export class ResourceBrowserModal {
     }) : ""}
           </div>
         `;
+      }, (_pack, items) => {
+        const toneItem = isFeatureEnabled(Features.Tone3000) ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
+        return renderLibraryPackDetailsPanel(items, {
+          tone3000Title: toneItem ? tone3000ToneFromResource(toneItem)?.title : undefined,
+          representativeId: toneItem?.id,
+          resourceType,
+        });
       });
 
     this.observeVisibleUsage(resourceType);
@@ -1438,7 +1472,7 @@ export class ResourceBrowserModal {
       const tone = tone3000ToneFromResource(resource);
       if (tone && isFeatureEnabled(Features.Tone3000)) {
         this.setActiveTab("tone3000", false);
-        void this.tone3000Tab.openSourceTone(tone, resource?.metadata?.architectureVersion).then((reason) => this.fallBackToLibrary(reason));
+        void this.tone3000Tab.openSourceTone(tone, resource?.metadata?.architectureVersion, resource).then((reason) => this.fallBackToLibrary(reason));
       }
       return;
     }

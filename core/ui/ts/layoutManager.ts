@@ -14,8 +14,10 @@ import { showNotification } from "./notifications.js";
 import { appendLog } from "./logging.js";
 import { showConfirm } from "./dialogs.js";
 import { ensureLayoutImagesLoaded } from "./layoutImages.js";
-import { copyOfLayout } from "./layoutPreferences.js";
+import { copyOfLayout, getLayoutPreferenceRules } from "./layoutPreferences.js";
+import { getCompositeLibrary } from "./compositeEffects.js";
 import type { LayoutLibraryEntry } from "./layoutTypes.js";
+import type { Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
 
 // ─────────────────────────────────────────────────────────────
@@ -60,6 +62,67 @@ export function initLayoutManager(): void {
 // Rendering
 // ─────────────────────────────────────────────────────────────
 
+function graphMatchesLayoutEffect(graph: SignalGraph | null | undefined, effectType: string, blendId: string): boolean {
+  if (!graph?.nodes?.length) return false;
+  return graph.nodes.some((node) => {
+    if (node.type !== effectType) return false;
+    if (!blendId) return true;
+    return (node.config?.blendId ?? "").trim() === blendId;
+  });
+}
+
+function presetMatchesLayoutEffect(preset: Preset | null | undefined, effectType: string, blendId: string): boolean {
+  if (!preset) return false;
+  if (graphMatchesLayoutEffect(preset.graph, effectType, blendId)) return true;
+  return (preset.scenes ?? []).some((scene) => graphMatchesLayoutEffect(scene.graph, effectType, blendId));
+}
+
+function isLayoutInUse(entry: LayoutLibraryEntry): boolean {
+  const layoutId = entry.layoutId;
+  const rules = getLayoutPreferenceRules();
+  if (rules.some((rule) => rule.layoutId === layoutId)) {
+    return true;
+  }
+  if (!entry.isDefault) {
+    return false;
+  }
+  const effectType = entry.layout.effectType;
+  const blendId = (entry.layout.blendId ?? "").trim();
+  if (uiState.activePresetDraft && presetMatchesLayoutEffect(uiState.activePresetDraft, effectType, blendId)) {
+    return true;
+  }
+  if (!uiState.activePresetDraft && uiState.activePresetId) {
+    const active = uiState.presetCache.get(uiState.activePresetId)
+      ?? uiState.presets.find((preset) => preset.id === uiState.activePresetId);
+    if (presetMatchesLayoutEffect(active, effectType, blendId)) {
+      return true;
+    }
+  }
+  for (const slotId of uiState.mixer?.activePresetIds ?? []) {
+    const slotPreset = uiState.presetCache.get(slotId)
+      ?? uiState.presets.find((preset) => preset.id === slotId);
+    if (presetMatchesLayoutEffect(slotPreset, effectType, blendId)) {
+      return true;
+    }
+  }
+  if (
+    graphMatchesLayoutEffect(uiState.globalSignalChain?.preChainGraph, effectType, blendId)
+    || graphMatchesLayoutEffect(uiState.globalSignalChain?.postChainGraph, effectType, blendId)
+  ) {
+    return true;
+  }
+  for (const preset of uiState.presetCache.values()) {
+    if (presetMatchesLayoutEffect(preset, effectType, blendId)) return true;
+  }
+  for (const preset of uiState.presets) {
+    if (presetMatchesLayoutEffect(preset, effectType, blendId)) return true;
+  }
+  for (const def of getCompositeLibrary()) {
+    if (graphMatchesLayoutEffect(def.innerGraph, effectType, blendId)) return true;
+  }
+  return false;
+}
+
 export function renderLayoutList(): void {
   if (!layoutList) return;
 
@@ -77,16 +140,22 @@ export function renderLayoutList(): void {
     }
   }
 
-  // Filter
-  const filtered = searchFilter
-    ? entries.filter(
-        (e) =>
-          e.key.toLowerCase().includes(searchFilter) ||
-          (e.entry.layout.name ?? "").toLowerCase().includes(searchFilter) ||
-          (e.entry.layout.effectType ?? "").toLowerCase().includes(searchFilter) ||
-          (e.entry.layout.author ?? "").toLowerCase().includes(searchFilter)
-      )
-    : entries;
+  // Filter and sort alphabetically
+  const filtered = (
+    searchFilter
+      ? entries.filter(
+          (e) =>
+            e.key.toLowerCase().includes(searchFilter) ||
+            (e.entry.layout.name ?? "").toLowerCase().includes(searchFilter) ||
+            (e.entry.layout.effectType ?? "").toLowerCase().includes(searchFilter) ||
+            (e.entry.layout.author ?? "").toLowerCase().includes(searchFilter)
+        )
+      : entries
+  ).sort((a, b) => {
+    const na = a.entry.layout.name || "(Unnamed)";
+    const nb = b.entry.layout.name || "(Unnamed)";
+    return na.localeCompare(nb, undefined, { sensitivity: "base" }) || a.entry.layoutId.localeCompare(b.entry.layoutId);
+  });
 
   if (filtered.length === 0) {
     layoutList.innerHTML = `
@@ -104,9 +173,15 @@ export function renderLayoutList(): void {
       const layoutName = layout.name || "(Unnamed)";
       const isDefault = entry.isDefault;
       const isFactory = entry.isFactory === true;
+      const inUse = isLayoutInUse(entry);
       const blendLabel = layout.blendId ? ` — blend: ${layout.blendId}` : "";
       const controlCount = layout.controls.length;
       const dims = layout.dimensions;
+      const deleteTitle = inUse ? "In use — remove layout rules or active usage before deleting" : "Delete layout";
+      const deleteDisabledAttr = inUse ? " disabled" : "";
+      const deleteBtn = isFactory
+        ? ""
+        : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
 
       return `
       <div class="layout-list-item" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}">
@@ -115,6 +190,7 @@ export function renderLayoutList(): void {
           <span class="layout-list-name">${escapeHtml(layoutName)}</span>
           <span class="layout-list-meta">
             ${escapeHtml(effectName)}${escapeHtml(blendLabel)} · ${controlCount} controls · ${dims.width}×${dims.height}
+            ${inUse ? " · <strong>In use</strong>" : ""}
             ${isDefault ? ' · <strong>Default</strong>' : ""}
             ${isFactory ? ' · <span class="layout-factory-badge">Factory</span>' : ""}
           </span>
@@ -123,9 +199,7 @@ export function renderLayoutList(): void {
         <div class="layout-list-actions">
           <button class="layout-edit-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="Edit in designer">Edit</button>
           <button class="layout-duplicate-btn advanced-action-btn" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" data-effect-type="${escapeHtml(layout.effectType)}" data-blend-id="${escapeHtml(layout.blendId ?? "")}" title="Start a new layout from a copy of this one">Duplicate</button>
-          ${isFactory
-            ? ""
-            : `<button class="layout-delete-btn advanced-action-btn danger" data-layout-key="${escapeHtml(key)}" data-layout-id="${escapeHtml(entry.layoutId)}" title="Delete layout">Delete</button>`}
+          ${deleteBtn}
         </div>
       </div>`;
     })
@@ -191,6 +265,10 @@ async function confirmDeleteLayout(key: string, layoutId: string): Promise<void>
   const entry = entries.find((e) => e.layoutId === layoutId);
   if (!entry) return;
   if (entry.isFactory) return; // factory layouts are read-only
+  if (isLayoutInUse(entry)) {
+    showNotification("Delete blocked", `"${entry.layout.name || entry.layout.effectType}" is currently in use.`);
+    return;
+  }
 
   const name = entry.layout.name || entry.layout.effectType;
   const confirmed = await showConfirm(`Delete layout "${name}"?`, "Delete Layout");

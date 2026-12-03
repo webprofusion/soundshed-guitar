@@ -39,7 +39,10 @@ function link(href: string, text: string): string {
     : escapeHtml(text);
 }
 
-export function renderTone3000Card(metadata: Record<string, string> | undefined): string {
+export function renderTone3000Card(
+  metadata: Record<string, string> | undefined,
+  options: { packLevel?: boolean } = {},
+): string {
   if (!metadata || !hasTone3000Card(metadata)) {
     return "";
   }
@@ -50,7 +53,7 @@ export function renderTone3000Card(metadata: Record<string, string> | undefined)
   const modelName = metadata.modelName?.trim() || metadata.entryName?.trim() || "";
   const modelId = metadata.modelId?.trim() ?? "";
   const facts: string[] = [];
-  if (modelName || modelId) {
+  if (!options.packLevel && (modelName || modelId)) {
     const id = modelId ? ` <span class="resource-browser-details-mono">#${escapeHtml(modelId)}</span>` : "";
     facts.push(`<div>Model: ${escapeHtml(modelName || "unnamed")}${id}</div>`);
   }

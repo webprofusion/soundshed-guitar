@@ -6,7 +6,7 @@ import { showConfirm } from "./dialogs.js";
 import type { BlendDefinition } from "./types.js";
 import { escapeHtml } from "./utils.js";
 import { collectBlendModelIds } from "./blendUtils.js";
-import { findBlendUsage, formatBlendUsageReason } from "./blendUsage.js";
+import { findBlendUsage, formatBlendUsageReason, isBlendInUse } from "./blendUsage.js";
 import { exportBlendArchive, importBlendArchive } from "./blendArchive.js";
 
 const blendList = document.getElementById("blend-list");
@@ -53,21 +53,25 @@ export function renderBlendList(): void {
   if (!blendList) return;
 
   const blends = uiState.blendLibrary ?? [];
-  const filtered = searchFilter
-    ? blends.filter((blend) => {
-        const haystack = [
-          blend.id,
-          blend.name,
-          blend.category,
-          blend.toneGroupId ?? "",
-          blend.toneGroupTitle ?? "",
-          ...(blend.parameters ?? []),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(searchFilter);
-      })
-    : blends;
+  const filtered = (
+    searchFilter
+      ? blends.filter((blend) => {
+          const haystack = [
+            blend.id,
+            blend.name,
+            blend.category,
+            blend.toneGroupId ?? "",
+            blend.toneGroupTitle ?? "",
+            ...(blend.parameters ?? []),
+          ]
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(searchFilter);
+        })
+      : [...blends]
+  ).sort((a, b) =>
+    (a.name || a.id).localeCompare(b.name || b.id, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id),
+  );
 
   if (!filtered.length) {
     blendList.innerHTML = `
@@ -84,14 +88,19 @@ export function renderBlendList(): void {
       const mode = blend.blendMode ?? "interpolate";
       // A factory blend comes back with its archive, so it offers no Delete. Saving an edit
       // makes a copy of the user's own, which can be deleted to go back to the factory one.
+      const usage = findBlendUsage(blend.id);
+      const inUse = isBlendInUse(usage);
+      const inUseReason = inUse ? formatBlendUsageReason(usage) : "";
+      const deleteTitle = inUseReason || "Delete";
+      const deleteDisabledAttr = inUse ? " disabled" : "";
       const deleteButton = blend.factory
         ? ""
-        : `<button class="blend-delete-btn advanced-action-btn danger" data-blend-id="${escapeHtml(blend.id)}" title="Delete">Delete</button>`;
+        : `<button class="blend-delete-btn advanced-action-btn danger" data-blend-id="${escapeHtml(blend.id)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
       return `
         <div class="composite-list-item" data-blend-id="${escapeHtml(blend.id)}">
           <div class="composite-list-info">
             <span class="composite-list-name">${escapeHtml(blend.name || blend.id)}</span>
-            <span class="composite-list-meta">${blend.factory ? "Factory · " : ""}${escapeHtml(blend.category || "amp")} · ${modelCount} models · ${paramCount} params · ${escapeHtml(mode)}</span>
+            <span class="composite-list-meta">${blend.factory ? "Factory · " : ""}${inUse ? "In use · " : ""}${escapeHtml(blend.category || "amp")} · ${modelCount} models · ${paramCount} params · ${escapeHtml(mode)}</span>
             ${blend.toneGroupTitle ? `<span class="composite-list-desc">${escapeHtml(blend.toneGroupTitle)}</span>` : ""}
           </div>
           <div class="composite-list-actions">
@@ -129,7 +138,9 @@ export function renderBlendList(): void {
 
   blendList.querySelectorAll(".blend-delete-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const blendId = (btn as HTMLElement).dataset.blendId ?? "";
+      const el = btn as HTMLButtonElement;
+      if (el.disabled) return;
+      const blendId = el.dataset.blendId ?? "";
       if (!blendId) return;
       void confirmDeleteBlend(blendId);
     });

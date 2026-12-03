@@ -11,10 +11,15 @@
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
+#include "dsp/EffectGuids.h"
+#include "uiclient/EffectLayouts.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/LibraryManager.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
 
 namespace nanoq::ui
 {
@@ -491,5 +496,493 @@ void Shell::RefreshLibraryResults()
             mSession.View().refresh();
         }
     });
+}
+
+namespace
+{
+std::string LowercaseCopy(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+bool ContainsInsensitive(const std::string& haystack, const std::string& needleLower)
+{
+    return needleLower.empty() || LowercaseCopy(haystack).find(needleLower) != std::string::npos;
+}
+
+template <typename Fn>
+bool AnyNodeInState(const guitarfx::uiclient::ClientState& state, Fn&& pred)
+{
+    const auto checkGraph = [&pred](const guitarfx::SignalGraph& graph) {
+        return std::any_of(graph.nodes.begin(), graph.nodes.end(), pred);
+    };
+
+    if (state.activePreset)
+    {
+        if (checkGraph(state.activePreset->graph))
+        {
+            return true;
+        }
+
+        for (const auto& scene : state.activePreset->scenes)
+        {
+            if (checkGraph(scene.graph))
+            {
+                return true;
+            }
+        }
+    }
+
+    return checkGraph(state.globalChain.preChainGraph) || checkGraph(state.globalChain.postChainGraph);
+}
+
+bool IsCompositeInUse(const guitarfx::uiclient::ClientState& state, const std::string& compositeId)
+{
+    const std::string prefixed = "composite:" + compositeId;
+    const auto matches = [&](const std::string& type) { return type == compositeId || type == prefixed; };
+
+    if (AnyNodeInState(state, [&](const guitarfx::GraphNode& node) { return matches(node.type); }))
+    {
+        return true;
+    }
+
+    for (const auto& other : state.composites)
+    {
+        if (other.id == compositeId)
+        {
+            continue;
+        }
+
+        if (std::any_of(other.innerEffectTypes.begin(), other.innerEffectTypes.end(), matches))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool IsBlendInUse(const guitarfx::uiclient::ClientState& state, const std::string& blendId)
+{
+    const auto nodeUsesBlend = [&](const guitarfx::GraphNode& node) {
+        if (node.type != guitarfx::EffectGuids::kAmpNamBlend && node.type != "amp_nam_blend")
+        {
+            return false;
+        }
+
+        const auto it = node.config.find("blendId");
+        return it != node.config.end() && it->second == blendId;
+    };
+
+    if (AnyNodeInState(state, nodeUsesBlend))
+    {
+        return true;
+    }
+
+    for (const auto& comp : state.composites)
+    {
+        if (std::find(comp.innerBlendIds.begin(), comp.innerBlendIds.end(), blendId) != comp.innerBlendIds.end())
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool IsLayoutInUse(const guitarfx::uiclient::ClientState& state, const guitarfx::uiclient::LayoutLibraryEntry& entry)
+{
+    const auto rules = guitarfx::uiclient::ParseLayoutPreferenceRules(state.appSettings);
+
+    for (const auto& rule : rules)
+    {
+        if (rule.layoutId == entry.layoutId)
+        {
+            return true;
+        }
+    }
+
+    if (entry.isDefault)
+    {
+        const auto& effectType = entry.layout.effectType;
+        const auto& blendId = entry.layout.blendId;
+        const auto nodeUsesLayout = [&](const guitarfx::GraphNode& node) {
+            if (node.type != effectType)
+            {
+                return false;
+            }
+
+            if (!blendId.empty())
+            {
+                const auto it = node.config.find("blendId");
+                if (it == node.config.end() || it->second != blendId)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+
+        if (AnyNodeInState(state, nodeUsesLayout))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+} // namespace
+
+Ptr Shell::BuildLibraryAdvancedSection(float textWidth)
+{
+    using guitarfx::uiclient::Feature;
+    using guitarfx::uiclient::IsFeatureEnabled;
+
+    auto& ui = mLibraryManager;
+    std::vector<Ptr> column;
+
+    // Only show sub-tabs whose feature flag is enabled, matching the web UI's settings/features.ts.
+    struct SubTab
+    {
+        int id; // 0 = composites, 1 = blends, 2 = layouts
+        std::string label;
+    };
+
+    std::vector<SubTab> tabs;
+
+    if (IsFeatureEnabled(mState, Feature::CompositeEffects))
+    {
+        tabs.push_back({0, "Composite Effects"});
+    }
+
+    if (IsFeatureEnabled(mState, Feature::BlendTools))
+    {
+        tabs.push_back({1, "Blends"});
+    }
+
+    if (IsFeatureEnabled(mState, Feature::EffectLayouts))
+    {
+        tabs.push_back({2, "Effect Layouts"});
+    }
+
+    if (tabs.empty())
+    {
+        auto empty = std::make_shared<Text>(
+            mTheme, "Enable Composite Effects, Blend Tools, or Effect Layout Editor in Features to manage them here.",
+            11.5f);
+        empty->Colour(mTheme.TextMuted());
+        return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, FixedHeight(36, Middle(empty))));
+    }
+
+    int selectedIdx = 0;
+
+    for (std::size_t i = 0; i < tabs.size(); ++i)
+    {
+        if (tabs[i].id == mLibraryAdvancedTab)
+        {
+            selectedIdx = static_cast<int>(i);
+            break;
+        }
+    }
+
+    mLibraryAdvancedTab = tabs[static_cast<std::size_t>(selectedIdx)].id;
+
+    std::vector<std::string> tabLabels;
+    for (const auto& t : tabs)
+    {
+        tabLabels.push_back(t.label);
+    }
+
+    auto switcher = std::make_shared<Segmented>(mTheme, std::move(tabLabels), 130.0f);
+    switcher->Select(selectedIdx);
+    switcher->onSelect = [this, tabs](int index) {
+        if (index >= 0 && static_cast<std::size_t>(index) < tabs.size())
+        {
+            mLibraryAdvancedTab = tabs[static_cast<std::size_t>(index)].id;
+            mLibraryManager.advancedQuery.clear();
+
+            if (mLibraryManager.advancedSearchBox)
+            {
+                mLibraryManager.advancedSearchBox->set_text("");
+            }
+
+            Mark(kPage);
+        }
+    };
+    column.push_back(FixedHeight(30, Row({FixedWidth(static_cast<float>(tabs.size()) * 132.0f, switcher), Stretch()})));
+    column.push_back(VGap(12));
+
+    if (!ui.advancedSearchBox)
+    {
+        auto [element, box] = el::input_box("Search\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+        ui.advancedSearchBox = box;
+        ui.advancedSearchElement = el::share(std::move(element));
+        ui.advancedSearchBox->on_text = [this](std::string_view typed) {
+            mLibraryManager.advancedQuery = std::string(typed);
+
+            if (mLibraryManager.advancedResults)
+            {
+                Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
+                mSession.View().layout();
+                mSession.View().refresh();
+            }
+        };
+        ui.advancedSearchBox->on_enter = [this](std::string_view typed) {
+            mLibraryManager.advancedQuery = std::string(typed);
+
+            if (mLibraryManager.advancedResults)
+            {
+                Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
+                mSession.View().layout();
+                mSession.View().refresh();
+            }
+
+            return true;
+        };
+    }
+
+    auto search = Over(PadXY(10, 0, Middle(ui.advancedSearchElement)),
+                       el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+    column.push_back(FixedHeight(32, search));
+    column.push_back(VGap(10));
+
+    ui.textWidth = textWidth;
+    ui.advancedResults = MakeSlot();
+    Fill(*ui.advancedResults, BuildLibraryAdvancedResults(textWidth));
+    column.push_back(ui.advancedResults);
+
+    return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, Col(column)));
+}
+
+Ptr Shell::BuildLibraryAdvancedResults(float textWidth)
+{
+    auto& ui = mLibraryManager;
+    const std::string queryLower = LowercaseCopy(ui.advancedQuery);
+    std::vector<Ptr> rows;
+    const auto text = [this](const std::string& value, float size, el::color colour, Weight weight = Weight::Regular) {
+        auto t = std::make_shared<Text>(mTheme, value, size, weight);
+        t->Colour(colour);
+        return t;
+    };
+    const auto rule = [this] { return FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())); };
+    const auto titleRow = [&](const std::string& name, bool used) {
+        std::vector<Ptr> cells{text(name, 12.5f, mTheme.Text(), Weight::SemiBold)};
+
+        if (used)
+        {
+            auto pill = text("IN USE", 9.0f, mTheme.Accent(), Weight::SemiBold);
+            pill->Fixed(true);
+            cells.push_back(HGap(8));
+            cells.push_back(pill);
+        }
+
+        cells.push_back(Stretch());
+        return FixedHeight(18, Row(cells));
+    };
+    const auto deleteButton = [this](bool used, std::function<void()> onConfirm) {
+        auto del = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        del->Size(68, 26).Label("Delete", 11.0f).Disabled(used);
+        del->Tooltip(used ? "In use — remove from presets or signal chain before deleting" : "Delete");
+        del->onClick = std::move(onConfirm);
+        return del;
+    };
+
+    const auto nameLess = [](const std::string& a, const std::string& b) {
+        return LowercaseCopy(a) < LowercaseCopy(b);
+    };
+
+    if (mLibraryAdvancedTab == 0)
+    {
+        // Composite Effects
+        std::vector<const guitarfx::uiclient::CompositeSummary*> filtered;
+
+        for (const auto& c : mState.composites)
+        {
+            if (ContainsInsensitive(c.name + " " + c.category + " " + c.description, queryLower))
+            {
+                filtered.push_back(&c);
+            }
+        }
+
+        std::sort(filtered.begin(), filtered.end(), [&](const auto* a, const auto* b) {
+            const std::string& na = a->name.empty() ? a->id : a->name;
+            const std::string& nb = b->name.empty() ? b->id : b->name;
+            if (LowercaseCopy(na) != LowercaseCopy(nb))
+                return nameLess(na, nb);
+            return a->id < b->id;
+        });
+
+        if (filtered.empty())
+        {
+            rows.push_back(FixedHeight(
+                44, Middle(text(queryLower.empty() ? "No composite effects defined yet."
+                                                   : "No composite effects match your search.",
+                                11.5f, mTheme.TextMuted()))));
+        }
+
+        for (const auto* c : filtered)
+        {
+            const bool used = IsCompositeInUse(mState, c->id);
+            std::string meta = (c->category.empty() ? std::string("custom") : c->category) + " \xC2\xB7 " +
+                               std::to_string(c->effectCount) + " effects \xC2\xB7 " + std::to_string(c->paramCount) +
+                               " params";
+            std::vector<Ptr> info{titleRow(c->name, used), FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
+
+            if (!c->description.empty())
+            {
+                info.push_back(FixedHeight(16, text(c->description, 10.5f, mTheme.TextMuted())));
+            }
+
+            const std::string id = c->id;
+            const std::string name = c->name;
+            auto del = deleteButton(used, [this, id, name] {
+                OpenConfirm("Delete Composite Effect", "Delete \"" + name + "\"? This cannot be undone.", "Delete",
+                            [this, id] { mSession.Commands().DeleteCompositeDefinition(id); });
+            });
+            rows.push_back(Pad(0, 6, 0, 6, Row({Stretch(Col(info), 1.0), HGap(12), Middle(del)})));
+            rows.push_back(rule());
+        }
+    }
+    else if (mLibraryAdvancedTab == 1)
+    {
+        // Blends
+        std::vector<const guitarfx::uiclient::BlendSummary*> filtered;
+
+        for (const auto& b : mState.blends)
+        {
+            if (ContainsInsensitive(b.name + " " + b.category + " " + b.toneGroupTitle, queryLower))
+            {
+                filtered.push_back(&b);
+            }
+        }
+
+        std::sort(filtered.begin(), filtered.end(), [&](const auto* a, const auto* b) {
+            const std::string& na = a->name.empty() ? a->id : a->name;
+            const std::string& nb = b->name.empty() ? b->id : b->name;
+            if (LowercaseCopy(na) != LowercaseCopy(nb))
+                return nameLess(na, nb);
+            return a->id < b->id;
+        });
+
+        if (filtered.empty())
+        {
+            rows.push_back(FixedHeight(
+                44, Middle(text(queryLower.empty() ? "No blends defined yet." : "No blends match your search.", 11.5f,
+                                mTheme.TextMuted()))));
+        }
+
+        for (const auto* b : filtered)
+        {
+            const bool used = IsBlendInUse(mState, b->id);
+            std::string meta = (b->factory ? std::string("Factory \xC2\xB7 ") : std::string()) +
+                               (b->category.empty() ? std::string("amp") : b->category) + " \xC2\xB7 " +
+                               std::to_string(b->modelCount) + " models \xC2\xB7 " +
+                               std::to_string(b->parameters.size()) + " params \xC2\xB7 " + b->blendMode;
+            std::vector<Ptr> info{titleRow(b->name.empty() ? b->id : b->name, used),
+                                  FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
+
+            if (!b->toneGroupTitle.empty())
+            {
+                info.push_back(FixedHeight(16, text(b->toneGroupTitle, 10.5f, mTheme.TextMuted())));
+            }
+
+            std::vector<Ptr> rowCells{Stretch(Col(info), 1.0)};
+
+            if (!b->factory)
+            {
+                const std::string id = b->id;
+                const std::string name = b->name.empty() ? b->id : b->name;
+                auto del = deleteButton(used, [this, id, name] {
+                    OpenConfirm("Delete Blend", "Delete blend \"" + name + "\"? This cannot be undone.", "Delete",
+                                [this, id] { mSession.Commands().DeleteBlendDefinition(id); });
+                });
+                rowCells.push_back(HGap(12));
+                rowCells.push_back(Middle(del));
+            }
+
+            rows.push_back(Pad(0, 6, 0, 6, Row(rowCells)));
+            rows.push_back(rule());
+        }
+    }
+    else
+    {
+        // Effect Layouts
+        std::vector<const guitarfx::uiclient::LayoutLibraryEntry*> filtered;
+
+        for (const auto& [key, entries] : mState.layouts.library.byEffectType)
+        {
+            for (const auto& entry : entries)
+            {
+                const auto& l = entry.layout;
+                const auto* info = mState.FindEffectType(l.effectType);
+                const std::string effectName = info != nullptr ? info->name : l.effectType;
+
+                if (ContainsInsensitive(key + " " + l.name + " " + l.effectType + " " + effectName, queryLower))
+                {
+                    filtered.push_back(&entry);
+                }
+            }
+        }
+
+        std::sort(filtered.begin(), filtered.end(), [&](const auto* a, const auto* b) {
+            const std::string na = a->layout.name.empty() ? std::string("(Unnamed)") : a->layout.name;
+            const std::string nb = b->layout.name.empty() ? std::string("(Unnamed)") : b->layout.name;
+            if (LowercaseCopy(na) != LowercaseCopy(nb))
+                return nameLess(na, nb);
+            return a->layoutId < b->layoutId;
+        });
+
+        if (filtered.empty())
+        {
+            rows.push_back(FixedHeight(
+                44, Middle(text(queryLower.empty() ? "No effect layouts defined yet."
+                                                   : "No layouts match your search.",
+                                11.5f, mTheme.TextMuted()))));
+        }
+
+        for (const auto* entry : filtered)
+        {
+            const auto& l = entry->layout;
+            const auto* info = mState.FindEffectType(l.effectType);
+            const std::string effectName = info != nullptr ? info->name : l.effectType;
+            const std::string layoutName = l.name.empty() ? std::string("(Unnamed)") : l.name;
+            const bool used = IsLayoutInUse(mState, *entry);
+            char dims[48];
+            std::snprintf(dims, sizeof(dims), "%d\xC3\x97%d", static_cast<int>(std::round(l.dimensions.width)),
+                          static_cast<int>(std::round(l.dimensions.height)));
+            std::string meta = effectName + (l.blendId.empty() ? std::string() : " \xE2\x80\x94 blend: " + l.blendId) +
+                               " \xC2\xB7 " + std::to_string(l.controls.size()) + " controls \xC2\xB7 " + dims +
+                               (entry->isDefault ? " \xC2\xB7 Default" : "") +
+                               (entry->isFactory ? " \xC2\xB7 Factory" : "");
+            std::vector<Ptr> col{titleRow(layoutName, used),
+                                 FixedHeight(16, text(meta, 11.0f, mTheme.TextSecondary()))};
+
+            std::vector<Ptr> rowCells{Stretch(Col(col), 1.0)};
+
+            if (!entry->isFactory)
+            {
+                const std::string effectType = l.effectType;
+                const std::string blendId = l.blendId;
+                const std::string layoutId = entry->layoutId;
+                auto del = deleteButton(used, [this, effectType, blendId, layoutId, layoutName] {
+                    OpenConfirm("Delete Layout", "Delete layout \"" + layoutName + "\"? This cannot be undone.",
+                                "Delete", [this, effectType, blendId, layoutId] {
+                                    mSession.Commands().DeleteEffectLayout(effectType, blendId, layoutId);
+                                });
+                });
+                rowCells.push_back(HGap(12));
+                rowCells.push_back(Middle(del));
+            }
+
+            rows.push_back(Pad(0, 6, 0, 6, Row(rowCells)));
+            rows.push_back(rule());
+        }
+    }
+
+    (void)textWidth;
+    return Col(rows);
 }
 } // namespace nanoq::ui

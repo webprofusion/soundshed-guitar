@@ -27,7 +27,9 @@ import { appendLog } from "./logging.js";
 import { showConfirm } from "./dialogs.js";
 import {
   getCompositeEditDefinition,
+  uiState,
 } from "./state.js";
+import type { Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
 
 // ─────────────────────────────────────────────────────────────
@@ -106,19 +108,76 @@ export function initCompositeEditor(): void {
 // List Rendering
 // ─────────────────────────────────────────────────────────────
 
+function graphUsesComposite(graph: SignalGraph | null | undefined, compositeType: string): boolean {
+  if (!graph?.nodes?.length) return false;
+  return graph.nodes.some((node) => node.type === compositeType);
+}
+
+function presetUsesComposite(preset: Preset | null | undefined, compositeType: string): boolean {
+  if (!preset) return false;
+  if (graphUsesComposite(preset.graph, compositeType)) return true;
+  return (preset.scenes ?? []).some((scene) => graphUsesComposite(scene.graph, compositeType));
+}
+
+function isCompositeInUse(compositeId: string): boolean {
+  const compositeType = `composite:${compositeId}`;
+  if (uiState.activePresetDraft && presetUsesComposite(uiState.activePresetDraft, compositeType)) {
+    return true;
+  }
+  if (!uiState.activePresetDraft && uiState.activePresetId) {
+    const active = uiState.presetCache.get(uiState.activePresetId)
+      ?? uiState.presets.find((preset) => preset.id === uiState.activePresetId);
+    if (presetUsesComposite(active, compositeType)) {
+      return true;
+    }
+  }
+  if (uiState.compositeEditMode && uiState.compositeEditPreset && presetUsesComposite(uiState.compositeEditPreset, compositeType)) {
+    return true;
+  }
+  for (const slotId of uiState.mixer?.activePresetIds ?? []) {
+    const slotPreset = uiState.presetCache.get(slotId)
+      ?? uiState.presets.find((preset) => preset.id === slotId);
+    if (presetUsesComposite(slotPreset, compositeType)) {
+      return true;
+    }
+  }
+  if (
+    graphUsesComposite(uiState.globalSignalChain?.preChainGraph, compositeType)
+    || graphUsesComposite(uiState.globalSignalChain?.postChainGraph, compositeType)
+  ) {
+    return true;
+  }
+  for (const preset of uiState.presetCache.values()) {
+    if (presetUsesComposite(preset, compositeType)) return true;
+  }
+  for (const preset of uiState.presets) {
+    if (presetUsesComposite(preset, compositeType)) return true;
+  }
+  for (const def of getCompositeLibrary()) {
+    if (def.id !== compositeId && graphUsesComposite(def.innerGraph, compositeType)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function renderCompositeList(): void {
   if (!compositeList) return;
 
   const defs = getCompositeLibrary();
-  const filtered = searchFilter
-    ? defs.filter(
-        (d) =>
-          d.name.toLowerCase().includes(searchFilter) ||
-          d.category.toLowerCase().includes(searchFilter) ||
-          (d.description ?? "").toLowerCase().includes(searchFilter) ||
-          (d.tags ?? []).some((t) => t.toLowerCase().includes(searchFilter))
-      )
-    : defs;
+  const filtered = (
+    searchFilter
+      ? defs.filter(
+          (d) =>
+            d.name.toLowerCase().includes(searchFilter) ||
+            d.category.toLowerCase().includes(searchFilter) ||
+            (d.description ?? "").toLowerCase().includes(searchFilter) ||
+            (d.tags ?? []).some((t) => t.toLowerCase().includes(searchFilter))
+        )
+      : [...defs]
+  ).sort((a, b) =>
+    (a.name || a.id).localeCompare(b.name || b.id, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id),
+  );
 
   if (filtered.length === 0) {
     compositeList.innerHTML = `
@@ -129,21 +188,25 @@ export function renderCompositeList(): void {
   }
 
   compositeList.innerHTML = filtered
-    .map(
-      (def) => `
+    .map((def) => {
+      const inUse = isCompositeInUse(def.id);
+      const deleteTitle = inUse ? "In use — remove from presets or chains before deleting" : "Delete";
+      const deleteDisabledAttr = inUse ? " disabled" : "";
+      const deleteBtn = `<button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${escapeHtml(def.id)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
+      return `
     <div class="composite-list-item" data-composite-id="${escapeHtml(def.id)}">
       <div class="composite-list-info">
         <span class="composite-list-name">${escapeHtml(def.name)}</span>
-        <span class="composite-list-meta">${escapeHtml(def.category)} · ${def.innerGraph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length} effects · ${def.exposedParams.length} params</span>
+        <span class="composite-list-meta">${inUse ? "In use · " : ""}${escapeHtml(def.category)} · ${def.innerGraph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length} effects · ${def.exposedParams.length} params</span>
         ${def.description ? `<span class="composite-list-desc">${escapeHtml(def.description)}</span>` : ""}
       </div>
       <div class="composite-list-actions">
         <button class="composite-edit-btn advanced-action-btn" data-composite-id="${escapeHtml(def.id)}" title="Edit">Edit</button>
         <button class="composite-clone-btn advanced-action-btn" data-composite-id="${escapeHtml(def.id)}" title="Clone as new">Clone</button>
-        <button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${escapeHtml(def.id)}" title="Delete">Delete</button>
+        ${deleteBtn}
       </div>
-    </div>`
-    )
+    </div>`;
+    })
     .join("");
 
   // Bind handlers
@@ -163,7 +226,9 @@ export function renderCompositeList(): void {
 
   compositeList.querySelectorAll(".composite-delete-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = (btn as HTMLElement).dataset.compositeId;
+      const el = btn as HTMLButtonElement;
+      if (el.disabled) return;
+      const id = el.dataset.compositeId;
       if (id) void confirmDeleteComposite(id);
     });
   });
@@ -313,6 +378,10 @@ function saveCurrentComposite(saveAsNew: boolean): void {
 async function confirmDeleteComposite(id: string): Promise<void> {
   const def = getCompositeDefinition(id);
   if (!def) return;
+  if (isCompositeInUse(id)) {
+    showNotification("Delete blocked", `"${def.name}" is currently in use.`);
+    return;
+  }
   const confirmed = await showConfirm(`Delete composite "${def.name}"? This cannot be undone.`, "Delete Composite");
   if (!confirmed) return;
   deleteCompositeDefinition(id);
