@@ -8,6 +8,7 @@
 
 #include "dsp/FiniteCheck.h"
 #include "presets/PresetStorage.h"
+#include "presets/PresetTypesJson.h"
 #include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
@@ -394,9 +395,105 @@ void UiCommands::GetCompositePresetList()
     mClient.Send("getCompositePresetList");
 }
 
+void UiCommands::OpenCompositeForEdit(const std::string& compositeId)
+{
+    mClient.Send("openCompositeForEdit", {{"compositeId", compositeId}});
+}
+
+void UiCommands::NewComposite(const std::string& name, const std::string& category)
+{
+    nlohmann::json payload = nlohmann::json::object();
+
+    if (!name.empty())
+    {
+        payload["name"] = name;
+    }
+
+    if (!category.empty())
+    {
+        payload["category"] = category;
+    }
+
+    mClient.Send("newComposite", std::move(payload));
+}
+
+void UiCommands::CloneComposite(const std::string& compositeId)
+{
+    mClient.Send("cloneComposite", {{"compositeId", compositeId}});
+}
+
+void UiCommands::SaveActiveAsComposite(const CompositeEffectDefinition& metadata, bool saveAsNew)
+{
+    nlohmann::json exposedParams = nlohmann::json::array();
+
+    for (const auto& ep : metadata.exposedParams)
+    {
+        exposedParams.push_back(SerializeExposedParameter(ep));
+    }
+
+    nlohmann::json exposedResources = nlohmann::json::array();
+
+    for (const auto& er : metadata.exposedResources)
+    {
+        exposedResources.push_back(SerializeExposedResource(er));
+    }
+
+    nlohmann::json payload = {
+        {"saveAsNew", saveAsNew},
+        {"name", metadata.name},
+        {"effectCategory", metadata.category.empty() ? "channel" : metadata.category},
+        {"description", metadata.description},
+        {"author", metadata.author},
+        {"tags", metadata.tags},
+        {"exposedParams", std::move(exposedParams)},
+        {"exposedResources", std::move(exposedResources)},
+    };
+
+    if (!metadata.id.empty() && !saveAsNew)
+    {
+        payload["id"] = metadata.id;
+    }
+
+    mClient.Send("saveActiveAsComposite", std::move(payload));
+}
+
+void UiCommands::UpdateActiveCompositeSpec(const CompositeSpec& spec, const std::string& name,
+                                           const std::string& description, const std::string& author,
+                                           const std::vector<std::string>* tags)
+{
+    nlohmann::json payload = SerializeCompositeSpec(spec);
+
+    if (!name.empty())
+    {
+        payload["name"] = name;
+    }
+
+    if (!description.empty())
+    {
+        payload["description"] = description;
+    }
+
+    if (!author.empty())
+    {
+        payload["author"] = author;
+    }
+
+    if (tags != nullptr)
+    {
+        payload["tags"] = *tags;
+    }
+
+    mClient.Send("updateActiveCompositeSpec", std::move(payload));
+}
+
 void UiCommands::CancelCompositeEdit()
 {
-    mClient.Send("exitCompositeEditMode", {{"save", false}});
+    mClient.Send("cancelCompositeEdit", nlohmann::json::object());
+}
+
+void UiCommands::SaveCompositeDefinition(const CompositeEffectDefinition& definition)
+{
+    mClient.Send("saveCompositeDefinition", {{"definition", SerializeCompositeEffectDefinition(definition)}});
 }
 
 // ── Setlists ───────────────────────────────────────────────────────────────

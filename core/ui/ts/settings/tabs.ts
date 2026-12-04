@@ -47,7 +47,7 @@ export function resolveLibraryTabId(preferredTabId: string): string | null {
 export function isEquipmentTabEnabled(tabId: string): boolean {
   switch (tabId) {
     case "library":
-      return isFeatureEnabled(Features.BlendTools);
+      return isFeatureEnabled(Features.ResourceLibrary) || areAdvancedLibraryFeaturesEnabled();
     default:
       return true;
   }

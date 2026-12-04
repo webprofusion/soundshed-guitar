@@ -1,5 +1,4 @@
 import { uiState } from "../state.js";
-import { Features, isFeatureEnabled } from "../featureFlags.js";
 import type {
   CustomEffectLibraryEntry,
   GraphNode,
@@ -7,9 +6,8 @@ import type {
   ResourceRef,
 } from "../types.js";
 import { requestResourceData } from "../archiveUtils.js";
-import { escapeHtml, base64ToArrayBuffer } from "../utils.js";
+import { base64ToArrayBuffer } from "../utils.js";
 import { EffectTypeRegistry, getNodeEffectInfo } from "../presetV2.js";
-import { EffectGuids } from "../effectGuids.js";
 import { buildLayoutMatchText } from "../layoutPreferences.js";
 import { getCustomEffectEntry } from "../customEffects.js";
 import { getLibraryResource } from "../resourceLibrary.js";
@@ -397,27 +395,8 @@ export function buildCustomEffectActionStatus(node: GraphNode): string {
 }
 
 export function buildCustomEffectActions(node: GraphNode): string {
-  if (EffectTypeRegistry.resolve(node.type) !== EffectGuids.kWasmHost) {
-    return "";
-  }
-
-  if (!isFeatureEnabled(Features.CustomEffects)) {
-    return "";
-  }
-
-  const hasModule = hasCustomEffectModuleSelection(node);
-  const linkedEntry = getLinkedCustomEffectEntry(node);
-  const saveLabel = linkedEntry ? "Update My Custom Effect" : "Save To My Custom Effects";
-
-  return `
-    <div class="node-resource-selector node-custom-effect-actions" data-node-id="${escapeHtml(node.id)}">
-      <label>Custom Effect Designer</label>
-      <div class="resource-controls">
-        <button type="button" class="primary-btn custom-effect-design-btn" data-node-id="${escapeHtml(node.id)}">Design With AI</button>
-        <button type="button" class="primary-btn custom-effect-save-btn" data-node-id="${escapeHtml(node.id)}" ${hasModule ? "" : "disabled"}>${saveLabel}</button>
-        <button type="button" class="secondary-btn custom-effect-use-btn" data-node-id="${escapeHtml(node.id)}" ${hasModule ? "" : "disabled"}>Use This Effect</button>
-      </div>
-      <div class="resource-path-info">${escapeHtml(buildCustomEffectActionStatus(node))}</div>
-    </div>
-  `;
+  // Custom Effect Designer UI (Design With AI / Save / Use) is currently hidden;
+  // module browsing remains available through the standard resource selector.
+  void node;
+  return "";
 }

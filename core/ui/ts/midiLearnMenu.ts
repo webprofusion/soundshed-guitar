@@ -112,9 +112,6 @@ function handleContextMenu(event: MouseEvent): void {
  * shows its inner graph instead, and a `node.*` address cannot reach those nodes.
  */
 function findPlayingNode(nodeId: string): GraphNode | undefined {
-  if (uiState.compositeEditMode) {
-    return undefined;
-  }
   const preset = getActivePresetForRender();
   const graphs = [preset?.graph, ...(preset?.scenes ?? []).map((scene) => scene.graph)];
   for (const graph of graphs) {

@@ -38,7 +38,6 @@ function activate(id: string, isNew = false): void {
 
 beforeEach(() => {
   document.body.innerHTML = TOOLBAR;
-  uiState.compositeEditMode = false;
   uiState.presetDirty = false;
 });
 
@@ -70,14 +69,15 @@ describe("the preset toolbar's Save and Save As", () => {
   });
 
   it("both run Save As: the toolbar's and the menu's", () => {
-    uiState.compositeEditMode = true; // Save As refuses with a notice, which shows it ran
-    uiState.compositeEditPreset = preset("__composite_edit_comp-1__");
+    document.body.innerHTML += '<div id="save-preset-modal" style="display:none"><h3 id="save-preset-modal-title"></h3><input id="preset-name-input" /><select id="preset-category-input"></select><textarea id="preset-description-input"></textarea><input id="preset-tags-input" /><button id="confirm-save-preset-btn"></button></div>';
+    activate("user-my-preset");
     initializeSaveAsButton();
-    showNotification.mockReset();
+    const modal = document.getElementById("save-preset-modal") as HTMLElement;
 
     button("preset-save-as-toolbar-btn").click();
-    expect(showNotification).toHaveBeenCalledTimes(1);
+    expect(modal.style.display).toBe("flex");
+    modal.style.display = "none";
     button("preset-save-as-btn").click();
-    expect(showNotification).toHaveBeenCalledTimes(2);
+    expect(modal.style.display).toBe("flex");
   });
 });

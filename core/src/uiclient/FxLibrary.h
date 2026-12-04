@@ -21,6 +21,7 @@ struct FxLibraryItem
     std::string type; // the effect type of the node it adds
     std::string name;
     std::string category; // the FX Library category it is listed under
+    std::string compositeCategory; // for composites: the chosen FX category from Properties
     std::string description;
     std::string thumbnailDataUrl;
     std::string blendId;        // a blend's

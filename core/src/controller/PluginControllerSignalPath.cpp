@@ -181,12 +181,6 @@ void PluginController::HandleRenameSignalPathNodeRequest(const nlohmann::json& p
 
     node->title = title;
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-        return;
-    }
-
     if (!mActivePreset)
     {
         return;
@@ -234,12 +228,6 @@ void PluginController::HandleSetSignalPathNodeChannelModeRequest(const nlohmann:
     }
 
     node->channelMode = channelMode;
-
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-        return;
-    }
 
     if (!mActivePreset)
     {
@@ -364,11 +352,7 @@ void PluginController::HandleUpdateSignalPathNodeConfigRequest(const nlohmann::j
         node->config[key] = value;
         RefreshWasmNodeDescriptor(*node);
 
-        if (IsCompositeEditMode())
-        {
-            BroadcastCompositeEditState();
-        }
-        else if (mActivePreset)
+        if (mActivePreset)
         {
             // The edit went into the working copy, so it is mirrored to that rig's entry,
             // whatever slot the payload named.
@@ -503,10 +487,7 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
 
     if (resourceIndex >= 0)
     {
-        if (!IsCompositeEditMode())
-        {
-            EnsureBasicGraph();
-        }
+        EnsureBasicGraph();
 
         auto* targetGraph = ResolveEditTarget();
 
@@ -608,11 +589,7 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
         targetGraph = nullptr;
         bool appliedPreset = false;
 
-        if (IsCompositeEditMode())
-        {
-            BroadcastCompositeEditState();
-        }
-        else if (mActivePreset)
+        if (mActivePreset)
         {
             SyncActivePresetSceneGraph();
             ApplyActivePresetInItsSlot();
@@ -620,7 +597,7 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
             appliedPreset = true;
         }
 
-        if (!IsCompositeEditMode() && resetNamLevels)
+        if (resetNamLevels)
         {
             ResetNamNodeLevelState(nodeId);
         }
@@ -665,11 +642,7 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
             fpGraph = nullptr;
             bool appliedPreset = false;
 
-            if (IsCompositeEditMode())
-            {
-                BroadcastCompositeEditState();
-            }
-            else if (mActivePreset)
+            if (mActivePreset)
             {
                 SyncActivePresetSceneGraph();
                 ApplyActivePresetInItsSlot();
@@ -677,7 +650,7 @@ void PluginController::HandleUpdateNodeResourceRequest(const nlohmann::json& pay
                 appliedPreset = true;
             }
 
-            if (!IsCompositeEditMode() && resetNamLevels)
+            if (resetNamLevels)
             {
                 ResetNamNodeLevelState(nodeId);
             }
@@ -913,11 +886,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
         graph.nodes.push_back(splitter);
         graph.nodes.push_back(mixer);
 
-        if (IsCompositeEditMode())
-        {
-            BroadcastCompositeEditState();
-        }
-        else if (mActivePreset)
+        if (mActivePreset)
         {
             SyncActivePresetSceneGraph();
             ApplyActivePresetInItsSlot();
@@ -928,6 +897,20 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
     }
 
     // Create new node with default parameters
+    if (mActivePreset && mActivePreset->composite && resolvedEffectType.rfind("composite:", 0) == 0)
+    {
+        SignalGraph probeGraph;
+        GraphNode probeNode;
+        probeNode.type = resolvedEffectType;
+        probeGraph.nodes.push_back(std::move(probeNode));
+
+        if (CompositeGraphCreatesCycle(mActivePreset->id, probeGraph))
+        {
+            ReportErrorToUI("Add effect failed", "A composite effect cannot contain itself");
+            return;
+        }
+    }
+
     GraphNode newNode;
     newNode.id = resolvedEffectType + "_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
     newNode.type = resolvedEffectType;
@@ -1024,11 +1007,7 @@ void PluginController::HandleAddSignalPathNodeRequest(const nlohmann::json& payl
         return;
     }
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1127,11 +1106,7 @@ void PluginController::HandleSplitSignalPathEdgeRequest(const nlohmann::json& pa
     targetGraph->nodes.push_back(splitter);
     targetGraph->nodes.push_back(mixer);
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1175,11 +1150,7 @@ void PluginController::HandleCollapseSignalPathSplitRequest(const nlohmann::json
         return;
     }
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1222,11 +1193,7 @@ void PluginController::HandleSetSplitBranchCountRequest(const nlohmann::json& pa
         return;
     }
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1275,6 +1242,20 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
     {
         ReportErrorToUI("Replace node failed", "Unknown effect type: " + newEffectType);
         return;
+    }
+
+    if (mActivePreset && mActivePreset->composite && resolvedNewEffectType.rfind("composite:", 0) == 0)
+    {
+        SignalGraph probeGraph;
+        GraphNode probeNode;
+        probeNode.type = resolvedNewEffectType;
+        probeGraph.nodes.push_back(std::move(probeNode));
+
+        if (CompositeGraphCreatesCycle(mActivePreset->id, probeGraph))
+        {
+            ReportErrorToUI("Replace node failed", "A composite effect cannot contain itself");
+            return;
+        }
     }
 
     // FX chooser replacements may cross categories (for example, delay to reverb).
@@ -1342,11 +1323,7 @@ void PluginController::HandleReplaceSignalPathNodeRequest(const nlohmann::json& 
 
     RefreshWasmNodeDescriptor(*node);
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1531,11 +1508,7 @@ void PluginController::HandleReorderSignalPathNodeRequest(const nlohmann::json& 
 
     targetGraph->edges = std::move(edges);
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1605,11 +1578,7 @@ void PluginController::HandleDeleteSignalPathNodeRequest(const nlohmann::json& p
     nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const GraphNode& n) { return n.id == nodeId; }),
                 nodes.end());
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-    }
-    else if (mActivePreset)
+    if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
         ApplyActivePresetInItsSlot();
@@ -1617,18 +1586,8 @@ void PluginController::HandleDeleteSignalPathNodeRequest(const nlohmann::json& p
     }
 }
 
-bool PluginController::IsCompositeEditMode() const
-{
-    return mEditingComposite.has_value();
-}
-
 SignalGraph* PluginController::ResolveEditTarget()
 {
-    if (mEditingComposite)
-    {
-        return &mEditingComposite->innerGraph;
-    }
-
     if (mActivePreset)
     {
         NormalizePresetScenes(*mActivePreset);

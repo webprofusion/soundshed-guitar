@@ -78,8 +78,6 @@ beforeEach(() => {
   uiState.presetCache = new Map();
   uiState.activePresetId = "";
   uiState.activePresetDraft = null;
-  uiState.compositeEditMode = false;
-  uiState.compositeEditPreset = null;
   uiState.mixer = { activePresetIds: [], presets: {}, masterGain: 1, mixGainDb: 0 };
   uiState.globalSignalChain = {
     preChainGraph: { nodes: [], edges: [] },

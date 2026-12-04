@@ -209,6 +209,20 @@
   overflow-y: auto;
 }
 
+.composite-editor-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 12px;
+}
+
+.composite-editor-main .composite-editor-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
 /* ── Meta Fields ── */
 
 .composite-editor-meta {

@@ -77,6 +77,44 @@ std::vector<FxLibraryItem> Shell::OfferedEffects() const
             continue;
         }
 
+        if (mState.activePreset && mState.activePreset->composite && info.type.rfind("composite:", 0) == 0)
+        {
+            const std::string candidateId = info.type.substr(std::string("composite:").size());
+            const std::string editingId = mState.activePreset->id;
+            std::set<std::string> visited;
+            std::function<bool(const std::string&)> dependsOn = [&](const std::string& id) -> bool {
+                if (id == editingId)
+                {
+                    return true;
+                }
+                if (!visited.insert(id).second)
+                {
+                    return false;
+                }
+                for (const auto& c : mState.composites)
+                {
+                    if (c.id == id)
+                    {
+                        for (const auto& innerType : c.innerEffectTypes)
+                        {
+                            if (innerType.rfind("composite:", 0) == 0 &&
+                                dependsOn(innerType.substr(std::string("composite:").size())))
+                            {
+                                return true;
+                            }
+                        }
+                        break;
+                    }
+                }
+                return false;
+            };
+
+            if (dependsOn(candidateId))
+            {
+                continue;
+            }
+        }
+
         offered.push_back(guitarfx::uiclient::FxItemForEffect(info));
     }
 
@@ -400,12 +438,15 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
             // A search looks through every tab, by name, type, category and description
             // (fxBrowser.ts).
+            const std::string& displayCat = !effect.compositeCategory.empty() ? effect.compositeCategory : effect.category;
             const auto* category = mPresentation.Category(effect.category);
+            const auto* displayLook = mPresentation.Category(displayCat);
+            const std::string displayCatName = displayLook != nullptr ? displayLook->name : displayCat;
             const bool match = marksTab        ? true
                                : query.empty() ? effect.category == mPickerCategory
                                                : Lower(effect.name + " " + effect.type + " " + effect.category + " " +
                                                        (category != nullptr ? category->name : std::string()) + " " +
-                                                       effect.description)
+                                                       displayCat + " " + displayCatName + " " + effect.description)
                                                          .find(query) != std::string::npos;
 
             if (!match)
@@ -413,7 +454,6 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
                 continue;
             }
 
-            const auto* look = mPresentation.Category(effect.category);
             std::shared_ptr<cycfi::artist::image> thumb;
 
             // Its layout's picture when it has one, else a saved Custom Effect's own
@@ -431,12 +471,12 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
             if (!thumb && (effect.requiresResource || !effect.resourceType.empty()))
             {
-                thumb = mImages.Find(mPresentation.EquipmentImage(effect.type, effect.category));
+                thumb = mImages.Find(mPresentation.EquipmentImage(effect.type, displayCat));
             }
 
-            auto row = std::make_shared<EffectRow>(mTheme, mIcons, mPresentation.IconFor(effect.type, effect.category),
-                                                   thumb, effect.name, look != nullptr ? look->name : effect.category,
-                                                   Theme::Argb(mPresentation.CategoryColour(effect.category)),
+            auto row = std::make_shared<EffectRow>(mTheme, mIcons, mPresentation.IconFor(effect.type, displayCat),
+                                                   thumb, effect.name, displayCatName,
+                                                   Theme::Argb(mPresentation.CategoryColour(displayCat)),
                                                    effect.Key() == currentKey);
             row->onClick = [choose, item = effect] { choose(item); };
 

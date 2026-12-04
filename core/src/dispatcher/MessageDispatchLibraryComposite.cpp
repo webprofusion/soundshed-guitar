@@ -228,15 +228,39 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
-    if (type == "enterCompositeEditMode")
+    if (type == "openCompositeForEdit")
     {
-        c.HandleEnterCompositeEditModeRequest(msg);
+        c.HandleOpenCompositeForEditRequest(msg);
         return true;
     }
 
-    if (type == "exitCompositeEditMode")
+    if (type == "newComposite")
     {
-        c.HandleExitCompositeEditModeRequest(msg);
+        c.HandleNewCompositeRequest(msg);
+        return true;
+    }
+
+    if (type == "cloneComposite")
+    {
+        c.HandleCloneCompositeRequest(msg);
+        return true;
+    }
+
+    if (type == "saveActiveAsComposite")
+    {
+        c.HandleSaveActiveAsCompositeRequest(msg);
+        return true;
+    }
+
+    if (type == "updateActiveCompositeSpec")
+    {
+        c.HandleUpdateActiveCompositeSpecRequest(msg);
+        return true;
+    }
+
+    if (type == "cancelCompositeEdit")
+    {
+        c.HandleCancelCompositeEditRequest();
         return true;
     }
 

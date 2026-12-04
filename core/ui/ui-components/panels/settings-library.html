@@ -73,68 +73,6 @@
                   <div class="composite-list" id="composite-list">
                     <!-- Composite list rendered by JS -->
                   </div>
-
-                  <div class="composite-editor" id="composite-editor" style="display: none;">
-                    <div class="composite-editor-header">
-                      <h3 id="composite-editor-title">Edit Composite Effect</h3>
-                      <div class="composite-editor-actions">
-                        <button id="composite-editor-save-btn" class="advanced-action-btn primary" title="Save composite">Save</button>
-                        <button id="composite-editor-save-as-btn" class="advanced-action-btn" title="Save as new composite">Save As New</button>
-                        <button id="composite-editor-cancel-btn" class="advanced-action-btn" title="Cancel editing">Cancel</button>
-                      </div>
-                    </div>
-                    <div class="composite-editor-body">
-                      <div class="composite-editor-meta">
-                        <div class="composite-field-row">
-                          <label for="composite-edit-name">Name</label>
-                          <input type="text" id="composite-edit-name" placeholder="Effect name" />
-                        </div>
-                        <div class="composite-field-row">
-                          <label for="composite-edit-category">Category</label>
-                          <select id="composite-edit-category">
-                            <option value="channel">Channel Strip</option>
-                            <option value="amp">Amplifier</option>
-                            <option value="cab">Cabinet</option>
-                            <option value="dynamics">Dynamics</option>
-                            <option value="eq">Equalizer</option>
-                            <option value="modulation">Modulation</option>
-                            <option value="delay">Delay</option>
-                            <option value="reverb">Reverb</option>
-                            <option value="utility">Utility</option>
-                          </select>
-                        </div>
-                        <div class="composite-field-row">
-                          <label for="composite-edit-description">Description</label>
-                          <textarea id="composite-edit-description" rows="2" placeholder="Description…"></textarea>
-                        </div>
-                        <div class="composite-field-row">
-                          <label for="composite-edit-author">Author</label>
-                          <input type="text" id="composite-edit-author" placeholder="Author name" />
-                        </div>
-                        <div class="composite-field-row">
-                          <label for="composite-edit-tags">Tags</label>
-                          <input type="text" id="composite-edit-tags" placeholder="Comma-separated tags" />
-                        </div>
-                      </div>
-
-                      <div class="composite-editor-section">
-                        <h4>Inner Signal Path</h4>
-                        <p class="section-hint">
-                          The signal chain above shows this composite's inner effects.
-                          Use it to add, remove, and configure effects just like a normal preset.
-                        </p>
-                      </div>
-
-                      <div class="composite-editor-section">
-                        <h4>Exposed Parameters</h4>
-                        <p class="section-hint">Select which parameters are surfaced to the user.</p>
-                        <div class="composite-exposed-params" id="composite-exposed-params">
-                          <!-- Exposed params rendered by JS -->
-                        </div>
-                        <button id="composite-add-param-btn" class="advanced-action-btn">+ Expose Parameter</button>
-                      </div>
-                    </div>
-                  </div>
                 </div>
 
                 <div class="advanced-sub-panel" id="advanced-tab-blends">

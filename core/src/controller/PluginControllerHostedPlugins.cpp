@@ -217,12 +217,6 @@ void PluginController::DiscardFailedHostedPluginResourceSelection(const std::str
         }
     }
 
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-        return;
-    }
-
     if (mActivePreset)
     {
         SyncActivePresetSceneGraph();
@@ -249,7 +243,7 @@ void PluginController::HandleRuntimeNodeConfigChanged(const std::string& presetI
         return;
     }
 
-    if (!mActivePreset || IsCompositeEditMode())
+    if (!mActivePreset)
     {
         return;
     }
@@ -786,7 +780,7 @@ void PluginController::RestoreStandaloneHostedPluginState(const std::string& jso
 
 void PluginController::CaptureLiveHostedPluginStateIntoActivePreset()
 {
-    if (!mActivePreset || mActivePresetId.empty() || IsCompositeEditMode())
+    if (!mActivePreset || mActivePresetId.empty())
     {
         return;
     }

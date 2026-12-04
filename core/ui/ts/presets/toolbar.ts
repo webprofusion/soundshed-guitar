@@ -15,7 +15,7 @@ import { getPresetsForFolderId } from "../presets/folderArchive.js";
 import { findFolderById } from "../presets/folders.js";
 import { getPresetArchiveSessionState } from "../presets/sanitize.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
-import { uiState } from "../state.js";
+import { isActivePresetComposite, uiState } from "../state.js";
 import { isToneSharingSignedIn } from "../toneSharingPanel.js";
 import { presetExitSessionButton, presetExportFolderButton, presetExportSessionButton, presetSelector, presetSelectorStatus } from "./dom.js";
 
@@ -51,6 +51,7 @@ export function updatePresetActionButtons(): void {
   const editBtn = document.getElementById("preset-edit-btn") as HTMLButtonElement | null;
   const saveBtn = document.getElementById("preset-save-btn") as HTMLButtonElement | null;
   const saveAsBtn = document.getElementById("preset-save-as-btn") as HTMLButtonElement | null;
+  const createCompositeBtn = document.getElementById("preset-create-composite-btn") as HTMLButtonElement | null;
   const saveAsToolbarBtn = document.getElementById("preset-save-as-toolbar-btn") as HTMLButtonElement | null;
   const deleteBtn = document.getElementById("preset-delete-btn") as HTMLButtonElement | null;
   const exportBtn = document.getElementById("preset-export-btn") as HTMLButtonElement | null;
@@ -85,6 +86,13 @@ export function updatePresetActionButtons(): void {
       button.disabled = !showSaveAs;
       button.title = "Save this preset as a new copy";
     }
+  }
+  if (createCompositeBtn) {
+    const showCreateComposite = isFeatureEnabled(Features.CompositeEffects)
+      && hasActivePreset
+      && !isActivePresetComposite();
+    createCompositeBtn.hidden = !showCreateComposite;
+    createCompositeBtn.disabled = !showCreateComposite;
   }
   if (deleteBtn) {
     deleteBtn.disabled = !canModify;

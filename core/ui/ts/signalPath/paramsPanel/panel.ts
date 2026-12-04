@@ -6,6 +6,8 @@
 import { EFFECT_DSP_STATUS, renderDspStatusTiles } from "../../dspStatusReadout.js";
 import { EffectGuids } from "../../effectGuids.js";
 import { GRAPHIC_EQ_FREQUENCIES, graphicEqFrequencyBounds } from "../../eqCurve.js";
+import { Features, isFeatureEnabled } from "../../featureFlags.js";
+import { compositeDefinitionId, isCompositeEffectType } from "../../compositeTypes.js";
 import { isNodeBypassed } from "../../graphNodes.js";
 import { renderIcon } from "../../iconAssets.js";
 import { resolveLayoutForNode } from "../../layoutPreferences.js";
@@ -580,6 +582,10 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
   const effectPresetsButton = hasSavableParams
     ? `<button class="default-effect-shell-chip default-effect-shell-chip-presets" type="button" data-effect-presets-open title="Factory and saved presets for this effect" aria-label="Effect presets" aria-haspopup="dialog" aria-expanded="false"><span>Presets</span>${renderIcon("chevron-down", "default-effect-shell-chip-caret")}</button>`
     : "";
+  const compositeId = isCompositeEffectType(node.type) ? compositeDefinitionId(node.type) : null;
+  const editCompositeButton = compositeId && isFeatureEnabled(Features.CompositeEffects)
+    ? `<button class="default-effect-shell-chip node-edit-composite-btn" type="button" data-composite-id="${escapeHtml(compositeId)}" title="Open this composite effect as the active preset to edit"><span>Edit Composite</span></button>`
+    : "";
 
   nodeParamsPanelElement.innerHTML = `
 
@@ -607,6 +613,7 @@ export function showNodeParamsPanel(node: GraphNode, preset: Preset): void {
           </div>
           <div class="default-effect-shell-meta" aria-label="Module status">
             <button class="effect-visualization-toolbar-btn default-effect-shell-dsp-toggle dsp-badge-toggle${isDspStatusVisible() ? " is-active" : ""}" type="button" aria-expanded="${isDspStatusVisible()}" title="${isDspStatusVisible() ? "Hide DSP status" : "Show DSP status"}" aria-label="Toggle DSP status">${renderIcon("meter", "effect-visualization-toolbar-icon")}</button>
+            ${editCompositeButton}
             ${effectPresetsButton}
             ${calibrationMetadataChip}
             ${renderChannelModeControl(node)}

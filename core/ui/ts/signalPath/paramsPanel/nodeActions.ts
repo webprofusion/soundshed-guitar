@@ -27,6 +27,14 @@ export function bindCustomEffectActionControls(node: GraphNode): void {
   useButton?.addEventListener("click", () => {
     void promptSaveCurrentCustomEffect(node, true);
   });
+
+  const editCompositeBtn = nodeParamsPanelElement?.querySelector<HTMLButtonElement>(".node-edit-composite-btn");
+  editCompositeBtn?.addEventListener("click", () => {
+    const id = editCompositeBtn.dataset.compositeId;
+    if (id) {
+      window.dispatchEvent(new CustomEvent("edit-composite-by-id", { detail: { id } }));
+    }
+  });
 }
 
 /** The longest name the title field takes; the engine caps a title in bytes as well. */

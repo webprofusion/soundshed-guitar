@@ -463,6 +463,57 @@ inline ExposedResource DeserializeExposedResource(const nlohmann::json& j)
     return er;
 }
 
+inline nlohmann::json SerializeCompositeSpec(const CompositeSpec& spec)
+{
+    nlohmann::json j;
+    j["effectCategory"] = spec.effectCategory.empty() ? "channel" : spec.effectCategory;
+    j["exposedParams"] = nlohmann::json::array();
+
+    for (const auto& ep : spec.exposedParams)
+    {
+        j["exposedParams"].push_back(SerializeExposedParameter(ep));
+    }
+
+    j["exposedResources"] = nlohmann::json::array();
+
+    for (const auto& er : spec.exposedResources)
+    {
+        j["exposedResources"].push_back(SerializeExposedResource(er));
+    }
+
+    return j;
+}
+
+inline CompositeSpec DeserializeCompositeSpec(const nlohmann::json& j)
+{
+    CompositeSpec spec;
+    spec.effectCategory = j.value("effectCategory", j.value("category", "channel"));
+
+    if (j.contains("exposedParams") && j["exposedParams"].is_array())
+    {
+        for (const auto& epJson : j["exposedParams"])
+        {
+            if (epJson.is_object())
+            {
+                spec.exposedParams.push_back(DeserializeExposedParameter(epJson));
+            }
+        }
+    }
+
+    if (j.contains("exposedResources") && j["exposedResources"].is_array())
+    {
+        for (const auto& erJson : j["exposedResources"])
+        {
+            if (erJson.is_object())
+            {
+                spec.exposedResources.push_back(DeserializeExposedResource(erJson));
+            }
+        }
+    }
+
+    return spec;
+}
+
 inline nlohmann::json SerializeCompositeEffectDefinition(const CompositeEffectDefinition& def)
 {
     nlohmann::json j;

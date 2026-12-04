@@ -1,7 +1,7 @@
 export type AttachmentType = "audiofx" | "ir" | (string & {});
 
 import type { LayoutLibrary } from "./layoutTypes.js";
-import type { CompositeEffectDefinition } from "./compositeTypes.js";
+import type { CompositeEffectDefinition, CompositeSpec } from "./compositeTypes.js";
 import type { PracticeToolState } from "./practiceTool/types.js";
 import type { BlendLibrary } from "./blendTypes.js";
 
@@ -81,6 +81,7 @@ export interface Preset {
   scenes?: PresetScene[];
   globals?: GlobalSettings;
   embeddedResources?: EmbeddedResource[];
+  composite?: CompositeSpec;
   [key: string]: unknown;
 }
 
@@ -708,12 +709,6 @@ export interface UiState {
   missingNodeResources?: Array<{ nodeId: string; resourceType?: string; resourceId?: string; filePath?: string }>;
   layoutLibrary?: LayoutLibrary;
   compositeLibrary?: CompositeEffectDefinition[];
-  /** True when the main signal path is showing a composite's inner graph for editing. */
-  compositeEditMode?: boolean;
-  /** The composite definition currently being edited (deep clone from C++ state). */
-  compositeEditDefinition?: CompositeEffectDefinition | null;
-  /** Synthetic preset wrapping the composite's inner graph for signal path rendering. */
-  compositeEditPreset?: Preset | null;
   /** Which mixer slot's signal chain is shown in the signal path bar (UI-only, no DSP effect). */
   focusedMixerPresetId?: string | null;
   /** Saved composite (multi-rig) presets. */

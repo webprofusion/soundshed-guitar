@@ -14,11 +14,19 @@
         </svg>
       </button>
       <div class="signal-path-body">
-      <!-- Composite edit mode banner -->
+      <!-- Composite effect bar (shown when the active preset is a composite effect) -->
       <div class="composite-edit-banner" id="composite-edit-banner" style="display: none;">
-        <span class="composite-edit-banner-label">Editing Composite:</span>
+        <span class="composite-edit-banner-label">Composite Effect:</span>
         <span class="composite-edit-banner-name" id="composite-edit-banner-name"></span>
-        <span class="composite-edit-banner-hint">Use the signal chain below to add/remove/configure effects</span>
+        <div class="composite-edit-banner-tabs" role="tablist" aria-label="Composite editor view">
+          <button type="button" role="tab" id="composite-tab-chain-btn" class="composite-edit-banner-tab active" aria-selected="true">Signal Chain</button>
+          <button type="button" role="tab" id="composite-tab-props-btn" class="composite-edit-banner-tab" aria-selected="false">Properties</button>
+        </div>
+        <div class="composite-edit-banner-actions">
+          <button type="button" id="composite-banner-save-btn" class="composite-edit-banner-btn primary" title="Save composite">Save</button>
+          <button type="button" id="composite-banner-save-as-btn" class="composite-edit-banner-btn" title="Save as new composite">Save As</button>
+          <button type="button" id="composite-banner-cancel-btn" class="composite-edit-banner-btn" title="Discard unsaved changes and exit composite editor">Cancel</button>
+        </div>
       </div>
       <div class="signal-path-visualizer">
         <div class="signal-path-scene-badges" id="signal-path-scene-badges" role="toolbar" aria-label="Scenes" hidden></div>

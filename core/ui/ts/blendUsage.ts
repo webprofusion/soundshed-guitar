@@ -58,10 +58,6 @@ export function findBlendUsage(blendId: string): BlendUsage {
     }
   }
 
-  if (uiState.compositeEditMode && uiState.compositeEditPreset && presetUsesBlend(uiState.compositeEditPreset, id)) {
-    usage.inCurrentSignalChain = true;
-  }
-
   // Multi-Rig active slots also belong to the current signal chain.
   for (const slotId of uiState.mixer?.activePresetIds ?? []) {
     const slotPreset = uiState.presetCache.get(slotId)

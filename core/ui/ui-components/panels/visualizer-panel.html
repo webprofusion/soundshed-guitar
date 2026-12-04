@@ -1,7 +1,7 @@
       <!-- Effect Visualization Panel (Default) -->
       <div class="tab-panel active" id="panel-visualizer">
         
-          <div class="visualization-panel">
+          <div class="visualization-panel" id="visualization-panel">
             <div class="effect-visualization" id="effect-visualization">
               <div class="effect-visualization-overlay" id="effect-visualization-overlay">
                 <div class="effect-visualization-placeholder">
@@ -14,5 +14,75 @@
               <section class="node-params-panel" id="node-params-panel" style="display: none;"></section>
             </div>
           </div>
+
+          <!-- Composite Effect Properties & Exposed Controls (in-place tab of the main view) -->
+          <div class="composite-editor composite-editor-main" id="composite-editor" style="display: none;">
+            <div class="composite-editor-header">
+              <h3 id="composite-editor-title">Composite Properties</h3>
+              <div class="composite-editor-actions">
+                <button id="composite-editor-layout-btn" class="advanced-action-btn" title="Design a custom layout for this composite" style="display:inline-flex;align-items:center;gap:5px;">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <line x1="3" y1="9" x2="21" y2="9" />
+                    <line x1="9" y1="21" x2="9" y2="9" />
+                  </svg>
+                  <span>Design</span>
+                </button>
+              </div>
+            </div>
+            <div class="composite-editor-body">
+              <div class="composite-editor-meta">
+                <div class="composite-field-row">
+                  <label for="composite-edit-name">Name</label>
+                  <input type="text" id="composite-edit-name" placeholder="Effect name" />
+                </div>
+                <div class="composite-field-row">
+                  <label for="composite-edit-category">FX Category</label>
+                  <select id="composite-edit-category">
+                    <option value="channel">Channel Strip</option>
+                    <option value="amp">Amplifier</option>
+                    <option value="cab">Cabinet</option>
+                    <option value="dynamics">Dynamics</option>
+                    <option value="eq">Equalizer</option>
+                    <option value="modulation">Modulation</option>
+                    <option value="delay">Delay</option>
+                    <option value="reverb">Reverb</option>
+                    <option value="utility">Utility</option>
+                  </select>
+                </div>
+                <div class="composite-field-row">
+                  <label for="composite-edit-description">Description</label>
+                  <textarea id="composite-edit-description" rows="2" placeholder="Description…"></textarea>
+                </div>
+                <div class="composite-field-row">
+                  <label for="composite-edit-author">Author</label>
+                  <input type="text" id="composite-edit-author" placeholder="Author name" />
+                </div>
+                <div class="composite-field-row">
+                  <label for="composite-edit-tags">Tags</label>
+                  <input type="text" id="composite-edit-tags" placeholder="Comma-separated tags" />
+                </div>
+              </div>
+
+              <div class="composite-editor-section">
+                <h4>Exposed Parameters</h4>
+                <p class="section-hint">Select which inner parameters are surfaced on the composite node.</p>
+                <div class="composite-exposed-params" id="composite-exposed-params">
+                  <!-- Exposed params rendered by JS -->
+                </div>
+                <button id="composite-add-param-btn" class="advanced-action-btn">+ Expose Parameter</button>
+              </div>
+
+              <div class="composite-editor-section">
+                <h4>Exposed Resources</h4>
+                <p class="section-hint">Surface model, IR, or module selectors from inner effects on the composite node.</p>
+                <div class="composite-exposed-params" id="composite-exposed-resources">
+                  <!-- Exposed resources rendered by JS -->
+                </div>
+                <button id="composite-add-resource-btn" class="advanced-action-btn">+ Expose Resource</button>
+              </div>
+            </div>
+          </div>
+
           <!--#include:ui-components/panels/performance-pad-panel.html-->
       </div>

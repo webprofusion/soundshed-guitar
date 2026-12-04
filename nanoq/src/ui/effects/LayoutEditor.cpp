@@ -59,14 +59,37 @@ void Shell::OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start,
         return;
     }
 
+    OpenLayoutEditorForEffectType(node->type, start, layoutId);
+    if (mLayoutEditor)
+    {
+        mLayoutEditor->nodeId = nodeId;
+        mLayoutEditor->blendId = LayoutBlendId(*node);
+        mLayoutEditor->lastNodeEnabled = node->enabled;
+    }
+}
+
+void Shell::OpenLayoutEditorForEffectType(const std::string& effectType, LayoutEditorStart start,
+                                          const std::string& layoutId)
+{
+    const auto* node = SelectedNode();
+    if (node != nullptr && node->type != effectType)
+    {
+        node = nullptr;
+    }
+
+    if (effectType.empty() || mLayoutEditor)
+    {
+        return;
+    }
+
     auto st = std::make_shared<LayoutEditorState>();
-    st->nodeId = nodeId;
-    st->effectType = node->type;
-    st->blendId = LayoutBlendId(*node);
-    const auto* type = mState.FindEffectType(node->type);
+    st->nodeId = node != nullptr ? node->id : "__layout-editor__";
+    st->effectType = effectType;
+    st->blendId = node != nullptr ? LayoutBlendId(*node) : std::string();
+    const auto* type = mState.FindEffectType(effectType);
     // A layout belongs to the effect type (or the blend), never to the model a node happens to
     // have loaded: named as the web's designer names it, the type and then the blend.
-    st->effectName = type != nullptr && !type->name.empty() ? type->name : node->type;
+    st->effectName = type != nullptr && !type->name.empty() ? type->name : effectType;
 
     if (!st->blendId.empty())
     {

@@ -7,12 +7,8 @@ import { EqSpectrumWatcher, type EqSpectrumListener, type EqSpectrumSource } fro
 import { uiState } from "../../state.js";
 import { paramsPanelInteractions } from "./state.js";
 
-/** A node of the active preset, addressed the way its param edits are. A node
- * inside a composite being edited is not in any running graph, so it has none. */
+/** A node of the active preset, addressed the way its param edits are. */
 export function nodeSpectrumSource(nodeId: string): EqSpectrumSource | null {
-  if (uiState.compositeEditMode) {
-    return null;
-  }
   const presetId = uiState.activePresetId ?? undefined;
   return { scope: "preset", nodeId, ...(presetId ? { presetId } : {}) };
 }

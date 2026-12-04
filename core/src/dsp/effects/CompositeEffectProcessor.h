@@ -153,6 +153,7 @@ class CompositeEffectProcessor : public EffectProcessor
     struct PendingResourceOverride
     {
         std::string nodeId;
+        int resourceIndex = 0;
         ResourceRef ref;
     };
 

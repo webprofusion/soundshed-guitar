@@ -102,7 +102,14 @@ double CompositeEffectProcessor::GetParam(const std::string& key) const
 
     if (it != mParamMap.end())
     {
-        return it->second->defaultValue;
+        const ExposedParameter* ep = it->second;
+
+        if (const auto* proc = mInnerExecutor.GetNodeProcessor(ep->nodeId))
+        {
+            return proc->GetParam(ep->nodeParamKey);
+        }
+
+        return ep->defaultValue;
     }
 
     return 0.0;
@@ -151,7 +158,7 @@ bool CompositeEffectProcessor::LoadResources(const std::vector<ResourceRef>& ref
             mapped.parameters[mapped.parameterId] = *mapped.parameterValue;
         }
 
-        mPendingResourceOverrides.push_back({surface.nodeId, std::move(mapped)});
+        mPendingResourceOverrides.push_back({surface.nodeId, std::max(0, surface.resourceIndex), std::move(mapped)});
     }
 
     if (mInnerPrepared)
@@ -179,9 +186,33 @@ void CompositeEffectProcessor::ApplyPendingResourceOverrides()
         return;
     }
 
+    std::map<std::string, std::vector<ResourceRef>> perNode;
+
     for (const auto& entry : mPendingResourceOverrides)
     {
-        mInnerExecutor.LoadNodeResource(entry.nodeId, entry.ref);
+        auto& slots = perNode[entry.nodeId];
+
+        if (slots.empty())
+        {
+            if (const auto* innerNode = mDefinition.innerGraph.FindNode(entry.nodeId))
+            {
+                slots = innerNode->resources;
+            }
+        }
+
+        const std::size_t idx = static_cast<std::size_t>(std::max(0, entry.resourceIndex));
+
+        if (slots.size() <= idx)
+        {
+            slots.resize(idx + 1);
+        }
+
+        slots[idx] = entry.ref;
+    }
+
+    for (const auto& [nodeId, slots] : perNode)
+    {
+        mInnerExecutor.LoadNodeResources(nodeId, slots);
     }
 }
 
@@ -353,9 +384,33 @@ void CompositeEffectLibrary::LoadFromDirectory(const std::filesystem::path& dir)
     loadDir(dir / "user");
 }
 
+namespace
+{
+bool IsSafeCompositeFilenameId(const std::string& id)
+{
+    if (id.empty() || id.size() > 128 || id.front() == '.' || id.back() == '.' || id.find("..") != std::string::npos)
+    {
+        return false;
+    }
+
+    for (unsigned char ch : id)
+    {
+        const bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
+                        ch == '-' || ch == '_' || ch == '.';
+
+        if (!ok)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+} // namespace
+
 bool CompositeEffectLibrary::SaveDefinition(const CompositeEffectDefinition& def, const std::filesystem::path& userDir)
 {
-    if (!def.IsValid())
+    if (!def.IsValid() || !IsSafeCompositeFilenameId(def.id))
     {
         return false;
     }
@@ -379,6 +434,11 @@ bool CompositeEffectLibrary::SaveDefinition(const CompositeEffectDefinition& def
 
 bool CompositeEffectLibrary::DeleteDefinition(const std::string& id, const std::filesystem::path& userDir)
 {
+    if (!IsSafeCompositeFilenameId(id))
+    {
+        return false;
+    }
+
     std::filesystem::path filePath = userDir / (id + ".json");
 
     if (std::filesystem::exists(filePath))

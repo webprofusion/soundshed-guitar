@@ -290,11 +290,22 @@ void PluginController::HandleSavePresetRequest(const nlohmann::json& payload)
             ReportErrorToUI("Cannot save preset", "No active preset to save");
             return;
         }
+
+        // When editing a composite effect as the active preset, normal Save persists it back
+        // to the composite library (unless the caller explicitly saves it as a regular preset).
+        if (!importToLibrary && mActivePreset->composite.has_value() && !payload.value("asRegularPreset", false))
+        {
+            nlohmann::json compPayload = payload;
+            compPayload["saveAsNew"] = requireNewPresetId;
+            HandleSaveActiveAsCompositeRequest(compPayload);
+            return;
+        }
     }
 
     try
     {
         Preset newPreset = payloadPreset ? *payloadPreset : *mActivePreset;
+        newPreset.composite.reset();
         NormalizePresetScenes(newPreset);
         EnsurePresetBoundaryGainNodes(newPreset);
 

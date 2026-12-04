@@ -56,6 +56,19 @@ export interface ExposedResource {
 }
 
 /**
+ * Composite effect metadata attached to a Preset when it is authored as a
+ * reusable composite effect (`composite:<id>`).
+ */
+export interface CompositeSpec {
+  /** FX Browser category (e.g., "channel", "amp", "drive") */
+  effectCategory: string;
+  /** Parameters surfaced on the composite node */
+  exposedParams: ExposedParameter[];
+  /** Resource slots surfaced on the composite node */
+  exposedResources?: ExposedResource[];
+}
+
+/**
  * Defines a composite effect — a reusable mini signal path that
  * appears as a single node in the parent graph.
  */

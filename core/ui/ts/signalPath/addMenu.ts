@@ -14,6 +14,7 @@
 
 import { isCompactStaged } from "../compactMode.js";
 import { expandFxSelector } from "../fxSelector.js";
+import { isActivePresetComposite } from "../state.js";
 import {
   signalPathAddMenu,
   signalPathAddMenuOptions,
@@ -31,6 +32,10 @@ function setSignalPathAddMenuOpen(open: boolean): void {
   signalPathAddMenuOptions.hidden = !open;
   signalPathAddMenuTrigger.setAttribute("aria-expanded", String(open));
   if (open) {
+    const isComp = isActivePresetComposite();
+    if (signalPathAddSceneButton) {
+      signalPathAddSceneButton.hidden = isComp;
+    }
     const triggerRect = signalPathAddMenuTrigger.getBoundingClientRect();
     signalPathAddMenuOptions.style.right = `${Math.max(8, window.innerWidth - triggerRect.right)}px`;
     signalPathAddMenuOptions.style.bottom = `${Math.max(8, window.innerHeight - triggerRect.top + 8)}px`;

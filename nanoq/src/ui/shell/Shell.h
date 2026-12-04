@@ -548,6 +548,8 @@ class Shell
         New,       // a new layout of the effect's controls
     };
     void OpenLayoutEditor(const std::string& nodeId, LayoutEditorStart start, const std::string& layoutId = {});
+    void OpenLayoutEditorForEffectType(const std::string& effectType, LayoutEditorStart start,
+                                       const std::string& layoutId = {});
     /// `ask`: unsaved changes are kept unless the user says to discard them.
     void CloseLayoutEditor(bool ask);
     /// Per tick: the engine's answers, and the parts an edit left to build again.
@@ -1258,6 +1260,16 @@ class Shell
     };
 
     LibraryManagerUi mLibraryManager;
+    int mCompositeEditorTab = 0; // 0 = Signal Chain, 1 = Properties & Exposed
+    void StartNewComposite();
+    void OpenCompositeForEdit(const std::string& id);
+    void CloneComposite(const std::string& id);
+    void SaveCurrentPresetAsComposite();
+    void SaveActiveCompositePreset(bool saveAsNew);
+    void OpenCompositeEditorSettings();
+    void OpenCompositeLayoutDesigner();
+    [[nodiscard]] Ptr BuildMainEffectView();
+    [[nodiscard]] Ptr BuildCompositeEditorView(float textWidth);
     [[nodiscard]] Ptr BuildLibrarySection(float textWidth);
     [[nodiscard]] Ptr BuildLibraryResults(float textWidth);
     [[nodiscard]] Ptr BuildLibraryAdvancedSection(float textWidth);

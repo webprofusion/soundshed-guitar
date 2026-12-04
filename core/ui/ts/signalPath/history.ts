@@ -95,9 +95,6 @@ interface ChainContext {
  * own enter/exit lifecycle.
  */
 function readChainContext(): ChainContext | null {
-  if (uiState.compositeEditMode) {
-    return null;
-  }
   const preset = getSignalPathPreset();
   if (!preset?.graph) {
     return null;
@@ -316,7 +313,7 @@ export function copyActiveChainSlotToOther(): void {
 // ── Footer controls ────────────────────────────────────────────────────────
 
 export function refreshChainHistoryControls(): void {
-  const available = history.isSeeded() && !uiState.compositeEditMode;
+  const available = history.isSeeded();
 
   if (undoButton) {
     const label = history.peekUndoLabel();
@@ -383,7 +380,7 @@ function handleChainHistoryKeyDown(event: KeyboardEvent): void {
     return;
   }
 
-  if (uiState.compositeEditMode || isModalOpen()) {
+  if (isModalOpen()) {
     return;
   }
   if (isTextEntryTarget(event.target as Element | null) || isTextEntryTarget(document.activeElement)) {

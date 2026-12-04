@@ -3,6 +3,7 @@
 #include "ui/shell/Shell.h"
 
 #include "uiclient/ChainLayout.h"
+#include "uiclient/FeatureFlags.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/PresetBrowse.h"
 #include "util/PathEncoding.h"
@@ -213,6 +214,13 @@ void Shell::OpenNodeMenu(const std::string& nodeId, bool fromEditor)
                          }});
     }
 
+    if (node->type.rfind("composite:", 0) == 0 &&
+        guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects))
+    {
+        const std::string compId = node->type.substr(std::string("composite:").size());
+        items.push_back({"Edit Composite\xE2\x80\xA6", false, false, [this, compId] { OpenCompositeForEdit(compId); }});
+    }
+
     items.push_back({"Replace with...", false, false, [this, nodeId] { OpenEffectPicker({}, nodeId); }});
     items.push_back({"Rename...", false, false, [this, nodeId] { RenameNodeWithPrompt(nodeId); }});
 
@@ -245,6 +253,12 @@ void Shell::SaveActivePreset(bool asNew)
         return;
     }
 
+    if (mState.activePreset->composite.has_value())
+    {
+        SaveActiveCompositePreset(asNew);
+        return;
+    }
+
     const auto* summary = mState.FindPresetSummary(mState.activePresetId);
     const bool userPreset = summary != nullptr && summary->source == "user";
 
@@ -260,14 +274,24 @@ void Shell::SaveActivePreset(bool asNew)
 
 void Shell::OpenAddMenu(el::rect anchor)
 {
-    // As the web UI's .signal-path-add-menu: the FX Library, or a new scene.
+    const bool isComp = mState.activePreset && mState.activePreset->composite.has_value();
     std::vector<MenuItem> items{
         {"Add FX\xE2\x80\xA6", false, false, [this] { OpenEffectPicker(LastNodeBeforeOutput()); }},
-        {"Add Scene\xE2\x80\xA6", false, false, [this] { mSession.Commands().AddScene(); }},
     };
-    // Above the +, its right edge on the +'s, 8 px clear (signalPath/addMenu.ts).
-    const el::rect left{anchor.right - 150.0f, anchor.top - 8.0f, anchor.right, anchor.top - 8.0f};
-    OpenDropdown(left, std::move(items), 138.0f, true);
+
+    if (!isComp)
+    {
+        items.push_back({"Add Scene\xE2\x80\xA6", false, false, [this] { mSession.Commands().AddScene(); }});
+
+        if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects))
+        {
+            items.push_back(
+                {"Create Composite Effect\xE2\x80\xA6", false, false, [this] { SaveCurrentPresetAsComposite(); }});
+        }
+    }
+
+    const el::rect left{anchor.right - 205.0f, anchor.top - 8.0f, anchor.right, anchor.top - 8.0f};
+    OpenDropdown(left, std::move(items), 200.0f, true);
 }
 
 void Shell::OpenPresetMenu(std::optional<el::rect> anchor)

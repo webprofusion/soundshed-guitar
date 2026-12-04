@@ -1582,19 +1582,22 @@ void TestResourceBrowserSlotHints()
 
 void TestCompositeEditMode()
 {
-    // The web UI's composite editor: every UI hears it start and end, and Nano Q can cancel it.
+    // Composite effects are edited as presets with CompositeSpec metadata.
     std::vector<std::string> sent;
     UiClient client([&sent](const std::string& m) { sent.push_back(m); });
-    client.Enqueue(R"({"type":"compositeEditState","compositeId":"c1","name":"Stack","definition":{}})");
+    UiCommands cmds(client);
+    cmds.OpenCompositeForEdit("c1");
+    Expect(!sent.empty() && nlohmann::json::parse(sent.back()).value("type", "") == "openCompositeForEdit" &&
+               nlohmann::json::parse(sent.back()).value("compositeId", "") == "c1",
+           "openCompositeForEdit sent");
+    cmds.NewComposite("Stack", "amp");
+    Expect(nlohmann::json::parse(sent.back()).value("type", "") == "newComposite" &&
+               nlohmann::json::parse(sent.back()).value("name", "") == "Stack",
+           "newComposite sent");
+    client.Enqueue(R"({"type":"compositeDefinitionAdded","definition":{"id":"c1","name":"Stack","category":"amp","innerGraph":{"nodes":[],"edges":[]},"exposedParams":[]}})");
     client.DrainPending();
-    Expect(client.State().compositeEdit && client.State().compositeEdit->name == "Stack", "composite edit starts");
-    UiCommands(client).CancelCompositeEdit();
-    Expect(!sent.empty() && nlohmann::json::parse(sent.back()).value("type", "") == "exitCompositeEditMode" &&
-               nlohmann::json::parse(sent.back()).value("save", true) == false,
-           "cancelled without saving");
-    client.Enqueue(R"({"type":"compositeEditModeExited","compositeId":"c1"})");
-    client.DrainPending();
-    Expect(!client.State().compositeEdit, "composite edit ends");
+    Expect(client.State().composites.size() == 1 && client.State().composites[0].name == "Stack",
+           "compositeDefinitionAdded updates state.composites");
 }
 
 void TestCompositePresetSearch()

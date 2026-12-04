@@ -157,6 +157,16 @@ const TONES_TAB_PANEL_PREFIX = "tones-";
 // Tones panel reaches the preset library, which imports this module.
 setTonesTabChangeListener((tabId) => updateUiViewState({ tonesTab: tabId }));
 
+window.addEventListener("open-composite-editor-panel", () => {
+  switchMainPanel("visualizer");
+  applyPlayViewMode("visualizer", false);
+});
+
+window.addEventListener("open-composite-chain-view", () => {
+  switchMainPanel("visualizer");
+  applyPlayViewMode("visualizer", false);
+});
+
 /**
  * Shows a main panel. Besides the panels' own ids it takes "tones-community",
  * "tones-local" and "tones-tone3000", which open Tones on that tab; plain "sharing" opens

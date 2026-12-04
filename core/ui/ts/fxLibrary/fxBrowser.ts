@@ -98,7 +98,18 @@ function itemsForKeys(keys: string[], items: FxLibraryItem[]): FxLibraryItem[] {
 function itemThumbnail(effect: FxLibraryItem): string {
   const layout = effect.blendId ? (getCustomLayout(effect.type, effect.blendId) ?? getCustomLayout(effect.type)) : getCustomLayout(effect.type);
   const url = safeImageDataUrl(layout?.thumbnailDataUrl ?? effect.thumbnailDataUrl);
-  return url ? `<img src="${escapeHtml(url)}" alt="" aria-hidden="true" class="fx-item-thumb" />` : getFxEffectIcon(effect.type);
+  if (url) {
+    return `<img src="${escapeHtml(url)}" alt="" aria-hidden="true" class="fx-item-thumb" />`;
+  }
+  if (effect.compositeCategory) {
+    return getFxCategoryIcon(effect.compositeCategory);
+  }
+  return getFxEffectIcon(effect.type);
+}
+
+function categoryDisplayName(categoryId: string): string {
+  if (categoryId === "channel") return "Channel Strip";
+  return CATEGORY_METADATA[categoryId]?.name ?? categoryId;
 }
 
 /** One effect's card. Names and ids come from blends, custom effects and archives, so all of it is escaped. */
@@ -121,6 +132,9 @@ function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: bool
   const currentBadge = isCurrent ? `<span class="fx-item-current">Current</span>` : "";
   const favoriteLabel = favorite ? `Remove ${effect.displayName} from favourites` : `Add ${effect.displayName} to favourites`;
 
+  const displayCategory = effect.compositeCategory || effect.category;
+  const displayCategoryLabel = categoryDisplayName(displayCategory);
+
   return `
         <div class="fx-item${isCurrent ? " is-current" : ""}${favorite ? " is-favorite" : ""}"${chooseAttrs}
           data-effect-type="${escapeHtml(effect.type)}"
@@ -131,12 +145,12 @@ function renderFxItem(effect: FxLibraryItem, pick: FxPick | null, favorite: bool
           data-custom-effect-resource-type="${escapeHtml(effect.moduleResourceType ?? "")}"
           data-custom-effect-resource-id="${escapeHtml(effect.moduleResourceId ?? "")}"
           data-custom-effect-default-params="${escapeHtml(effect.customEffectId ? encodeDatasetJson(effect.defaultParams ?? {}) : "")}"
-          data-effect-category="${escapeHtml(effect.category)}"
-          style="--category-color: ${escapeHtml(categoryColor(effect.category))}">
+          data-effect-category="${escapeHtml(displayCategory)}"
+          style="--category-color: ${escapeHtml(categoryColor(displayCategory))}">
       <div class="fx-item-icon">${itemThumbnail(effect)}</div>
       <div class="fx-item-info">
         <div class="fx-item-name">${escapeHtml(effect.displayName)}</div>
-        <div class="fx-item-type">${escapeHtml(CATEGORY_METADATA[effect.category]?.name ?? effect.category)}</div>
+        <div class="fx-item-type">${escapeHtml(displayCategoryLabel)}</div>
       </div>
       ${currentBadge}${resourceBadge}${blendBadge}${customEffectBadge}${compositeBadge}
       <button type="button" class="fx-item-fav" aria-pressed="${favorite}" aria-label="${escapeHtml(favoriteLabel)}" title="${favorite ? "Remove from favourites" : "Add to favourites"}">${STAR_SVG}</button>
@@ -277,7 +291,14 @@ export class FxBrowser {
     const items = this.items();
     if (this.searchFilter) {
       return items
-        .filter((item) => [item.displayName, item.type, item.category, item.description ?? ""]
+        .filter((item) => [
+          item.displayName,
+          item.type,
+          item.category,
+          item.compositeCategory ?? "",
+          item.compositeCategory ? categoryDisplayName(item.compositeCategory) : "",
+          item.description ?? "",
+        ]
           .join(" ").toLowerCase().includes(this.searchFilter))
         .sort(compareFxItems);
     }

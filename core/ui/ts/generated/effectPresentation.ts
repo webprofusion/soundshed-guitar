@@ -16,6 +16,7 @@ export type PresentationIcon =
   | "flame"
   | "gear"
   | "guitar"
+  | "layout"
   | "megaphone"
   | "meter"
   | "microscope"
@@ -65,6 +66,7 @@ export const CATEGORY_ORDER: readonly string[] = [
   "reverb",
   "synth",
   "utility",
+  "composite",
 ];
 
 /** Categories folded into another for the effect view's background and artwork. */
@@ -112,7 +114,8 @@ export const CATEGORIES: Readonly<Record<string, CategoryPresentation>> = {
   "reverb": { name: "Reverb", color: "#4878e0", icon: "reverb", visualBackground: ["rgba(64, 92, 132, 0.95)", "rgba(18, 24, 38, 0.95)"], equipmentImage: "images/equipment/fx/studio-rack-reverb.png" },
   "synth": { name: "Synth", color: "#7a8a02", icon: "note" },
   "utility": { name: "Utility", color: "#808080", icon: "wrench", visualBackground: ["rgba(86, 86, 96, 0.95)", "rgba(26, 26, 30, 0.95)"] },
-  "channel": { name: "channel", color: "#808080", icon: "gear", visualBackground: ["rgba(148, 108, 48, 0.95)", "rgba(38, 28, 12, 0.95)"] },
+  "composite": { name: "Composite Effects", color: "#58a8c8", icon: "layout" },
+  "channel": { name: "Channel Strip", color: "#808080", icon: "gear", visualBackground: ["rgba(148, 108, 48, 0.95)", "rgba(38, 28, 12, 0.95)"] },
 };
 
 /** By effect type (its EffectGuids value). */

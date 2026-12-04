@@ -428,50 +428,30 @@ void UiClient::RegisterPresetHandlers()
                 }
 
                 CompositeSummary comp;
-                comp.id = d["id"].get<std::string>();
-                comp.name = d.value("name", comp.id);
-                comp.category = d.value("category", std::string());
-                comp.description = d.value("description", std::string());
+                comp.definition = DeserializeCompositeEffectDefinition(d);
+                comp.id = comp.definition.id;
+                comp.name = comp.definition.name.empty() ? comp.id : comp.definition.name;
+                comp.category = comp.definition.category;
+                comp.description = comp.definition.description;
+                comp.paramCount = comp.definition.exposedParams.size();
 
-                if (const auto ep = d.find("exposedParams"); ep != d.end() && ep->is_array())
+                for (const auto& n : comp.definition.innerGraph.nodes)
                 {
-                    comp.paramCount = ep->size();
-                }
-
-                if (const auto g = d.find("innerGraph"); g != d.end() && g->is_object())
-                {
-                    if (const auto nodes = g->find("nodes"); nodes != g->end() && nodes->is_array())
+                    if (n.type == kNodeTypeInput || n.type == kNodeTypeOutput)
                     {
-                        for (const auto& n : *nodes)
-                        {
-                            if (!n.is_object())
-                            {
-                                continue;
-                            }
+                        continue;
+                    }
 
-                            const std::string t = n.value("type", std::string());
+                    ++comp.effectCount;
 
-                            if (t == "input" || t == "output")
-                            {
-                                continue;
-                            }
+                    if (!n.type.empty())
+                    {
+                        comp.innerEffectTypes.push_back(n.type);
+                    }
 
-                            ++comp.effectCount;
-
-                            if (!t.empty())
-                            {
-                                comp.innerEffectTypes.push_back(t);
-                            }
-
-                            if (const auto cfg = n.find("config"); cfg != n.end() && cfg->is_object())
-                            {
-                                if (const auto bid = cfg->find("blendId");
-                                    bid != cfg->end() && bid->is_string() && !bid->get<std::string>().empty())
-                                {
-                                    comp.innerBlendIds.push_back(bid->get<std::string>());
-                                }
-                            }
-                        }
+                    if (const auto bid = n.config.find("blendId"); bid != n.config.end() && !bid->second.empty())
+                    {
+                        comp.innerBlendIds.push_back(bid->second);
                     }
                 }
 
@@ -562,15 +542,88 @@ void UiClient::RegisterPresetHandlers()
         Notify(Topic::ActivePreset);
     });
 
-    // ── Composite edit mode (the web UI's composite editor) ──────────────────
-    On("compositeEditState", [this](const nlohmann::json& m) {
-        mState.compositeEdit =
-            ClientState::CompositeEdit{m.value("compositeId", std::string()), m.value("name", std::string())};
-        Notify(Topic::ActivePreset);
+    // ── Composite edit mode & composite library ──────────────────────────────
+    const auto summaryFromDef = [](const CompositeEffectDefinition& def) {
+        CompositeSummary comp;
+        comp.definition = def;
+        comp.id = def.id;
+        comp.name = def.name.empty() ? def.id : def.name;
+        comp.category = def.category;
+        comp.description = def.description;
+        comp.paramCount = def.exposedParams.size();
+
+        for (const auto& n : def.innerGraph.nodes)
+        {
+            if (n.type == kNodeTypeInput || n.type == kNodeTypeOutput)
+            {
+                continue;
+            }
+
+            ++comp.effectCount;
+
+            if (!n.type.empty())
+            {
+                comp.innerEffectTypes.push_back(n.type);
+            }
+
+            if (const auto bid = n.config.find("blendId"); bid != n.config.end() && !bid->second.empty())
+            {
+                comp.innerBlendIds.push_back(bid->second);
+            }
+        }
+
+        return comp;
+    };
+
+    On("compositeLibrary", [this, summaryFromDef](const nlohmann::json& m) {
+        if (const auto defs = m.find("definitions"); defs != m.end() && defs->is_array())
+        {
+            mState.composites.clear();
+
+            for (const auto& d : *defs)
+            {
+                if (d.is_object() && d.contains("id") && d["id"].is_string())
+                {
+                    mState.composites.push_back(summaryFromDef(DeserializeCompositeEffectDefinition(d)));
+                }
+            }
+
+            Notify(Topic::Catalog);
+            Notify(Topic::Session);
+        }
     });
-    On("compositeEditModeExited", [this](const nlohmann::json&) {
-        mState.compositeEdit.reset();
-        Notify(Topic::ActivePreset);
+    On("compositeDefinitionAdded", [this, summaryFromDef](const nlohmann::json& m) {
+        if (const auto d = m.find("definition"); d != m.end() && d->is_object())
+        {
+            auto comp = summaryFromDef(DeserializeCompositeEffectDefinition(*d));
+            auto it = std::find_if(mState.composites.begin(), mState.composites.end(),
+                                   [&](const CompositeSummary& existing) { return existing.id == comp.id; });
+
+            if (it != mState.composites.end())
+            {
+                *it = std::move(comp);
+            }
+            else
+            {
+                mState.composites.push_back(std::move(comp));
+            }
+
+            Notify(Topic::Catalog);
+            Notify(Topic::Session);
+        }
+    });
+    On("compositeDefinitionRemoved", [this](const nlohmann::json& m) {
+        const std::string id = m.value("id", std::string());
+
+        if (!id.empty())
+        {
+            mState.composites.erase(
+                std::remove_if(mState.composites.begin(), mState.composites.end(),
+                               [&](const CompositeSummary& existing) { return existing.id == id; }),
+                mState.composites.end());
+            Notify(Topic::Catalog);
+            Notify(Topic::Session);
+        }
     });
 
     // ── Multi-Rigs ──────────────────────────────────────────────────────────
@@ -808,77 +861,6 @@ void UiClient::RegisterPresetHandlers()
             node->config[key] = value.is_string() ? value.get<std::string>() : value.dump();
             Notify(Topic::ActivePreset);
         }
-    });
-
-    On("compositeLibrary", [this](const nlohmann::json& m) {
-        const auto defs = m.find("definitions");
-
-        if (defs == m.end() || !defs->is_array())
-        {
-            return;
-        }
-
-        mState.composites.clear();
-
-        for (const auto& d : *defs)
-        {
-            if (!d.is_object() || !d.contains("id") || !d["id"].is_string())
-            {
-                continue;
-            }
-
-            CompositeSummary comp;
-            comp.id = d["id"].get<std::string>();
-            comp.name = d.value("name", comp.id);
-            comp.category = d.value("category", std::string());
-            comp.description = d.value("description", std::string());
-
-            if (const auto ep = d.find("exposedParams"); ep != d.end() && ep->is_array())
-            {
-                comp.paramCount = ep->size();
-            }
-
-            if (const auto g = d.find("innerGraph"); g != d.end() && g->is_object())
-            {
-                if (const auto nodes = g->find("nodes"); nodes != g->end() && nodes->is_array())
-                {
-                    for (const auto& n : *nodes)
-                    {
-                        if (!n.is_object())
-                        {
-                            continue;
-                        }
-
-                        const std::string t = n.value("type", std::string());
-
-                        if (t == "input" || t == "output")
-                        {
-                            continue;
-                        }
-
-                        ++comp.effectCount;
-
-                        if (!t.empty())
-                        {
-                            comp.innerEffectTypes.push_back(t);
-                        }
-
-                        if (const auto cfg = n.find("config"); cfg != n.end() && cfg->is_object())
-                        {
-                            if (const auto bid = cfg->find("blendId");
-                                bid != cfg->end() && bid->is_string() && !bid->get<std::string>().empty())
-                            {
-                                comp.innerBlendIds.push_back(bid->get<std::string>());
-                            }
-                        }
-                    }
-                }
-            }
-
-            mState.composites.push_back(std::move(comp));
-        }
-
-        Notify(Topic::Session);
     });
 
     On("compositeDeleted", [this](const nlohmann::json& m) {

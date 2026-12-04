@@ -1725,29 +1725,53 @@ void SignalGraphExecutor::SeedNodeTypeConfigDefaults(
 
 bool SignalGraphExecutor::LoadNodeResource(const std::string& nodeId, const ResourceRef& ref)
 {
+    return LoadNodeResources(nodeId, {ref});
+}
+
+bool SignalGraphExecutor::LoadNodeResources(const std::string& nodeId, const std::vector<ResourceRef>& refs)
+{
     auto* state = FindNodeState(nodeId);
 
-    if (!state || !state->processor)
+    if (!state || !state->processor || refs.empty())
     {
         return false;
     }
 
-    const ResourceRef hydratedRef = HydrateResolvedResourceRef(ref, mResourceLibrary);
+    std::vector<ResourceRef> hydratedRefs;
+    std::vector<std::filesystem::path> paths;
+    hydratedRefs.reserve(refs.size());
+    paths.reserve(refs.size());
+    bool anyResolved = false;
 
-    if (auto path = ResolveResourcePath(hydratedRef, mResourceLibrary))
+    for (const auto& ref : refs)
     {
-        for (EffectProcessor* twin : {state->twin.get(), state->pendingTwin.get()})
+        ResourceRef hydratedRef = HydrateResolvedResourceRef(ref, mResourceLibrary);
+        std::filesystem::path resolvedPath;
+
+        if (auto path = ResolveResourcePath(hydratedRef, mResourceLibrary))
         {
-            if (twin)
-            {
-                twin->LoadResources({hydratedRef}, {*path});
-            }
+            resolvedPath = *path;
+            anyResolved = true;
         }
 
-        return state->processor->LoadResources({hydratedRef}, {*path});
+        hydratedRefs.push_back(std::move(hydratedRef));
+        paths.push_back(std::move(resolvedPath));
     }
 
-    return false;
+    if (!anyResolved)
+    {
+        return false;
+    }
+
+    for (EffectProcessor* twin : {state->twin.get(), state->pendingTwin.get()})
+    {
+        if (twin)
+        {
+            twin->LoadResources(hydratedRefs, paths);
+        }
+    }
+
+    return state->processor->LoadResources(hydratedRefs, paths);
 }
 
 std::unique_ptr<DeferredRebuild> SignalGraphExecutor::TakeDeferredRebuilds()

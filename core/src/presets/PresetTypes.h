@@ -230,37 +230,6 @@ struct GlobalSignalChainConfig
 };
 
 /**
- * Preset data model with flexible signal graph.
- */
-struct Preset
-{
-    // Metadata
-    std::string id;
-    std::string name;
-    std::string author;
-    std::string category;
-    std::string description;
-    int version = 2;
-    std::string createdAt;
-    std::string modifiedAt;
-    std::vector<std::string> tags;
-
-    // Design metadata
-    std::optional<double> designedPeakInputDbfs; // Peak input level (dBFS) during design
-
-    // Settings
-    GlobalSettings global;
-    std::optional<GlobalSignalChainConfig> globalSignalChain;
-
-    // Signal graph
-    SignalGraph graph;
-    std::vector<PresetScene> scenes;
-
-    // Embedded resources (optional, for sharing)
-    std::vector<EmbeddedResource> embeddedResources;
-};
-
-/**
  * Maps a user-facing parameter to an inner node parameter within a composite effect.
  */
 struct ExposedParameter
@@ -293,6 +262,51 @@ struct ExposedResource
     // Optional resource parameter mapping (used by some resource-driven systems)
     std::string parameterId;
     std::optional<double> parameterValue;
+};
+
+/**
+ * Composite effect metadata attached to a Preset when it is being authored as a
+ * composite effect (embeddable as a single `composite:<id>` node in other chains).
+ */
+struct CompositeSpec
+{
+    std::string effectCategory = "channel";          // Category in the FX Browser
+    std::vector<ExposedParameter> exposedParams;     // Parameters surfaced on the composite node
+    std::vector<ExposedResource> exposedResources;   // Resource slots surfaced on the composite node
+};
+
+/**
+ * Preset data model with flexible signal graph.
+ */
+struct Preset
+{
+    // Metadata
+    std::string id;
+    std::string name;
+    std::string author;
+    std::string category;
+    std::string description;
+    int version = 2;
+    std::string createdAt;
+    std::string modifiedAt;
+    std::vector<std::string> tags;
+
+    // Design metadata
+    std::optional<double> designedPeakInputDbfs; // Peak input level (dBFS) during design
+
+    // Settings
+    GlobalSettings global;
+    std::optional<GlobalSignalChainConfig> globalSignalChain;
+
+    // Signal graph
+    SignalGraph graph;
+    std::vector<PresetScene> scenes;
+
+    // Embedded resources (optional, for sharing)
+    std::vector<EmbeddedResource> embeddedResources;
+
+    // Present when this preset represents a composite effect being edited.
+    std::optional<CompositeSpec> composite;
 };
 
 /**

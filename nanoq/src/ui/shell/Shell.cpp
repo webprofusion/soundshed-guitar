@@ -578,7 +578,7 @@ void Shell::Rebuild()
             mPlayStageShown = true;
         }
 
-        Fill(*mEffectSlot, mPage == Page::Pads ? BuildPadsView() : BuildEffectPage());
+        Fill(*mEffectSlot, mPage == Page::Pads ? BuildPadsView() : BuildMainEffectView());
     }
     else if (mDirty & kPage)
     {
@@ -588,7 +588,7 @@ void Shell::Rebuild()
             Fill(*mPageSlot, BuildChainStage());
             break;
         case Page::Effect:
-            Fill(*mPageSlot, BuildEffectPage());
+            Fill(*mPageSlot, BuildMainEffectView());
             break;
         case Page::Tones:
             Fill(*mPageSlot, BuildTonesPage());

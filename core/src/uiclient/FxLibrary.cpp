@@ -15,7 +15,15 @@ FxLibraryItem FxItemForEffect(const EffectTypeInfo& info)
     FxLibraryItem item;
     item.type = info.type;
     item.name = info.name;
-    item.category = info.category;
+    if (info.type.rfind("composite:", 0) == 0)
+    {
+        item.compositeCategory = info.category.empty() ? std::string("channel") : info.category;
+        item.category = "composite";
+    }
+    else
+    {
+        item.category = info.category;
+    }
     item.requiresResource = info.requiresResource;
     item.resourceType = info.resourceType;
     return item;

@@ -12,7 +12,8 @@
     "delay",
     "reverb",
     "synth",
-    "utility"
+    "utility",
+    "composite"
   ],
   "nodeCategoryAliases": {
     "pedal": "amp",
@@ -134,8 +135,13 @@
         "rgba(26, 26, 30, 0.95)"
       ]
     },
+    "composite": {
+      "name": "Composite Effects",
+      "color": "#58a8c8",
+      "icon": "layout"
+    },
     "channel": {
-      "name": "channel",
+      "name": "Channel Strip",
       "color": "#808080",
       "icon": "gear",
       "visualBackground": [

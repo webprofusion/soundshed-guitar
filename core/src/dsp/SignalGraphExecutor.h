@@ -254,6 +254,7 @@ class SignalGraphExecutor
     /// Copy another executor's type defaults wholesale (does not touch existing nodes).
     void SeedNodeTypeConfigDefaults(const std::map<std::string, std::map<std::string, std::string>>& defaults);
     bool LoadNodeResource(const std::string& nodeId, const ResourceRef& ref);
+    bool LoadNodeResources(const std::string& nodeId, const std::vector<ResourceRef>& refs);
 
     /// Under the DSP lock, message thread: the deferred rebuilds (see DeferredRebuild) this graph's
     /// nodes have waiting, composites' inner nodes included, as one piece of work to build off the

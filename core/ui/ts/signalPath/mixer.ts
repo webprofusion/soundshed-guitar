@@ -1,4 +1,4 @@
-import { uiState, clonePreset, setActivePresetDraft, setFocusedMixerPresetId, isCompositeEditMode } from "../state.js";
+import { uiState, clonePreset, setActivePresetDraft, setFocusedMixerPresetId, isActivePresetComposite } from "../state.js";
 import { removeMixerSlot, setMixerMixGainDb, updateMixerSlot } from "../mixerStore.js";
 import { setActivePresetId, setActivePresetSceneId } from "../presetLibraryStore.js";
 import type {
@@ -27,7 +27,7 @@ export function renderMixerPresetTabs(): void {
   // preset to be in the cache first, because "+Mixer" list items are stubs
   // without graph data and getSignalPathPreset() returns null until the C++
   // round-trip completes.
-  const multiPresetMode = !isCompositeEditMode()
+  const multiPresetMode = !isActivePresetComposite()
     && !!mixer
     && mixer.activePresetIds.length > 1;
 

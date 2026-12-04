@@ -5,7 +5,7 @@
  * build, so it also decides what the add-node menu offers.
  */
 
-import { handleCompositeEditModeExited, handleCompositeEditStateUpdate, renderCompositeList } from "../compositeEditor.js";
+import { renderCompositeList } from "../compositeEditor.js";
 import { handleCompositeDefinitionAdded, handleCompositeDefinitionRemoved, handleCompositeLibrary } from "../compositeEffects.js";
 import type { CompositeEffectDefinition } from "../compositeTypes.js";
 import { handleCustomEffectLibrary } from "../customEffects.js";
@@ -21,8 +21,8 @@ import { parseParamTaper } from "../paramTaper.js";
 import { renderActivePreset } from "../presets.js";
 import { EffectTypeRegistry, parseParamLabelInfo } from "../presetV2.js";
 import { parseParamVisibleWhen } from "../signalPath/paramsPanel/paramVisibility.js";
-import { refreshSelectedNodeParams, renderSignalPathBar } from "../signalPath.js";
-import { enterCompositeEditState, exitCompositeEditState, getActivePresetForRender, uiState, updateCompositeEditState } from "../state.js";
+import { refreshSelectedNodeParams } from "../signalPath.js";
+import { getActivePresetForRender } from "../state.js";
 import type { CompositePreset, CustomEffectLibrary } from "../types.js";
 import type { IncomingPayload } from "./types.js";
 
@@ -256,28 +256,6 @@ export function onCompositeDefinitionRemoved(payload: IncomingPayload): void {
     refreshFxSelector();
     renderCompositeList();
   }
-}
-
-export function onCompositeEditState(payload: IncomingPayload): void {
-  // C++ broadcasts the composite's current inner graph after each mutation
-  const editPayload = payload as { definition?: CompositeEffectDefinition };
-  if (editPayload.definition) {
-    const isAlreadyEditing = uiState.compositeEditMode;
-    if (isAlreadyEditing) {
-      updateCompositeEditState(editPayload.definition);
-    } else {
-      enterCompositeEditState(editPayload.definition);
-    }
-    renderSignalPathBar();
-    handleCompositeEditStateUpdate();
-  }
-}
-
-export function onCompositeEditModeExited(): void {
-  // C++ confirms we've left composite edit mode
-  exitCompositeEditState();
-  handleCompositeEditModeExited();
-  renderSignalPathBar();
 }
 
 export function onCompositePresetList(payload: IncomingPayload): void {

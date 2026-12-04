@@ -201,7 +201,7 @@ void PluginController::HandleSaveEffectPresetRequest(const nlohmann::json& paylo
     {
         settings = CaptureNodeSettings(*node);
 
-        if (IsHostedPluginNode(*node) && !IsCompositeEditMode() && !mActivePresetId.empty())
+        if (IsHostedPluginNode(*node) && !mActivePresetId.empty())
         {
             auto liveState = ReadLiveNodeConfig(mActivePresetId, nodeId, kHostedPluginStateConfigKey);
 
@@ -405,16 +405,8 @@ void PluginController::HandleApplyEffectPresetRequest(const nlohmann::json& payl
         }
 
         ApplyDeferredNodeRebuilds();
-
-        if (IsCompositeEditMode())
-        {
-            BroadcastCompositeEditState();
-        }
-        else
-        {
-            MirrorActivePresetJson();
-            mPendingStateBroadcast = true;
-        }
+        MirrorActivePresetJson();
+        mPendingStateBroadcast = true;
 
         return;
     }
@@ -448,12 +440,6 @@ void PluginController::HandleApplyEffectPresetRequest(const nlohmann::json& payl
         IsNamEffectType(node->type) && !node->resources.empty() && node->resources.front().IsValid();
     node = nullptr;
     graph = nullptr;
-
-    if (IsCompositeEditMode())
-    {
-        BroadcastCompositeEditState();
-        return;
-    }
 
     if (!mActivePreset)
     {

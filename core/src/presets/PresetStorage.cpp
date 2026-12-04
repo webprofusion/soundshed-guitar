@@ -492,6 +492,11 @@ std::string PresetStorage::SerializeToJson(const Preset& preset)
         json["designedPeakInputDbfs"] = normalizedPreset.designedPeakInputDbfs.value();
     }
 
+    if (normalizedPreset.composite.has_value())
+    {
+        json["composite"] = SerializeCompositeSpec(*normalizedPreset.composite);
+    }
+
     // Global signal chain settings are intentionally never persisted in presets—they are
     // per-instance state (app settings for standalone, host state for plugins) and must not
     // mix with portable preset data. Presets store only the signal graph / effects chain.
@@ -588,6 +593,11 @@ std::optional<Preset> PresetStorage::DeserializeFromJson(const std::string& json
         if (json.contains("designedPeakInputDbfs") && json["designedPeakInputDbfs"].is_number())
         {
             preset.designedPeakInputDbfs = json["designedPeakInputDbfs"].get<double>();
+        }
+
+        if (json.contains("composite") && json["composite"].is_object())
+        {
+            preset.composite = DeserializeCompositeSpec(json["composite"]);
         }
 
         // Legacy global/globalSignalChain settings are intentionally ignored.
@@ -801,6 +811,11 @@ std::optional<Preset> PresetStorage::LoadFromFile(const std::filesystem::path& p
         if (json.contains("designedPeakInputDbfs") && json["designedPeakInputDbfs"].is_number())
         {
             preset.designedPeakInputDbfs = json["designedPeakInputDbfs"].get<double>();
+        }
+
+        if (json.contains("composite") && json["composite"].is_object())
+        {
+            preset.composite = DeserializeCompositeSpec(json["composite"]);
         }
 
         preset.global = GlobalSettings{};

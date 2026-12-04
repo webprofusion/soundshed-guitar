@@ -141,7 +141,10 @@ std::string Shell::ChainSignature() const
         s += "|!" + missing;
     }
 
-    return s + "|" + MixerSignature() + (IconChain() ? "|icons" : "");
+    return s + "|" + MixerSignature() + (IconChain() ? "|icons" : "") +
+           (mState.activePreset->composite.has_value()
+                ? ("|comp:" + std::to_string(mCompositeEditorTab) + ":" + mState.activePreset->name)
+                : "");
 }
 
 bool Shell::IconChain() const
@@ -178,36 +181,68 @@ Ptr Shell::BuildChain()
         return VGap(0);
     }
 
-    if (mMixTab && MultiRigShown())
+    const bool isCompositePreset = mState.activePreset->composite.has_value();
+
+    if (!isCompositePreset && mMixTab && MultiRigShown())
     {
         return BuildInlineMixer();
     }
 
-    // The web UI's composite editor has the engine's chain edits while it is open: an edit made
-    // here would land in the composite, so the chain waits behind a note until it is done.
-    if (mState.compositeEdit)
+    Ptr compositeBanner;
+
+    if (isCompositePreset)
     {
-        const auto name =
-            mState.compositeEdit->name.empty() ? std::string("a composite") : "\"" + mState.compositeEdit->name + "\"";
-        auto title =
-            std::make_shared<Text>(mTheme, "Editing " + name + " in Soundshed Guitar", 14.0f, Weight::SemiBold);
+        const std::string displayName =
+            mState.activePreset->name.empty() ? std::string("Composite") : mState.activePreset->name;
+        auto label = std::make_shared<Text>(mTheme, "COMPOSITE EFFECT:", 10.5f, Weight::SemiBold);
+        label->Colour(mTheme.Accent());
+        auto title = std::make_shared<Text>(mTheme, displayName, 12.0f, Weight::SemiBold);
         title->Colour(mTheme.Text());
-        auto detail = std::make_shared<Paragraph>(
-            mTheme,
-            "Chain edits go to the composite until it is saved or cancelled there, so the chain is put away until then.",
-            520.0f, 12.0f);
-        detail->Colour(mTheme.TextSecondary());
-        auto cancel = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        cancel->Size(150, 30).Label("Cancel Editing", 12.0f);
-        cancel->onClick = [this, name] {
-            OpenConfirm("Cancel editing", "Stop editing " + name + " without saving? Its changes are lost.",
-                        "Stop editing", [this] { mSession.Commands().CancelCompositeEdit(); });
+
+        auto chainTabBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        chainTabBtn->Size(88, 24).Label("Signal Chain", 11.0f).Lit(mCompositeEditorTab == 0);
+        chainTabBtn->Tooltip("Edit the composite effect's inner signal chain");
+        chainTabBtn->onClick = [this] {
+            mCompositeEditorTab = 0;
+            ShowPage(Page::Chain);
+            Mark(kChain | kPage);
         };
-        return Pad(
-            24, 18, 24, 18,
-            Row({Stretch(),
-                 Col({FixedHeight(24, title), VGap(4), FixedWidth(520, detail), VGap(10), Row({cancel, Stretch()})}),
-                 Stretch()}));
+
+        auto propsTabBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        propsTabBtn->Size(82, 24).Label("Properties", 11.0f).Lit(mCompositeEditorTab == 1);
+        propsTabBtn->Tooltip("Edit composite properties, exposed parameters, and exposed resources");
+        propsTabBtn->onClick = [this] {
+            mCompositeEditorTab = 1;
+            ShowPage(Page::Effect);
+            Mark(kChain | kPage);
+        };
+
+        auto saveBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        saveBtn->Size(60, 24).Label("Save", 11.0f);
+        saveBtn->Tooltip("Save composite changes");
+        saveBtn->onClick = [this] { SaveActiveCompositePreset(false); };
+
+        auto saveAsBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        saveAsBtn->Size(68, 24).Label("Save As", 11.0f);
+        saveAsBtn->Tooltip("Save as a new composite effect");
+        saveAsBtn->onClick = [this] { SaveActiveCompositePreset(true); };
+
+        auto cancelBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        cancelBtn->Size(62, 24).Label("Cancel", 11.0f);
+        cancelBtn->Tooltip("Discard unsaved changes and exit composite editor");
+        cancelBtn->onClick = [this] {
+            mCompositeEditorTab = 0;
+            mSession.Commands().CancelCompositeEdit();
+            ShowPage(Page::Chain);
+            Mark(kChain | kPage);
+        };
+
+        compositeBanner = FixedHeight(
+            32, Fill(mTheme.Card(),
+                     Pad(12, 4, 12, 4,
+                         Row({Middle(label), HGap(6), Middle(title), HGap(10), Middle(chainTabBtn), HGap(4),
+                              Middle(propsTabBtn), Stretch(), Middle(saveBtn), HGap(6), Middle(saveAsBtn), HGap(6),
+                              Middle(cancelBtn)}))));
     }
 
     // Each build starts from the cards and turns to tiles again only if they still do not fit.
@@ -762,22 +797,29 @@ Ptr Shell::BuildChain()
 
     // The round + floats over the bottom right of the chain (.signal-path-add-menu) without taking
     // a vertical row of its own; compact split with touch sizes puts it in the scene row instead.
-    const auto withFloatingAdd = [this](Ptr content) -> Ptr {
-        if (AddInSceneRow())
+    const auto withFloatingAdd = [this, &compositeBanner](Ptr content) -> Ptr {
+        Ptr wrapped = content;
+
+        if (!AddInSceneRow())
         {
-            return content;
+            auto add = std::make_shared<RoundAdd>(mTheme, 24.0f);
+            add->onClick = [this, a = add.get()] { OpenAddMenu(a->Bounds()); };
+            const bool touch = metrics::Touch();
+            const float hit = metrics::Hit(24.0f, metrics::kTouchFloor);
+            const float right = touch ? 4.0f : 12.0f;
+            const float bottom = touch ? 4.0f : 10.0f;
+            auto overlay =
+                Col({std::make_shared<NoHit>(),
+                     FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})), VGap(bottom)});
+            wrapped = Over(std::move(overlay), std::move(content));
         }
 
-        auto add = std::make_shared<RoundAdd>(mTheme, 24.0f);
-        add->onClick = [this, a = add.get()] { OpenAddMenu(a->Bounds()); };
-        const bool touch = metrics::Touch();
-        const float hit = metrics::Hit(24.0f, metrics::kTouchFloor);
-        const float right = touch ? 4.0f : 12.0f;
-        const float bottom = touch ? 4.0f : 10.0f;
-        auto overlay =
-            Col({std::make_shared<NoHit>(),
-                 FixedHeight(hit, Row({Stretch(std::make_shared<NoHit>()), add, HGap(right)})), VGap(bottom)});
-        return Over(std::move(overlay), std::move(content));
+        if (compositeBanner)
+        {
+            return Col({compositeBanner, Stretch(std::move(wrapped), 1.0)});
+        }
+
+        return wrapped;
     };
 
     // The block sits under the scene chips with the add button floated at its bottom right; it
@@ -826,7 +868,7 @@ Ptr Shell::BuildChain()
 
         // Dragged, the chain gets that room whatever it holds (centred in it, or scrolling).
         const float area = limit > 0.0f ? most : std::min(wanted, most);
-        mChainAreaHeight = area + SceneRowHeight(); // the scene chips (and rig tabs)
+        mChainAreaHeight = area + SceneRowHeight() + (compositeBanner ? 32.0f : 0.0f); // the scene chips (and rig tabs)
         const auto centred = [area](Ptr block, float height) -> Ptr {
             if (height >= area)
             {

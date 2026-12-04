@@ -156,6 +156,7 @@ struct CompositeSummary
     std::size_t paramCount = 0;
     std::vector<std::string> innerEffectTypes;
     std::vector<std::string> innerBlendIds;
+    CompositeEffectDefinition definition;
 };
 
 /// A Custom Effect saved to the library (customEffectLibrary): a WebAssembly module with its
@@ -949,16 +950,6 @@ struct ClientState
     // The active preset (the engine's working copy) and where it came from.
     std::optional<Preset> activePreset;
     std::string activePresetId;
-
-    /// A composite effect being edited in the web UI (compositeEditState): while it lasts the
-    /// engine sends every UI's chain edits to its inner graph, not to the preset.
-    struct CompositeEdit
-    {
-        std::string id;
-        std::string name;
-    };
-
-    std::optional<CompositeEdit> compositeEdit;
 
     /// A preset archive opened as a session-only library (startPresetArchiveSession): while it
     /// lasts the library holds only the archive's presets. Every state carries it; none is null.

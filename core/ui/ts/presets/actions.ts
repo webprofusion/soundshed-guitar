@@ -26,7 +26,7 @@ import { initPresetModalAdvancedActions, initPresetModalTabs, setPresetModalActi
 import { getFilteredPresets, populatePresetDropdown, renderActivePreset, updatePresetDropdownSelection } from "./filter.js";
 import { applyPresetFromLibrary } from "./load.js";
 import { closePresetExtraActionsMenu, togglePresetExtraActionsMenu } from "./popover.js";
-import { configureSavePresetModalLabels, populateSavePresetModalFields, refuseSaveWhileEditingComposite, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
+import { configureSavePresetModalLabels, populateSavePresetModalFields, resolvePresetModalFolderId, updateSavePresetModalPeakInfo } from "./saveModal.js";
 import { initializeNewPresetMenu } from "./newPresetMenu.js";
 import { canModifyPreset, isActivePresetNewDraft, updatePresetActionButtons } from "./toolbar.js";
 import { stripGlobalSignalChainForSave } from "./validate.js";
@@ -113,7 +113,22 @@ export async function deleteCurrentPreset(): Promise<void> {
 
 // Save (overwrite) current preset
 export function saveOverwriteCurrentPreset(): void {
-  if (refuseSaveWhileEditingComposite()) {
+  const activePreset = getActivePresetForRender();
+  if (activePreset?.composite) {
+    postMessage({
+      type: "saveActiveAsComposite",
+      saveAsNew: false,
+      id: activePreset.id,
+      name: activePreset.name,
+      effectCategory: activePreset.composite.effectCategory || activePreset.category || "channel",
+      description: activePreset.description ?? "",
+      author: (activePreset as { author?: string }).author ?? "",
+      tags: activePreset.tags ?? [],
+      exposedParams: activePreset.composite.exposedParams ?? [],
+      exposedResources: activePreset.composite.exposedResources ?? [],
+    });
+    setPresetDirty(false);
+    showNotification("Composite saved", activePreset.name);
     return;
   }
 
@@ -176,7 +191,9 @@ export function saveOverwriteCurrentPreset(): void {
 
 // Open edit preset modal (reuses save modal with pre-filled data)
 export function openEditPresetModal(): void {
-  if (refuseSaveWhileEditingComposite()) {
+  const activePreset = getActivePresetForRender();
+  if (activePreset?.composite) {
+    window.dispatchEvent(new CustomEvent("open-composite-editor-panel"));
     return;
   }
 
@@ -247,6 +264,7 @@ export function initializePresetActionButtons(): void {
   const editBtn = document.getElementById("preset-edit-btn");
   const saveBtn = document.getElementById("preset-save-btn");
   const saveAsBtn = document.getElementById("preset-save-as-btn");
+  const createCompositeBtn = document.getElementById("preset-create-composite-btn");
   const deleteBtn = document.getElementById("preset-delete-btn");
   const publishBtn = document.getElementById("preset-publish-btn");
   const extraActionsBtn = document.getElementById("preset-extra-actions-btn") as HTMLButtonElement | null;
@@ -271,6 +289,17 @@ export function initializePresetActionButtons(): void {
     saveAsBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       closePresetExtraActionsMenu();
+    });
+  }
+
+  if (createCompositeBtn) {
+    createCompositeBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if ((createCompositeBtn as HTMLButtonElement).disabled) {
+        return;
+      }
+      closePresetExtraActionsMenu();
+      window.dispatchEvent(new CustomEvent("create-composite-from-chain"));
     });
   }
 

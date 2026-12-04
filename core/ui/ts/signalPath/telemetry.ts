@@ -151,7 +151,7 @@ const effectDspStatusAverages = new DspStatusAverager();
  */
 function dspStatusLoudnessSource(status: HTMLElement | null | undefined): NodeLoudnessSource | null {
   const nodeId = getSelectedNodeId();
-  if (!status || !selectedNodeDspStatusVisible || !nodeId || uiState.compositeEditMode || !showsLoudness(EFFECT_DSP_STATUS)) {
+  if (!status || !selectedNodeDspStatusVisible || !nodeId || !showsLoudness(EFFECT_DSP_STATUS)) {
     return null;
   }
 

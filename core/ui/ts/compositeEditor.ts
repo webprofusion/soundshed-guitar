@@ -1,35 +1,32 @@
 /**
- * Composite Effect Editor
+ * Composite Effect Editor (Preset-Backed)
  *
- * Provides UI for listing, creating, editing, and saving composite effect
- * definitions within the Advanced tab of the library panel.
- *
- * The composite's inner signal graph is edited via the main signal path
- * area (reusing the same rendering, drag-drop, knobs, and param editing).
- * This module manages: the definition list, metadata form, exposed params,
- * and the enter/exit of composite edit mode on the C++ side.
+ * A composite effect is edited as a regular Preset carrying `preset.composite`
+ * (`effectCategory`, `exposedParams`, `exposedResources`). The signal chain bar
+ * edits its inner graph natively with full audio playback, undo/redo, and meters;
+ * this module manages the composite library list and the Properties & Exposed
+ * Controls panel for the active composite preset.
  */
 
 import {
   getCompositeLibrary,
   getCompositeDefinition,
   deleteCompositeDefinition,
-  createEmptyCompositeDefinition,
+  compositeEffectTypeId,
 } from "./compositeEffects.js";
 import type {
-  CompositeEffectDefinition,
+  CompositeSpec,
   ExposedParameter,
+  ExposedResource,
 } from "./compositeTypes.js";
 import { getNodeEffectInfo } from "./presetV2.js";
 import { postMessage } from "./bridge.js";
 import { showNotification } from "./notifications.js";
 import { appendLog } from "./logging.js";
 import { showConfirm } from "./dialogs.js";
-import {
-  getCompositeEditDefinition,
-  uiState,
-} from "./state.js";
-import type { Preset, SignalGraph } from "./types.js";
+import { layoutDesigner } from "./layoutDesigner.js";
+import { getActivePresetForRender, setPresetDirty, uiState } from "./state.js";
+import type { GraphNode, Preset, SignalGraph } from "./types.js";
 import { escapeHtml } from "./utils.js";
 
 // ─────────────────────────────────────────────────────────────
@@ -38,35 +35,38 @@ import { escapeHtml } from "./utils.js";
 
 const compositeList = document.getElementById("composite-list");
 const compositeEditor = document.getElementById("composite-editor");
+const visualizationPanel = document.getElementById("visualization-panel");
 const compositeEditorTitle = document.getElementById("composite-editor-title");
 const compositeSearchInput = document.getElementById("composite-search-input") as HTMLInputElement | null;
 const compositeNewBtn = document.getElementById("composite-new-btn");
-const compositeSaveBtn = document.getElementById("composite-editor-save-btn");
-const compositeSaveAsBtn = document.getElementById("composite-editor-save-as-btn");
-const compositeCancelBtn = document.getElementById("composite-editor-cancel-btn");
+const compositeLayoutBtn = document.getElementById("composite-editor-layout-btn");
 
-// Editor form fields
+const tabChainBtn = document.getElementById("composite-tab-chain-btn");
+const tabPropsBtn = document.getElementById("composite-tab-props-btn");
+const bannerSaveBtn = document.getElementById("composite-banner-save-btn");
+const bannerSaveAsBtn = document.getElementById("composite-banner-save-as-btn");
+const bannerCancelBtn = document.getElementById("composite-banner-cancel-btn");
+
 const editName = document.getElementById("composite-edit-name") as HTMLInputElement | null;
 const editCategory = document.getElementById("composite-edit-category") as HTMLSelectElement | null;
 const editDescription = document.getElementById("composite-edit-description") as HTMLTextAreaElement | null;
 const editAuthor = document.getElementById("composite-edit-author") as HTMLInputElement | null;
 const editTags = document.getElementById("composite-edit-tags") as HTMLInputElement | null;
 
-// Exposed params
 const exposedParamsEl = document.getElementById("composite-exposed-params");
 const addParamBtn = document.getElementById("composite-add-param-btn");
+const exposedResourcesEl = document.getElementById("composite-exposed-resources");
+const addResourceBtn = document.getElementById("composite-add-resource-btn");
 
 // ─────────────────────────────────────────────────────────────
 // State
 // ─────────────────────────────────────────────────────────────
 
+type CompositeEditorTab = "chain" | "properties";
+
 let initialized = false;
 let searchFilter = "";
-
-/** The definition being edited — metadata is local; graph is kept in sync with C++. */
-let editingDef: CompositeEffectDefinition | null = null;
-/** Whether this is a new (unsaved) definition. */
-let isNewDefinition = false;
+let activeCompositeTab: CompositeEditorTab = "chain";
 
 // ─────────────────────────────────────────────────────────────
 // Initialization
@@ -82,30 +82,168 @@ export function initCompositeEditor(): void {
   });
 
   compositeNewBtn?.addEventListener("click", () => {
-    startNewComposite();
+    activeCompositeTab = "chain";
+    postMessage({ type: "newComposite" });
+    window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
+    syncCompositeMainView();
+  });
+  compositeLayoutBtn?.addEventListener("click", () => openLayoutForActiveComposite());
+
+  tabChainBtn?.addEventListener("click", () => setCompositeEditorTab("chain"));
+  tabPropsBtn?.addEventListener("click", () => setCompositeEditorTab("properties"));
+  bannerSaveBtn?.addEventListener("click", () => saveActiveComposite(false));
+  bannerSaveAsBtn?.addEventListener("click", () => saveActiveComposite(true));
+  bannerCancelBtn?.addEventListener("click", () => {
+    activeCompositeTab = "chain";
+    setPresetDirty(false);
+    postMessage({ type: "cancelCompositeEdit" });
+    syncCompositeMainView();
   });
 
-  compositeSaveBtn?.addEventListener("click", () => {
-    saveCurrentComposite(false);
+  window.addEventListener("open-composite-editor-panel", () => {
+    setCompositeEditorTab("properties");
+  });
+  window.addEventListener("composite-view-sync", () => {
+    syncCompositeMainView();
   });
 
-  compositeSaveAsBtn?.addEventListener("click", () => {
-    saveCurrentComposite(true);
-  });
+  const onMetaInput = (): void => {
+    const preset = getActiveCompositePreset();
+    if (!preset?.composite) return;
+    preset.name = editName?.value.trim() || "Untitled";
+    preset.composite.effectCategory = editCategory?.value || "channel";
+    preset.category = preset.composite.effectCategory;
+    preset.description = editDescription?.value.trim() || "";
+    (preset as { author?: string }).author = editAuthor?.value.trim() || "";
+    preset.tags = (editTags?.value ?? "").split(",").map((t) => t.trim()).filter(Boolean);
 
-  compositeCancelBtn?.addEventListener("click", () => {
-    cancelEditor();
-  });
+    const bannerName = document.getElementById("composite-edit-banner-name");
+    if (bannerName) bannerName.textContent = preset.name;
+    pushActiveCompositeSpec(preset);
+  };
 
-  addParamBtn?.addEventListener("click", () => {
-    addExposedParam();
-  });
+  editName?.addEventListener("input", onMetaInput);
+  editCategory?.addEventListener("change", onMetaInput);
+  editDescription?.addEventListener("input", onMetaInput);
+  editAuthor?.addEventListener("input", onMetaInput);
+  editTags?.addEventListener("input", onMetaInput);
+
+  addParamBtn?.addEventListener("click", () => addExposedParam());
+  addResourceBtn?.addEventListener("click", () => addExposedResource());
 
   renderCompositeList();
 }
 
+export function setCompositeEditorTab(tab: CompositeEditorTab): void {
+  initCompositeEditor();
+  activeCompositeTab = tab;
+  syncCompositeMainView();
+  if (tab === "properties") {
+    renderActiveCompositeEditor();
+  }
+}
+
+export function focusCompositeEditorPanel(): void {
+  initCompositeEditor();
+  activeCompositeTab = "properties";
+  window.dispatchEvent(new CustomEvent("open-composite-editor-panel"));
+  syncCompositeMainView();
+  renderActiveCompositeEditor();
+}
+
+export function openCompositeForEdit(id: string): void {
+  initCompositeEditor();
+  activeCompositeTab = "chain";
+  postMessage({ type: "openCompositeForEdit", compositeId: id });
+  window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
+  syncCompositeMainView();
+}
+
+export function saveCurrentPresetAsComposite(): void {
+  const preset = getActivePresetForRender();
+  if (!preset) {
+    showNotification("No active preset", "Load or build a signal chain first.");
+    return;
+  }
+  const graph = getPrimaryGraph(preset);
+  const effectCount = graph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length;
+  if (effectCount === 0) {
+    showNotification("Signal chain is empty", "Add at least one effect before saving as a composite.");
+    return;
+  }
+
+  initCompositeEditor();
+  activeCompositeTab = "properties";
+  const baseName = preset.composite ? preset.name : `${preset.name || "Untitled"} Composite`;
+  postMessage({
+    type: "saveActiveAsComposite",
+    saveAsNew: !preset.composite,
+    name: baseName,
+    effectCategory: preset.composite?.effectCategory || "channel",
+    description: preset.description ?? "",
+    author: (preset as { author?: string }).author ?? "",
+    tags: preset.tags ?? [],
+    exposedParams: preset.composite?.exposedParams ?? [],
+    exposedResources: preset.composite?.exposedResources ?? [],
+  });
+  focusCompositeEditorPanel();
+  showNotification("Saved as Composite Effect", baseName);
+}
+
 // ─────────────────────────────────────────────────────────────
-// List Rendering
+// Helpers
+// ─────────────────────────────────────────────────────────────
+
+function getActiveCompositePreset(): Preset | null {
+  const preset = getActivePresetForRender();
+  return preset?.composite ? preset : null;
+}
+
+function getPrimaryGraph(preset: Preset): SignalGraph {
+  const firstScene = preset.scenes?.[0];
+  return firstScene?.graph ?? preset.graph ?? { nodes: [], edges: [] };
+}
+
+function pushActiveCompositeSpec(preset: Preset): void {
+  if (!preset.composite) return;
+  setPresetDirty(true);
+  postMessage({
+    type: "updateActiveCompositeSpec",
+    name: preset.name,
+    effectCategory: preset.composite.effectCategory || "channel",
+    description: preset.description ?? "",
+    author: (preset as { author?: string }).author ?? "",
+    tags: preset.tags ?? [],
+    exposedParams: preset.composite.exposedParams ?? [],
+    exposedResources: preset.composite.exposedResources ?? [],
+  });
+}
+
+function parseFiniteOr(raw: string, fallback: number): number {
+  const n = parseFloat(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function validateSpec(spec: CompositeSpec): string | null {
+  const seenParams = new Set<string>();
+  for (const ep of spec.exposedParams) {
+    const id = ep.paramId.trim();
+    if (!id) return "Every exposed parameter needs a Parameter ID.";
+    if (seenParams.has(id)) return `Duplicate exposed parameter ID: "${id}".`;
+    seenParams.add(id);
+  }
+  const seenRes = new Set<string>();
+  for (const er of spec.exposedResources ?? []) {
+    const id = er.resourceId.trim();
+    if (!id) return "Every exposed resource needs a Resource ID.";
+    if (seenRes.has(id)) return `Duplicate exposed resource ID: "${id}".`;
+    seenRes.add(id);
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// List & Visibility
 // ─────────────────────────────────────────────────────────────
 
 function graphUsesComposite(graph: SignalGraph | null | undefined, compositeType: string): boolean {
@@ -120,26 +258,13 @@ function presetUsesComposite(preset: Preset | null | undefined, compositeType: s
 }
 
 function isCompositeInUse(compositeId: string): boolean {
-  const compositeType = `composite:${compositeId}`;
-  if (uiState.activePresetDraft && presetUsesComposite(uiState.activePresetDraft, compositeType)) {
-    return true;
-  }
-  if (!uiState.activePresetDraft && uiState.activePresetId) {
-    const active = uiState.presetCache.get(uiState.activePresetId)
-      ?? uiState.presets.find((preset) => preset.id === uiState.activePresetId);
-    if (presetUsesComposite(active, compositeType)) {
-      return true;
-    }
-  }
-  if (uiState.compositeEditMode && uiState.compositeEditPreset && presetUsesComposite(uiState.compositeEditPreset, compositeType)) {
-    return true;
-  }
+  const compositeType = compositeEffectTypeId(compositeId);
+  const active = getActivePresetForRender();
+  if (active && presetUsesComposite(active, compositeType)) return true;
   for (const slotId of uiState.mixer?.activePresetIds ?? []) {
     const slotPreset = uiState.presetCache.get(slotId)
       ?? uiState.presets.find((preset) => preset.id === slotId);
-    if (presetUsesComposite(slotPreset, compositeType)) {
-      return true;
-    }
+    if (presetUsesComposite(slotPreset, compositeType)) return true;
   }
   if (
     graphUsesComposite(uiState.globalSignalChain?.preChainGraph, compositeType)
@@ -154,14 +279,32 @@ function isCompositeInUse(compositeId: string): boolean {
     if (presetUsesComposite(preset, compositeType)) return true;
   }
   for (const def of getCompositeLibrary()) {
-    if (def.id !== compositeId && graphUsesComposite(def.innerGraph, compositeType)) {
-      return true;
-    }
+    if (def.id !== compositeId && graphUsesComposite(def.innerGraph, compositeType)) return true;
   }
   return false;
 }
 
+export function syncCompositeMainView(): void {
+  const activeComposite = getActiveCompositePreset();
+  if (!activeComposite) {
+    activeCompositeTab = "chain";
+  }
+  const showProps = !!activeComposite && activeCompositeTab === "properties";
+  if (compositeEditor) compositeEditor.style.display = showProps ? "" : "none";
+  if (visualizationPanel) visualizationPanel.style.display = showProps ? "none" : "";
+
+  tabChainBtn?.classList.toggle("active", !showProps);
+  tabChainBtn?.setAttribute("aria-selected", showProps ? "false" : "true");
+  tabPropsBtn?.classList.toggle("active", showProps);
+  tabPropsBtn?.setAttribute("aria-selected", showProps ? "true" : "false");
+}
+
 export function renderCompositeList(): void {
+  initCompositeEditor();
+  syncCompositeMainView();
+  if (activeCompositeTab === "properties" && getActiveCompositePreset()) {
+    renderActiveCompositeEditor();
+  }
   if (!compositeList) return;
 
   const defs = getCompositeLibrary();
@@ -172,7 +315,7 @@ export function renderCompositeList(): void {
             d.name.toLowerCase().includes(searchFilter) ||
             d.category.toLowerCase().includes(searchFilter) ||
             (d.description ?? "").toLowerCase().includes(searchFilter) ||
-            (d.tags ?? []).some((t) => t.toLowerCase().includes(searchFilter))
+            (d.tags ?? []).some((t) => t.toLowerCase().includes(searchFilter)),
         )
       : [...defs]
   ).sort((a, b) =>
@@ -182,7 +325,7 @@ export function renderCompositeList(): void {
   if (filtered.length === 0) {
     compositeList.innerHTML = `
       <div class="composite-empty">
-        ${searchFilter ? "No composites match your search." : "No composite effects defined yet. Click <strong>+ New Composite</strong> to create one."}
+        ${searchFilter ? "No composites match your search." : "No composite effects defined yet. Click <strong>+ New Composite</strong> or save any preset as a composite."}
       </div>`;
     return;
   }
@@ -190,37 +333,45 @@ export function renderCompositeList(): void {
   compositeList.innerHTML = filtered
     .map((def) => {
       const inUse = isCompositeInUse(def.id);
+      const idEsc = escapeHtml(def.id);
+      const effectCount = def.innerGraph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length;
+      const resCount = def.exposedResources?.length ?? 0;
+      const resMeta = resCount > 0 ? ` · ${resCount} resource${resCount === 1 ? "" : "s"}` : "";
       const deleteTitle = inUse ? "In use — remove from presets or chains before deleting" : "Delete";
       const deleteDisabledAttr = inUse ? " disabled" : "";
-      const deleteBtn = `<button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${escapeHtml(def.id)}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
+      const deleteBtn = `<button class="composite-delete-btn advanced-action-btn danger" data-composite-id="${idEsc}" title="${escapeHtml(deleteTitle)}"${deleteDisabledAttr}>Delete</button>`;
       return `
-    <div class="composite-list-item" data-composite-id="${escapeHtml(def.id)}">
+    <div class="composite-list-item" data-composite-id="${idEsc}">
       <div class="composite-list-info">
         <span class="composite-list-name">${escapeHtml(def.name)}</span>
-        <span class="composite-list-meta">${inUse ? "In use · " : ""}${escapeHtml(def.category)} · ${def.innerGraph.nodes.filter((n) => n.type !== "input" && n.type !== "output").length} effects · ${def.exposedParams.length} params</span>
+        <span class="composite-list-meta">${inUse ? "In use · " : ""}${escapeHtml(def.category)} · ${effectCount} effects · ${def.exposedParams.length} params${resMeta}</span>
         ${def.description ? `<span class="composite-list-desc">${escapeHtml(def.description)}</span>` : ""}
       </div>
       <div class="composite-list-actions">
-        <button class="composite-edit-btn advanced-action-btn" data-composite-id="${escapeHtml(def.id)}" title="Edit">Edit</button>
-        <button class="composite-clone-btn advanced-action-btn" data-composite-id="${escapeHtml(def.id)}" title="Clone as new">Clone</button>
+        <button class="composite-edit-btn advanced-action-btn" data-composite-id="${idEsc}" title="Open as active preset to edit">Edit</button>
+        <button class="composite-clone-btn advanced-action-btn" data-composite-id="${idEsc}" title="Clone as new">Clone</button>
         ${deleteBtn}
       </div>
     </div>`;
     })
     .join("");
 
-  // Bind handlers
   compositeList.querySelectorAll(".composite-edit-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = (btn as HTMLElement).dataset.compositeId;
-      if (id) openEditor(id);
+      if (id) openCompositeForEdit(id);
     });
   });
 
   compositeList.querySelectorAll(".composite-clone-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const id = (btn as HTMLElement).dataset.compositeId;
-      if (id) cloneComposite(id);
+      if (id) {
+        activeCompositeTab = "chain";
+        postMessage({ type: "cloneComposite", compositeId: id });
+        window.dispatchEvent(new CustomEvent("open-composite-chain-view"));
+        syncCompositeMainView();
+      }
     });
   });
 
@@ -235,144 +386,63 @@ export function renderCompositeList(): void {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Editor Open/Close
+// Active Composite Editor Form
 // ─────────────────────────────────────────────────────────────
 
-function startNewComposite(): void {
-  editingDef = createEmptyCompositeDefinition();
-  isNewDefinition = true;
-  showEditor("New Composite Effect");
-  // Tell C++ to enter composite edit mode with the new empty definition
-  postMessage({ type: "enterCompositeEditMode", compositeId: editingDef.id, definition: editingDef });
+export function renderActiveCompositeEditor(): void {
+  const preset = getActiveCompositePreset();
+  syncCompositeMainView();
+  if (!preset?.composite) return;
+
+  if (compositeEditorTitle) compositeEditorTitle.textContent = `Composite: ${preset.name}`;
+  if (editName && document.activeElement !== editName) editName.value = preset.name;
+  if (editCategory) editCategory.value = preset.composite.effectCategory || preset.category || "channel";
+  if (editDescription && document.activeElement !== editDescription) editDescription.value = preset.description || "";
+  if (editAuthor && document.activeElement !== editAuthor) editAuthor.value = (preset as { author?: string }).author || "";
+  if (editTags && document.activeElement !== editTags) editTags.value = (preset.tags ?? []).join(", ");
+
+  renderExposedParams(preset);
+  renderExposedResources(preset);
 }
 
-function openEditor(id: string): void {
-  const src = getCompositeDefinition(id);
-  if (!src) {
-    showNotification("Composite not found");
+function saveActiveComposite(saveAsNew: boolean): void {
+  const preset = getActiveCompositePreset();
+  if (!preset?.composite) return;
+
+  const validationError = validateSpec(preset.composite);
+  if (validationError) {
+    showNotification("Cannot save composite", validationError);
     return;
   }
-  // Deep clone for local metadata editing
-  editingDef = JSON.parse(JSON.stringify(src));
-  isNewDefinition = false;
-  showEditor(`Edit: ${editingDef!.name}`);
-  // Tell C++ to enter composite edit mode — C++ will clone the definition and
-  // broadcast compositeEditState which sets up the signal path rendering
-  postMessage({ type: "enterCompositeEditMode", compositeId: id });
-}
 
-function cloneComposite(id: string): void {
-  const src = getCompositeDefinition(id);
-  if (!src) return;
-  editingDef = JSON.parse(JSON.stringify(src));
-  editingDef!.id = `composite-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  editingDef!.name = `${src.name} (Copy)`;
-  editingDef!.createdAt = new Date().toISOString();
-  editingDef!.modifiedAt = new Date().toISOString();
-  isNewDefinition = true;
-  showEditor(`Clone: ${editingDef!.name}`);
-  postMessage({ type: "enterCompositeEditMode", compositeId: editingDef!.id, definition: editingDef });
-}
-
-function showEditor(title: string): void {
-  if (!compositeEditor || !editingDef) return;
-
-  if (compositeEditorTitle) compositeEditorTitle.textContent = title;
-
-  // Populate form
-  if (editName) editName.value = editingDef.name;
-  if (editCategory) editCategory.value = editingDef.category || "channel";
-  if (editDescription) editDescription.value = editingDef.description || "";
-  if (editAuthor) editAuthor.value = editingDef.author || "";
-  if (editTags) editTags.value = (editingDef.tags ?? []).join(", ");
-
-  // Show save-as only for existing defs
-  if (compositeSaveAsBtn) {
-    compositeSaveAsBtn.style.display = isNewDefinition ? "none" : "";
-  }
-
-  renderExposedParams();
-  compositeEditor.style.display = "";
-  compositeList?.parentElement?.querySelector(".advanced-toolbar")?.classList.add("hidden");
-  if (compositeList) compositeList.style.display = "none";
-}
-
-function cancelEditor(): void {
-  // Tell C++ to exit composite edit mode without saving
-  postMessage({ type: "exitCompositeEditMode", save: false });
-  closeEditorUI();
-}
-
-function closeEditorUI(): void {
-  editingDef = null;
-  isNewDefinition = false;
-  if (compositeEditor) compositeEditor.style.display = "none";
-  compositeList?.parentElement?.querySelector(".advanced-toolbar")?.classList.remove("hidden");
-  if (compositeList) compositeList.style.display = "";
-  renderCompositeList();
-}
-
-/**
- * Called when the C++ side confirms exit from composite edit mode.
- * Resets the editor UI.
- */
-export function handleCompositeEditModeExited(): void {
-  closeEditorUI();
-}
-
-/**
- * Called when C++ broadcasts compositeEditState. Keeps the local
- * exposed-params editor in sync with the live inner graph.
- */
-export function handleCompositeEditStateUpdate(): void {
-  const liveDef = getCompositeEditDefinition();
-  if (!liveDef || !editingDef) return;
-  // Keep the inner graph in sync (for exposed params node references)
-  editingDef.innerGraph = JSON.parse(JSON.stringify(liveDef.innerGraph));
-  renderExposedParams();
-}
-
-// ─────────────────────────────────────────────────────────────
-// Save
-// ─────────────────────────────────────────────────────────────
-
-function saveCurrentComposite(saveAsNew: boolean): void {
-  if (!editingDef) return;
-
-  // Read form values back
-  editingDef.name = editName?.value.trim() || "Untitled";
-  editingDef.category = editCategory?.value || "channel";
-  editingDef.description = editDescription?.value.trim() || "";
-  editingDef.author = editAuthor?.value.trim() || "";
-  editingDef.tags = (editTags?.value ?? "")
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
-
-  if (saveAsNew) {
-    editingDef.id = `composite-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    editingDef.createdAt = new Date().toISOString();
-  }
-
-  // Tell C++ to exit composite edit mode with save=true.
-  // C++ will persist the current inner graph along with our metadata.
   postMessage({
-    type: "exitCompositeEditMode",
-    save: true,
-    metadata: {
-      id: editingDef.id,
-      name: editingDef.name,
-      category: editingDef.category,
-      description: editingDef.description,
-      author: editingDef.author,
-      tags: editingDef.tags,
-      exposedParams: editingDef.exposedParams,
-    },
+    type: "saveActiveAsComposite",
+    saveAsNew,
+    id: saveAsNew ? undefined : preset.id,
+    name: preset.name || "Untitled",
+    effectCategory: preset.composite.effectCategory || "channel",
+    description: preset.description ?? "",
+    author: (preset as { author?: string }).author ?? "",
+    tags: preset.tags ?? [],
+    exposedParams: preset.composite.exposedParams ?? [],
+    exposedResources: preset.composite.exposedResources ?? [],
   });
+  setPresetDirty(false);
+  showNotification(`Composite "${preset.name}" saved`);
+  appendLog(`Composite saved: ${preset.id}`);
+}
 
-  showNotification(`Composite "${editingDef.name}" saved`);
-  appendLog(`Composite saved: ${editingDef.id}`);
-  closeEditorUI();
+function openLayoutForActiveComposite(): void {
+  const preset = getActiveCompositePreset();
+  if (!preset) return;
+  if (!getCompositeDefinition(preset.id)) {
+    showNotification("Save composite first", "Save the composite so its exposed controls are registered, then design its layout.");
+    return;
+  }
+  const effectType = compositeEffectTypeId(preset.id);
+  const entries = uiState.layoutLibrary?.byEffectType?.[effectType] ?? [];
+  const defaultEntry = entries.find((e) => e.isDefault) ?? entries[0];
+  layoutDesigner.open(effectType, defaultEntry?.layout);
 }
 
 async function confirmDeleteComposite(id: string): Promise<void> {
@@ -392,110 +462,146 @@ async function confirmDeleteComposite(id: string): Promise<void> {
 // Exposed Parameters
 // ─────────────────────────────────────────────────────────────
 
-function renderExposedParams(): void {
-  if (!exposedParamsEl || !editingDef) return;
+function renderExposedParams(preset: Preset): void {
+  if (!exposedParamsEl || !preset.composite) return;
+  const graph = getPrimaryGraph(preset);
+  const params = preset.composite.exposedParams;
 
-  const params = editingDef.exposedParams;
   if (params.length === 0) {
-    exposedParamsEl.innerHTML = `<div class="composite-empty">No exposed parameters. Click <strong>+ Expose Parameter</strong> to add one.</div>`;
+    exposedParamsEl.innerHTML = `<div class="composite-empty">No exposed parameters. Click <strong>+ Expose Parameter</strong> to surface an inner knob or switch.</div>`;
     return;
   }
 
+  const nodeIds = new Set(graph.nodes.map((n) => n.id));
   exposedParamsEl.innerHTML = params
-    .map(
-      (ep, idx) => `
-    <div class="exposed-param-row" data-param-index="${idx}">
-      <div class="exposed-param-fields">
-        <input type="text" class="ep-param-id" value="${escapeHtml(ep.paramId)}" placeholder="Param ID" title="Parameter ID" />
-        <input type="text" class="ep-display-name" value="${escapeHtml(ep.displayName)}" placeholder="Display Name" title="Display name" />
-        <select class="ep-node-id" title="Target node">
-          ${getInnerEffectNodeOptions(ep.nodeId)}
-        </select>
-        <select class="ep-node-param" title="Node parameter" data-current="${escapeHtml(ep.nodeParamKey)}">
-          ${getNodeParamOptions(ep.nodeId, ep.nodeParamKey)}
-        </select>
-        <input type="number" class="ep-min" value="${ep.minValue ?? 0}" step="any" title="Min" placeholder="Min" />
-        <input type="number" class="ep-max" value="${ep.maxValue ?? 1}" step="any" title="Max" placeholder="Max" />
-        <input type="number" class="ep-default" value="${ep.defaultValue ?? 0}" step="any" title="Default" placeholder="Default" />
-        <input type="text" class="ep-unit" value="${escapeHtml(ep.unit ?? "")}" placeholder="Unit" title="Unit" />
-      </div>
-      <button class="exposed-param-remove advanced-action-btn danger" data-param-index="${idx}" title="Remove">×</button>
-    </div>`
-    )
+    .map((ep, idx) => {
+      const missingNode = ep.nodeId && !nodeIds.has(ep.nodeId);
+      const curve = ep.curve ?? "linear";
+      const missingBadge = missingNode ? `<span class="composite-missing-ref" title="Target node was removed">Missing node</span>` : "";
+      const rowHead = `<div class="exposed-param-row" data-param-index="${idx}"><div class="exposed-param-fields">`;
+      const f1 = `<input type="text" class="ep-param-id" value="${escapeHtml(ep.paramId)}" placeholder="Param ID" title="Parameter ID" />`;
+      const f2 = `<input type="text" class="ep-display-name" value="${escapeHtml(ep.displayName)}" placeholder="Display Name" title="Display name" />`;
+      const f3 = `<select class="ep-node-id" title="Target node">${getInnerEffectNodeOptions(graph, ep.nodeId)}</select>`;
+      const f4 = `<select class="ep-node-param" title="Node parameter">${getNodeParamOptions(graph, ep.nodeId, ep.nodeParamKey)}</select>`;
+      const f5 = `<input type="number" class="ep-min" value="${ep.minValue ?? 0}" step="any" title="Min" placeholder="Min" />`;
+      const f6 = `<input type="number" class="ep-max" value="${ep.maxValue ?? 1}" step="any" title="Max" placeholder="Max" />`;
+      const f7 = `<input type="number" class="ep-default" value="${ep.defaultValue ?? 0}" step="any" title="Default" placeholder="Default" />`;
+      const f8 = `<input type="text" class="ep-unit" value="${escapeHtml(ep.unit ?? "")}" placeholder="Unit" title="Unit" />`;
+      const f9 = `<select class="ep-curve" title="Taper curve"><option value="linear"${curve === "linear" ? " selected" : ""}>Linear</option><option value="log"${curve === "log" ? " selected" : ""}>Log</option><option value="exp"${curve === "exp" ? " selected" : ""}>Exp</option></select>`;
+      const upBtn = `<button class="exposed-param-up advanced-action-btn" data-param-index="${idx}" title="Move up"${idx === 0 ? " disabled" : ""}>↑</button>`;
+      const downBtn = `<button class="exposed-param-down advanced-action-btn" data-param-index="${idx}" title="Move down"${idx === params.length - 1 ? " disabled" : ""}>↓</button>`;
+      const rmBtn = `<button class="exposed-param-remove advanced-action-btn danger" data-param-index="${idx}" title="Remove">×</button>`;
+      return rowHead + f1 + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + `</div>${missingBadge}${upBtn}${downBtn}${rmBtn}</div>`;
+    })
     .join("");
 
-  // Bind change handlers
   exposedParamsEl.querySelectorAll(".exposed-param-row").forEach((row) => {
     const idx = parseInt((row as HTMLElement).dataset.paramIndex ?? "0", 10);
-    const ep = editingDef!.exposedParams[idx];
+    const ep = preset.composite!.exposedParams[idx];
     if (!ep) return;
 
-    const paramIdInput = row.querySelector(".ep-param-id") as HTMLInputElement;
-    const displayInput = row.querySelector(".ep-display-name") as HTMLInputElement;
-    const nodeSelect = row.querySelector(".ep-node-id") as HTMLSelectElement;
-    const paramSelect = row.querySelector(".ep-node-param") as HTMLSelectElement;
-    const minInput = row.querySelector(".ep-min") as HTMLInputElement;
-    const maxInput = row.querySelector(".ep-max") as HTMLInputElement;
-    const defaultInput = row.querySelector(".ep-default") as HTMLInputElement;
-    const unitInput = row.querySelector(".ep-unit") as HTMLInputElement;
+    const paramIdInput = row.querySelector<HTMLInputElement>(".ep-param-id");
+    const displayInput = row.querySelector<HTMLInputElement>(".ep-display-name");
+    const nodeSelect = row.querySelector<HTMLSelectElement>(".ep-node-id");
+    const paramSelect = row.querySelector<HTMLSelectElement>(".ep-node-param");
+    const minInput = row.querySelector<HTMLInputElement>(".ep-min");
+    const maxInput = row.querySelector<HTMLInputElement>(".ep-max");
+    const defaultInput = row.querySelector<HTMLInputElement>(".ep-default");
+    const unitInput = row.querySelector<HTMLInputElement>(".ep-unit");
+    const curveSelect = row.querySelector<HTMLSelectElement>(".ep-curve");
 
-    paramIdInput?.addEventListener("change", () => { ep.paramId = paramIdInput.value.trim(); });
-    displayInput?.addEventListener("change", () => { ep.displayName = displayInput.value.trim(); });
+    paramIdInput?.addEventListener("input", () => { ep.paramId = paramIdInput.value.trim(); pushActiveCompositeSpec(preset); });
+    displayInput?.addEventListener("input", () => { ep.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
+    minInput?.addEventListener("input", () => { ep.minValue = parseFiniteOr(minInput.value, 0); pushActiveCompositeSpec(preset); });
+    maxInput?.addEventListener("input", () => { ep.maxValue = parseFiniteOr(maxInput.value, 1); pushActiveCompositeSpec(preset); });
+    defaultInput?.addEventListener("input", () => { ep.defaultValue = parseFiniteOr(defaultInput.value, 0); pushActiveCompositeSpec(preset); });
+    unitInput?.addEventListener("input", () => { ep.unit = unitInput.value.trim(); pushActiveCompositeSpec(preset); });
+    curveSelect?.addEventListener("change", () => {
+      ep.curve = (curveSelect.value as ExposedParameter["curve"]) || "linear";
+      pushActiveCompositeSpec(preset);
+    });
+
     nodeSelect?.addEventListener("change", () => {
       ep.nodeId = nodeSelect.value;
-      // Refresh param options for the new node
       if (paramSelect) {
-        paramSelect.innerHTML = getNodeParamOptions(ep.nodeId, "");
+        paramSelect.innerHTML = getNodeParamOptions(graph, ep.nodeId, "");
         ep.nodeParamKey = paramSelect.value;
+        applyParamDefDefaults(graph, ep, minInput, maxInput, defaultInput, unitInput, displayInput);
       }
+      pushActiveCompositeSpec(preset);
     });
     paramSelect?.addEventListener("change", () => {
       ep.nodeParamKey = paramSelect.value;
-      // Auto-fill range from param def
-      const node = editingDef!.innerGraph.nodes.find((n) => n.id === ep.nodeId);
-      if (node) {
-        const pDef = getNodeEffectInfo(node)?.parameters.find((p) => p.key === ep.nodeParamKey);
-        if (pDef) {
-          if (minInput) { minInput.value = String(pDef.min); ep.minValue = pDef.min; }
-          if (maxInput) { maxInput.value = String(pDef.max); ep.maxValue = pDef.max; }
-          if (defaultInput) { defaultInput.value = String(pDef.default); ep.defaultValue = pDef.default; }
-          if (unitInput) { unitInput.value = pDef.unit; ep.unit = pDef.unit; }
-          if (displayInput && !displayInput.value) {
-            displayInput.value = pDef.name;
-            ep.displayName = pDef.name;
-          }
-        }
-      }
+      applyParamDefDefaults(graph, ep, minInput, maxInput, defaultInput, unitInput, displayInput);
+      pushActiveCompositeSpec(preset);
     });
-    minInput?.addEventListener("change", () => { ep.minValue = parseFloat(minInput.value) || 0; });
-    maxInput?.addEventListener("change", () => { ep.maxValue = parseFloat(maxInput.value) || 1; });
-    defaultInput?.addEventListener("change", () => { ep.defaultValue = parseFloat(defaultInput.value) || 0; });
-    unitInput?.addEventListener("change", () => { ep.unit = unitInput.value.trim(); });
   });
 
-  // Remove buttons
+  exposedParamsEl.querySelectorAll(".exposed-param-up").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt((btn as HTMLElement).dataset.paramIndex ?? "0", 10);
+      if (idx > 0 && preset.composite) {
+        [preset.composite.exposedParams[idx - 1], preset.composite.exposedParams[idx]] = [preset.composite.exposedParams[idx], preset.composite.exposedParams[idx - 1]];
+        pushActiveCompositeSpec(preset);
+        renderExposedParams(preset);
+      }
+    });
+  });
+
+  exposedParamsEl.querySelectorAll(".exposed-param-down").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt((btn as HTMLElement).dataset.paramIndex ?? "0", 10);
+      if (preset.composite && idx < preset.composite.exposedParams.length - 1) {
+        [preset.composite.exposedParams[idx], preset.composite.exposedParams[idx + 1]] = [preset.composite.exposedParams[idx + 1], preset.composite.exposedParams[idx]];
+        pushActiveCompositeSpec(preset);
+        renderExposedParams(preset);
+      }
+    });
+  });
+
   exposedParamsEl.querySelectorAll(".exposed-param-remove").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = parseInt((btn as HTMLElement).dataset.paramIndex ?? "0", 10);
-      editingDef!.exposedParams.splice(idx, 1);
-      renderExposedParams();
+      preset.composite!.exposedParams.splice(idx, 1);
+      pushActiveCompositeSpec(preset);
+      renderExposedParams(preset);
     });
   });
 }
 
+function applyParamDefDefaults(
+  graph: SignalGraph,
+  ep: ExposedParameter,
+  minInput: HTMLInputElement | null,
+  maxInput: HTMLInputElement | null,
+  defaultInput: HTMLInputElement | null,
+  unitInput: HTMLInputElement | null,
+  displayInput: HTMLInputElement | null,
+): void {
+  const node = graph.nodes.find((n) => n.id === ep.nodeId);
+  const pDef = node ? getNodeEffectInfo(node)?.parameters.find((p) => p.key === ep.nodeParamKey) : undefined;
+  if (!pDef) return;
+  if (minInput) { minInput.value = String(pDef.min); ep.minValue = pDef.min; }
+  if (maxInput) { maxInput.value = String(pDef.max); ep.maxValue = pDef.max; }
+  if (defaultInput) { defaultInput.value = String(pDef.default); ep.defaultValue = pDef.default; }
+  if (unitInput) { unitInput.value = pDef.unit; ep.unit = pDef.unit; }
+  if (displayInput) {
+    displayInput.value = pDef.name;
+    ep.displayName = pDef.name;
+  }
+}
+
 function addExposedParam(): void {
-  if (!editingDef) return;
+  const preset = getActiveCompositePreset();
+  if (!preset?.composite) return;
 
-  const effectNodes = editingDef.innerGraph.nodes.filter(
-    (n) => n.type !== "input" && n.type !== "output"
-  );
-
+  const graph = getPrimaryGraph(preset);
+  const effectNodes = graph.nodes.filter((n) => n.type !== "input" && n.type !== "output");
   const firstNode = effectNodes[0];
-  const firstNodeType = firstNode ? getNodeEffectInfo(firstNode) : undefined;
-  const firstParam = firstNodeType?.parameters[0];
+  const firstParam = firstNode ? getNodeEffectInfo(firstNode)?.parameters[0] : undefined;
 
-  const newParam: ExposedParameter = {
-    paramId: `param${editingDef.exposedParams.length + 1}`,
+  preset.composite.exposedParams.push({
+    paramId: `param${preset.composite.exposedParams.length + 1}`,
     displayName: firstParam?.name ?? "Parameter",
     nodeId: firstNode?.id ?? "",
     nodeParamKey: firstParam?.key ?? "",
@@ -503,15 +609,124 @@ function addExposedParam(): void {
     maxValue: firstParam?.max ?? 1,
     defaultValue: firstParam?.default ?? 0,
     unit: firstParam?.unit ?? "",
-  };
-
-  editingDef.exposedParams.push(newParam);
-  renderExposedParams();
+    curve: "linear",
+  });
+  pushActiveCompositeSpec(preset);
+  renderExposedParams(preset);
 }
 
-function getInnerEffectNodeOptions(selectedNodeId: string): string {
-  if (!editingDef) return "";
-  return editingDef.innerGraph.nodes
+// ─────────────────────────────────────────────────────────────
+// Exposed Resources
+// ─────────────────────────────────────────────────────────────
+
+function getResourceCapableInnerNodes(graph: SignalGraph): Array<{ node: GraphNode; resourceType: string }> {
+  const out: Array<{ node: GraphNode; resourceType: string }> = [];
+  for (const node of graph.nodes) {
+    if (node.type === "input" || node.type === "output") continue;
+    const info = getNodeEffectInfo(node);
+    const resType = info?.resourceType || info?.exposedResources?.[0]?.resourceType || node.resources?.[0]?.resourceType || "";
+    if (resType && resType !== "plugin") {
+      out.push({ node, resourceType: resType });
+    }
+  }
+  return out;
+}
+
+function renderExposedResources(preset: Preset): void {
+  if (!exposedResourcesEl || !preset.composite) return;
+  const graph = getPrimaryGraph(preset);
+  const resources = preset.composite.exposedResources ?? [];
+  if (resources.length === 0) {
+    exposedResourcesEl.innerHTML = `<div class="composite-empty">No exposed resources. Click <strong>+ Expose Resource</strong> to surface an inner model or IR slot.</div>`;
+    return;
+  }
+
+  const capable = getResourceCapableInnerNodes(graph);
+  const nodeIds = new Set(graph.nodes.map((n) => n.id));
+  exposedResourcesEl.innerHTML = resources
+    .map((er, idx) => {
+      const missingNode = er.nodeId && !nodeIds.has(er.nodeId);
+      const nodeOptions = capable
+        .map(({ node }) => {
+          const label = node.displayName || getNodeEffectInfo(node)?.displayName || node.type;
+          return `<option value="${escapeHtml(node.id)}"${node.id === er.nodeId ? " selected" : ""}>${escapeHtml(label)} (${escapeHtml(node.id)})</option>`;
+        })
+        .join("");
+      const fallbackOpt = !capable.some((c) => c.node.id === er.nodeId) && er.nodeId
+        ? `<option value="${escapeHtml(er.nodeId)}" selected>${escapeHtml(er.nodeId)}</option>`
+        : "";
+      const rowHead = `<div class="exposed-param-row" data-resource-index="${idx}"><div class="exposed-param-fields">`;
+      const f1 = `<input type="text" class="er-id" value="${escapeHtml(er.resourceId)}" placeholder="Resource ID" title="Resource ID" />`;
+      const f2 = `<input type="text" class="er-display" value="${escapeHtml(er.displayName)}" placeholder="Display Name" title="Display name" />`;
+      const f3 = `<select class="er-node" title="Target node">${fallbackOpt}${nodeOptions}</select>`;
+      const f4 = `<input type="text" class="er-type" value="${escapeHtml(er.resourceType)}" placeholder="Type (nam/ir)" title="Resource type" />`;
+      const f5 = `<input type="number" class="er-slot" value="${er.resourceIndex ?? 0}" min="0" step="1" title="Inner slot index" />`;
+      const f6 = `<label class="er-browse-label" title="Allow browsing local files"><input type="checkbox" class="er-browse"${er.allowBrowseFile !== false ? " checked" : ""} /> Browse</label>`;
+      const missing = missingNode ? `<span class="composite-missing-ref">Missing node</span>` : "";
+      const rm = `</div>${missing}<button class="exposed-resource-remove advanced-action-btn danger" data-resource-index="${idx}" title="Remove">×</button></div>`;
+      return rowHead + f1 + f2 + f3 + f4 + f5 + f6 + rm;
+    })
+    .join("");
+
+  exposedResourcesEl.querySelectorAll(".exposed-param-row").forEach((row) => {
+    const idx = parseInt((row as HTMLElement).dataset.resourceIndex ?? "0", 10);
+    const er = preset.composite!.exposedResources?.[idx];
+    if (!er) return;
+
+    const idInput = row.querySelector<HTMLInputElement>(".er-id");
+    const displayInput = row.querySelector<HTMLInputElement>(".er-display");
+    const nodeSelect = row.querySelector<HTMLSelectElement>(".er-node");
+    const typeInput = row.querySelector<HTMLInputElement>(".er-type");
+    const slotInput = row.querySelector<HTMLInputElement>(".er-slot");
+    const browseInput = row.querySelector<HTMLInputElement>(".er-browse");
+
+    idInput?.addEventListener("input", () => { er.resourceId = idInput.value.trim(); pushActiveCompositeSpec(preset); });
+    displayInput?.addEventListener("input", () => { er.displayName = displayInput.value.trim(); pushActiveCompositeSpec(preset); });
+    typeInput?.addEventListener("input", () => { er.resourceType = typeInput.value.trim(); pushActiveCompositeSpec(preset); });
+    slotInput?.addEventListener("input", () => { er.resourceIndex = Math.max(0, parseInt(slotInput.value, 10) || 0); pushActiveCompositeSpec(preset); });
+    browseInput?.addEventListener("change", () => { er.allowBrowseFile = browseInput.checked; pushActiveCompositeSpec(preset); });
+    nodeSelect?.addEventListener("change", () => {
+      er.nodeId = nodeSelect.value;
+      const match = capable.find((c) => c.node.id === er.nodeId);
+      if (match && typeInput) {
+        er.resourceType = match.resourceType;
+        typeInput.value = match.resourceType;
+      }
+      pushActiveCompositeSpec(preset);
+    });
+  });
+
+  exposedResourcesEl.querySelectorAll(".exposed-resource-remove").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt((btn as HTMLElement).dataset.resourceIndex ?? "0", 10);
+      preset.composite!.exposedResources?.splice(idx, 1);
+      pushActiveCompositeSpec(preset);
+      renderExposedResources(preset);
+    });
+  });
+}
+
+function addExposedResource(): void {
+  const preset = getActiveCompositePreset();
+  if (!preset?.composite) return;
+  preset.composite.exposedResources ??= [];
+  const capable = getResourceCapableInnerNodes(getPrimaryGraph(preset));
+  const first = capable[0];
+  const entry: ExposedResource = {
+    resourceId: `resource${preset.composite.exposedResources.length + 1}`,
+    displayName: first ? (first.resourceType === "nam" ? "Amp Model" : first.resourceType === "ir" ? "Cabinet IR" : "Resource") : "Resource",
+    nodeId: first?.node.id ?? "",
+    resourceType: first?.resourceType ?? "nam",
+    resourceIndex: 0,
+    allowBrowseFile: true,
+  };
+  preset.composite.exposedResources.push(entry);
+  pushActiveCompositeSpec(preset);
+  renderExposedResources(preset);
+}
+
+function getInnerEffectNodeOptions(graph: SignalGraph, selectedNodeId: string): string {
+  return graph.nodes
     .filter((n) => n.type !== "input" && n.type !== "output")
     .map((n) => {
       const typeInfo = getNodeEffectInfo(n);
@@ -521,32 +736,30 @@ function getInnerEffectNodeOptions(selectedNodeId: string): string {
     .join("");
 }
 
-function getNodeParamOptions(nodeId: string, selectedKey: string): string {
-  if (!editingDef) return "";
-  const node = editingDef.innerGraph.nodes.find((n) => n.id === nodeId);
+function getNodeParamOptions(graph: SignalGraph, nodeId: string, selectedKey: string): string {
+  const node = graph.nodes.find((n) => n.id === nodeId);
   if (!node) return '<option value="">—</option>';
 
   const typeInfo = getNodeEffectInfo(node);
   const params = typeInfo?.parameters ?? [];
 
   if (params.length === 0) {
-    // Fall back to node.params keys
-    const keys = Object.keys(node.params ?? {});
-    return keys
+    return Object.keys(node.params ?? {})
       .map((k) => `<option value="${escapeHtml(k)}" ${k === selectedKey ? "selected" : ""}>${escapeHtml(k)}</option>`)
       .join("");
   }
 
   return params
-    .map(
-      (p) =>
-        `<option value="${escapeHtml(p.key)}" ${p.key === selectedKey ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.key)})</option>`
-    )
+    .map((p) => `<option value="${escapeHtml(p.key)}" ${p.key === selectedKey ? "selected" : ""}>${escapeHtml(p.name)} (${escapeHtml(p.key)})</option>`)
     .join("");
 }
 
-// ─────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────
-
-
+if (typeof window !== "undefined") {
+  window.addEventListener("create-composite-from-chain", () => {
+    saveCurrentPresetAsComposite();
+  });
+  window.addEventListener("edit-composite-by-id", (event) => {
+    const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+    if (id) openCompositeForEdit(id);
+  });
+}

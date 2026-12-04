@@ -56,7 +56,73 @@
 }
 
 .composite-edit-banner-hint {
+  opacity: 0.78;
+  font-size: 0.72rem;
+}
+
+.composite-edit-banner-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 2px;
+  border-radius: var(--radius-sm, 4px);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.composite-edit-banner-tab {
+  padding: 2px 10px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.composite-edit-banner-tab:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.composite-edit-banner-tab.active {
+  background: rgba(255, 255, 255, 0.94);
+  color: #111;
+  font-weight: 600;
+}
+
+.composite-edit-banner-actions {
   margin-left: auto;
-  opacity: 0.7;
-  font-size: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composite-edit-banner-btn {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.2);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.composite-edit-banner-btn:hover {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.composite-edit-banner-btn.primary {
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.composite-edit-banner-btn.primary:hover {
+  background: #fff;
 }

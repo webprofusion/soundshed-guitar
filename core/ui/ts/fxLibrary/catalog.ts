@@ -9,7 +9,8 @@ import { EffectGuids } from "../effectGuids.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { uiState } from "../state.js";
 import { BLEND_CATEGORIES, CATEGORIES, CATEGORY_ORDER, DEFAULT_BLEND_CATEGORY } from "../generated/effectPresentation.js";
-import { getCompositeEffectEntries } from "../compositeEffects.js";
+import { getCompositeEffectEntries, getCompositeLibrary } from "../compositeEffects.js";
+import { getActivePresetForRender } from "../state.js";
 import { getCustomEffectLibrary } from "../customEffects.js";
 
 /** Which library entry: its effect type, and the blend or custom effect it carries. */
@@ -26,6 +27,7 @@ export type FxLibraryItem = EffectTypeInfo & {
   blendId?: string;
   blendCategory?: string;
   compositeId?: string;
+  compositeCategory?: string;
   customEffectId?: string;
   moduleResourceType?: string;
   moduleResourceId?: string;
@@ -68,6 +70,7 @@ export function getCatalogEffects(options?: { excludeTypes?: string[] }): Effect
   return EffectTypeRegistry.getAll().filter((effect) => {
     const resolvedType = EffectTypeRegistry.resolve(effect.type);
     if (effect.catalogHidden) return false;
+    if (effect.type.startsWith("composite:")) return false;
     if (resolvedType === EffectGuids.kAmpNamBlend) return false;
     if (resolvedType === EffectGuids.kWasmHost && !isFeatureEnabled(Features.CustomEffects)) return false;
     if (experimentalEffectTypes.has(resolvedType) && !isFeatureEnabled(Features.ExperimentalEffects)) return false;
@@ -141,16 +144,59 @@ function getCustomEffectFxItems(): CustomEffectFxItem[] {
   }));
 }
 
-type CompositeFxItem = EffectTypeInfo & { compositeId: string; description: string };
+type CompositeFxItem = EffectTypeInfo & { compositeId: string; compositeCategory: string; description: string };
+
+function compositeDependsOn(compositeId: string, targetId: string, visited = new Set<string>()): boolean {
+  if (compositeId === targetId) return true;
+  if (visited.has(compositeId)) return false;
+  visited.add(compositeId);
+  const def = getCompositeLibrary().find((d) => d.id === compositeId);
+  if (!def) return false;
+  for (const node of def.innerGraph.nodes) {
+    if (node.type.startsWith("composite:")) {
+      const childId = node.type.slice("composite:".length);
+      if (compositeDependsOn(childId, targetId, visited)) return true;
+    }
+  }
+  return false;
+}
 
 function getCompositeFxItems(): CompositeFxItem[] {
-  return getCompositeEffectEntries().map((entry) => ({
-    type: entry.type,
-    displayName: entry.displayName,
-    category: entry.category,
-    requiresResource: false,
-    parameters: [],
-    compositeId: entry.type.replace("composite:", ""),
-    description: entry.description,
-  }));
+  const active = getActivePresetForRender();
+  const editingId = active?.composite ? active.id : "";
+  const seen = new Set<string>();
+  const raw: Array<{ type: string; displayName: string; category: string; description: string }> = [];
+
+  for (const entry of getCompositeEffectEntries()) {
+    seen.add(entry.type);
+    raw.push(entry);
+  }
+  for (const effect of EffectTypeRegistry.getAll()) {
+    if (effect.type.startsWith("composite:") && !seen.has(effect.type) && !effect.catalogHidden) {
+      seen.add(effect.type);
+      raw.push({
+        type: effect.type,
+        displayName: effect.displayName,
+        category: effect.category || "channel",
+        description: "",
+      });
+    }
+  }
+
+  return raw
+    .filter((entry) => {
+      if (!editingId) return true;
+      const candidateId = entry.type.replace("composite:", "");
+      return !compositeDependsOn(candidateId, editingId);
+    })
+    .map((entry) => ({
+      type: entry.type,
+      displayName: entry.displayName,
+      category: "composite",
+      compositeCategory: entry.category || "channel",
+      requiresResource: false,
+      parameters: [],
+      compositeId: entry.type.replace("composite:", ""),
+      description: entry.description,
+    }));
 }

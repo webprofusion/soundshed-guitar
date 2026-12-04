@@ -129,8 +129,22 @@ class UiCommands
     void LoadCompositePreset(const std::string& id);
     void RemoveCompositePreset(const std::string& id);
     void GetCompositePresetList();
-    /// Leaves the web UI's composite editor without saving (exitCompositeEditMode).
+    /// Opens a composite effect as the active preset for editing.
+    void OpenCompositeForEdit(const std::string& compositeId);
+    /// Creates a new empty composite effect as the active preset for editing.
+    void NewComposite(const std::string& name = {}, const std::string& category = {});
+    /// Clones an existing composite effect as a new active preset for editing.
+    void CloneComposite(const std::string& compositeId);
+    /// Saves the active preset's signal chain as a composite effect (updating in place or saving as new).
+    void SaveActiveAsComposite(const CompositeEffectDefinition& metadata, bool saveAsNew = false);
+    /// Updates the active preset's composite metadata and exposed controls without writing to disk yet.
+    void UpdateActiveCompositeSpec(const CompositeSpec& spec, const std::string& name = {},
+                                   const std::string& description = {}, const std::string& author = {},
+                                   const std::vector<std::string>* tags = nullptr);
+    /// Discards unsaved composite edits and returns to the previous preset.
     void CancelCompositeEdit();
+    /// Saves or updates a composite definition directly (saveCompositeDefinition).
+    void SaveCompositeDefinition(const CompositeEffectDefinition& definition);
 
     // ── Setlists ────────────────────────────────────────────────────────────
     void SetSetlistCursor(int index);

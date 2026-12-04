@@ -512,8 +512,15 @@ class PluginController
     void HandleCleanupResourceLibraryRequest(const nlohmann::json& payload);
     void HandleSaveCompositeDefinitionRequest(const nlohmann::json& payload);
     void HandleDeleteCompositeDefinitionRequest(const nlohmann::json& payload);
-    void HandleEnterCompositeEditModeRequest(const nlohmann::json& payload);
-    void HandleExitCompositeEditModeRequest(const nlohmann::json& payload);
+    void HandleOpenCompositeForEditRequest(const nlohmann::json& payload);
+    void HandleNewCompositeRequest(const nlohmann::json& payload);
+    void HandleCloneCompositeRequest(const nlohmann::json& payload);
+    void HandleSaveActiveAsCompositeRequest(const nlohmann::json& payload);
+    void HandleUpdateActiveCompositeSpecRequest(const nlohmann::json& payload);
+    void HandleCancelCompositeEditRequest();
+    void RememberPresetBeforeCompositeEdit();
+    void RebuildSlotsUsingComposite(const std::string& compositeId);
+    [[nodiscard]] bool CompositeGraphCreatesCycle(const std::string& compositeId, const SignalGraph& graph) const;
     void HandlePreviewDemoRequest(const nlohmann::json& payload);
     void HandleRenderDemoAudioRequest(const nlohmann::json& payload);
     void HandleStopDemoRequest();
@@ -971,12 +978,10 @@ class PluginController
     void SendCompositePresetListToUI();
     void SendRiffLibraryStateToUI();
 
-    // Composite edit helpers
-    [[nodiscard]] bool IsCompositeEditMode() const;
+    // Signal path edit helpers
     [[nodiscard]] SignalGraph* ResolveEditTarget();
     [[nodiscard]] std::string GetResolvedActiveSceneId() const;
     void SyncActivePresetSceneGraph();
-    void BroadcastCompositeEditState();
 
     // Resource helpers
     bool UpdateResourceForNodeType(const std::string& nodeType, const std::string& resourceType,
@@ -1214,6 +1219,9 @@ class PluginController
     std::unordered_set<std::string> mTrackedFactoryArchivePresetIds;
     std::unordered_map<std::string, std::string> mFactoryArchivePresetAliases;
     CompositeEffectLibrary mCompositeLibrary;
+    std::optional<Preset> mPresetBeforeCompositeEdit;
+    std::string mPresetIdBeforeCompositeEdit;
+    std::string mSceneIdBeforeCompositeEdit;
     /// ResolveLayoutImageFile's cache: id → file, built on first use after an invalidation.
     std::mutex mLayoutImageIndexMutex;
     std::optional<std::map<std::string, std::filesystem::path>> mLayoutImageIndex;
@@ -1267,9 +1275,6 @@ class PluginController
     // Per-slot preset JSON cache, kept in sync with MultiPresetMixer instances.
     // Used by BroadcastState to send full graph data to the UI for each mixer slot.
     std::map<std::string, std::string> mMixerPresetJsonCache;
-
-    // Composite edit mode
-    std::optional<CompositeEffectDefinition> mEditingComposite;
 
     // Deferred broadcast. mPendingStateBroadcast means "a full broadcast is pending" — a
     // full request always wins over a preset-only one queued in the same idle window.

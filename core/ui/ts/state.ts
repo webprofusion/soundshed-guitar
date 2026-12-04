@@ -1,5 +1,4 @@
 import type { GlobalSignalChainConfig, Preset, SignalGraph, UiState } from "./types.js";
-import type { CompositeEffectDefinition } from "./compositeTypes.js";
 import { createEmptyLayoutLibrary } from "./layoutTypes.js";
 import { EffectGuids } from "./effectGuids.js";
 import { normalizePresetScenes } from "./presetScenes.js";
@@ -270,9 +269,6 @@ export const uiState: UiState = {
     balance: 0,
     eq: createDefaultPracticeToolEq(),
   },
-  compositeEditMode: false,
-  compositeEditDefinition: null,
-  compositeEditPreset: null,
   focusedMixerPresetId: null,
   compositePresets: [],
   activeCompositePresetId: null,
@@ -284,10 +280,6 @@ export function clonePreset<T extends Preset | null>(preset: T): T {
 }
 
 export function getActivePresetForRender(): Preset | null {
-  // In composite edit mode, render the composite's inner graph as a synthetic preset
-  if (uiState.compositeEditMode && uiState.compositeEditPreset) {
-    return uiState.compositeEditPreset;
-  }
   if (uiState.activePresetDraft) {
     return uiState.activePresetDraft;
   }
@@ -304,10 +296,6 @@ export function getActivePresetForRender(): Preset | null {
  * otherwise falls back to getActivePresetForRender().
  */
 export function getSignalPathPreset(): Preset | null {
-  // Composite edit mode overrides everything
-  if (uiState.compositeEditMode && uiState.compositeEditPreset) {
-    return uiState.compositeEditPreset;
-  }
   const mixer = uiState.mixer;
   const multiActive = mixer && mixer.activePresetIds.length > 1;
   if (multiActive) {
@@ -364,8 +352,6 @@ export function setActivePresetIsNew(isNew: boolean): void {
 }
 
 export function setPresetDirty(isDirty: boolean): void {
-  // Don't mark the preset dirty when editing a composite's inner graph
-  if (uiState.compositeEditMode) return;
   uiState.presetDirty = isDirty;
   if (typeof document !== "undefined") {
     document.dispatchEvent(new CustomEvent("presetDirtyChanged"));
@@ -387,55 +373,7 @@ export function applyEnginePresetDirty(dirty: unknown, presetChanged: boolean): 
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Composite Edit Mode Helpers
-// ─────────────────────────────────────────────────────────────
-
-export function isCompositeEditMode(): boolean {
-  return !!uiState.compositeEditMode;
-}
-
-export function getCompositeEditDefinition(): CompositeEffectDefinition | null {
-  return uiState.compositeEditDefinition ?? null;
-}
-
-/**
- * Build a synthetic Preset from a composite's inner graph so the
- * signal path renderer can display it unchanged.
- */
-function buildCompositeEditPreset(def: CompositeEffectDefinition): Preset {
-  return {
-    id: `__composite_edit_${def.id}__`,
-    name: def.name,
-    category: def.category,
-    graph: def.innerGraph,
-  };
-}
-
-/**
- * Enter composite edit mode. Called when the C++ side sends
- * compositeEditState for the first time (or on explicit enter).
- */
-export function enterCompositeEditState(def: CompositeEffectDefinition): void {
-  uiState.compositeEditMode = true;
-  uiState.compositeEditDefinition = def;
-  uiState.compositeEditPreset = buildCompositeEditPreset(def);
-}
-
-/**
- * Update the composite's inner graph during editing (called when C++
- * broadcasts compositeEditState after a graph mutation).
- */
-export function updateCompositeEditState(def: CompositeEffectDefinition): void {
-  uiState.compositeEditDefinition = def;
-  uiState.compositeEditPreset = buildCompositeEditPreset(def);
-}
-
-/**
- * Exit composite edit mode. Restores the normal preset view.
- */
-export function exitCompositeEditState(): void {
-  uiState.compositeEditMode = false;
-  uiState.compositeEditDefinition = null;
-  uiState.compositeEditPreset = null;
+/** Whether the active preset is a composite effect being authored. */
+export function isActivePresetComposite(): boolean {
+  return !!getActivePresetForRender()?.composite;
 }
