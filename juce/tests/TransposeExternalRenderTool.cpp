@@ -9,6 +9,8 @@
  *   - optionally applies a base plugin state (stateBase64),
  *   - optionally applies fixed parameterOverrides (e.g. disable Archetype
  *     amp/cab/FX sections so only Transpose remains for a fair comparison),
+ *     once after load and again after each prepare and warm-up, since some
+ *     plugins restore their switches when prepared,
  *   - sets the plugin's transpose parameter for each requested semitone value
  *     (mapping: "text" via getValueForText, "linear" over a declared semitone
  *     range, or "explicit" normalized values per semitone),
@@ -540,7 +542,8 @@ juce::AudioProcessorParameter* ResolveParameter(juce::AudioPluginInstance& plugi
     return ResolveParameterByNameOrIndex(plugin, cfg.index, cfg.name, outName, "transposeParameter");
 }
 
-int ApplyParameterOverrides(juce::AudioPluginInstance& plugin, const std::vector<ParameterOverride>& overrides)
+int ApplyParameterOverrides(juce::AudioPluginInstance& plugin, const std::vector<ParameterOverride>& overrides,
+                            bool quiet = false)
 {
     int applied = 0;
 
@@ -567,9 +570,14 @@ int ApplyParameterOverrides(juce::AudioPluginInstance& plugin, const std::vector
         }
 
         parameter->setValueNotifyingHost(normalized);
-        const std::string resultingText = parameter->getText(parameter->getValue(), 128).toStdString();
-        std::cout << "  override: [" << parameter->getParameterIndex() << "] \"" << resolvedName
-                  << "\" = " << normalized << " (\"" << resultingText << "\")\n";
+
+        if (!quiet)
+        {
+            const std::string resultingText = parameter->getText(parameter->getValue(), 128).toStdString();
+            std::cout << "  override: [" << parameter->getParameterIndex() << "] \"" << resolvedName
+                      << "\" = " << normalized << " (\"" << resultingText << "\")\n";
+        }
+
         ++applied;
     }
 
@@ -1066,6 +1074,19 @@ int main(int argc, char** argv)
             effect.Prepare(audio->sampleRate, kBlockSize);
             PumpMessageLoop(200);
 
+            // Some plugins put their switches back to the loaded preset when they are prepared, or
+            // on their first block. Apply the overrides again here and after the warm-up, so the
+            // warm-up runs in the configured state and the renders do too.
+            const auto reapplyOverrides = [&] {
+                if (!job.parameterOverrides.empty())
+                {
+                    ApplyParameterOverrides(*plugin, job.parameterOverrides, true);
+                    PumpMessageLoop(100);
+                }
+            };
+
+            reapplyOverrides();
+
             // Warm the plugin up with real audio so async DSP setup completes
             // before the first measured render.
             {
@@ -1090,6 +1111,8 @@ int main(int argc, char** argv)
                     }
                 }
             }
+
+            reapplyOverrides();
 
             const std::string sampleStem = SanitizeForFilename(PathToUtf8(samplePath.stem()));
 
