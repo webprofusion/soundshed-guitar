@@ -24,9 +24,22 @@ setlocal EnableExtensions EnableDelayedExpansion
 :: AAX (Pro Tools) is built on x64 only: JUCE creates no AAX target for Win32 or
 :: ARM64, and Pro Tools on Windows is x64 only. Retail Pro Tools loads it only
 :: once it is PACE-signed (the developer build of Pro Tools loads it unsigned),
-:: so the installer packages it only when it is signed:
-::   GUITARFX_AAX_SIGN_SCRIPT      Batch script run after the AAX build, called with
-::                                 <bundle-path> <binary-path>; does the PACE step.
+:: so the installer packages it only when it is signed.
+::
+:: The AAX is signed after it is built by PACE's wraptool, which needs the iLok
+:: holding the signing credentials plugged in. Signing runs once a PACE identity
+:: and an Authenticode identity are set:
+::   GUITARFX_AAX_WRAP_GUID        Wrap config GUID from PACE Central, or
+::   GUITARFX_AAX_CUSTOMER_NUMBER  the PACE-issued customer number, together with
+::   GUITARFX_AAX_CUSTOMER_NAME    the company name it was issued to.
+::   GUITARFX_AAX_SIGN_ID          SHA1 thumbprint of a code-signing certificate in
+::                                 the Personal certificate store, or
+::   GUITARFX_AAX_KEYFILE          a .pfx file (GUITARFX_AAX_KEY_PASSWORD), or
+::   GUITARFX_AAX_SIGNTOOL_OPTIONS signtool options for a key those cannot name.
+:: juce\packaging\sign-aax.ps1 does the signing and lists every setting.
+::
+::   GUITARFX_AAX_SIGN_SCRIPT      Batch script to run in place of sign-aax.ps1,
+::                                 called with <bundle-path> <binary-path>.
 ::   GUITARFX_REQUIRE_SIGNED_AAX=1 Fail instead of leaving an unsigned AAX out.
 ::   GUITARFX_ALLOW_UNSIGNED_AAX=1 Package an unsigned AAX (developer Pro Tools).
 :: The signature check is in juce\packaging\build-installer.bat.
@@ -223,13 +236,35 @@ if !ERRORLEVEL! neq 0 (
 echo Desktop format builds succeeded.
 echo.
 
-:: --- Sign the AAX (x64, when a signing script is set) -----------------------
+:: --- Sign the AAX (x64) -----------------------------------------------------
 if not "%GUITARFX_ENABLE_AAX%"=="1" goto :aax_sign_done
 if /I not "%ARCH%"=="x64" goto :aax_sign_done
-if not defined GUITARFX_AAX_SIGN_SCRIPT goto :aax_sign_done
 
 set "AAX_BUNDLE=%JUCE_BUILDS%\SoundshedGuitar_artefacts\Release\AAX\Soundshed Guitar.aaxplugin"
 set "AAX_BINARY=%AAX_BUNDLE%\Contents\x64\Soundshed Guitar.aaxplugin"
+if defined GUITARFX_AAX_SIGN_SCRIPT goto :aax_sign_custom
+
+:: wraptool, through sign-aax.ps1, once a PACE identity is set.
+if not defined GUITARFX_AAX_WRAP_GUID if not defined GUITARFX_AAX_CUSTOMER_NUMBER (
+    echo NOTE: AAX signing is not set up, so the AAX stays unsigned.
+    echo       Set GUITARFX_AAX_WRAP_GUID or GUITARFX_AAX_CUSTOMER_NUMBER; see juce\packaging\sign-aax.ps1.
+    echo.
+    goto :aax_sign_done
+)
+:: pwsh when there is one: Windows PowerShell started from inside pwsh inherits
+:: its module path and cannot load the modules sign-aax.ps1 uses.
+set "AAX_POWERSHELL=powershell"
+where pwsh >nul 2>nul && set "AAX_POWERSHELL=pwsh"
+echo Signing the AAX plugin with wraptool...
+"%AAX_POWERSHELL%" -NoProfile -File "%WORKSPACE_ROOT%juce\packaging\sign-aax.ps1" -Bundle "%AAX_BUNDLE%"
+if !ERRORLEVEL! neq 0 (
+    echo ERROR: AAX signing failed.
+    goto :fail
+)
+echo.
+goto :aax_sign_done
+
+:aax_sign_custom
 if not exist "%GUITARFX_AAX_SIGN_SCRIPT%" (
     echo ERROR: GUITARFX_AAX_SIGN_SCRIPT not found: "%GUITARFX_AAX_SIGN_SCRIPT%"
     goto :fail

@@ -3,6 +3,11 @@ name: Build macOS
 on:
   workflow_dispatch:
     inputs:
+      aax:
+        description: "Build and sign the AAX (needs the self-hosted aax-signing runner with the iLok)"
+        required: false
+        default: true
+        type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"
         required: false
@@ -11,24 +16,57 @@ on:
   # Called by build-all.yml.
   workflow_call:
     inputs:
+      aax:
+        description: "Build and sign the AAX (needs the self-hosted aax-signing runner with the iLok)"
+        required: false
+        default: true
+        type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"
         required: false
         default: false
         type: boolean
 
+# AAX (Pro Tools), with the aax input ticked: the build includes the AAX and signs it
+# with PACE's wraptool. That needs the iLok holding the PACE signing credentials, so
+# the job runs on a self-hosted runner labelled aax-signing in place of a hosted one.
+# With aax unticked it runs hosted and the package carries no AAX.
+#
+# The self-hosted runner needs:
+#   - the PACE AAX code signing tools installed, and the iLok plugged in
+#   - to run in the login session of the user who has used wraptool there (not as a
+#     daemon), since wraptool takes its iLok account from that user's keychain
+#   - what build_macos.sh needs: Xcode with its command line tools, and CMake
+# and the repository needs, on top of the Developer ID secrets:
+#   - secret PACE_CUSTOMER_NUMBER, the PACE-issued customer number
+#   - variable PACE_CUSTOMER_NAME, the company name PACE issued it to
+# juce/packaging/sign-aax.sh does the signing.
+
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.aax && fromJSON('["self-hosted","macOS","aax-signing"]') || 'macos-15' }}
 
     env:
       # Empty, so the R2 steps are skipped, unless upload_to_r2 is ticked.
       R2_BUCKET: ${{ inputs.upload_to_r2 && vars.CLOUDFLARE_R2_BUCKET || '' }}
+      # build_macos.sh builds, stages and packages the AAX only when this is 1.
+      GUITARFX_ENABLE_AAX: ${{ inputs.aax && '1' || '0' }}
 
     steps:
+      - name: Check the PACE identity is set
+        if: ${{ inputs.aax }}
+        env:
+          HAS_PACE_CONFIG: ${{ secrets.PACE_CUSTOMER_NUMBER != '' && vars.PACE_CUSTOMER_NAME != '' }}
+        run: |
+          if [[ "$HAS_PACE_CONFIG" != "true" ]]; then
+            echo "::error::The aax input is ticked but the PACE identity is missing."
+            echo "::error::Set the secret PACE_CUSTOMER_NUMBER and the variable PACE_CUSTOMER_NAME, or untick aax."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -165,7 +203,19 @@ jobs:
           sign_if_exists "$ARTEFACTS/VST3/$PRODUCT.vst3"
           sign_if_exists "$ARTEFACTS/AU/$PRODUCT.component"
           sign_if_exists "$ARTEFACTS/CLAP/$PRODUCT.clap"
-          # AAX is disabled (GUITARFX_ENABLE_AAX is not set), so there is no AAX bundle to sign.
+          # The AAX is signed by wraptool in the next step, which runs codesign itself.
+
+      # After the prune above and before the package is built: any change to the
+      # bundle after this, another codesign included, breaks the PACE signature.
+      - name: Sign AAX with PACE wraptool
+        if: ${{ inputs.aax }}
+        timeout-minutes: 15
+        env:
+          GUITARFX_AAX_CUSTOMER_NUMBER: ${{ secrets.PACE_CUSTOMER_NUMBER }}
+          GUITARFX_AAX_CUSTOMER_NAME: ${{ vars.PACE_CUSTOMER_NAME }}
+          GUITARFX_AAX_SIGN_ID: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          GUITARFX_AAX_KEYCHAIN: ${{ steps.keychain.outputs.keychain-path }}
+        run: bash juce/packaging/sign-aax.sh "juce/builds/SoundshedGuitar_artefacts/Release/AAX/Soundshed Guitar.aaxplugin"
 
       - name: Build macOS installer package
         run: ./build_macos.sh --skip-ts --skip-build --pkg

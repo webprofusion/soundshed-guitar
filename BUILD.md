@@ -156,7 +156,15 @@ On Linux the app and its plugins always draw themselves with the native (Nano Q)
 
 ## Optional Formats & Branding
 
-- **AAX (Pro Tools):** Disabled by default. Enable with `GUITARFX_ENABLE_AAX=1` (build scripts) or `-DGUITARFX_ENABLE_AAX=ON` (CMake). Requires Avid AAX SDK access. On Windows, AAX is built on `x64` only and requires PACE signing for retail Pro Tools (see comments in [build_windows.bat](build_windows.bat)).
+- **AAX (Pro Tools):** Disabled by default. Enable with `GUITARFX_ENABLE_AAX=1` (build scripts) or `-DGUITARFX_ENABLE_AAX=ON` (CMake). Requires Avid AAX SDK access. On Windows, AAX is built on `x64` only and requires PACE signing for retail Pro Tools. `build_windows.bat` signs it with PACE's `wraptool` after the build, and the installer carries the AAX only when it is signed. Signing needs the PACE AAX code signing tools installed, the iLok holding the signing credentials plugged in, and these set in the environment:
+  - a PACE identity: `GUITARFX_AAX_WRAP_GUID`, or `GUITARFX_AAX_CUSTOMER_NUMBER` with `GUITARFX_AAX_CUSTOMER_NAME`
+  - an Authenticode identity: `GUITARFX_AAX_SIGN_ID` (certificate thumbprint), `GUITARFX_AAX_KEYFILE` (a `.pfx`), or `GUITARFX_AAX_SIGNTOOL_OPTIONS` (signtool options for a key those cannot name)
+
+  [juce/packaging/sign-aax.ps1](juce/packaging/sign-aax.ps1) does the signing and lists every setting; it also runs on its own against a built bundle (`-Bundle <path to .aaxplugin>`, and `-VerifyOnly` to check a signature). The comments in [build_windows.bat](build_windows.bat) cover the settings that decide what an unsigned AAX does to the build.
+
+  On macOS, `build_macos.sh` builds and packages the AAX but does not sign it. Sign the built bundle with [juce/packaging/sign-aax.sh](juce/packaging/sign-aax.sh) (same PACE identity settings, with `GUITARFX_AAX_SIGN_ID` set to the Developer ID Application identity), then package it with `./build_macos.sh --skip-ts --skip-build --pkg`.
+
+  In CI, the **Build Windows**, **Build macOS** and **Build All Platforms** workflows have an `aax` input, on by default. With it on, the Windows x64 legs and the macOS job run on self-hosted runners labelled `aax-signing`, because signing needs the iLok, and they fail if the AAX does not end up signed. With it off, every job runs on a hosted runner and no installer carries an AAX. The comment at the top of each workflow lists what the runner and the repository need (the `PACE_CUSTOMER_NUMBER` secret and the `PACE_CUSTOMER_NAME` variable).
 - **Branding:** Edit `core/config/GuitarFXConfig.h` to customize plugin name and manufacturer, then rebuild.
 
 ---

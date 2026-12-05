@@ -22,6 +22,11 @@ on:
           - avx
           - noavx
           - all
+      aax:
+        description: "Build and sign the AAX (x64; needs the self-hosted aax-signing runner with the iLok)"
+        required: false
+        default: true
+        type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"
         required: false
@@ -41,11 +46,35 @@ on:
         required: false
         default: "avx2"
         type: string
+      aax:
+        description: "Build and sign the AAX (x64; needs the self-hosted aax-signing runner with the iLok)"
+        required: false
+        default: true
+        type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"
         required: false
         default: false
         type: boolean
+
+# AAX (Pro Tools), with the aax input ticked: the x64 legs build the AAX and sign it
+# with PACE's wraptool. That needs the iLok holding the PACE signing credentials, so
+# those legs run on a self-hosted runner labelled aax-signing in place of a hosted
+# one. The arm64 leg has no AAX and stays hosted. With aax unticked every leg is
+# hosted and no installer carries an AAX.
+#
+# The self-hosted runner needs:
+#   - the PACE AAX code signing tools installed, and the iLok plugged in
+#   - to run as the Windows user who has used wraptool there, since wraptool takes
+#     its iLok account from that user's stored credentials
+#   - what build_windows.bat needs: Visual Studio 2026 with the C++ workload, CMake,
+#     Git, PowerShell 7 and Inno Setup 6
+#   - the Google Cloud KMS CNG provider. The workflow installs it when it is missing,
+#     which needs an elevated runner; install it beforehand otherwise.
+# and the repository needs, on top of the installer signing secrets:
+#   - secret PACE_CUSTOMER_NUMBER, the PACE-issued customer number
+#   - variable PACE_CUSTOMER_NAME, the company name PACE issued it to
+# juce/packaging/sign-aax.ps1 does the signing.
 
 permissions:
   contents: read
@@ -61,17 +90,33 @@ jobs:
           HAS_GCP_AUTH: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}
           HAS_WINDOWS_SIGNING_CERT: ${{ secrets.WINDOWS_SIGNING_CERT_CHAIN_PEM_B64 != '' }}
           HAS_KMS_CONFIG: ${{ secrets.GCP_KMS_KEY_ID != '' }}
+          BUILD_AAX: ${{ inputs.aax && inputs.target_arch != 'arm64' }}
+          HAS_PACE_CONFIG: ${{ secrets.PACE_CUSTOMER_NUMBER != '' && vars.PACE_CUSTOMER_NAME != '' }}
         run: |
           if [[ "$HAS_GCP_AUTH" == "true" && "$HAS_WINDOWS_SIGNING_CERT" == "true" && "$HAS_KMS_CONFIG" != "true" ]]; then
             echo "::error::Signing is enabled (GCP auth + certificate present) but the KMS secret is missing."
             echo "::error::Ensure the following secret is set: GCP_KMS_KEY_ID (full resource path, e.g. projects/PROJECT/locations/LOCATION/keyRings/KEYRING/cryptoKeys/KEY/cryptoKeyVersions/VERSION)"
             exit 1
           fi
+          # The AAX takes its Authenticode signature from the same KMS key as the installer.
+          if [[ "$BUILD_AAX" == "true" ]]; then
+            if [[ "$HAS_PACE_CONFIG" != "true" ]]; then
+              echo "::error::The aax input is ticked but the PACE identity is missing."
+              echo "::error::Set the secret PACE_CUSTOMER_NUMBER and the variable PACE_CUSTOMER_NAME, or untick aax."
+              exit 1
+            fi
+            if [[ "$HAS_GCP_AUTH" != "true" || "$HAS_WINDOWS_SIGNING_CERT" != "true" || "$HAS_KMS_CONFIG" != "true" ]]; then
+              echo "::error::The aax input is ticked but the code signing secrets are incomplete."
+              echo "::error::The AAX needs GCP_WORKLOAD_IDENTITY_PROVIDER, GCP_SERVICE_ACCOUNT, WINDOWS_SIGNING_CERT_CHAIN_PEM_B64 and GCP_KMS_KEY_ID, or untick aax."
+              exit 1
+            fi
+          fi
           echo "Signing configuration is valid."
 
   build:
     name: windows-${{ matrix.arch }}${{ matrix.avx == 'avx2' && '' || format('-{0}', matrix.avx) }}
-    runs-on: windows-latest
+    # The x64 legs sign the AAX with the iLok, which only the self-hosted runner has.
+    runs-on: ${{ (matrix.arch == 'x64' && inputs.aax) && fromJSON('["self-hosted","Windows","X64","aax-signing"]') || 'windows-latest' }}
     needs: validate-signing-config
     strategy:
       fail-fast: false
@@ -96,6 +141,8 @@ jobs:
       HAS_WINDOWS_SIGNING_CERT: ${{ secrets.WINDOWS_SIGNING_CERT_CHAIN_PEM_B64 != '' }}
       HAS_KMS_CONFIG: ${{ secrets.GCP_KMS_KEY_ID != '' }}
       HAS_R2_CREDENTIALS: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.CLOUDFLARE_API_TOKEN != '' }}
+      # 'true' on the legs that build and sign the AAX.
+      BUILD_AAX: ${{ matrix.arch == 'x64' && inputs.aax }}
 
     steps:
       - name: Checkout
@@ -133,18 +180,78 @@ jobs:
           restore-keys: |
             windows-deps-${{ runner.os }}-${{ matrix.arch }}-${{ matrix.avx }}-
 
+      # build_windows.bat signs the AAX between the build and the installer, so on the
+      # AAX legs the KMS key has to be reachable before the build. The installer is
+      # signed after it, with credentials taken afresh further down.
+      - name: Authenticate to Google Cloud (AAX signing)
+        if: ${{ env.BUILD_AAX == 'true' }}
+        uses: google-github-actions/auth@v2
+        with:
+            project_id:  ${{ secrets.GCP_PROJECT_ID }}
+            create_credentials_file: true
+            export_environment_variables: true
+            workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+            service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Install Cloud KMS CNG provider
+        if: ${{ env.HAS_GCP_AUTH == 'true' && env.HAS_WINDOWS_SIGNING_CERT == 'true' && env.HAS_KMS_CONFIG == 'true' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # A self-hosted runner keeps it between runs.
+          if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Cryptography\Providers\Google Cloud KMS Provider') {
+            Write-Host 'The Google Cloud KMS CNG provider is already installed.'
+            exit 0
+          }
+
+          $cngZip = Join-Path $env:RUNNER_TEMP 'kmscng.zip'
+          $cngDir = Join-Path $env:RUNNER_TEMP 'kmscng'
+          Invoke-WebRequest -Uri 'https://github.com/GoogleCloudPlatform/kms-integrations/releases/download/cng-v1.4/kmscng-1.4-windows-amd64.zip' -OutFile $cngZip
+          Expand-Archive -Path $cngZip -DestinationPath $cngDir -Force
+
+          $msi = Get-ChildItem -Path $cngDir -Filter '*.msi' -Recurse | Select-Object -First 1
+          if (-not $msi) {
+            throw 'kmscng.msi not found in the downloaded CNG provider archive'
+          }
+
+          $installLog = Join-Path $env:RUNNER_TEMP 'kmscng-install.log'
+          $proc = Start-Process -FilePath msiexec.exe -ArgumentList @('/i', "`"$($msi.FullName)`"", '/quiet', '/norestart', '/log', "`"$installLog`"") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Get-Content $installLog -ErrorAction SilentlyContinue
+            throw "kmscng install failed with exit code $($proc.ExitCode)"
+          }
+
       - name: Build Windows installer
         shell: pwsh
         env:
           # Bundled into the build at configure time; empty leaves the matching feature unavailable.
           GUITARFX_JAM_YOUTUBE_API_KEY: ${{ secrets.JAM_YOUTUBE_API_KEY }}
           GUITARFX_TONE3000_PUBLISHABLE_KEY: ${{ secrets.TONE3000_PUBLISHABLE_KEY }}
+          # Used on the AAX legs only.
+          PACE_CUSTOMER_NUMBER: ${{ secrets.PACE_CUSTOMER_NUMBER }}
+          PACE_CUSTOMER_NAME: ${{ vars.PACE_CUSTOMER_NAME }}
+          GCP_KMS_KEY_ID: ${{ secrets.GCP_KMS_KEY_ID }}
+          WINDOWS_SIGNING_CERT_CHAIN_PEM_B64: ${{ secrets.WINDOWS_SIGNING_CERT_CHAIN_PEM_B64 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $env:GUITARFX_WINDOWS_CMAKE_GENERATOR = 'Visual Studio 18 2026'
           # The workflow calls the sse2 tier "noavx" so the installer filename reads well.
           $simd = switch ('${{ matrix.avx }}') { 'noavx' { 'sse2' } 'avx' { 'avx' } default { 'avx2' } }
           $buildArgs = @('${{ matrix.arch }}', '--simd', $simd)
+
+          if ($env:BUILD_AAX -eq 'true') {
+            # See juce/packaging/sign-aax.ps1 for these settings. wraptool signs with
+            # the iLok and has signtool add the Authenticode signature from the KMS key.
+            $chain = Join-Path $env:RUNNER_TEMP 'aax-codesign-chain.pem'
+            [IO.File]::WriteAllBytes($chain, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_CHAIN_PEM_B64))
+            $env:GUITARFX_ENABLE_AAX = '1'
+            # An unsigned AAX fails the build; without this the installer would leave it out.
+            $env:GUITARFX_REQUIRE_SIGNED_AAX = '1'
+            $env:GUITARFX_AAX_CUSTOMER_NUMBER = $env:PACE_CUSTOMER_NUMBER
+            $env:GUITARFX_AAX_CUSTOMER_NAME = $env:PACE_CUSTOMER_NAME
+            $env:GUITARFX_AAX_SIGNTOOL_OPTIONS = "/fd sha256 /tr http://timestamp.sectigo.com /td sha256 /f `"$chain`" /csp `"Google Cloud KMS Provider`" /kc $env:GCP_KMS_KEY_ID"
+          }
+
           Write-Host "Running build_windows.bat $buildArgs"
           .\build_windows.bat @buildArgs
 
@@ -210,28 +317,6 @@ jobs:
       - name: Setup gcloud
         if: ${{ env.HAS_GCP_AUTH == 'true' }}
         uses: google-github-actions/setup-gcloud@v2
-
-      - name: Install Cloud KMS CNG provider
-        if: ${{ env.HAS_GCP_AUTH == 'true' && env.HAS_WINDOWS_SIGNING_CERT == 'true' && env.HAS_KMS_CONFIG == 'true' }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $cngZip = Join-Path $env:RUNNER_TEMP 'kmscng.zip'
-          $cngDir = Join-Path $env:RUNNER_TEMP 'kmscng'
-          Invoke-WebRequest -Uri 'https://github.com/GoogleCloudPlatform/kms-integrations/releases/download/cng-v1.4/kmscng-1.4-windows-amd64.zip' -OutFile $cngZip
-          Expand-Archive -Path $cngZip -DestinationPath $cngDir -Force
-
-          $msi = Get-ChildItem -Path $cngDir -Filter '*.msi' -Recurse | Select-Object -First 1
-          if (-not $msi) {
-            throw 'kmscng.msi not found in the downloaded CNG provider archive'
-          }
-
-          $installLog = Join-Path $env:RUNNER_TEMP 'kmscng-install.log'
-          $proc = Start-Process -FilePath msiexec.exe -ArgumentList @('/i', "`"$($msi.FullName)`"", '/quiet', '/norestart', '/log', "`"$installLog`"") -Wait -PassThru
-          if ($proc.ExitCode -ne 0) {
-            Get-Content $installLog -ErrorAction SilentlyContinue
-            throw "kmscng install failed with exit code $($proc.ExitCode)"
-          }
 
       - name: Sign installer with SignTool (Google Cloud KMS)
         if: ${{ env.HAS_GCP_AUTH == 'true' && env.HAS_WINDOWS_SIGNING_CERT == 'true' && env.HAS_KMS_CONFIG == 'true' }}

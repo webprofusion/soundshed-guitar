@@ -51,6 +51,11 @@ on:
           - avx
           - noavx
           - all
+      aax:
+        description: "Build and sign the AAX on Windows x64 and macOS (needs the self-hosted aax-signing runners with the iLok)"
+        required: false
+        default: true
+        type: boolean
       upload_to_r2:
         description: "Also upload the builds to Cloudflare R2"
         required: false
@@ -73,6 +78,7 @@ jobs:
     with:
       target_arch: ${{ inputs.windows_target_arch }}
       avx_variant: ${{ inputs.windows_avx_variant }}
+      aax: ${{ inputs.aax }}
       upload_to_r2: ${{ inputs.upload_to_r2 }}
     secrets: inherit
 
@@ -81,6 +87,7 @@ jobs:
     if: ${{ inputs.macos }}
     uses: ./.github/workflows/build-macos.yml
     with:
+      aax: ${{ inputs.aax }}
       upload_to_r2: ${{ inputs.upload_to_r2 }}
     secrets: inherit
 

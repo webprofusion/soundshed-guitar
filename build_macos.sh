@@ -11,7 +11,10 @@
 #   --dist-dir <p>  Override the output staging directory (default: macos-dist)
 #
 # AAX (Pro Tools) is off: it is neither built nor packaged unless
-# GUITARFX_ENABLE_AAX=1 is set in the environment.
+# GUITARFX_ENABLE_AAX=1 is set in the environment. Retail Pro Tools loads it only
+# once it is PACE-signed, which this script does not do: sign the built bundle with
+# juce/packaging/sign-aax.sh, then package it with --skip-ts --skip-build --pkg, as
+# .github/workflows/build-macos.yml does.
 #
 # The native (Nano Q) UI is always built in (SOUNDSHED_NANOQ_UI=ON, passed so an older
 # build tree that cached it OFF turns it on): Settings > User Interface switches to it.
@@ -247,6 +250,9 @@ require_staged_artifact() {
 require_staged_artifact "${APP_DST}/${PRODUCT}.app" "Standalone bundle"
 require_staged_artifact "${VST3_DST}/${PRODUCT}.vst3" "VST3 bundle"
 require_staged_artifact "${CLAP_DST}/${PRODUCT}.clap" "CLAP bundle"
+if [[ "$ENABLE_AAX" == true ]]; then
+    require_staged_artifact "${AAX_DST}/${PRODUCT}.aaxplugin" "AAX bundle"
+fi
 
 echo ""
 echo "═══════════════════════════════════════════════════"
