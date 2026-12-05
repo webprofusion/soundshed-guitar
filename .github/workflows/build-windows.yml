@@ -25,7 +25,7 @@ on:
       aax:
         description: "Build and sign the AAX (x64; needs the self-hosted aax-signing runner with the iLok)"
         required: false
-        default: true
+        default: false
         type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"
@@ -49,7 +49,7 @@ on:
       aax:
         description: "Build and sign the AAX (x64; needs the self-hosted aax-signing runner with the iLok)"
         required: false
-        default: true
+        default: false
         type: boolean
       upload_to_r2:
         description: "Also upload the build to Cloudflare R2"

@@ -164,7 +164,7 @@ On Linux the app and its plugins always draw themselves with the native (Nano Q)
 
   On macOS, `build_macos.sh` builds and packages the AAX but does not sign it. Sign the built bundle with [juce/packaging/sign-aax.sh](juce/packaging/sign-aax.sh) (same PACE identity settings, with `GUITARFX_AAX_SIGN_ID` set to the Developer ID Application identity), then package it with `./build_macos.sh --skip-ts --skip-build --pkg`.
 
-  In CI, the **Build Windows**, **Build macOS** and **Build All Platforms** workflows have an `aax` input, on by default. With it on, the Windows x64 legs and the macOS job run on self-hosted runners labelled `aax-signing`, because signing needs the iLok, and they fail if the AAX does not end up signed. With it off, every job runs on a hosted runner and no installer carries an AAX. The comment at the top of each workflow lists what the runner and the repository need (the `PACE_CUSTOMER_NUMBER` secret and the `PACE_CUSTOMER_NAME` variable).
+  In CI, the **Build Windows**, **Build macOS** and **Build All Platforms** workflows have an `aax` input, off by default. With it off, every job runs on a hosted runner and no installer carries an AAX. With it on, the Windows x64 legs and the macOS job run on self-hosted runners labelled `aax-signing`, because signing needs the iLok, and they fail if the AAX does not end up signed. The comment at the top of each workflow lists what the runner and the repository need (the `PACE_CUSTOMER_NUMBER` secret and the `PACE_CUSTOMER_NAME` variable).
 - **Branding:** Edit `core/config/GuitarFXConfig.h` to customize plugin name and manufacturer, then rebuild.
 
 ---

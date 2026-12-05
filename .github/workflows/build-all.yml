@@ -54,7 +54,7 @@ on:
       aax:
         description: "Build and sign the AAX on Windows x64 and macOS (needs the self-hosted aax-signing runners with the iLok)"
         required: false
-        default: true
+        default: false
         type: boolean
       upload_to_r2:
         description: "Also upload the builds to Cloudflare R2"
