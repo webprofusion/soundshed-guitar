@@ -91,6 +91,14 @@ Common options:
 
 This builds Standalone, VST3, AU, and CLAP targets and stages them into `macos-dist/`.
 
+A local build can sign and notarize as the **Build macOS** workflow does. `./build_macos_release.sh` does all of it in one go: it checks the signing setup, builds the UI and every format, signs the AAX with `wraptool`, then stages, signs, packages, notarizes and staples the installer in `macos-dist/`. It reads its settings from `./set_aax.sh` (a local file git ignores) or `--settings <file>`. `--clean` removes the built bundles and `macos-dist` first, `--native` builds for the host architecture only, and `--no-notarize` skips notarization. Only one macOS build runs at a time in a checkout: a second `build_macos.sh` or `build_macos_release.sh` stops with an error rather than overwriting the first.
+
+Each step is off unless its setting is in the environment:
+
+- `GUITARFX_CODESIGN_ID`: a Developer ID Application identity (`security find-identity -v -p codesigning`). The staged app, VST3, AU and CLAP bundles are signed with the hardened runtime. The AAX is signed separately with `juce/packaging/sign-aax.sh` (see below).
+- `GUITARFX_PKG_SIGN_ID`: a Developer ID Installer identity (`security find-identity -v`). `--pkg` signs the installer with `productsign`.
+- `GUITARFX_NOTARY_PROFILE`: a `notarytool` keychain profile, created once with `xcrun notarytool store-credentials <profile> --apple-id <apple id> --team-id <team id>`. `--pkg` notarizes the signed installer and staples the ticket.
+
 ### Local Plugin Install Paths
 
 - **VST3**: `~/Library/Audio/Plug-Ins/VST3/`

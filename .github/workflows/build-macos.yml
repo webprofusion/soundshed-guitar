@@ -152,33 +152,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune bundled ui non-runtime files (pre-sign)
-        run: |
-          set -euo pipefail
-          ARTEFACTS="juce/builds/SoundshedGuitar_artefacts/Release"
-          removed=0
-
-          while IFS= read -r -d '' ui_dir; do
-            rm -rf \
-              "$ui_dir/node_modules" \
-              "$ui_dir/ts" \
-              "$ui_dir/tests" \
-              "$ui_dir/Testing" \
-              "$ui_dir/scripts" \
-              "$ui_dir/ui-components"
-            rm -f \
-              "$ui_dir/package.json" \
-              "$ui_dir/package-lock.json" \
-              "$ui_dir/tsconfig.json" \
-              "$ui_dir/tsconfig.eslint.json" \
-              "$ui_dir/vitest.config.ts" \
-              "$ui_dir/eslint.config.mjs" \
-              "$ui_dir/.prettierrc.json" \
-              "$ui_dir/index.template.html"
-            removed=$((removed + 1))
-            echo "Pruned non-runtime UI files → $ui_dir"
-          done < <(find "$ARTEFACTS" -type d -path "*/Contents/Resources/ui" -print0)
-
-          echo "Pruned $removed ui director$( [[ $removed -eq 1 ]] && echo 'y' || echo 'ies' ) before signing"
+        run: bash juce/packaging/prune-ui.sh juce/builds/SoundshedGuitar_artefacts/Release
 
       - name: Sign built bundles
         timeout-minutes: 15
