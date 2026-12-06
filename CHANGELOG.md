@@ -40,6 +40,7 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
 
 ### Tones & Library
 * **Redesigned Tones Page & Tone 3000 Discover**: organized into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), and **Tone 3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages.
+* **Match on Tone3000** You can now refresh metadata from Tone3000 for files you already imported or local files on disk. This helps you get the equipment info, images and other matching models in the same tone pack.
 * **Resource Browser Artwork & Tone Lookup**: models and IRs now show artwork thumbnails and group by tone in both Library and Folder tabs. Use **Look up details** in the Folder tab to match local files to their published Tone 3000 tones.
 * **Missing Model Recovery in DAW Projects**: projects remember which Tone 3000 models they used even if removed from your library, and offer to re-download them.
 
