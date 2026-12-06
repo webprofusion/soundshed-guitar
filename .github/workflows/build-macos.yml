@@ -218,6 +218,9 @@ jobs:
         run: bash juce/packaging/sign-aax.sh "juce/builds/SoundshedGuitar_artefacts/Release/AAX/Soundshed Guitar.aaxplugin"
 
       - name: Build macOS installer package
+        env:
+          # With aax ticked, fail rather than ship an installer without the AAX.
+          GUITARFX_REQUIRE_SIGNED_AAX: ${{ inputs.aax && '1' || '0' }}
         run: ./build_macos.sh --skip-ts --skip-build --pkg
 
       # Re-unlock the keychain immediately before calling productsign.

@@ -16,6 +16,12 @@
 # juce/packaging/sign-aax.sh, then package it with --skip-ts --skip-build --pkg, as
 # .github/workflows/build-macos.yml does.
 #
+# --pkg asks wraptool (sign-aax.sh --verify-only) whether the staged AAX is signed,
+# and leaves an AAX it cannot show to be signed out of the installer. As in
+# build_windows.bat, two settings change that:
+#   GUITARFX_REQUIRE_SIGNED_AAX=1  Fail instead of leaving the AAX out.
+#   GUITARFX_ALLOW_UNSIGNED_AAX=1  Package an unsigned AAX (developer Pro Tools).
+#
 # The native (Nano Q) UI is always built in (SOUNDSHED_NANOQ_UI=ON, passed so an older
 # build tree that cached it OFF turns it on): Settings > User Interface switches to it.
 
@@ -294,6 +300,38 @@ if [[ "$BUILD_PKG" == true ]]; then
         exit 1
     fi
 
+    # ── Decide whether the installer carries the AAX ─────────────────────────
+    # Retail Pro Tools rejects an AAX that is not PACE-signed, so the installer
+    # carries it only once wraptool says the staged bundle is signed. The settings
+    # are described at the top of this script.
+    INCLUDE_AAX=false
+    if [[ "$ENABLE_AAX" == true ]]; then
+        STAGED_AAX="${AAX_DST}/${PRODUCT}.aaxplugin"
+        echo ""
+        echo "  Checking the AAX's PACE signature…"
+        aax_verify_status=0
+        bash "${SCRIPT_DIR}/juce/packaging/sign-aax.sh" --verify-only "$STAGED_AAX" || aax_verify_status=$?
+        case "$aax_verify_status" in
+            0) AAX_STATUS="signed" ;;
+            1) AAX_STATUS="unsigned" ;;
+            *) AAX_STATUS="of unknown signature, as the check failed" ;;
+        esac
+
+        if [[ "$AAX_STATUS" == "signed" ]]; then
+            INCLUDE_AAX=true
+        elif [[ "$AAX_STATUS" == "unsigned" && "${GUITARFX_ALLOW_UNSIGNED_AAX:-0}" == "1" ]]; then
+            INCLUDE_AAX=true
+            echo "  ⚠ Packaging an unsigned AAX (GUITARFX_ALLOW_UNSIGNED_AAX=1); retail Pro Tools will reject it."
+        elif [[ "${GUITARFX_REQUIRE_SIGNED_AAX:-0}" == "1" ]]; then
+            echo "  ✗ GUITARFX_REQUIRE_SIGNED_AAX=1 but the AAX is ${AAX_STATUS}: ${STAGED_AAX#"$SCRIPT_DIR/"}" >&2
+            exit 1
+        else
+            echo "  ⚠ Leaving the AAX out of the installer; it is ${AAX_STATUS}."
+            echo "    Sign it with juce/packaging/sign-aax.sh, then run again with --skip-ts --skip-build --pkg."
+        fi
+        echo "  AAX: ${AAX_STATUS}, included=${INCLUDE_AAX}"
+    fi
+
     rm -rf "$PKG_STAGING"
     mkdir -p "$COMPONENTS_DIR"
 
@@ -309,7 +347,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     mkdir -p "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     mkdir -p "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
     mkdir -p "${ROOT_CLAP}/Library/Audio/Plug-Ins/CLAP"
-    if [[ "$ENABLE_AAX" == true ]]; then mkdir -p "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"; fi
+    if [[ "$INCLUDE_AAX" == true ]]; then mkdir -p "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"; fi
 
 
     # Copy a pre-signed bundle into a pkg root without mutating its contents.
@@ -329,7 +367,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     stage_bundle "${VST3_DST}/${PRODUCT}.vst3"    "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     stage_bundle "${AU_DST}/${PRODUCT}.component" "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
     stage_bundle "${CLAP_DST}/${PRODUCT}.clap"    "${ROOT_CLAP}/Library/Audio/Plug-Ins/CLAP"
-    if [[ "$ENABLE_AAX" == true ]]; then
+    if [[ "$INCLUDE_AAX" == true ]]; then
         stage_bundle "${AAX_DST}/${PRODUCT}.aaxplugin" "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"
     fi
 
@@ -384,7 +422,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     AAX_OUTLINE=""
     AAX_CHOICE=""
     AAX_PKG_REF=""
-    if [[ "$ENABLE_AAX" == true ]]; then
+    if [[ "$INCLUDE_AAX" == true ]]; then
         pkgbuild \
             --root "$ROOT_AAX" \
             --identifier "com.soundshed.guitar.aax" \
