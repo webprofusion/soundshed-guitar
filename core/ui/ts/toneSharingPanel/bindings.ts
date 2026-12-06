@@ -19,14 +19,57 @@ import { copyToneSharingShareLink } from "./shareLinks.js";
 import { browseState, toneSharingState } from "./state.js";
 import { isToneBuilderOffered } from "../toneBuilder/availability.js";
 
+function closeAdminMenus(feed: HTMLElement, except?: HTMLElement | null): void {
+  feed.querySelectorAll<HTMLElement>(".tone-sharing-admin-menu.is-open").forEach((menu) => {
+    if (menu === except) {
+      return;
+    }
+    menu.classList.remove("is-open");
+    menu.querySelector<HTMLButtonElement>("[data-admin-menu-toggle]")?.setAttribute("aria-expanded", "false");
+    const list = menu.querySelector<HTMLElement>(".tone-sharing-admin-menu-list");
+    if (list) {
+      list.hidden = true;
+    }
+    menu.closest<HTMLElement>(".tone-sharing-card-item")?.classList.remove("has-open-admin-menu");
+  });
+}
+
 export function bindBrowseActions(): void {
   const feed = element<HTMLElement>("tone-sharing-feed");
   if (!feed) {
     return;
   }
 
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest(".tone-sharing-admin-menu")) {
+      closeAdminMenus(feed);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeAdminMenus(feed);
+    }
+  });
+
   feed.addEventListener("click", async (event) => {
     const target = event.target as HTMLElement;
+    const menuToggle = target.closest<HTMLButtonElement>("[data-admin-menu-toggle]");
+    if (menuToggle) {
+      const menu = menuToggle.closest<HTMLElement>(".tone-sharing-admin-menu");
+      const list = menu?.querySelector<HTMLElement>(".tone-sharing-admin-menu-list");
+      if (menu && list) {
+        const opening = !menu.classList.contains("is-open");
+        closeAdminMenus(feed, menu);
+        menu.classList.toggle("is-open", opening);
+        menuToggle.setAttribute("aria-expanded", String(opening));
+        list.hidden = !opening;
+        menu.closest<HTMLElement>(".tone-sharing-card-item")?.classList.toggle("has-open-admin-menu", opening);
+      }
+      return;
+    }
+
     const button = target.closest("button[data-action]") as HTMLButtonElement | null;
     const card = target.closest(".tone-sharing-card-item") as HTMLElement | null;
     if (!button || !card) {
@@ -137,6 +180,7 @@ export function bindBrowseActions(): void {
         await setFeatured({ kind, id }, featured);
         restoreBusy();
         syncFeatureToggleButton(button, featured);
+        closeAdminMenus(feed);
         setUploadStatus(featured ? "Featured on the home page." : "Removed from the home page.");
         if (browseState.mode === "items" || browseState.mode === "packs") {
           await loadBrowse({ force: true });
@@ -149,11 +193,13 @@ export function bindBrowseActions(): void {
     }
 
     if (button.dataset.action === "admin-edit") {
+      closeAdminMenus(feed);
       void openAdminEditModal({ kind, id });
       return;
     }
 
     if (button.dataset.action === "admin-delete") {
+      closeAdminMenus(feed);
       const title = card.dataset.title || id;
       try {
         if (await confirmAndDelete({ kind, id }, title)) {

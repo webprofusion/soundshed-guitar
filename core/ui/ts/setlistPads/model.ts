@@ -1,8 +1,8 @@
 /**
  * The setlist banks and pads, worked out from plain data: which setlist is the bank, what a
- * bank is called, the number the next one takes, how many pads the builder draws, and what a
- * pad dragged onto another does. Shared by the Performance tab's pads (performancePads.ts) and
- * the setlist builder beside Tones → Your Presets (tonesPanel/setlistBuilder.ts).
+ * bank is called, the number the next one takes, and what a pad dragged onto another does. Shared
+ * by the Performance tab's pads (performancePads.ts) and the setlist builder beside
+ * Tones → Your Presets (tonesPanel/setlistBuilder.ts).
  */
 
 import type { Setlist } from "../types.js";
@@ -34,22 +34,6 @@ export function defaultSetlistName(bank: number): string {
 /** The slot's preset, "" for an empty pad or one past the setlist's end. */
 export function slotPresetId(setlist: Setlist | null, index: number): string {
   return setlist?.slots[index]?.presetId?.trim() ?? "";
-}
-
-/**
- * How many pads the builder draws: the pad count at least, and every slot the setlist holds
- * with one empty pad after the last that has a preset, so a setlist longer than a bank of pads
- * is all on show and can always grow.
- */
-export function builderPadCount(setlist: Setlist | null, padCount: number): number {
-  const slots = setlist?.slots ?? [];
-  let lastFilled = -1;
-  slots.forEach((slot, index) => {
-    if (slot.presetId?.trim()) {
-      lastFilled = index;
-    }
-  });
-  return Math.max(padCount, lastFilled + 2);
 }
 
 /** Where a preset dropped on the bank (not on a pad) goes: the first empty pad, else the end. */

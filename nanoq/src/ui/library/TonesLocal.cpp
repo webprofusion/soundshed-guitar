@@ -29,44 +29,38 @@ namespace
 {
 constexpr float kFooterHeight = 44.0f;
 
-/// One preset as a card (.tones-local-card): a band in its accent with its category and initials,
-/// its name and heart, description, folders and tags, then its stars and Load. The one playing is
-/// edged in the accent and its button says Loaded; the one loading is dimmed.
+/// One preset as a card (.tones-local-card): its name and heart, description, folders and tags,
+/// then its stars and Load. The one playing is edged in the accent and its button says Loaded;
+/// the one loading is dimmed.
 class LocalPresetCard final : public Pressable
 {
   public:
     struct Content
     {
-        std::string id, name, category, description, folder;
+        std::string id, name, description, folder;
         std::vector<std::string> tags;
         int rating = 0;
         bool favourite = false, active = false, loading = false;
     };
 
-    LocalPresetCard(const Theme& theme, Content content, bool compact, float width, float height)
-        : mTheme(theme), mC(std::move(content)), mCompact(compact), mWidth(width), mHeight(height)
+    LocalPresetCard(const Theme& theme, Content content, float width, float height)
+        : mTheme(theme), mC(std::move(content)), mWidth(width), mHeight(height)
     {
     }
 
     std::function<void(int rating)> onRate;
     std::function<void()> onFavourite;
 
-    /// The band over the body (.tones-local-card-art): 60 px, 40 at the compact size.
-    static float ArtHeight(bool compact)
-    {
-        return compact ? 40.0f : 60.0f;
-    }
-
     /// How tall a card must be for what it has in `width` (the grid's rows are as tall as their
     /// tallest card, as the web's max-content rows).
-    static float HeightFor(const Content& c, bool compact, float width)
+    static float HeightFor(const Content& c, float width)
     {
         const float text = width - 24.0f;
         const auto lines = [text](const std::string& s, const el::font_descr& font, float reserve) {
             const float w = MeasureTextWidth(s, font);
             return std::clamp(static_cast<int>(std::ceil(w / std::max(1.0f, text - reserve))), 1, 2);
         };
-        float h = ArtHeight(compact) + 20.0f + static_cast<float>(lines(c.name, TitleFont(), 24.0f)) * 18.0f;
+        float h = 20.0f + static_cast<float>(lines(c.name, TitleFont(), 24.0f)) * 18.0f;
 
         if (!c.description.empty())
         {
@@ -133,7 +127,6 @@ class LocalPresetCard final : public Pressable
         const auto b = ctx.bounds.inset(0.5f, 0.5f);
         constexpr float kRadius = 12.0f;
         const auto accent = tone_cards::AccentFor(mC.id);
-        const float artBottom = b.top + ArtHeight(mCompact);
         const el::rect footer{b.left, b.bottom - kFooterHeight, b.right, b.bottom};
 
         {
@@ -144,44 +137,16 @@ class LocalPresetCard final : public Pressable
             cnv.fill_style(mTheme.Card());
             cnv.fill_rect(b);
 
-            // The band: the card's accent washed over the face.
-            const el::rect art{b.left, b.top, b.right, artBottom};
-            artist::canvas::linear_gradient wash{art.top_left(), art.bottom_left()};
-            wash.add_color_stop(0.0f, accent.opacity(0.30f));
-            wash.add_color_stop(1.0f, accent.opacity(0.06f));
-            cnv.fill_style(wash);
-            cnv.fill_rect(art);
-
             cnv.fill_style(mTheme.Text().opacity(0.03f));
             cnv.fill_rect(footer);
         }
 
         cnv.fill_style(mTheme.Border().opacity(0.6f));
-        cnv.fill_rect(el::rect{b.left, artBottom, b.right, artBottom + 1.0f});
         cnv.fill_rect(el::rect{b.left, footer.top, b.right, footer.top + 1.0f});
-
-        // The category at the band's foot, the initials at its right.
-        const auto initialsFont = Font(Weight::SemiBold).size(mCompact ? 18.0f : 26.0f);
-        const auto initials = PresetInitials(mC.name.empty() ? std::string("Untitled preset") : mC.name);
-        const float initialsWidth = MeasureTextWidth(initials, initialsFont);
-        const float bandBase = artBottom - (mCompact ? 6.0f : 10.0f);
-        FillText(
-            cnv, initials, initialsFont, mTheme.Ink(),
-            el::rect{b.right - 12.0f - initialsWidth, bandBase - (mCompact ? 20.0f : 28.0f), b.right - 12.0f, bandBase},
-            HAlign::Right);
-
-        if (!mC.category.empty())
-        {
-            const auto font = Font(Weight::SemiBold).size(10.0f);
-            const float room = b.width() - 24.0f - initialsWidth - 10.0f;
-            FillTrackedText(
-                cnv, Ellipsize(cnv, Upper(mC.category), font, std::max(0.0f, room)), font, mTheme.Ink().opacity(0.85f),
-                el::rect{b.left + 12.0f, bandBase - 14.0f, b.left + 12.0f + room, bandBase}, HAlign::Left, 0.08f);
-        }
 
         // The name (two lines at most) and the heart at its right.
         const float x = b.left + 12.0f, w = b.width() - 24.0f;
-        float y = artBottom + 10.0f;
+        float y = b.top + 10.0f;
         const auto heart = HeartRect(b);
         const auto titleFont = TitleFont();
 
@@ -331,7 +296,7 @@ class LocalPresetCard final : public Pressable
 
     [[nodiscard]] el::rect HeartRect(const el::rect& b) const
     {
-        const float top = b.top + ArtHeight(mCompact) + 10.0f;
+        const float top = b.top + 10.0f;
         return el::rect{b.right - 12.0f - 18.0f, top, b.right - 12.0f, top + 18.0f};
     }
 
@@ -376,7 +341,6 @@ class LocalPresetCard final : public Pressable
 
     const Theme& mTheme;
     Content mC;
-    bool mCompact;
     float mWidth, mHeight;
 };
 
@@ -532,7 +496,6 @@ void Shell::RefillTonesLocalGrid()
             LocalPresetCard::Content c;
             c.id = p.id;
             c.name = p.name;
-            c.category = p.category;
             c.description = p.description;
             c.folder = PresetFolderPath(mState.presetFolders, p.id);
             c.tags = p.tags;
@@ -547,7 +510,7 @@ void Shell::RefillTonesLocalGrid()
 
         for (const auto& c : contents)
         {
-            height = std::max(height, LocalPresetCard::HeightFor(c, compact, cardWidth));
+            height = std::max(height, LocalPresetCard::HeightFor(c, cardWidth));
         }
 
         std::vector<Ptr> row;
@@ -556,7 +519,7 @@ void Shell::RefillTonesLocalGrid()
         {
             const auto id = c.id, name = c.name;
             const bool favourite = c.favourite;
-            auto card = std::make_shared<LocalPresetCard>(mTheme, std::move(c), compact, cardWidth, height);
+            auto card = std::make_shared<LocalPresetCard>(mTheme, std::move(c), cardWidth, height);
             card->onClick = [this, id, name] {
                 if (id != mState.activePresetId)
                 {
@@ -608,10 +571,11 @@ Ptr Shell::BuildTonesLocal()
     }
 
     // The side list: Recents, Favourites, All Presets, then the folders, nested ones stepped in,
-    // each with how many presets it holds.
+    // each with how many presets it holds. Always a vertical treeview, never a horizontal strip.
     SectionNav nav;
     nav.top = 12.0f;
     nav.scrollItems = true;
+    nav.alwaysTree = true;
     const PresetSourceFilter sourceFilter = ActivePresetSourceFilter(mState);
     const auto count = [this, sourceFilter](const std::string& folderId) {
         PresetQuery query;
@@ -681,7 +645,15 @@ Ptr Shell::BuildTonesLocal()
         });
     }
 
-    std::vector<Ptr> toolbar{WidthRange(140.0f, el::full_extent, mLocalSearchElement)};
+    struct ToolbarItem
+    {
+        Ptr element;
+        float minWidth;
+        bool stretch = false;
+    };
+
+    std::vector<ToolbarItem> toolbarItems;
+    toolbarItems.push_back({WidthRange(140.0f, el::full_extent, mLocalSearchElement), 140.0f, true});
 
     const auto sourceBtn = [this, sourceFilter](const char* label, float width, PresetSourceFilter value) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
@@ -696,12 +668,12 @@ Ptr Shell::BuildTonesLocal()
         };
         return b;
     };
-    toolbar.push_back(HGap(8));
-    toolbar.push_back(sourceBtn("All", 34.0f, PresetSourceFilter::All));
-    toolbar.push_back(HGap(2));
-    toolbar.push_back(sourceBtn("User", 42.0f, PresetSourceFilter::User));
-    toolbar.push_back(HGap(2));
-    toolbar.push_back(sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory));
+    Ptr sourceGroup = FixedWidth(
+        134.0f,
+        Row({sourceBtn("All", 34.0f, PresetSourceFilter::All), HGap(2),
+             sourceBtn("User", 42.0f, PresetSourceFilter::User), HGap(2),
+             sourceBtn("Factory", 54.0f, PresetSourceFilter::Factory)}));
+    toolbarItems.push_back({std::move(sourceGroup), 134.0f});
 
     if (!tags.empty())
     {
@@ -724,8 +696,7 @@ Ptr Shell::BuildTonesLocal()
 
             OpenDropdown(t->Bounds(), std::move(items), 170.0f);
         };
-        toolbar.push_back(HGap(8));
-        toolbar.push_back(tag);
+        toolbarItems.push_back({std::move(tag), 130.0f});
     }
 
     auto sort = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
@@ -745,12 +716,11 @@ Ptr Shell::BuildTonesLocal()
                        }}},
                      150.0f);
     };
-    toolbar.push_back(HGap(8));
-    toolbar.push_back(sort);
+    toolbarItems.push_back({std::move(sort), 120.0f});
 
     mLocalSummarySlot = MakeSlot();
-    toolbar.push_back(HGap(8));
-    toolbar.push_back(FixedWidth(mWide ? 110.0f : 90.0f, mLocalSummarySlot));
+    const float summaryWidth = mWide ? 110.0f : 90.0f;
+    toolbarItems.push_back({FixedWidth(summaryWidth, mLocalSummarySlot), summaryWidth});
 
     // The setlist builder's button (.tones-local-setlist-toggle): lit while it shows.
     const bool setlistShown = TonesSetlistShown();
@@ -761,25 +731,89 @@ Ptr Shell::BuildTonesLocal()
         mSession.Commands().SetSetting("tones.local.setlistPanel", !setlistShown);
         Mark(kPage);
     };
-    toolbar.push_back(HGap(8));
-    toolbar.push_back(setlistToggle);
+    toolbarItems.push_back({std::move(setlistToggle), 74.0f});
 
-    // The grid's width: the stage less the side list, the margins and the scroll bar, and the
-    // builder when it is beside the grid. Too narrow for that, it goes under the grid (the web's
-    // stacked layout at 860 px).
-    const float stageWidth = StageWidth() - (mWide ? 245.0f : 0.0f);
+    // The folder treeview stays on the left down to 480 px wide (matching SectionNav.cpp); only
+    // narrower than that does it stack vertically above the cards.
+    float navTotalWidth = 0.0f;
+
+    if (mWide)
+    {
+        navTotalWidth = 245.0f;
+    }
+    else if (StageWidth() >= 480.0f)
+    {
+        nav.sideWidth = StageWidth() >= 760.0f ? 180.0f : 160.0f;
+        navTotalWidth = nav.sideWidth + 1.0f;
+    }
+
+    const float contentWidth = StageWidth() - navTotalWidth;
     const float padLeft = mWide ? 14.0f : metrics::kPagePad;
+    const float available = contentWidth - padLeft - 14.0f;
 
-    // The toolbar cannot shrink below its buttons and the search's 140, so the builder takes what
-    // is left beside it: 300 at most (the web's 340 less its smaller pads), 240 at least.
-    const float toolbarMin =
-        140.0f + 142.0f + (tags.empty() ? 0.0f : 138.0f) + 128.0f + (mWide ? 118.0f : 98.0f) + 82.0f;
-    const float setlistRoom = stageWidth - padLeft - 14.0f - toolbarMin - 13.0f;
-    const float kSetlistWidth = std::min(300.0f, setlistRoom);
-    const bool setlistBeside = setlistShown && setlistRoom >= 240.0f;
-    mLocalGridWidth = stageWidth - padLeft - 14.0f - 14.0f - (setlistBeside ? kSetlistWidth + 14.0f : 0.0f);
+    // Keep the setlist builder on the right whenever the preset list still has room for cards
+    // (at least 230 px + scrollbar gutter) beside a 240-300 px setlist column.
+    constexpr float kMinListWidth = 230.0f;
+    constexpr float kMinSetlistWidth = 240.0f;
+    const float setlistMaxRoom = available - kMinListWidth - 14.0f - 13.0f;
+    const bool setlistBeside = setlistShown && setlistMaxRoom >= kMinSetlistWidth;
+    const float preferredSetlist = contentWidth >= 900.0f ? 300.0f : 260.0f;
+    const float kSetlistWidth = setlistBeside ? std::min(preferredSetlist, setlistMaxRoom) : 0.0f;
+    const float mainInnerWidth = std::max(140.0f, available - (setlistBeside ? kSetlistWidth + 13.0f : 0.0f));
+    mLocalGridWidth = std::max(120.0f, mainInnerWidth - 14.0f);
     mLocalGridSlot = MakeSlot();
     RefillTonesLocalGrid();
+
+    // Pack the toolbar controls into rows that fit mainInnerWidth (as CSS flex-wrap: wrap), so a
+    // narrower main column beside the setlist wraps the toolbar instead of forcing the setlist below.
+    std::vector<Ptr> toolbarRows;
+    std::vector<Ptr> currentRow;
+    float currentRowWidth = 0.0f;
+    bool currentRowHasStretch = false;
+
+    const auto flushRow = [&] {
+        if (currentRow.empty())
+        {
+            return;
+        }
+
+        if (!currentRowHasStretch)
+        {
+            currentRow.push_back(Stretch());
+        }
+
+        if (!toolbarRows.empty())
+        {
+            toolbarRows.push_back(VGap(6));
+        }
+
+        toolbarRows.push_back(FixedHeight(30, Row(std::move(currentRow))));
+        currentRow.clear();
+        currentRowWidth = 0.0f;
+        currentRowHasStretch = false;
+    };
+
+    for (auto& item : toolbarItems)
+    {
+        const float gap = currentRow.empty() ? 0.0f : 8.0f;
+
+        if (!currentRow.empty() && currentRowWidth + gap + item.minWidth > mainInnerWidth)
+        {
+            flushRow();
+        }
+
+        if (!currentRow.empty())
+        {
+            currentRow.push_back(HGap(8));
+            currentRowWidth += 8.0f;
+        }
+
+        currentRow.push_back(std::move(item.element));
+        currentRowWidth += item.minWidth;
+        currentRowHasStretch = currentRowHasStretch || item.stretch;
+    }
+
+    flushRow();
 
     auto grid = VScroll(Pad(0, 1, 4, 16, mLocalGridSlot));
     const float top = mWide ? 12.0f : metrics::kPagePadTop;
@@ -790,7 +824,10 @@ Ptr Shell::BuildTonesLocal()
         body = Col({grid, VGap(10), FixedHeight(320, BuildTonesSetlist(mLocalGridWidth))});
     }
 
-    Ptr main = Pad(padLeft, top, 14, 0, Col({FixedHeight(30, Row(toolbar)), VGap(10), body}));
+    std::vector<Ptr> mainCol = std::move(toolbarRows);
+    mainCol.push_back(VGap(10));
+    mainCol.push_back(std::move(body));
+    Ptr main = Pad(padLeft, top, 14, 0, Col(std::move(mainCol)));
 
     if (setlistBeside)
     {

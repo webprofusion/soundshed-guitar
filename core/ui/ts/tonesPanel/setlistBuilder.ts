@@ -7,8 +7,8 @@
  *   dropped elsewhere on the panel goes on the first empty pad;
  * - a pad dragged onto a pad with a preset moves it there in the setlist's order, and onto an
  *   empty pad puts it there (setlistPads/model.ts's planPadMove);
- * - every slot is on show, with an empty pad after the last, so a setlist can be longer than a
- *   bank of pads; a pad's × empties it; a tap plays it, as on the Performance tab;
+ * - the bank shows its configured pad count (4, 6 or 8); a pad's × empties it; a tap plays it,
+ *   as on the Performance tab;
  * - the banks: step, jump to any, add, rename and delete, and the pad count (shared with the
  *   Performance tab and Nano Q).
  *

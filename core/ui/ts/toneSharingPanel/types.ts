@@ -175,7 +175,7 @@ export type BrowseCollectionState = {
   featuredRows: ToneSharingRow[];
 };
 
-export type ToneActionIcon = "preview" | "download" | "share" | "view" | "approve" | "reject" | "edit" | "delete" | "feature";
+export type ToneActionIcon = "preview" | "download" | "share" | "view" | "approve" | "reject" | "edit" | "delete" | "feature" | "more";
 
 export type InstalledToneSharingLookup = {
   itemIds: Set<string>;

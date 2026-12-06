@@ -141,6 +141,8 @@ struct SectionNav
     std::string help;               // a help card under the side list
     float top = 24.0f;              // the side list's space above its first row
     bool scrollItems = false;       // the rows scroll in the column (a long list)
+    bool alwaysTree = false;        // never collapse into horizontal chips (Your Presets folder tree)
+    float sideWidth = 0.0f;         // explicit side-column width when alwaysTree is set in compact mode
 };
 
 class WebViewSlot;     // JamPage.cpp

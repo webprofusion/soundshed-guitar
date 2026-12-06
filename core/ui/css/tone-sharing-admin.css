@@ -102,3 +102,75 @@
   margin-right: 4px;
   color: var(--text-primary);
 }
+
+/* Expandable admin actions menu on community preset/pack cards. */
+.tone-sharing-card-item.has-open-admin-menu {
+  overflow: visible;
+  z-index: 20;
+}
+
+.tone-sharing-admin-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.tone-sharing-admin-menu.is-open .tone-sharing-admin-menu-trigger {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.tone-sharing-admin-menu-list {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  min-width: 128px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  z-index: var(--z-popover, 900);
+}
+
+.tone-sharing-admin-menu-list[hidden] {
+  display: none;
+}
+
+.tone-sharing-admin-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tone-sharing-admin-menu-item:hover:not(:disabled) {
+  background: var(--overlay-medium);
+}
+
+.tone-sharing-admin-menu-item[data-action="feature"].is-active {
+  color: var(--accent-primary);
+}
+
+.tone-sharing-admin-menu-item[data-action="feature"].is-active .tone-sharing-btn-icon path {
+  fill: currentColor;
+}
+
+.tone-sharing-admin-menu-item--danger {
+  color: var(--status-error-text);
+}
+
+.tone-sharing-admin-menu-item--danger:hover:not(:disabled) {
+  background: var(--status-error-bg);
+}

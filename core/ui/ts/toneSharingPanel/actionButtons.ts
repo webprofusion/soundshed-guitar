@@ -26,6 +26,8 @@ export function toneActionIconMarkup(icon: ToneActionIcon): string {
       return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>`;
     case "delete":
       return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11"/><path d="M6 4.2V2.8h4v1.4"/><path d="M4.5 4.2l.7 8.5h5.6l.7-8.5"/></svg>`;
+    case "more":
+      return `<svg class="tone-sharing-btn-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.2" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="12.8" cy="8" r="1.4"/></svg>`;
   }
 }
 
@@ -48,6 +50,45 @@ export function syncFeatureToggleButton(button: HTMLButtonElement, featured: boo
   const label = featured ? "Featured (click to unfeature)" : "Feature on the home page";
   button.setAttribute("title", label);
   button.setAttribute("aria-label", label);
+  const text = button.querySelector<HTMLElement>(".tone-sharing-admin-menu-label");
+  if (text) {
+    text.textContent = featured ? "Unfeature" : "Feature";
+  }
+}
+
+/** Expandable admin actions menu for community preset/pack cards (Feature, Edit, Delete). */
+export function renderAdminActionMenu(options: {
+  canFeature: boolean;
+  featured: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+}): string {
+  const items: string[] = [];
+  if (options.canFeature) {
+    const label = options.featured ? "Featured (click to unfeature)" : "Feature on the home page";
+    items.push(
+      `<button class="tone-sharing-admin-menu-item${options.featured ? " is-active" : ""}" type="button" role="menuitem" data-action="feature" data-featured="${options.featured ? "true" : "false"}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${toneActionIconMarkup("feature")}<span class="tone-sharing-admin-menu-label">${options.featured ? "Unfeature" : "Feature"}</span></button>`,
+    );
+  }
+  if (options.canEdit) {
+    items.push(
+      `<button class="tone-sharing-admin-menu-item" type="button" role="menuitem" data-action="admin-edit" aria-label="Edit (admin)" title="Edit (admin)">${toneActionIconMarkup("edit")}<span class="tone-sharing-admin-menu-label">Edit</span></button>`,
+    );
+  }
+  if (options.canDelete) {
+    items.push(
+      `<button class="tone-sharing-admin-menu-item tone-sharing-admin-menu-item--danger" type="button" role="menuitem" data-action="admin-delete" aria-label="Delete (admin)" title="Delete (admin)">${toneActionIconMarkup("delete")}<span class="tone-sharing-admin-menu-label">Delete</span></button>`,
+    );
+  }
+  if (!items.length) {
+    return "";
+  }
+  return `
+    <div class="tone-sharing-admin-menu">
+      <button class="btn btn-secondary tone-sharing-card-btn tone-sharing-card-btn--icon tone-sharing-admin-menu-trigger" type="button" data-admin-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Admin actions" title="Admin actions">${toneActionIconMarkup("more")}</button>
+      <div class="tone-sharing-admin-menu-list" role="menu" hidden>${items.join("")}</div>
+    </div>
+  `;
 }
 
 export function renderToneIconButton(options: {

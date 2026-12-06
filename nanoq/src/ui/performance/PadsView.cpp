@@ -307,24 +307,7 @@ Ptr Shell::BuildSetlistPadGrid(bool builder, int columns)
     const Setlist* setlist = ActiveSetlist(mState);
     const int padCount = PerformancePadCount(mState);
     const float gap = builder ? 8.0f : 11.0f;
-    // The builder shows every slot, and one empty pad after the last with a preset, so a setlist
-    // can be longer than a bank of pads (setlistPads/model.ts's builderPadCount).
-    int total = padCount;
-
-    if (builder && setlist != nullptr)
-    {
-        int lastFilled = -1;
-
-        for (std::size_t i = 0; i < setlist->presetIds.size(); ++i)
-        {
-            if (!setlist->presetIds[i].empty())
-            {
-                lastFilled = static_cast<int>(i);
-            }
-        }
-
-        total = std::max(padCount, lastFilled + 2);
-    }
+    const int total = padCount;
 
     Ptr pads;
 

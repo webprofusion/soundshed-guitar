@@ -157,9 +157,17 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
         };
     }
 
-    if (mWide)
+    const bool sideLayout = mWide || (nav.alwaysTree && StageWidth() >= 480.0f);
+
+    if (sideLayout)
     {
-        constexpr float kWidth = 208.0f;
+        const bool compactSide = !mWide;
+        const float padLeft = compactSide ? 12.0f : 24.0f;
+        const float padRight = compactSide ? 10.0f : 12.0f;
+        const float totalWidth = compactSide
+                                     ? (nav.sideWidth > 0.0f ? nav.sideWidth : (StageWidth() >= 760.0f ? 180.0f : 160.0f))
+                                     : (208.0f + 36.0f);
+        const float kWidth = totalWidth - padLeft - padRight;
         std::vector<Ptr> column{VGap(nav.top)};
 
         if (account)
@@ -215,7 +223,25 @@ Ptr Shell::WithSectionNav(SectionNav nav, Ptr content)
             column.push_back(VGap(12));
         }
 
-        return Row({FixedWidth(kWidth + 36.0f, Pad(24, 0, 12, 0, Col(column))), rule(true), content});
+        return Row({FixedWidth(totalWidth, Pad(padLeft, 0, padRight, 0, Col(column))), rule(true), content});
+    }
+
+    // Very narrow (portrait phone) with alwaysTree: stack a vertical scrolling treeview above the
+    // content rather than collapsing folders into a horizontal chip strip.
+    if (nav.alwaysTree)
+    {
+        std::vector<Ptr> rows;
+
+        for (auto& item : nav.items)
+        {
+            auto tab = std::make_shared<SectionTab>(mTheme, item.label, item.active, SectionTab::Style::Side,
+                                                    item.count, item.depth);
+            tab->onClick = std::move(item.onClick);
+            rows.push_back(FixedHeight(33, tab));
+            rows.push_back(VGap(4));
+        }
+
+        return Col({FixedHeight(150.0f, VScroll(Pad(10, 6, 10, 6, Col(rows)))), rule(false), content});
     }
 
     // At the compact size: the chips across the top, the tools at their right.

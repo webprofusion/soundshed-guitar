@@ -23,7 +23,7 @@ import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS
 import { uiState } from "../state.js";
 import type { Preset } from "../types.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
-import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, presetInitials, sortLocalPresets } from "./localPresetsModel.js";
+import { collectPresetTags, describePresetCount, flattenPresetFolders, isLocalPresetSort, sortLocalPresets } from "./localPresetsModel.js";
 import type { LocalPresetSort } from "./localPresetsModel.js";
 import { initSetlistBuilder, refreshSetlistBuilder } from "./setlistBuilder.js";
 
@@ -133,10 +133,6 @@ function renderCard(preset: Preset): string {
 
   return `
     <article class="tones-local-card${isActive ? " active" : ""}${isLoading ? " loading" : ""}" data-preset-id="${id}">
-      <div class="tones-local-card-art">
-        <span class="tones-local-card-category">${escapeHtml(preset.category ?? "")}</span>
-        <span class="tones-local-card-initials" aria-hidden="true">${escapeHtml(presetInitials(name))}</span>
-      </div>
       <div class="tones-local-card-body">
         <div class="tones-local-card-header">
           <h3 class="tones-local-card-title">${escapeHtml(name)}</h3>

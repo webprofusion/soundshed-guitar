@@ -4,16 +4,15 @@
  * (tonesPanel/setlistBuilder.ts), so the builder looks and reads as the pads a player already
  * knows. Every control carries a `data-performance-action`; each view binds its own clicks.
  *
- * The builder draws every slot the setlist holds and one empty pad after them (model.ts's
- * builderPadCount), each pad with a clear button rather than the save button: a preset is put on
- * a pad by dragging it there.
+ * The builder draws the bank's configured pad count (4, 6 or 8), each pad with a clear button
+ * rather than the save button: a preset is put on a pad by dragging it there.
  */
 
 import { uiState } from "../state.js";
 import type { Setlist } from "../types.js";
 import { escapeHtml } from "../utils.js";
 import { findPresetName } from "./actions.js";
-import { builderPadCount, setlistBankLabel } from "./model.js";
+import { setlistBankLabel } from "./model.js";
 
 export type SetlistPadsVariant = "performance" | "builder";
 
@@ -131,7 +130,7 @@ function renderCurrentBank(setlist: Setlist | null, options: SetlistBankViewOpti
 export function renderSetlistBankView(setlist: Setlist | null, options: SetlistBankViewOptions): string {
   const setlists = uiState.setlists ?? [];
   const activeIndex = setlist ? setlists.findIndex((candidate) => candidate.id === setlist.id) : -1;
-  const padTotal = options.variant === "builder" ? builderPadCount(setlist, options.padCount) : options.padCount;
+  const padTotal = options.padCount;
   const gridClass = options.variant === "builder"
     ? "performance-pad-grid performance-pad-grid-builder"
     : `performance-pad-grid performance-pad-grid-${options.padCount}`;

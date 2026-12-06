@@ -1066,12 +1066,12 @@
 }
 
 @media (max-width: 860px) {
-  .tone-sharing-shell {
+  .tone-sharing-shell:not(.tones-local-shell) {
     grid-template-columns: 1fr;
     gap: 10px;
   }
 
-  .tone-sharing-sidebar {
+  .tone-sharing-shell:not(.tones-local-shell) > .tone-sharing-sidebar {
     border-right: 0;
     border-bottom: 1px solid var(--border-medium);
     padding-right: 0;
@@ -1089,7 +1089,7 @@
     width: fit-content;
   }
 
-  .tone-sharing-browse-nav {
+  .tone-sharing-shell:not(.tones-local-shell) .tone-sharing-browse-nav {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   }

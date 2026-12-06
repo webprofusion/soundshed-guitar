@@ -34,6 +34,10 @@
 
 /* ── Your Presets ──────────────────────────────────────────────────────────── */
 
+#tones-tab-local {
+  container-type: inline-size;
+}
+
 .tones-local-shell {
   grid-template-rows: minmax(0, 1fr);
 }
@@ -128,42 +132,6 @@
 
 .tones-local-card.loading {
   opacity: 0.7;
-}
-
-.tones-local-card-art {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 60px;
-  padding: 10px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-medium), transparent 38%);
-  --wash-tint: var(--tone-card-accent);
-  background-image:
-    var(--card-wash),
-    linear-gradient(180deg, color-mix(in srgb, var(--bg-control), #fff 3%) 0%, color-mix(in srgb, var(--bg-control), #000 18%) 100%);
-  background-size: cover;
-}
-
-.tones-local-card-category {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--text-primary), var(--tone-card-accent) 34%);
-}
-
-.tones-local-card-initials {
-  flex: none;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-  color: color-mix(in srgb, var(--text-primary), #fff 10%);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
 }
 
 .tones-local-card-body {
@@ -284,19 +252,6 @@
 
 .tones-local-empty p {
   margin: 0;
-}
-
-/* Stacked: the folders are a block of chips over the grid, capped so a deep library
-   leaves the grid most of the height. */
-@media (max-width: 860px) {
-  .tones-local-shell {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .tones-local-shell .tone-sharing-browse-nav {
-    max-height: 96px;
-    overflow-y: auto;
-  }
 }
 
 /* ── Your Presets: the setlist builder (tonesPanel/setlistBuilder.ts) ────────────
@@ -485,26 +440,71 @@
   min-height: 140px;
 }
 
-/* Narrower: the side list and the builder give up some width. */
-@media (max-width: 1180px) {
+/* Narrower: the folder treeview and the setlist builder give up some width,
+   keeping the setlist on the right as long as the preset list still fits. */
+@container (max-width: 1100px) {
+  .tones-local-shell {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
   .tones-local-shell.has-setlist {
     grid-template-columns: 180px minmax(0, 1fr) 260px;
   }
 }
 
-/* Stacked, as the rest of the shell: the builder under the grid, capped so the cards keep
-   most of the height. */
-@media (max-width: 860px) {
+@container (max-width: 860px) {
+  .tones-local-shell {
+    grid-template-columns: 165px minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .tones-local-shell.has-setlist {
+    grid-template-columns: 165px minmax(0, 1fr) 240px;
+  }
+}
+
+/* Too narrow to show the preset list beside both the folder treeview and the
+   setlist: move the setlist underneath while keeping the folder treeview on
+   the left. */
+@container (max-width: 660px) {
+  .tones-local-shell.has-setlist {
+    grid-template-columns: 160px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .tones-local-shell.has-setlist .tones-setlist-builder {
+    grid-column: 1 / -1;
+    max-height: 42vh;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--border-medium);
+    border-left: 0;
+  }
+}
+
+/* Portrait phone: stack vertically, keeping the folders as a vertical scrolling
+   treeview (never a horizontal strip). */
+@container (max-width: 480px) {
+  .tones-local-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
   .tones-local-shell.has-setlist {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
-  .tones-setlist-builder {
-    max-height: 45vh;
-    padding: 10px 0 0;
-    border-top: 1px solid var(--border-medium);
-    border-left: 0;
+  .tones-local-shell > .tone-sharing-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-medium);
+    padding-right: 0;
+    padding-bottom: 8px;
+  }
+
+  .tones-local-shell .tone-sharing-browse-nav {
+    max-height: 150px;
+    overflow-y: auto;
   }
 }
 
@@ -714,28 +714,11 @@ html[data-density="compact"] .tones-tabs .tones-tab-btn {
   }
 }
 
-html[data-density="compact"] .tones-local-shell {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-html[data-density="compact"] .tones-local-shell .tone-sharing-browse-nav {
-  max-height: none;
-}
-
 html[data-density="compact"] .tones-local-grid {
   flex: none;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 8px;
   overflow: visible;
-}
-
-html[data-density="compact"] .tones-local-card-art {
-  min-height: 40px;
-  padding: 6px 10px;
-}
-
-html[data-density="compact"] .tones-local-card-initials {
-  font-size: 18px;
 }
 
 html[data-density="compact"] .tones-tone3000 {
@@ -752,18 +735,5 @@ html[data-density="compact"] .tones-tone3000 .tone3000-browser {
 }
 
 html[data-density="compact"] .tones-tone3000 .tone3000-results {
-  overflow: visible;
-}
-
-html[data-density="compact"] .tones-local-shell.has-setlist {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-
-html[data-density="compact"] .tones-setlist-builder {
-  max-height: none;
-  padding: 10px 0 0;
-  border-top: 1px solid var(--border-medium);
-  border-left: 0;
   overflow: visible;
 }

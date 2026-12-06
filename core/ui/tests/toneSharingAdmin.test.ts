@@ -136,22 +136,28 @@ describe("admin card buttons", () => {
   });
   const actions = () => Array.from(document.querySelectorAll<HTMLButtonElement>("#tone-sharing-feed [data-action]")).map((b) => b.dataset.action);
 
-  it("offers feature, edit and delete to admins while browsing", async () => {
+  it("offers feature, edit and delete inside a collapsed admin menu while browsing", async () => {
     browseState.mode = "items";
     await renderFeedRows([row()]);
+    const menu = document.querySelector<HTMLElement>(".tone-sharing-admin-menu");
+    const list = menu?.querySelector<HTMLElement>(".tone-sharing-admin-menu-list");
+    expect(menu?.querySelector("[data-admin-menu-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+    expect(list?.hidden).toBe(true);
     expect(actions()).toEqual(expect.arrayContaining(["feature", "admin-edit", "admin-delete"]));
-    expect(document.querySelector<HTMLButtonElement>('[data-action="feature"]')?.classList.contains("is-active")).toBe(true);
+    expect(list?.querySelector<HTMLButtonElement>('[data-action="feature"]')?.classList.contains("is-active")).toBe(true);
   });
 
-  it("offers no feature toggle on pending content, and nothing to other users", async () => {
+  it("offers no feature toggle on pending content, and no admin menu to other users", async () => {
     browseState.mode = "review";
     await renderFeedRows([row("pending_review")]);
     expect(actions()).not.toContain("feature");
     expect(actions()).toContain("admin-edit");
+    expect(document.querySelector(".tone-sharing-admin-menu")).not.toBeNull();
 
     admin = false;
     browseState.mode = "items";
     await renderFeedRows([row()]);
+    expect(document.querySelector(".tone-sharing-admin-menu")).toBeNull();
     expect(actions()).not.toContain("feature");
     expect(actions()).not.toContain("admin-edit");
     expect(actions()).not.toContain("admin-delete");
