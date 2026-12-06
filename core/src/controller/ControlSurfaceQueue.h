@@ -46,13 +46,14 @@ class ControlSurfaceQueue
             SetlistBankSelect, ///< value: the bank number to select
             Scene,             ///< value: the scene of the active preset to switch to
             PresetDelta,       ///< value: how many presets to step, next (+) or previous (-)
+            Tuner,             ///< value: 1 to open/start the tuner, 0 to close/stop it
         };
 
         Kind kind = Kind::SetlistPreset;
         int value = 0;
     };
 
-    static constexpr std::size_t kRequestKinds = 5;
+    static constexpr std::size_t kRequestKinds = 6;
 
     /// Deferred requests, oldest first: at most one of each kind, at the place it was last
     /// asked for. A bank delta accumulates; every other kind keeps only its newest value.
@@ -87,6 +88,7 @@ class ControlSurfaceQueue
     /// Accumulates rather than replaces: two next-preset presses before the
     /// queue is drained step two presets, not one.
     void AddPresetDelta(int delta);
+    void RequestTuner(bool enabled);
 
     /// Message thread: takes everything parked, clearing it.
     [[nodiscard]] PendingRequests TakePending();

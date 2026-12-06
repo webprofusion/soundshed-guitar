@@ -599,7 +599,7 @@ Ptr Shell::BuildMidiAutomationBody()
                         if (const auto* s = mState.automation.FindSlot(slotId))
                         {
                             commands.SetAutomationValue(slotId, TestValue(mState.automation, *s),
-                                                        IsBypassAddress(s->address));
+                                                        IsBypassAddress(s->address) || IsTunerAddress(s->address));
                         }
                     },
                     44.0f));

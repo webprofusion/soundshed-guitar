@@ -101,7 +101,7 @@ std::vector<KeyboardMap> AutomationSlotTable::LearnedKeyMaps(const AutomationSlo
         }
     }
 
-    const bool trigger = IsTriggerSlot(slot) || IsBypassSlot(slot);
+    const bool trigger = IsTriggerSlot(slot) || IsLiveToggleSlot(slot);
     KeyboardMap map;
     map.key = learned;
     map.mode = trigger ? KeyboardMap::Mode::Trigger : KeyboardMap::Mode::SetValue;

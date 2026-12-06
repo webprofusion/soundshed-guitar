@@ -664,6 +664,7 @@ class PluginController
     /// Message thread: stores the active scene as the Scene parameter's value when it has
     /// changed (each drain of the control surface queue).
     void SyncAutomationSceneValue();
+    void SyncAutomationTunerValue();
     /// Re-resolves the slots' node.* addresses when effect types have come or gone since (idle
     /// tick). Built off the DSP lock and swapped in under it.
     void RefreshAutomationBindings();
@@ -1482,6 +1483,8 @@ class PluginController
     /// The scene index last stored as the Scene parameter's value (SyncAutomationSceneValue), or
     /// -1 when the slots have been replaced since. Message thread only.
     int mAutomationSceneIndexStored = -1;
+    /// The tuner active state last stored as the Tuner parameter's value (SyncAutomationTunerValue).
+    bool mAutomationTunerActiveStored = false;
     /// Written on the message thread; a host reads it as its current program on any thread.
     std::atomic<int> mSetlistCursorIndex{0};
     int mSetlistBankSize = 8;

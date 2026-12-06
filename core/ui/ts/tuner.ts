@@ -218,7 +218,7 @@ export function initializeTuner(): void {
   appendLog("Tuner initialized");
 }
 
-export function openTuner(): void {
+function showTunerModal(): void {
   if (!tunerModal) return;
 
   tunerModal.style.display = "flex";
@@ -226,6 +226,22 @@ export function openTuner(): void {
 
   resetTunerSamples();
   resetIntonationReadings();
+}
+
+function hideTunerModal(): void {
+  if (!tunerModal) return;
+
+  tunerModal.style.display = "none";
+  tunerState.isOpen = false;
+
+  resetTunerSamples();
+  resetIntonationReadings();
+}
+
+export function openTuner(): void {
+  if (!tunerModal) return;
+
+  showTunerModal();
 
   // Always start the tuner when modal opens
   startTuner();
@@ -243,11 +259,7 @@ export function openTuner(): void {
 export function closeTuner(): void {
   if (!tunerModal) return;
 
-  tunerModal.style.display = "none";
-  tunerState.isOpen = false;
-
-  resetTunerSamples();
-  resetIntonationReadings();
+  hideTunerModal();
 
   // Stop the tuner
   stopTuner();
@@ -496,10 +508,16 @@ export function handleTunerStarted(referenceFrequency: number): void {
   if (tunerRefInput) {
     tunerRefInput.value = referenceFrequency.toFixed(1);
   }
+  if (!tunerState.isOpen) {
+    showTunerModal();
+  }
   appendLog(`Tuner started (ref: ${referenceFrequency} Hz)`);
 }
 
 export function handleTunerStopped(): void {
+  if (tunerState.isOpen) {
+    hideTunerModal();
+  }
   appendLog("Tuner stopped");
 }
 

@@ -351,7 +351,9 @@ void PluginController::Initialize()
         [this]() { return GetSetlistBankBase(); },
         [this](int bankNumber) { mControlSurface->RequestSetlistBankSelect(bankNumber); },
         [this]() { return GetSetlistBankNumber(); }, [this](int index) { mControlSurface->RequestScene(index); },
-        [this]() { return GetActiveSceneIndex(); }, [this](int delta) { mControlSurface->AddPresetDelta(delta); });
+        [this]() { return GetActiveSceneIndex(); }, [this](int delta) { mControlSurface->AddPresetDelta(delta); },
+        [this](bool enabled) { mControlSurface->RequestTuner(enabled); },
+        [this]() { return mTuner && mTuner->IsActive(); });
 
     // Load automation.json
     const auto automationData = LoadUiStorageJson("automation.json", nlohmann::json::object());
@@ -758,8 +760,9 @@ void PluginController::DrainControlSurfaceRequests()
     // nothing was asked for.
     ApplyDeferredNodeRebuilds();
 
-    // A scene chosen in the UI, or by a preset load, since the last tick.
+    // A scene or tuner state changed in the UI, or by a preset load, since the last tick.
     SyncAutomationSceneValue();
+    SyncAutomationTunerValue();
 
     // Polled off the plugin's own timer, so the common case, nothing to do, costs two atomic loads.
     const bool nodeChanges = mAutomationSlots.HasNodeChanges();
@@ -810,10 +813,17 @@ void PluginController::DrainControlSurfaceRequests()
         case Kind::PresetDelta:
             StepPresetDirect(request.value);
             break;
+        case Kind::Tuner:
+            if (mTuner)
+            {
+                mTuner->SetEnabled(request.value != 0);
+            }
+            break;
         }
     }
 
     SyncAutomationSceneValue();
+    SyncAutomationTunerValue();
 }
 
 void PluginController::OnWebContentLoaded()

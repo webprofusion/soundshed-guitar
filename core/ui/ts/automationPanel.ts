@@ -19,6 +19,7 @@ import {
   describeMidiMap,
   formatMidiChannel,
   isBypassAddress,
+  isTunerAddress,
   nodeIdFromSelector,
   withCurrentTargetOption,
 } from "./midiMapping.js";
@@ -364,7 +365,7 @@ function renderSlotRow(slot: AutomationSlot, registry: AutomationRegistryEntry[]
     ? `${presetDisplayName(slot.presetId)} · ${slot.address}${nodeText ? ` · ${nodeText}` : ""}`
     : slot.address;
   const isLearn = pendingLearnSlotId === slot.slotId;
-  const showTestButton = Boolean(entry?.isTrigger) || !slot.isDefault;
+  const showTestButton = Boolean(entry?.isTrigger) || !slot.isDefault || isTunerAddress(slot.address);
 
   // The mode has a picker of its own, so the text leaves it out.
   const midiText = slot.midiMap
@@ -428,15 +429,15 @@ function wireSlotEvents(container: HTMLElement): void {
       const entry = uiState.automation?.registry.find((e) => e.address === (slot?.address ?? ""));
 
       let value = 1.0;
-      if (slot && (isBypassAddress(slot.address) || slot.midiMap?.mode === 2)) {
+      if (slot && (isBypassAddress(slot.address) || isTunerAddress(slot.address) || slot.midiMap?.mode === 2)) {
         value = slot.value < 0.5 ? 1.0 : 0.0;
       } else if (!entry?.isTrigger && slot) {
         value = slot.value < 0.99 ? 1.0 : 0.0;
       }
 
-      // An effect's on/off switches from the state the effect is in, which the engine reads:
-      // the slot's value is only what it last set, and the editor or a preset load moves it.
-      const toggle = slot ? isBypassAddress(slot.address) : false;
+      // An effect's on/off or the global tuner switches from the state it is in, which the
+      // engine reads: the slot's value is only what it last set.
+      const toggle = slot ? (isBypassAddress(slot.address) || isTunerAddress(slot.address)) : false;
       postMessage({ type: "setAutomationValue", slotId, value, source: "ui", ...(toggle ? { toggle: true } : {}) });
       blurActive();
     });

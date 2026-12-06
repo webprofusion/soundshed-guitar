@@ -1405,7 +1405,7 @@ class Shell
     void OpenDemoActions(el::rect anchor);
     [[nodiscard]] const guitarfx::uiclient::DemoClip* SelectedDemoClip() const;
     [[nodiscard]] std::vector<const std::vector<guitarfx::uiclient::DemoClip>*> DemoClipLists() const;
-    void OpenTuner();
+    void OpenTuner(bool sendStart = true);
     void OpenMetronome();
     void OpenControls();
     void OpenGlobalEq(); // EqDialog.cpp
@@ -1632,6 +1632,7 @@ class Shell
 
     std::optional<SuspendedOverlay> mSuspendedOverlay;
     bool mNextOverlayInterrupts = false;                           // the next ShowOverlay is a confirm or prompt
+    bool mTunerOpen = false;                                       // the tuner dialog is open
     std::vector<guitarfx::uiclient::Subscription> mInstrumentSubs; // an open dialog's live feeds
     // The Riff Library's folder as typed (in Settings -> General), kept while the page is rebuilt;
     // the engine's path is put back in it when that changes.

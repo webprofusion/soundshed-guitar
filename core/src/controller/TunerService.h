@@ -71,6 +71,10 @@ class TunerService
         mActive.store(active, std::memory_order_release);
     }
 
+    /// Message thread: turns the tuner on or off under the DSP lock and notifies the UI
+    /// (`tunerStarted` / `tunerStopped`). Used by MIDI/automation as well as the UI message handler.
+    void SetEnabled(bool enabled);
+
     /// The Scale Guide is sounding for this long, from now: what LISTEN hears meanwhile is not the
     /// player's. Replaces any hold before it, so a stop can shorten one.
     void HoldListen(double seconds);

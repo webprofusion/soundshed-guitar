@@ -253,6 +253,18 @@ void Shell::Subscribe()
     // MIDI and key learns, the slots and the MIDI Log (Automation.cpp).
     mSubscriptions.push_back(client.Subscribe(Topic::Automation, [this] { SyncAutomation(); }));
 
+    // Tuner opened or closed from the engine (e.g. a MIDI footswitch).
+    mSubscriptions.push_back(client.Subscribe(Topic::Tuner, [this] {
+        if (mState.tuner.active && !mTunerOpen)
+        {
+            OpenTuner(false);
+        }
+        else if (!mState.tuner.active && mTunerOpen)
+        {
+            CloseOverlay();
+        }
+    }));
+
     // Every change the engine reports to the preset may be an edit for the chain's history.
     mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] {
         NoteChainEdit();

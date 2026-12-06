@@ -122,8 +122,8 @@ bool Run(const fs::path& sandbox)
                        std::string(kDefaultSlots[17].address) == kSceneSelectAddress,
                    "layout: the Scene parameter stays at index 17") &&
              passed;
-    passed = Check(kLayoutStableDefaultSlots == 13 && std::size(kDefaultSlots) == 20,
-                   "layout: nothing before it moved (13 shipped, four triggers, Scene, prev/next preset)") &&
+    passed = Check(kLayoutStableDefaultSlots == 13 && std::size(kDefaultSlots) == 21,
+                   "layout: nothing before it moved (13 shipped, four triggers, Scene, prev/next preset, tuner)") &&
              passed;
 
     test::PumpedTestHost host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock);

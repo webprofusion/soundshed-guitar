@@ -141,23 +141,37 @@ void TunerService::HandleTunerRequest(const nlohmann::json& payload)
 
     if (payload.contains("enabled"))
     {
-        bool enabled = payload.value("enabled", false);
-        SetActive(enabled);
-        double referenceFrequency = 440.0;
-        bool liveMode = true;
-        {
-            std::lock_guard<std::mutex> lock(mDSPMutex);
-            mMixer.SetTunerEnabled(enabled);
-            referenceFrequency = mMixer.GetTunerReferenceFrequency();
-            liveMode = mMixer.IsLiveTunerMode();
-        }
+        SetEnabled(payload.value("enabled", false));
+    }
+}
 
-        nlohmann::json reply;
-        reply["type"] = enabled ? "tunerStarted" : "tunerStopped";
+void TunerService::SetEnabled(bool enabled)
+{
+    SetActive(enabled);
+    double referenceFrequency = 440.0;
+    bool liveMode = true;
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+        mMixer.SetTunerEnabled(enabled);
+        referenceFrequency = mMixer.GetTunerReferenceFrequency();
+        liveMode = mMixer.IsLiveTunerMode();
+    }
+
+    if (!mSendMessage)
+    {
+        return;
+    }
+
+    nlohmann::json reply;
+    reply["type"] = enabled ? "tunerStarted" : "tunerStopped";
+
+    if (enabled)
+    {
         reply["referenceFrequency"] = referenceFrequency;
         reply["liveMode"] = liveMode;
-        mSendMessage(reply.dump());
     }
+
+    mSendMessage(reply.dump());
 }
 
 void TunerService::HoldListen(double seconds)

@@ -35,6 +35,7 @@ const REGISTRY_LABELS: Record<string, string> = {
   "setlist.bankSelect": "Select Bank",
   "preset.previous": "Previous Preset",
   "preset.next": "Next Preset",
+  "global.tuner": "Tuner",
 };
 
 const registry: AutomationRegistryEntry[] = Object.entries(REGISTRY_LABELS).map(([address, label]) => ({
@@ -168,6 +169,32 @@ describe("resolveMidiLearnTarget", () => {
     expect(resolveAt("#next-icon")).toEqual({ address: "preset.next", label: "Next Preset" });
     expect(allowsPresetMapping("preset.previous")).toBe(false);
     expect(allowsPresetMapping("preset.next")).toBe(false);
+  });
+
+  it("maps the tuner buttons to global.tuner (global only) with toggle and latch learn actions", () => {
+    document.body.innerHTML = `
+      <button id="footer-tuner-btn" type="button"><svg id="footer-tuner-icon"></svg></button>
+      <button id="footer-compact-tuner-btn" type="button"></button>
+      <button id="nav-rail-tuner-btn" type="button"></button>
+    `;
+    expect(resolveAt("#footer-tuner-btn")).toEqual({ address: "global.tuner", label: "Tuner" });
+    expect(resolveAt("#footer-tuner-icon")).toEqual({ address: "global.tuner", label: "Tuner" });
+    expect(resolveAt("#footer-compact-tuner-btn")).toEqual({ address: "global.tuner", label: "Tuner" });
+    expect(resolveAt("#nav-rail-tuner-btn")).toEqual({ address: "global.tuner", label: "Tuner" });
+    expect(allowsPresetMapping("global.tuner")).toBe(false);
+
+    const items = buildMidiLearnMenuItems({
+      address: "global.tuner",
+      slot: { slotId: "default.tuner", label: "Tuner", address: "global.tuner", isDefault: true, value: 0 },
+      presetSlot: undefined,
+      presetId: "p1",
+      armedSlotId: null,
+      customSlotCount: 0,
+      maxCustomSlots: 16,
+      presetSlotCount: 0,
+      maxPresetSlots: 16,
+    });
+    expect(items.map((item) => item.action)).toEqual(["learnToggle", "learn"]);
   });
 
   it("maps an effect's on/off button to its enabled address, naming the node for a per-preset mapping", () => {

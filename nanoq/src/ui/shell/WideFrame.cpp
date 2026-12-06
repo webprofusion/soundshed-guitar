@@ -233,13 +233,24 @@ Ptr Shell::BuildStackTabs()
     }
 
     // The tuner and the looper (the rail's tools), then the gear.
-    auto tool = [this](const char* icon, const char* name, bool lit, std::function<void()> onClick) {
+    auto tool = [this](const char* icon, const char* name, bool lit, std::function<void()> onClick,
+                       std::function<void(el::point)> onMenu = {}) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Tool);
         b->Size(28, 28).IconSize(16).Lit(lit).AccessName(name);
         b->onClick = std::move(onClick);
+        b->onMenu = std::move(onMenu);
         return Pad(0, 4, 0, 4, b);
     };
-    std::vector<Ptr> row{HGap(8), Tight(tabs), Stretch(), tool("ui-tuner", "Tuner", false, [this] { OpenTuner(); })};
+    std::vector<Ptr> row{HGap(8), Tight(tabs), Stretch(),
+                         tool(
+                             "ui-tuner", "Tuner", false, [this] { OpenTuner(); },
+                             [this](el::point at) {
+                                 if (const auto target =
+                                         guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
+                                 {
+                                     OpenMidiLearnMenu(*target, at);
+                                 }
+                             })};
 
     if (LooperShown())
     {
@@ -847,6 +858,12 @@ Ptr Shell::BuildWideFooter()
     pads->Lit(mPage == Page::Pads).AccessName("Setlists");
     auto tuner = tool("ui-tuner", [this] { OpenTuner(); });
     tuner->AccessName("Tuner");
+    tuner->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
     auto midi = tool("ui-midi", [this] { OpenMidiAutomation(); }); // MIDI & Automation
     midi->AccessName("MIDI & Automation");
 
