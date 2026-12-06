@@ -123,6 +123,11 @@ if "$WRAPTOOL" verify --in "$BUNDLE" >/dev/null 2>&1 \
     exit 0
 fi
 
+# Remove the UI's development files first, as the Build macOS workflow does before it
+# signs: removing them later (build_macos.sh prunes what it stages) would break the
+# signature.
+bash "$(dirname "${BASH_SOURCE[0]}")/prune-ui.sh" "$BUNDLE"
+
 args=(sign --verbose)
 if [[ -n "${GUITARFX_AAX_ACCOUNT:-}" ]]; then
     args+=(--account "$GUITARFX_AAX_ACCOUNT")

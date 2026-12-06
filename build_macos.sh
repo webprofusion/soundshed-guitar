@@ -16,6 +16,19 @@
 # juce/packaging/sign-aax.sh, then package it with --skip-ts --skip-build --pkg, as
 # .github/workflows/build-macos.yml does.
 #
+# --pkg asks wraptool (sign-aax.sh --verify-only) whether the staged AAX is signed,
+# and leaves an AAX it cannot show to be signed out of the installer. As in
+# build_windows.bat, two settings change that:
+#   GUITARFX_REQUIRE_SIGNED_AAX=1  Fail instead of leaving the AAX out.
+#   GUITARFX_ALLOW_UNSIGNED_AAX=1  Package an unsigned AAX (developer Pro Tools).
+#
+# GUITARFX_PKG_SIGN_ID, set to a Developer ID Installer identity (by name or hash, from
+# security find-identity -v), has --pkg sign the installer with productsign.
+# GUITARFX_CODESIGN_ID, a Developer ID Application identity, signs the staged app and
+# plugins (not the AAX, which sign-aax.sh signs). GUITARFX_CODESIGN_KEYCHAIN optionally
+# names the keychain holding it. GUITARFX_NOTARY_PROFILE, a notarytool keychain profile
+# (xcrun notarytool store-credentials), has --pkg notarize and staple the signed installer.
+#
 # The native (Nano Q) UI is always built in (SOUNDSHED_NANOQ_UI=ON, passed so an older
 # build tree that cached it OFF turns it on): Settings > User Interface switches to it.
 
@@ -82,6 +95,11 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+# One build at a time in this checkout.
+# shellcheck source=juce/packaging/macos-build-lock.sh
+source "${SCRIPT_DIR}/juce/packaging/macos-build-lock.sh"
+acquire_macos_build_lock "$SCRIPT_DIR"
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 JUCE_BUILDS="${SCRIPT_DIR}/juce/builds"
@@ -208,33 +226,7 @@ copy_artifact "$SRC_CLAP" "$CLAP_DST"
 # it is only staged when AAX is enabled.
 if [[ "$ENABLE_AAX" == true ]]; then copy_artifact "$SRC_AAX" "$AAX_DST"; fi
 
-strip_ui_node_modules() {
-    local root_dir="$1"
-    local removed_count=0
-
-    while IFS= read -r -d '' ui_dir; do
-        rm -rf \
-            "$ui_dir/node_modules" \
-            "$ui_dir/ts" \
-            "$ui_dir/tests" \
-            "$ui_dir/Testing" \
-            "$ui_dir/scripts" \
-            "$ui_dir/ui-components"
-        rm -f \
-            "$ui_dir/package.json" \
-            "$ui_dir/package-lock.json" \
-            "$ui_dir/tsconfig.json" \
-            "$ui_dir/vitest.config.ts" \
-            "$ui_dir/index.template.html"
-        removed_count=$((removed_count + 1))
-    done < <(find "$root_dir" -type d -path "*/Contents/Resources/ui" -print0 2>/dev/null)
-
-    if [[ $removed_count -gt 0 ]]; then
-        echo "  ✓ Pruned non-runtime UI files from ${removed_count} staged ui director$( [[ $removed_count -eq 1 ]] && echo 'y' || echo 'ies' )"
-    fi
-}
-
-strip_ui_node_modules "$DIST_DIR"
+bash "${SCRIPT_DIR}/juce/packaging/prune-ui.sh" "$DIST_DIR"
 
 require_staged_artifact() {
     local path="$1"
@@ -252,6 +244,32 @@ require_staged_artifact "${VST3_DST}/${PRODUCT}.vst3" "VST3 bundle"
 require_staged_artifact "${CLAP_DST}/${PRODUCT}.clap" "CLAP bundle"
 if [[ "$ENABLE_AAX" == true ]]; then
     require_staged_artifact "${AAX_DST}/${PRODUCT}.aaxplugin" "AAX bundle"
+fi
+
+# ── Developer ID signing of the staged bundles ──────────────────────────────
+# With GUITARFX_CODESIGN_ID set, sign the staged app and plugins as the Build macOS
+# workflow does, after the prune above. The AAX is left alone: sign-aax.sh signs it
+# with wraptool, and another codesign would break its PACE signature.
+if [[ -n "${GUITARFX_CODESIGN_ID:-}" ]]; then
+    echo ""
+    echo "▶ Signing staged bundles (Developer ID)…"
+    codesign_bundle() {
+        local path="$1"
+        local entitlements="${2:-}"
+        local args=(--force --sign "$GUITARFX_CODESIGN_ID" --deep --strict --options runtime --timestamp)
+        if [[ -n "$entitlements" ]]; then args+=(--entitlements "$entitlements"); fi
+        if [[ -n "${GUITARFX_CODESIGN_KEYCHAIN:-}" ]]; then args+=(--keychain "$GUITARFX_CODESIGN_KEYCHAIN"); fi
+        if ! codesign "${args[@]}" "$path" || ! codesign --verify --strict "$path"; then
+            echo "  ✗ Signing failed: ${path#"$SCRIPT_DIR/"}" >&2
+            echo "    Check GUITARFX_CODESIGN_ID against security find-identity -v -p codesigning." >&2
+            exit 1
+        fi
+        echo "  ✓ Signed: $(basename "$path")"
+    }
+    codesign_bundle "${APP_DST}/${PRODUCT}.app" "${SCRIPT_DIR}/core/macos.standalone.entitlements"
+    codesign_bundle "${VST3_DST}/${PRODUCT}.vst3"
+    if [[ -e "${AU_DST}/${PRODUCT}.component" ]]; then codesign_bundle "${AU_DST}/${PRODUCT}.component"; fi
+    codesign_bundle "${CLAP_DST}/${PRODUCT}.clap"
 fi
 
 echo ""
@@ -294,6 +312,38 @@ if [[ "$BUILD_PKG" == true ]]; then
         exit 1
     fi
 
+    # ── Decide whether the installer carries the AAX ─────────────────────────
+    # Retail Pro Tools rejects an AAX that is not PACE-signed, so the installer
+    # carries it only once wraptool says the staged bundle is signed. The settings
+    # are described at the top of this script.
+    INCLUDE_AAX=false
+    if [[ "$ENABLE_AAX" == true ]]; then
+        STAGED_AAX="${AAX_DST}/${PRODUCT}.aaxplugin"
+        echo ""
+        echo "  Checking the AAX's PACE signature…"
+        aax_verify_status=0
+        bash "${SCRIPT_DIR}/juce/packaging/sign-aax.sh" --verify-only "$STAGED_AAX" || aax_verify_status=$?
+        case "$aax_verify_status" in
+            0) AAX_STATUS="signed" ;;
+            1) AAX_STATUS="unsigned" ;;
+            *) AAX_STATUS="of unknown signature, as the check failed" ;;
+        esac
+
+        if [[ "$AAX_STATUS" == "signed" ]]; then
+            INCLUDE_AAX=true
+        elif [[ "$AAX_STATUS" == "unsigned" && "${GUITARFX_ALLOW_UNSIGNED_AAX:-0}" == "1" ]]; then
+            INCLUDE_AAX=true
+            echo "  ⚠ Packaging an unsigned AAX (GUITARFX_ALLOW_UNSIGNED_AAX=1); retail Pro Tools will reject it."
+        elif [[ "${GUITARFX_REQUIRE_SIGNED_AAX:-0}" == "1" ]]; then
+            echo "  ✗ GUITARFX_REQUIRE_SIGNED_AAX=1 but the AAX is ${AAX_STATUS}: ${STAGED_AAX#"$SCRIPT_DIR/"}" >&2
+            exit 1
+        else
+            echo "  ⚠ Leaving the AAX out of the installer; it is ${AAX_STATUS}."
+            echo "    Sign it with juce/packaging/sign-aax.sh, then run again with --skip-ts --skip-build --pkg."
+        fi
+        echo "  AAX: ${AAX_STATUS}, included=${INCLUDE_AAX}"
+    fi
+
     rm -rf "$PKG_STAGING"
     mkdir -p "$COMPONENTS_DIR"
 
@@ -309,7 +359,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     mkdir -p "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     mkdir -p "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
     mkdir -p "${ROOT_CLAP}/Library/Audio/Plug-Ins/CLAP"
-    if [[ "$ENABLE_AAX" == true ]]; then mkdir -p "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"; fi
+    if [[ "$INCLUDE_AAX" == true ]]; then mkdir -p "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"; fi
 
 
     # Copy a pre-signed bundle into a pkg root without mutating its contents.
@@ -329,7 +379,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     stage_bundle "${VST3_DST}/${PRODUCT}.vst3"    "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     stage_bundle "${AU_DST}/${PRODUCT}.component" "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
     stage_bundle "${CLAP_DST}/${PRODUCT}.clap"    "${ROOT_CLAP}/Library/Audio/Plug-Ins/CLAP"
-    if [[ "$ENABLE_AAX" == true ]]; then
+    if [[ "$INCLUDE_AAX" == true ]]; then
         stage_bundle "${AAX_DST}/${PRODUCT}.aaxplugin" "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"
     fi
 
@@ -384,7 +434,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     AAX_OUTLINE=""
     AAX_CHOICE=""
     AAX_PKG_REF=""
-    if [[ "$ENABLE_AAX" == true ]]; then
+    if [[ "$INCLUDE_AAX" == true ]]; then
         pkgbuild \
             --root "$ROOT_AAX" \
             --identifier "com.soundshed.guitar.aax" \
@@ -460,6 +510,54 @@ DISTXML
         --distribution "$DIST_XML" \
         --package-path "$COMPONENTS_DIR" \
         "$PKG_OUT"
+
+    # Sign the installer in place when an installer identity is given.
+    if [[ -n "${GUITARFX_PKG_SIGN_ID:-}" ]]; then
+        echo ""
+        echo "  Signing the installer (productsign)…"
+        UNSIGNED_PKG="${PKG_STAGING}/unsigned.pkg"
+        mv "$PKG_OUT" "$UNSIGNED_PKG"
+        if ! productsign --sign "$GUITARFX_PKG_SIGN_ID" --timestamp "$UNSIGNED_PKG" "$PKG_OUT"; then
+            echo "  ✗ productsign failed. Check GUITARFX_PKG_SIGN_ID against security find-identity -v (a Developer ID Installer identity), and that its keychain is unlocked." >&2
+            exit 1
+        fi
+        rm -f "$UNSIGNED_PKG"
+        pkgutil --check-signature "$PKG_OUT" | sed 's/^/    /'
+    fi
+
+    # Notarize and staple when a notarytool keychain profile is given.
+    if [[ -n "${GUITARFX_NOTARY_PROFILE:-}" ]]; then
+        if [[ -z "${GUITARFX_PKG_SIGN_ID:-}" ]]; then
+            echo "  ✗ GUITARFX_NOTARY_PROFILE is set but GUITARFX_PKG_SIGN_ID is not: only a signed installer can be notarized." >&2
+            exit 1
+        fi
+        echo ""
+        echo "  Notarizing the installer (notarytool, profile ${GUITARFX_NOTARY_PROFILE}); this can take several minutes…"
+        # Outside the dist folder, which another build run would wipe mid-submission.
+        NOTARY_JSON="$(mktemp -t soundshed-notary)"
+        notary_exit=0
+        xcrun notarytool submit "$PKG_OUT" --keychain-profile "$GUITARFX_NOTARY_PROFILE" \
+            --wait --output-format json > "$NOTARY_JSON" || notary_exit=$?
+        # plutil prints its errors to stdout, so a failed read must not be kept.
+        NOTARY_ID="$(plutil -extract id raw -o - "$NOTARY_JSON" 2>/dev/null)" || NOTARY_ID=""
+        NOTARY_STATUS="$(plutil -extract status raw -o - "$NOTARY_JSON" 2>/dev/null)" || NOTARY_STATUS=""
+        echo "    Submission: ${NOTARY_ID:-unknown}, status: ${NOTARY_STATUS:-unknown}"
+        if [[ "$NOTARY_STATUS" != "Accepted" ]]; then
+            cat "$NOTARY_JSON" >&2 || true
+            if [[ -n "$NOTARY_ID" ]]; then
+                echo "  Notary log:" >&2
+                xcrun notarytool log "$NOTARY_ID" --keychain-profile "$GUITARFX_NOTARY_PROFILE" >&2 || true
+            fi
+            rm -f "$NOTARY_JSON"
+            echo "  ✗ Notarization failed (notarytool exit ${notary_exit}, status ${NOTARY_STATUS:-unknown})." >&2
+            echo "    Check the profile with: xcrun notarytool history --keychain-profile \"${GUITARFX_NOTARY_PROFILE}\"" >&2
+            echo "    Create it with: xcrun notarytool store-credentials \"${GUITARFX_NOTARY_PROFILE}\" --apple-id <id> --team-id <team>" >&2
+            exit 1
+        fi
+        rm -f "$NOTARY_JSON"
+        xcrun stapler staple "$PKG_OUT"
+        spctl --assess --type install -vv "$PKG_OUT" 2>&1 | sed 's/^/    /'
+    fi
 
     echo ""
     echo "  ✓ Installer: ${PKG_OUT#"$SCRIPT_DIR/"}"

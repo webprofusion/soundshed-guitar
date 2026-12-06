@@ -647,10 +647,16 @@ set(_UI_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../core/ui")
 # The parts of core/ui the iOS app ships (the same list as android/app/build.gradle.kts).
 set(GUITARFX_IOS_UI_DIRS dist css images data assets metronome ui-components presets demo)
 
-# Desktop Windows builds stage the runtime UI once, then each plugin target copies
-# that clean tree into its local artifact. Development-only node_modules, TypeScript,
+# Desktop Windows and macOS builds stage the runtime UI once, then each plugin target
+# replaces its ui/ with that clean tree whenever the stage changes, so files deleted
+# from core/ui do not linger in the bundles. Development-only node_modules, TypeScript,
 # and tests never enter the staging directory.
-if(WIN32)
+set(_GUITARFX_STAGE_UI OFF)
+if(WIN32 OR (APPLE AND NOT IOS))
+    set(_GUITARFX_STAGE_UI ON)
+endif()
+
+if(_GUITARFX_STAGE_UI)
     set(_UI_STAGE_DIR "${CMAKE_CURRENT_BINARY_DIR}/ui-stage")
     set(_UI_STAGE_STAMP "${CMAKE_CURRENT_BINARY_DIR}/ui-stage.stamp")
     set(_UI_STAGE_COMMANDS)
@@ -730,7 +736,7 @@ function(soundshed_copy_ui_resources FORMAT_TARGET)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_UI_SRC_DIR}/index.html" "${_dst_base}/index.html"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_GUITARFX_GENERATED_UI_DIR}/build-flags.js" "${_dst_base}/build-flags.js"
         )
-    elseif(WIN32)
+    elseif(_GUITARFX_STAGE_UI)
         add_dependencies(${FORMAT_TARGET} SoundshedStageUiResources)
         add_custom_command(TARGET ${FORMAT_TARGET} POST_BUILD
             COMMENT "Checking staged UI resources for ${FORMAT_TARGET}"
@@ -771,6 +777,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     soundshed_copy_ui_resources(${PROJECT_NAME}_VST3)
     soundshed_copy_ui_resources(${PROJECT_NAME}_AU)
     soundshed_copy_ui_resources(${PROJECT_NAME}_CLAP)
+    soundshed_copy_ui_resources(${PROJECT_NAME}_AAX)
     soundshed_copy_ui_resources(${PROJECT_NAME}_LV2)
 endif()
 

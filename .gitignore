@@ -114,3 +114,9 @@ transpose-benchmark-out/
 .impeccable/live/
 
 *.reapeaks
+
+# Local AAX signing settings and API keys (source ./set_aax.sh)
+set_aax.sh
+
+# Held while a macOS build runs (juce/packaging/macos-build-lock.sh)
+.build_macos.lock/

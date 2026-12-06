@@ -91,6 +91,14 @@ Common options:
 
 This builds Standalone, VST3, AU, and CLAP targets and stages them into `macos-dist/`.
 
+A local build can sign and notarize as the **Build macOS** workflow does. `./build_macos_release.sh` does all of it in one go: it checks the signing setup, builds the UI and every format, signs the AAX with `wraptool`, then stages, signs, packages, notarizes and staples the installer in `macos-dist/`. It reads its settings from `./set_aax.sh` (a local file git ignores) or `--settings <file>`. `--clean` removes the built bundles and `macos-dist` first, `--native` builds for the host architecture only, and `--no-notarize` skips notarization. Only one macOS build runs at a time in a checkout: a second `build_macos.sh` or `build_macos_release.sh` stops with an error rather than overwriting the first.
+
+Each step is off unless its setting is in the environment:
+
+- `GUITARFX_CODESIGN_ID`: a Developer ID Application identity (`security find-identity -v -p codesigning`). The staged app, VST3, AU and CLAP bundles are signed with the hardened runtime. The AAX is signed separately with `juce/packaging/sign-aax.sh` (see below).
+- `GUITARFX_PKG_SIGN_ID`: a Developer ID Installer identity (`security find-identity -v`). `--pkg` signs the installer with `productsign`.
+- `GUITARFX_NOTARY_PROFILE`: a `notarytool` keychain profile, created once with `xcrun notarytool store-credentials <profile> --apple-id <apple id> --team-id <team id>`. `--pkg` notarizes the signed installer and staples the ticket.
+
 ### Local Plugin Install Paths
 
 - **VST3**: `~/Library/Audio/Plug-Ins/VST3/`
@@ -162,7 +170,7 @@ On Linux the app and its plugins always draw themselves with the native (Nano Q)
 
   [juce/packaging/sign-aax.ps1](juce/packaging/sign-aax.ps1) does the signing and lists every setting; it also runs on its own against a built bundle (`-Bundle <path to .aaxplugin>`, and `-VerifyOnly` to check a signature). The comments in [build_windows.bat](build_windows.bat) cover the settings that decide what an unsigned AAX does to the build.
 
-  On macOS, `build_macos.sh` builds and packages the AAX but does not sign it. Sign the built bundle with [juce/packaging/sign-aax.sh](juce/packaging/sign-aax.sh) (same PACE identity settings, with `GUITARFX_AAX_SIGN_ID` set to the Developer ID Application identity), then package it with `./build_macos.sh --skip-ts --skip-build --pkg`.
+  On macOS, `build_macos.sh` builds and packages the AAX but does not sign it. Sign the built bundle with [juce/packaging/sign-aax.sh](juce/packaging/sign-aax.sh) (same PACE identity settings, with `GUITARFX_AAX_SIGN_ID` set to the Developer ID Application identity), then package it with `./build_macos.sh --skip-ts --skip-build --pkg` (with `GUITARFX_ENABLE_AAX=1` still set). The package step asks `wraptool` whether the AAX is signed and leaves it out of the installer when it is not; `GUITARFX_REQUIRE_SIGNED_AAX=1` makes that an error, and `GUITARFX_ALLOW_UNSIGNED_AAX=1` packages it anyway, as on Windows.
 
   In CI, the **Build Windows**, **Build macOS** and **Build All Platforms** workflows have an `aax` input, off by default. With it off, every job runs on a hosted runner and no installer carries an AAX. With it on, the Windows x64 legs and the macOS job run on self-hosted runners labelled `aax-signing`, because signing needs the iLok, and they fail if the AAX does not end up signed. The comment at the top of each workflow lists what the runner and the repository need (the `PACE_CUSTOMER_NUMBER` secret and the `PACE_CUSTOMER_NAME` variable).
 - **Branding:** Edit `core/config/GuitarFXConfig.h` to customize plugin name and manufacturer, then rebuild.
