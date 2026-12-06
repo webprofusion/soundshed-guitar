@@ -467,10 +467,20 @@ std::vector<MidiLearnMenuItem> BuildMidiLearnMenuItems(const AutomationState& au
     {
         // A control no slot drives yet needs a free slot to learn into.
         const bool noCustomSlot = slot == nullptr && CountCustomSlots(automation.slots) >= automation.maxCustomSlots;
-        items.push_back(
-            {MidiLearnMenuAction::Learn, "MIDI Learn\xE2\x80\xA6",
-             noCustomSlot ? "All " + std::to_string(automation.maxCustomSlots) + " custom slots in use" : "",
-             noCustomSlot});
+        const std::string customFull =
+            noCustomSlot ? "All " + std::to_string(automation.maxCustomSlots) + " custom slots in use" : "";
+
+        if (IsTunerAddress(target.address))
+        {
+            items.push_back({MidiLearnMenuAction::LearnToggle, "MIDI Learn toggle\xE2\x80\xA6",
+                             customFull.empty() ? "Each press switches it" : customFull, noCustomSlot});
+            items.push_back({MidiLearnMenuAction::Learn, "MIDI Learn latch\xE2\x80\xA6",
+                             customFull.empty() ? "127 on, 0 off" : customFull, noCustomSlot});
+        }
+        else
+        {
+            items.push_back({MidiLearnMenuAction::Learn, "MIDI Learn\xE2\x80\xA6", customFull, noCustomSlot});
+        }
 
         if (!activePresetId.empty() && AllowsPresetMapping(target.address))
         {
@@ -570,12 +580,13 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
         return {};
 
     case MidiLearnMenuAction::Learn:
+    case MidiLearnMenuAction::LearnToggle:
     case MidiLearnMenuAction::LearnPreset:
     case MidiLearnMenuAction::LearnPresetToggle:
         break;
     }
 
-    const bool forPreset = action != MidiLearnMenuAction::Learn;
+    const bool forPreset = action == MidiLearnMenuAction::LearnPreset || action == MidiLearnMenuAction::LearnPresetToggle;
 
     if (forPreset && presetId.empty())
     {
@@ -621,11 +632,12 @@ std::string RunMidiLearnMenuAction(UiCommands& commands, const ClientState& stat
     // anything else keeps the mode a re-learned slot had (Absolute for a new one).
     std::optional<int> mode;
 
-    if (action == MidiLearnMenuAction::LearnPresetToggle)
+    if (action == MidiLearnMenuAction::LearnPresetToggle || action == MidiLearnMenuAction::LearnToggle)
     {
         mode = kMidiModeToggle;
     }
-    else if (action == MidiLearnMenuAction::LearnPreset && IsBypassAddress(target.address))
+    else if ((action == MidiLearnMenuAction::LearnPreset && IsBypassAddress(target.address)) ||
+             (action == MidiLearnMenuAction::Learn && IsTunerAddress(target.address)))
     {
         mode = kMidiModeAbsolute;
     }
@@ -645,6 +657,11 @@ bool IsBypassAddress(const std::string& address)
     std::string type, param;
     return SplitNodeAddress(address, type, param) && param.find('.') == std::string::npos &&
            (param == "bypassed" || param == "bypass" || param == "enabled");
+}
+
+bool IsTunerAddress(const std::string& address)
+{
+    return address == kTunerAddress;
 }
 
 std::string DeriveSlotLabel(const ClientState& state, const std::string& address)
@@ -685,14 +702,14 @@ std::string DeriveSlotLabel(const ClientState& state, const std::string& address
 bool ShowsTestButton(const AutomationState& automation, const AutomationSlotInfo& slot)
 {
     const auto* entry = automation.FindRegistryEntry(slot.address);
-    return (entry != nullptr && entry->isTrigger) || !slot.isDefault;
+    return (entry != nullptr && entry->isTrigger) || !slot.isDefault || IsTunerAddress(slot.address);
 }
 
 double TestValue(const AutomationState& automation, const AutomationSlotInfo& slot)
 {
     const auto* entry = automation.FindRegistryEntry(slot.address);
 
-    if (IsBypassAddress(slot.address) || (slot.midiMap && slot.midiMap->mode == 2))
+    if (IsBypassAddress(slot.address) || IsTunerAddress(slot.address) || (slot.midiMap && slot.midiMap->mode == 2))
     {
         return slot.value < 0.5 ? 1.0 : 0.0;
     }

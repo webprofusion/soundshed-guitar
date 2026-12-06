@@ -13,6 +13,7 @@
 #include "controller/ControlSurfaceQueue.h"
 #include "controller/ControllerDisplayFeed.h"
 #include "controller/HostStateRelay.h"
+#include "controller/TunerService.h"
 
 #include "controller/internal/HostedPluginSupport.h"
 #include "controller/internal/PresetArchiveSupport.h"
@@ -471,6 +472,20 @@ void PluginController::SyncAutomationSceneValue()
     mAutomationSceneIndexStored = sceneIndex;
     std::lock_guard<std::mutex> lock(mDSPMutex);
     mAutomationSlots.StoreSceneSelectValue(sceneIndex);
+}
+
+void PluginController::SyncAutomationTunerValue()
+{
+    const bool active = mTuner && mTuner->IsActive();
+
+    if (active == mAutomationTunerActiveStored)
+    {
+        return;
+    }
+
+    mAutomationTunerActiveStored = active;
+    std::lock_guard<std::mutex> lock(mDSPMutex);
+    mAutomationSlots.StoreTunerValue(active);
 }
 
 void PluginController::RefreshAutomationBindings()

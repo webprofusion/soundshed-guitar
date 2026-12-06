@@ -65,6 +65,11 @@ void ControlSurfaceQueue::AddPresetDelta(int delta)
     Park(Request::Kind::PresetDelta, delta, true);
 }
 
+void ControlSurfaceQueue::RequestTuner(bool enabled)
+{
+    Park(Request::Kind::Tuner, enabled ? 1 : 0, false);
+}
+
 void ControlSurfaceQueue::Park(Request::Kind kind, int value, bool accumulate)
 {
     std::lock_guard<std::mutex> lock(mPendingMutex);

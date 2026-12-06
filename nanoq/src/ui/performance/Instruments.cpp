@@ -297,7 +297,7 @@ class TunerFace final : public el::element, public Drawn, public AccessStatic
     bool mFretMode = false;
 };
 
-void Shell::OpenTuner()
+void Shell::OpenTuner(bool sendStart)
 {
     auto& commands = mSession.Commands();
     auto face = std::make_shared<TunerFace>(mTheme, gTunerIntonation);
@@ -449,13 +449,24 @@ void Shell::OpenTuner()
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Tuner, sync));
     // ShowDialog closed the dialog it replaces first, so a reopening is over by here.
     gTunerReopening = false;
-    mOnOverlayClosed = [&commands] {
+    mTunerOpen = true;
+    mOnOverlayClosed = [this, &commands] {
         if (!gTunerReopening)
         {
-            commands.SetTunerActive(false);
+            mTunerOpen = false;
+
+            if (mState.tuner.active)
+            {
+                commands.SetTunerActive(false);
+            }
         }
     };
-    commands.SetTunerActive(true);
+
+    if (sendStart && !mState.tuner.active)
+    {
+        commands.SetTunerActive(true);
+    }
+
     sync();
 }
 } // namespace nanoq::ui

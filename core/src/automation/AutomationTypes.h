@@ -212,6 +212,7 @@ inline constexpr DefaultSlotDef kDefaultSlots[] = {
     {"default.scene", "scene.select", "Scene"},
     {"default.previousPreset", "preset.previous", "Previous Preset"},
     {"default.nextPreset", "preset.next", "Next Preset"},
+    {"default.tuner", "global.tuner", "Tuner"},
 };
 
 /// Maximum number of custom slots (reserved in the DAW parameter layout).
@@ -248,4 +249,7 @@ inline constexpr int kSceneSelectSlots = 4;
 /// is stored normalised, so a new step count moves every point in every project.
 inline constexpr const char* kSceneSelectAddress = "scene.select";
 inline constexpr int kSceneSelectSteps = 16;
+
+/// Global tuner on/off address (0 = off, 1 = on).
+inline constexpr const char* kTunerAddress = "global.tuner";
 } // namespace guitarfx

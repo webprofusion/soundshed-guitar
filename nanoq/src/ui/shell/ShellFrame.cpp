@@ -90,15 +90,24 @@ Ptr Shell::BuildRail()
     // The tuner and the looper, over the gear: tools rather than places, so squares like it, not
     // tabs. The looper lights while its strip is open. At the shortest window (400 px) the five
     // tabs, these two and the gear still fit.
-    auto tool = [this](const char* icon, const char* name, bool lit, std::function<void()> onClick) {
+    auto tool = [this](const char* icon, const char* name, bool lit, std::function<void()> onClick,
+                       std::function<void(el::point)> onMenu = {}) {
         auto b = std::make_shared<IconButton>(mTheme, mIcons, icon, IconButton::Look::Boxed);
         b->Size(42, 42).IconSize(20).Lit(lit);
         b->Ink(lit ? mTheme.Accent() : mTheme.TextSecondary());
         b->AccessName(name);
         b->onClick = std::move(onClick);
+        b->onMenu = std::move(onMenu);
         return FixedHeight(42, Row({HGap(9), b, Stretch()}));
     };
-    items.push_back(tool("ui-tuner", "Tuner", false, [this] { OpenTuner(); }));
+    items.push_back(tool(
+        "ui-tuner", "Tuner", false, [this] { OpenTuner(); },
+        [this](el::point at) {
+            if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
+            {
+                OpenMidiLearnMenu(*target, at);
+            }
+        }));
     items.push_back(VGap(4));
 
     if (LooperShown())
@@ -649,6 +658,12 @@ void Shell::OpenOptions(el::rect anchor)
             OpenTuner();
         },
         28.0f, 16.0f);
+    tuner->onMenu = [this](el::point at) {
+        if (const auto target = guitarfx::uiclient::RegistryLearnTarget(mState.automation, "global.tuner"))
+        {
+            OpenMidiLearnMenu(*target, at);
+        }
+    };
     auto midi = ToolButton(
         mTheme, mIcons, "ui-midi",
         [this] { // MIDI & Automation

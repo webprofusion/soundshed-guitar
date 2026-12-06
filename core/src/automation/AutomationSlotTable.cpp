@@ -199,7 +199,8 @@ void AutomationSlotTable::InitializeRegistry(
     const std::function<void(int)>& bankDown, const std::function<int()>& getSetlistLength,
     const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
     const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
-    const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset)
+    const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset,
+    const std::function<void(bool)>& setTunerActive, const std::function<bool()>& getTunerActive)
 {
     mMixer = &mixer;
     mGetSetlistCursor = getSetlistCursor;
@@ -213,6 +214,8 @@ void AutomationSlotTable::InitializeRegistry(
     mSelectSceneByIndex = selectSceneByIndex;
     mGetActiveSceneIndex = getActiveSceneIndex;
     mStepPreset = stepPreset;
+    mSetTunerActive = setTunerActive;
+    mGetTunerActive = getTunerActive;
 
     // global.inputTrim
     {
@@ -486,6 +489,45 @@ void AutomationSlotTable::InitializeRegistry(
             }
         };
         mRegistry.Register(e);
+    }
+
+    // global.tuner — tuner on/off (0 = off, 1 = on). Parked for the message thread in the
+    // controller so turning it on/off under mDSPMutex can toggle the mixer and notify the UI.
+    {
+        ParamRegistryEntry e;
+        e.address = kTunerAddress;
+        e.label = "Tuner";
+        e.unit = "";
+        e.minValue = 0.0;
+        e.maxValue = 1.0;
+        e.isStepped = true;
+        e.get = [this]() -> double { return (mGetTunerActive && mGetTunerActive()) ? 1.0 : 0.0; };
+        e.apply = [this](double v, bool) {
+            if (mSetTunerActive)
+            {
+                mSetTunerActive(v >= 0.5);
+            }
+        };
+        mRegistry.Register(e);
+    }
+}
+
+void AutomationSlotTable::StoreTunerValue(bool active)
+{
+    const float normalized = active ? 1.0f : 0.0f;
+
+    for (auto& slot : mSlots)
+    {
+        if (slot.address == kTunerAddress)
+        {
+            if (slot.value.load() != normalized)
+            {
+                MarkChangedByPlugin(slot);
+            }
+
+            slot.StoreValue(normalized);
+            slot.lastNormalized.store(normalized);
+        }
     }
 }
 
@@ -1167,8 +1209,28 @@ bool AutomationSlotTable::IsBypassSlot(const AutomationSlot& slot)
     return slot.nodeBinding && slot.nodeBinding->isBypass;
 }
 
+bool AutomationSlotTable::IsTunerSlot(const AutomationSlot& slot)
+{
+    return slot.address == kTunerAddress;
+}
+
+bool AutomationSlotTable::IsLiveToggleSlot(const AutomationSlot& slot)
+{
+    return IsBypassSlot(slot) || IsTunerSlot(slot);
+}
+
 float AutomationSlotTable::ToggledBypassValue(AutomationSlot& slot)
 {
+    if (IsTunerSlot(slot))
+    {
+        if (mGetTunerActive)
+        {
+            return mGetTunerActive() ? 0.0f : 1.0f;
+        }
+
+        return (slot.value.load() < 0.5f) ? 1.0f : 0.0f;
+    }
+
     // From the node as it is, not from the value the slot last set: a preset loads with its own
     // bypass states, and the editor switches effects too, so the slot's value can say "on" for
     // an effect that is off, and the first press would then set the state it is already in.
@@ -1190,7 +1252,7 @@ bool AutomationSlotTable::ToggleBypassLocked(const std::string& slotId, Automati
 {
     auto* slot = FindSlot(slotId);
 
-    if (!slot || !IsBypassSlot(*slot))
+    if (!slot || !IsLiveToggleSlot(*slot))
     {
         return false;
     }
@@ -1475,16 +1537,16 @@ void AutomationSlotTable::HandleMidi(const MidiEvent& ev)
         }
 
         float normalized = 0.0f;
-        const bool isBypassAddress = IsBypassSlot(slot);
+        const bool isLiveToggle = IsLiveToggleSlot(slot);
 
         switch (mm.mode)
         {
         case MidiControlMap::Mode::Absolute:
 
-            if (isBypassAddress && (eventType == MidiControlMap::EventType::NoteOn ||
-                                    eventType == MidiControlMap::EventType::ProgramChange))
+            if (isLiveToggle && (eventType == MidiControlMap::EventType::NoteOn ||
+                                 eventType == MidiControlMap::EventType::ProgramChange))
             {
-                // Discrete events commonly carry only "on" values. For bypass
+                // Discrete events commonly carry only "on" values. For bypass and tuner
                 // targets, flip state so both directions work from a single press.
                 normalized = ToggledBypassValue(slot);
             }
@@ -1536,7 +1598,7 @@ void AutomationSlotTable::HandleMidi(const MidiEvent& ev)
                 }
 
                 slot.lastToggleGate.store(true);
-                normalized = isBypassAddress ? ToggledBypassValue(slot) : ((slot.value.load() < 0.5f) ? 1.0f : 0.0f);
+                normalized = isLiveToggle ? ToggledBypassValue(slot) : ((slot.value.load() < 0.5f) ? 1.0f : 0.0f);
                 break;
             }
             else if (eventType == MidiControlMap::EventType::PitchBend)
@@ -1558,7 +1620,7 @@ void AutomationSlotTable::HandleMidi(const MidiEvent& ev)
                 continue;
             }
 
-            normalized = isBypassAddress ? ToggledBypassValue(slot) : ((slot.value.load() < 0.5f) ? 1.0f : 0.0f);
+            normalized = isLiveToggle ? ToggledBypassValue(slot) : ((slot.value.load() < 0.5f) ? 1.0f : 0.0f);
             break;
         }
         case MidiControlMap::Mode::Pickup: {

@@ -71,7 +71,8 @@ export function resolveMidiLearnTarget(element: Element | null, context: MidiLea
     ?? resolveNodeBypass(element, context)
     ?? resolveNodeParam(element, context)
     ?? resolveSetlistControl(element, context)
-    ?? resolvePresetNavControl(element, context);
+    ?? resolvePresetNavControl(element, context)
+    ?? resolveTunerControl(element, context);
 }
 
 /** The node selector that ties a per-preset mapping to one node: `id:<nodeId>`. */
@@ -87,6 +88,11 @@ export function nodeIdFromSelector(selector: string | undefined): string | null 
 /** Whether an address enables or bypasses effects rather than setting a parameter. */
 export function isBypassAddress(address: string): boolean {
   return /^node\.[^.]+\.(bypassed|bypass|enabled)$/.test(address);
+}
+
+/** Whether an address drives the global tuner on/off state. */
+export function isTunerAddress(address: string): boolean {
+  return address === "global.tuner";
 }
 
 /**
@@ -205,6 +211,13 @@ function resolvePresetNavControl(element: Element, context: MidiLearnTargetConte
   }
   if (element.closest("#next-preset")) {
     return registryTarget("preset.next", context);
+  }
+  return null;
+}
+
+function resolveTunerControl(element: Element, context: MidiLearnTargetContext): MidiLearnTarget | null {
+  if (element.closest("#footer-tuner-btn, #footer-compact-tuner-btn, #nav-rail-tuner-btn")) {
+    return registryTarget("global.tuner", context);
   }
   return null;
 }
@@ -344,7 +357,7 @@ export function describeMidiMap(map: Pick<AutomationMidiMap, "eventType" | "chan
   return map.mode === undefined ? text : `${text} ${MIDI_MODE_NAMES[map.mode] || "Abs"}`;
 }
 
-export type MidiLearnMenuAction = "learn" | "learnPreset" | "learnPresetToggle" | "cancel" | "clear";
+export type MidiLearnMenuAction = "learn" | "learnToggle" | "learnPreset" | "learnPresetToggle" | "cancel" | "clear";
 
 export interface MidiLearnMenuItem {
   action: MidiLearnMenuAction;
@@ -388,12 +401,28 @@ export function buildMidiLearnMenuItems(state: MidiLearnMenuState): MidiLearnMen
   } else {
     // A control no slot drives yet needs a free slot to learn into.
     const noCustomSlot = !slot && state.customSlotCount >= state.maxCustomSlots;
-    items.push({
-      action: "learn",
-      label: "MIDI Learn…",
-      hint: noCustomSlot ? `All ${state.maxCustomSlots} custom slots in use` : "",
-      disabled: noCustomSlot,
-    });
+    const customFullHint = noCustomSlot ? `All ${state.maxCustomSlots} custom slots in use` : "";
+    if (isTunerAddress(state.address)) {
+      items.push({
+        action: "learnToggle",
+        label: "MIDI Learn toggle…",
+        hint: customFullHint || "Each press switches it",
+        disabled: noCustomSlot,
+      });
+      items.push({
+        action: "learn",
+        label: "MIDI Learn latch…",
+        hint: customFullHint || "127 on, 0 off",
+        disabled: noCustomSlot,
+      });
+    } else {
+      items.push({
+        action: "learn",
+        label: "MIDI Learn…",
+        hint: customFullHint,
+        disabled: noCustomSlot,
+      });
+    }
     if (presetId && allowsPresetMapping(state.address)) {
       const noPresetSlot = !presetSlot && state.presetSlotCount >= state.maxPresetSlots;
       const hint = noPresetSlot ? `All ${state.maxPresetSlots} preset slots in use` : "";

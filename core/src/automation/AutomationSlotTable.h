@@ -61,7 +61,8 @@ class AutomationSlotTable
         const std::function<void(int)>& bankDown, const std::function<int()>& getSetlistLength,
         const std::function<int()>& getSetlistBankBase, const std::function<void(int)>& selectSetlistBank,
         const std::function<int()>& getSetlistBankNumber, const std::function<void(int)>& selectSceneByIndex,
-        const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset = {});
+        const std::function<int()>& getActiveSceneIndex, const std::function<void(int)>& stepPreset = {},
+        const std::function<void(bool)>& setTunerActive = {}, const std::function<bool()>& getTunerActive = {});
 
     /// Load custom slots + default overrides from automation.json JSON. Replaces the slots in
     /// place, so only where nothing else can be reading them; otherwise BuildSlotsFromJson and
@@ -129,6 +130,10 @@ class AutomationSlotTable
     /// lane's value for a different scene than the one now playing still gets through on a jump.
     /// Under the DSP lock, after the active scene changes.
     void StoreSceneSelectValue(int sceneIndex);
+
+    /// Stores `active` (1 or 0) as the value of every slot on `kTunerAddress` without applying it,
+    /// so the UI and DAW parameter stay in sync when the tuner is opened or closed in the UI.
+    void StoreTunerValue(bool active);
 
     /// Message thread, under the DSP lock: a node parameter edited in the plugin's own UI. Every
     /// DAW parameter whose slot drives that parameter of that node takes the edited value, and is
@@ -219,6 +224,13 @@ class AutomationSlotTable
 
     /// Whether `slot` enables or bypasses effects (node.<type>.bypassed/bypass/enabled).
     [[nodiscard]] static bool IsBypassSlot(const AutomationSlot& slot);
+
+    /// Whether `slot` drives the global tuner (`global.tuner`).
+    [[nodiscard]] static bool IsTunerSlot(const AutomationSlot& slot);
+
+    /// Whether `slot` is an on/off toggle whose live state can be read and flipped directly
+    /// (an effect bypass or the global tuner).
+    [[nodiscard]] static bool IsLiveToggleSlot(const AutomationSlot& slot);
 
     /// Resolve a node.* address to a concrete nodeId in the active graph.
     /// Returns empty string if no matching enabled node found.
@@ -417,6 +429,10 @@ class AutomationSlotTable
 
     // Callback for stepping to the previous (-1) or next (+1) preset
     std::function<void(int)> mStepPreset;
+
+    // Callbacks for global tuner on/off
+    std::function<void(bool)> mSetTunerActive;
+    std::function<bool()> mGetTunerActive;
 
     // MIDI learn state
     std::optional<std::string> mMidiLearnSlotId;
