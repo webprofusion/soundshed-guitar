@@ -4,6 +4,9 @@
  * shared item an installed preset came from, and the paths a favourite and rating are sent to.
  */
 
+#include "dsp/EffectGuids.h"
+#include "presets/PresetTypes.h"
+#include "uiclient/ClientState.h"
 #include "uiclient/ToneSharing.h"
 
 #include <iostream>
@@ -76,6 +79,10 @@ void TestPaths()
 {
     Expect(tones::ItemFavoritePath("itm_1") == "/items/itm_1/favorite", "the favourite's path");
     Expect(tones::ItemRatingPath("itm_1") == "/items/itm_1/rating", "the rating's path");
+    Expect(tones::UploadPath("up_1") == "/uploads/up_1", "upload path");
+    Expect(tones::ItemPublishPath("itm_1") == "/items/itm_1/publish", "item publish path");
+    Expect(tones::PackItemsPath("pck_1") == "/packs/pck_1/items", "pack items path");
+    Expect(tones::PackPublishPath("pck_1") == "/packs/pck_1/publish", "pack publish path");
 }
 
 void TestPackDetailEntries()
@@ -100,6 +107,78 @@ void TestPackDetailEntries()
                "and their tags, without \"preset\"");
     }
 }
+
+void TestPublishMatchingAndConsent()
+{
+    const nlohmann::json itemsData = {
+        {"items",
+         {{{"id", "itm_keyed"}, {"title", "Old Name"}, {"sourcePresetId", "preset-1"}, {"moderationStatus", "approved"}},
+          {{"id", "itm_rej"}, {"title", "Crunch"}, {"moderationStatus", "rejected"}},
+          {{"id", "itm_draft"}, {"title", "Crunch"}, {"moderationStatus", "draft"}},
+          {{"id", "itm_live"}, {"title", "Crunch"}, {"moderationStatus", "approved"}}}}};
+    const auto items = tones::ParseItems(itemsData);
+    Expect(items.size() == 4 && items[0].sourcePresetId == "preset-1", "sourcePresetId is parsed from items");
+
+    const auto byKey = tones::FindPublishedItemForPreset("preset-1", "Renamed", items);
+    Expect(byKey && byKey->match == tones::PublishedItemMatch::Kind::Preset && byKey->item.id == "itm_keyed",
+           "keyed preset matches by sourcePresetId even if renamed");
+
+    const auto byTitle = tones::FindPublishedItemForPreset("preset-other", "  crunch ", items);
+    Expect(byTitle && byTitle->match == tones::PublishedItemMatch::Kind::Title && byTitle->item.id == "itm_live",
+           "unkeyed title match picks approved item first");
+
+    const std::vector<tones::Tone> rejectedOnly = {items[1]};
+    Expect(!tones::FindPublishedItemForPreset("preset-x", "Crunch", rejectedOnly, false).has_value(),
+           "includeRejected=false skips rejected title matches");
+    Expect(tones::FindPublishedItemForPreset("preset-x", "Crunch", rejectedOnly, true).has_value(),
+           "includeRejected=true returns rejected title match");
+
+    const auto packs = tones::ParsePacks({{"packs", {{{"id", "pck_1"}, {"title", "Modern Metal"}}}}});
+    const auto foundPack = tones::FindPackByTitle(" modern metal ", packs);
+    Expect(foundPack && foundPack->id == "pck_1", "FindPackByTitle matches case-insensitively and trimmed");
+    Expect(!tones::FindPackByTitle("Other", packs).has_value(), "FindPackByTitle returns nullopt on miss");
+
+    const nlohmann::json settings = {
+        {tones::kPublishConsentSettingKey, {{"version", 1}, {"acceptedAt", "2026-12-01T00:00:00Z"}, {"userId", "u1"}}},
+        {tones::kInstalledSettingKey, {{{"id", tones::ItemEntryId("itm_9")}, {"presetIds", {"installed-1"}}}}},
+    };
+    const auto consent = tones::ReadLocalPublishConsent(settings);
+    Expect(consent && consent->version == 1 && consent->userId == "u1", "ReadLocalPublishConsent reads stored consent");
+    Expect(tones::IsPresetRepublishBlocked(settings, "installed-1"), "installed Tone Sharing preset is republish-blocked");
+    Expect(!tones::IsPresetRepublishBlocked(settings, "local-1"), "local preset is not republish-blocked");
+}
+
+void TestSignalChainValidation()
+{
+    guitarfx::uiclient::ClientState state;
+    guitarfx::Preset empty;
+    empty.graph.nodes = {{"in", guitarfx::kNodeTypeInput}, {"out", guitarfx::kNodeTypeOutput}};
+    Expect(!tones::HasPublishableSignalChain(empty), "empty chain is not publishable");
+
+    guitarfx::Preset good;
+    good.graph.nodes = {
+        {"in", guitarfx::kNodeTypeInput},
+        {"od", guitarfx::EffectGuids::kOverdrive},
+        {"cab", guitarfx::EffectGuids::kCabSimple},
+        {"out", guitarfx::kNodeTypeOutput},
+    };
+    good.graph.edges = {{"in", "od"}, {"od", "cab"}, {"cab", "out"}};
+    Expect(tones::HasPublishableSignalChain(good), "chain with effect is publishable");
+    Expect(tones::ValidatePresetSignalChain(good, state).empty(), "drive before cab passes validation");
+
+    guitarfx::Preset bad;
+    bad.graph.nodes = {
+        {"in", guitarfx::kNodeTypeInput},
+        {"cab", guitarfx::EffectGuids::kCabSimple},
+        {"od", guitarfx::EffectGuids::kOverdrive},
+        {"out", guitarfx::kNodeTypeOutput},
+    };
+    bad.graph.edges = {{"in", "cab"}, {"cab", "od"}, {"od", "out"}};
+    const auto issues = tones::ValidatePresetSignalChain(bad, state);
+    Expect(issues.size() == 1 && issues[0].nodeId == "od" && issues[0].cabNodeId == "cab",
+           "drive after cab is flagged");
+    Expect(!tones::SummarizeSignalChainIssues(issues).empty(), "summary describes chain issue");
+}
 } // namespace
 
 int main()
@@ -108,6 +187,8 @@ int main()
     TestItemForPreset();
     TestPaths();
     TestPackDetailEntries();
+    TestPublishMatchingAndConsent();
+    TestSignalChainValidation();
 
     if (gFailures > 0)
     {

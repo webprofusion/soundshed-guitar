@@ -1010,6 +1010,15 @@ class Shell
     [[nodiscard]] Ptr WithSectionNav(SectionNav nav, Ptr content);
     /// Says where publishing is (Soundshed Guitar), with a way to My Content.
     void OpenPublishInfo(bool pack = false);
+    // TonesPublish.cpp: publishing presets, creating/editing packs, and CC0 consent.
+    void OpenPublishPresetFlow();
+    void OpenPublishPresetModal();
+    void OpenPackFlow(const std::string& packId = {}, const std::string& preCheckItemId = {});
+    void OpenFolderPackFlow(const std::string& folderId);
+    void OpenPackModal(const std::string& packId = {}, const std::string& preCheckItemId = {},
+                       const std::string& folderName = {}, std::vector<std::string> folderPresetIds = {});
+    void EnsurePublishConsent(std::function<void()> onAccepted,
+                              std::function<void(const std::string& reason)> onCancelled);
     [[nodiscard]] std::string TonesPageSignature() const;
     /// Asks the service for the open tab's tones: page 1 afresh, or with `more` the next page.
     void LoadTones(bool more);

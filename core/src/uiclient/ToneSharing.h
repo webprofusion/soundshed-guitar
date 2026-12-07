@@ -19,6 +19,16 @@
 
 #include <nlohmann/json.hpp>
 
+namespace guitarfx
+{
+struct Preset;
+}
+
+namespace guitarfx::uiclient
+{
+struct ClientState;
+}
+
 namespace guitarfx::uiclient::tones
 {
 inline constexpr const char* kApiBase = "https://api-guitar.soundshed.com/v1";
@@ -27,6 +37,8 @@ inline constexpr const char* kApiOrigin = "https://api-guitar.soundshed.com";
 /// App settings the web UI's tone sharing panel keeps, read and written the same way here.
 inline constexpr const char* kSessionSettingKey = "toneSharing.sessionId";
 inline constexpr const char* kInstalledSettingKey = "toneSharing.installedPacks";
+inline constexpr const char* kPublishConsentSettingKey = "toneSharing.publishConsent";
+inline constexpr int kPublishConsentVersion = 1;
 
 /// Community presets are listed this many at a time, as the web UI asks for them.
 inline constexpr int kItemsPageSize = 36;
@@ -53,6 +65,7 @@ struct Tone
     std::string creatorAvatarUrl;
     std::string thumbnailUrl; // absolute, or empty
     std::string moderationStatus;
+    std::string sourcePresetId; // local preset id this item was published from, if any
     std::int64_t downloads = -1; // -1 where the service does not say (packs)
     bool featured = false;
 
@@ -132,9 +145,19 @@ struct Response
 /// The signed-in account's own presets and packs (the web UI's My Content, browse.ts loadMine).
 inline constexpr const char* kMyItemsPath = "/items/me/list";
 inline constexpr const char* kMyPacksPath = "/packs/me/list";
+inline constexpr const char* kUploadsInitPath = "/uploads/init";
+inline constexpr const char* kUploadsCompletePath = "/uploads/complete";
+inline constexpr const char* kItemsPath = "/items";
+inline constexpr const char* kPacksPath = "/packs";
+inline constexpr const char* kConsentStatusPath = "/share-consent/status";
+inline constexpr const char* kConsentAcceptPath = "/share-consent/accept";
+[[nodiscard]] std::string UploadPath(const std::string& uploadId);
 [[nodiscard]] std::string ItemPath(const std::string& itemId);
+[[nodiscard]] std::string ItemPublishPath(const std::string& itemId);
 [[nodiscard]] std::string ItemDownloadPath(const std::string& itemId);
 [[nodiscard]] std::string PackPath(const std::string& packId);
+[[nodiscard]] std::string PackItemsPath(const std::string& packId);
+[[nodiscard]] std::string PackPublishPath(const std::string& packId);
 [[nodiscard]] std::string PackDownloadPath(const std::string& packId);
 
 /// A path from kApiBase, or a URL the service gave ("/v1/packs/x/thumbnail"), made absolute.
@@ -229,4 +252,59 @@ inline constexpr const char* kProfilePath = "/auth/profile";
 /// "2 presets imported, but these models could not be downloaded and their slots are left empty:
 /// A, B. ..."
 [[nodiscard]] std::string MissingModelsNotice(std::size_t presetCount, const std::vector<std::string>& missing);
+
+// ── Publishing & pack matching (itemUpload.ts, packEditor.ts, chainValidation.ts) ──
+
+struct PublishedItemMatch
+{
+    enum class Kind
+    {
+        Preset, // matched by sourcePresetId
+        Title,  // older unkeyed item with the same title
+    };
+
+    Tone item;
+    Kind match = Kind::Preset;
+};
+
+/// The user's item this preset is already published as (itemUpload.ts findPublishedItemForPreset).
+[[nodiscard]] std::optional<PublishedItemMatch> FindPublishedItemForPreset(
+    const std::string& presetId, const std::string& presetName, const std::vector<Tone>& myItems,
+    bool includeRejected = true);
+
+/// The user's pack with this title, case and surrounding whitespace ignored (packEditor.ts).
+[[nodiscard]] std::optional<Tone> FindPackByTitle(const std::string& title, const std::vector<Tone>& myPacks);
+
+/// True when the preset has input, output, and at least one effect node (itemUpload.ts).
+[[nodiscard]] bool HasPublishableSignalChain(const Preset& preset);
+
+struct SignalChainIssue
+{
+    std::string nodeId;
+    std::string nodeName;
+    std::string cabNodeId;
+    std::string cabNodeName;
+    std::string sceneTitle;
+    std::string message;
+};
+
+/// Checks the preset's main graph and scenes for gain stages placed after a cab or full-rig
+/// model (chainValidation.ts validatePresetSignalChain).
+[[nodiscard]] std::vector<SignalChainIssue> ValidatePresetSignalChain(const Preset& preset, const ClientState& state);
+
+/// One line for a status bar or error: the first problem, and how many more there are.
+[[nodiscard]] std::string SummarizeSignalChainIssues(const std::vector<SignalChainIssue>& issues);
+
+struct LocalPublishConsent
+{
+    int version = 0;
+    std::string acceptedAt;
+    std::string userId;
+};
+
+/// Reads `toneSharing.publishConsent` from appSettings (consent.ts getLocalPublishConsent).
+[[nodiscard]] std::optional<LocalPublishConsent> ReadLocalPublishConsent(const nlohmann::json& appSettings);
+
+/// True when the given preset was installed from Tone Sharing and cannot be republished as-is.
+[[nodiscard]] bool IsPresetRepublishBlocked(const nlohmann::json& appSettings, const std::string& presetId);
 } // namespace guitarfx::uiclient::tones

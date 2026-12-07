@@ -199,10 +199,10 @@ Ptr Shell::BuildTopBar()
     save->Unsaved(dirty && canModify);
 
     auto random = ToolButton(mTheme, mIcons, "ui-random", [this] { LoadRandomPreset(); });
-    // Share (#preset-publish at the compact size): publishing is Soundshed Guitar's, and this says so.
+    // Share (#preset-publish at the compact size).
     auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
     publish->Size(28, 28).IconSize(14);
-    publish->onClick = [this] { OpenPublishInfo(); };
+    publish->onClick = [this] { OpenPublishPresetFlow(); };
 
     auto more = std::make_shared<IconButton>(mTheme, mIcons, "ui-more");
     more->Size(28, 28).IconSize(14).Caret(true);

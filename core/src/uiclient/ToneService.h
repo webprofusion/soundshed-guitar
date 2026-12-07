@@ -101,6 +101,63 @@ class ToneService
     /// PATCH with a JSON body (the profile), and DELETE (the account's own preset or pack).
     void Patch(const std::string& path, const nlohmann::json& body, Callback callback);
     void Delete(const std::string& path, Callback callback);
+    /// PUT raw binary bytes (uploads) to a Tone Sharing API path with the session header.
+    void PutBinary(const std::string& path, const std::string& mimeType, const std::string& bytes, Callback callback);
+
+    // ── Publishing presets & packs (ToneServicePublish.cpp) ─────────────────────
+    struct ConsentStatus
+    {
+        bool accepted = false;
+        int version = tones::kPublishConsentVersion;
+        std::string acceptedAt;
+    };
+
+    struct PresetPublishMeta
+    {
+        std::string title;
+        std::string description;
+        std::vector<std::string> tags;
+    };
+
+    struct PackSaveRequest
+    {
+        std::string editingPackId;
+        std::string title;
+        std::string description;
+        std::vector<std::string> itemIds;
+        /// Items in `itemIds` currently in "draft" status: submitted alongside the pack on publish.
+        std::vector<std::string> draftItemIds;
+        std::string thumbnailMimeType;
+        std::string thumbnailBytes;
+        bool publish = false;
+    };
+
+    struct PackSaveResult
+    {
+        bool ok = false;
+        std::string packId;
+        bool live = false;
+        std::string conflictPackId; // set when POST /packs returns PACK_EXISTS
+        std::string error;
+    };
+
+    void UploadAsset(const std::string& kind, const std::string& mimeType, const std::string& bytes,
+                     std::function<void(const std::string& assetId, const std::string& error)> callback);
+    void CheckPublishConsent(
+        std::function<void(const std::optional<ConsentStatus>& status, const std::string& error)> callback);
+    void AcceptPublishConsent(
+        std::function<void(const std::optional<ConsentStatus>& status, const std::string& error)> callback);
+    void CreatePresetItem(
+        const std::string& presetId, const PresetPublishMeta& meta,
+        std::function<void(const std::optional<tones::Tone>& item, bool updatedExisting, const std::string& error)>
+            callback);
+    void UpdatePresetItem(const std::string& itemId, const std::string& presetId, const PresetPublishMeta& meta,
+                          std::function<void(const std::optional<tones::Tone>& item, const std::string& error)>
+                              callback);
+    void PublishItem(const std::string& itemId, std::function<void(bool ok, bool live, const std::string& error)> cb);
+    void AddItemToExistingPack(const std::string& packId, const std::string& itemId,
+                               std::function<void(bool ok, const std::string& error)> callback);
+    void SavePack(const PackSaveRequest& request, std::function<void(const PackSaveResult& result)> callback);
 
     /// A picture's bytes by absolute URL: null while it is being fetched (listeners hear when it
     /// arrives), empty when the fetch failed. A failed fetch is not retried.

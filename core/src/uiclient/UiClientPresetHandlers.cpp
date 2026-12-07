@@ -10,6 +10,7 @@
 
 #include "presets/PresetStorage.h"
 #include "presets/PresetTypesJson.h"
+#include "util/Base64.h"
 
 #include <algorithm>
 #include <chrono>
@@ -260,6 +261,30 @@ void UiClient::RequestPresetById(const std::string& presetId, std::function<void
     const std::string requestId = "nanoq-preset-" + std::to_string(mNextPresetRequestId++);
     mPresetRequests[requestId] = std::move(callback);
     Send("getPresetById", {{"presetId", presetId}, {"requestId", requestId}});
+}
+
+void UiClient::RequestToneSharingPresetArchives(const std::string& presetId, ToneSharingArchivesCallback callback)
+{
+    if (presetId.empty() || !callback)
+    {
+        return;
+    }
+
+    const std::string requestId = "nanoq-tsarch-" + std::to_string(mNextPresetRequestId++);
+    mToneSharingArchiveRequests[requestId] = std::move(callback);
+    Send("buildToneSharingPresetArchives", {{"presetId", presetId}, {"requestId", requestId}});
+}
+
+void UiClient::RequestBrowsePackImage(PackImageCallback callback)
+{
+    if (!callback)
+    {
+        return;
+    }
+
+    const std::string requestId = "nanoq-packimg-" + std::to_string(mNextPresetRequestId++);
+    mPackImageRequests[requestId] = std::move(callback);
+    Send("browsePackImage", {{"requestId", requestId}});
 }
 
 void UiClient::RegisterPresetHandlers()
@@ -572,6 +597,70 @@ void UiClient::RegisterPresetHandlers()
         cb(std::move(parsed));
     });
 
+    On("toneSharingPresetArchives", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mToneSharingArchiveRequests.end() : mToneSharingArchiveRequests.find(requestId);
+        if (it == mToneSharingArchiveRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mToneSharingArchiveRequests.erase(it);
+
+        const std::string error = m.value("error", std::string{});
+        if (!error.empty())
+        {
+            cb({}, {}, error);
+            return;
+        }
+
+        const auto pubBytes = util::DecodeBase64(m.value("publicBase64", std::string{}));
+        const auto privBytes = util::DecodeBase64(m.value("privateBase64", std::string{}));
+        if (pubBytes.empty() || privBytes.empty())
+        {
+            cb({}, {}, "Unable to decode preset archive.");
+            return;
+        }
+
+        cb(std::string(pubBytes.begin(), pubBytes.end()), std::string(privBytes.begin(), privBytes.end()), {});
+    });
+
+    On("packImagePicked", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mPackImageRequests.end() : mPackImageRequests.find(requestId);
+        if (it == mPackImageRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mPackImageRequests.erase(it);
+
+        if (m.value("cancelled", false))
+        {
+            cb({}, {}, {}, {});
+            return;
+        }
+
+        const std::string error = m.value("error", std::string{});
+        if (!error.empty())
+        {
+            cb({}, {}, {}, error);
+            return;
+        }
+
+        const auto bytes = util::DecodeBase64(m.value("base64", std::string{}));
+        if (bytes.empty())
+        {
+            cb({}, {}, {}, "The image file could not be decoded.");
+            return;
+        }
+
+        cb(m.value("fileName", std::string{}), m.value("mimeType", std::string{}),
+           std::string(bytes.begin(), bytes.end()), {});
+    });
+
     // ── Composite edit mode & composite library ──────────────────────────────
     const auto summaryFromDef = [](const CompositeEffectDefinition& def) {
         CompositeSummary comp;
@@ -738,6 +827,70 @@ void UiClient::RegisterPresetHandlers()
             parsed = parse::ParsePreset(m["preset"]);
         }
         cb(std::move(parsed));
+    });
+
+    On("toneSharingPresetArchives", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mToneSharingArchiveRequests.end() : mToneSharingArchiveRequests.find(requestId);
+        if (it == mToneSharingArchiveRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mToneSharingArchiveRequests.erase(it);
+
+        const std::string error = m.value("error", std::string{});
+        if (!error.empty())
+        {
+            cb({}, {}, error);
+            return;
+        }
+
+        const auto pubBytes = util::DecodeBase64(m.value("publicBase64", std::string{}));
+        const auto privBytes = util::DecodeBase64(m.value("privateBase64", std::string{}));
+        if (pubBytes.empty() || privBytes.empty())
+        {
+            cb({}, {}, "Unable to decode preset archive.");
+            return;
+        }
+
+        cb(std::string(pubBytes.begin(), pubBytes.end()), std::string(privBytes.begin(), privBytes.end()), {});
+    });
+
+    On("packImagePicked", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mPackImageRequests.end() : mPackImageRequests.find(requestId);
+        if (it == mPackImageRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mPackImageRequests.erase(it);
+
+        if (m.value("cancelled", false))
+        {
+            cb({}, {}, {}, {});
+            return;
+        }
+
+        const std::string error = m.value("error", std::string{});
+        if (!error.empty())
+        {
+            cb({}, {}, {}, error);
+            return;
+        }
+
+        const auto bytes = util::DecodeBase64(m.value("base64", std::string{}));
+        if (bytes.empty())
+        {
+            cb({}, {}, {}, "The image file could not be decoded.");
+            return;
+        }
+
+        cb(m.value("fileName", std::string{}), m.value("mimeType", std::string{}),
+           std::string(bytes.begin(), bytes.end()), {});
     });
 
     On("presetSaved", [this](const nlohmann::json& m) {
