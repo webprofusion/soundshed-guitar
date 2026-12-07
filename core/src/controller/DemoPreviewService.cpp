@@ -374,6 +374,7 @@ void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& de
         mStartDelay = 0;
         std::atomic_store_explicit(&mPreviewRegion, region, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
+        mPresetMixer.SetStereoDemoOverride(buffer->channels >= 2);
         mDemoAudioActive.store(true, std::memory_order_release);
     }
 
@@ -441,6 +442,7 @@ double DemoPreviewService::StartPreviewFromSamples(std::vector<float> samples, d
         mCarryPos = 0;
         std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
         std::atomic_store_explicit(&mDemoAudioBuffer, buffer, std::memory_order_release);
+        mPresetMixer.SetStereoDemoOverride(false);
         mDemoAudioActive.store(true, std::memory_order_release);
     }
 
@@ -472,6 +474,11 @@ void DemoPreviewService::StopPreview()
     std::atomic_store_explicit(&mPreviewRegion, std::shared_ptr<const PreviewRegion>{}, std::memory_order_release);
     auto stopped =
         std::atomic_exchange_explicit(&mDemoAudioBuffer, std::shared_ptr<DemoAudioBuffer>{}, std::memory_order_acq_rel);
+
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+        mPresetMixer.SetStereoDemoOverride(false);
+    }
     nlohmann::json msg;
     msg["type"] = "previewStopped";
 
@@ -500,6 +507,11 @@ void DemoPreviewService::OnIdle()
         msg["id"] = demoBuffer->id;
         msg["title"] = demoBuffer->title;
         mSendMessage(msg.dump());
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+        mPresetMixer.SetStereoDemoOverride(false);
     }
 
     std::atomic_store_explicit(&mDemoAudioBuffer, std::shared_ptr<DemoAudioBuffer>{}, std::memory_order_release);

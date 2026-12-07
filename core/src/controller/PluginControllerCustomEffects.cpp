@@ -1199,6 +1199,7 @@ void PluginController::HandleSaveCompositePresetRequest(const nlohmann::json& pa
         slot.pan = cfg.pan;
         slot.mute = cfg.mute;
         slot.solo = cfg.solo;
+        slot.inputSource = PresetInputSourceToString(cfg.inputSource);
         cp.slots.push_back(std::move(slot));
     }
 
@@ -1316,6 +1317,7 @@ void PluginController::HandleLoadCompositePresetRequest(const nlohmann::json& pa
         SetActivePresetPan(slot.presetId, slot.pan);
         SetActivePresetMute(slot.presetId, slot.mute);
         SetActivePresetSolo(slot.presetId, slot.solo);
+        SetActivePresetInputSource(slot.presetId, PresetInputSourceFromString(slot.inputSource));
     }
 
     // The mix's own level. The global output gain is a per-instance setting and is not

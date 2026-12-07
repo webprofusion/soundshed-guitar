@@ -193,6 +193,7 @@ class MultiPresetMixer
     void SetPresetPan(const std::string& presetId, double pan);
     void SetPresetMute(const std::string& presetId, bool mute);
     void SetPresetSolo(const std::string& presetId, bool solo);
+    void SetPresetInputSource(const std::string& presetId, PresetInputSource source);
 
     // The Multi-Rig's own level: applied to the summed preset mix ahead of the global
     // post-chain and the global output stage, and saved with the mix. Independent of the
@@ -413,6 +414,15 @@ class MultiPresetMixer
     [[nodiscard]] bool IsHostControlledInput() const
     {
         return mHostControlledInput;
+    }
+
+    /// Temporarily preserves stereo input while a stereo demo clip is playing or rendering,
+    /// even when the standalone input mode is set to Mono (provided two input channels exist).
+    void SetStereoDemoOverride(bool enabled);
+
+    [[nodiscard]] bool IsStereoDemoOverride() const noexcept
+    {
+        return mStereoDemoOverride;
     }
 
     // Signal chain parameter routing (apply to all presets)
@@ -756,6 +766,7 @@ class MultiPresetMixer
     bool mDualMono = false;
     int mInputChannel = kInputChannelLeft; // which input Mono takes, or both summed
     bool mHostControlledInput = false;     // true when a DAW host owns the input config
+    bool mStereoDemoOverride = false;      // true while a stereo demo clip is active
     int mInputChannelCount = 2;
     int mOutputChannelCount = 2;
     // Resolved from the settings above by ApplyInputLayout(), under the DSP lock.

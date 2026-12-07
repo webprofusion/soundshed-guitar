@@ -3,10 +3,51 @@
 #include "dsp/SignalGraphExecutor.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace guitarfx
 {
+/// Which input channels a mixer slot receives from the stereo bus.
+/// All: both channels as they arrive (stereo when the mixer input is stereo, mono otherwise).
+/// Input1: left channel (Input 1) only, duplicated to both sides (mono layout).
+/// Input2: right channel (Input 2) only, duplicated to both sides (mono layout).
+enum class PresetInputSource
+{
+    All,
+    Input1,
+    Input2,
+};
+
+[[nodiscard]] inline const char* PresetInputSourceToString(PresetInputSource source) noexcept
+{
+    switch (source)
+    {
+        case PresetInputSource::Input1:
+            return "input1";
+        case PresetInputSource::Input2:
+            return "input2";
+        case PresetInputSource::All:
+        default:
+            return "all";
+    }
+}
+
+[[nodiscard]] inline PresetInputSource PresetInputSourceFromString(std::string_view value) noexcept
+{
+    if (value == "input1" || value == "left" || value == "1")
+    {
+        return PresetInputSource::Input1;
+    }
+
+    if (value == "input2" || value == "right" || value == "2")
+    {
+        return PresetInputSource::Input2;
+    }
+
+    return PresetInputSource::All;
+}
+
 /// A mixer slot's settings: which preset it answers to and how it sits in the mix.
 struct PresetInstanceConfig
 {
@@ -16,6 +57,7 @@ struct PresetInstanceConfig
     bool mute = false;
     bool solo = false;
     double pan = 0.0; // [-1.0, 1.0] equal-power pan
+    PresetInputSource inputSource = PresetInputSource::All;
 };
 
 /// Where an instance is in its lifecycle. Retiring instances stay in the voice pool so the

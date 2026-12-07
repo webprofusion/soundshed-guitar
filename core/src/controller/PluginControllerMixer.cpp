@@ -402,6 +402,17 @@ void PluginController::SetActivePresetSolo(const std::string& presetId, bool sol
     mPresetMixer.SetPresetSolo(presetId, solo);
 }
 
+void PluginController::SetActivePresetInputSource(const std::string& presetId, PresetInputSource source)
+{
+    if (source == PresetInputSource::All && mPresetMixer.IsDualMono())
+    {
+        mPresetMixer.StageDualMono();
+    }
+
+    std::lock_guard<std::mutex> lock(mDSPMutex);
+    mPresetMixer.SetPresetInputSource(presetId, source);
+}
+
 void PluginController::SetMasterGain(double value)
 {
     mPresetMixer.SetMasterGain(value);

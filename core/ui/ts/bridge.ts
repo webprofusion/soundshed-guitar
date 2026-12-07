@@ -87,6 +87,11 @@ export function setPresetSolo(presetId: string, solo: boolean): void {
   appendLog(`setPresetSolo(${presetId}) → ${solo}`);
 }
 
+export function setPresetInputSource(presetId: string, inputSource: "all" | "input1" | "input2"): void {
+  postMessage({ type: "setPresetInputSource", presetId, inputSource });
+  appendLog(`setPresetInputSource(${presetId}) → ${inputSource}`);
+}
+
 // ── Edits the engine makes itself ─────────────────────────────────────────────
 // Each names one change and the engine applies it to its own copy, replying with the
 // result (docs/user-interface.md), so the web UI and Soundshed Nano Q cannot make

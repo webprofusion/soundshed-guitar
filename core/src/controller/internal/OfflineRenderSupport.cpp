@@ -100,9 +100,15 @@ class OfflineRenderMixerPrepareScope
 {
   public:
     OfflineRenderMixerPrepareScope(guitarfx::MultiPresetMixer& mixer, double renderSampleRate, int renderBlockSize,
-                                   double restoreSampleRate, int restoreBlockSize)
-        : mMixer(mixer), mRestoreSampleRate(restoreSampleRate), mRestoreBlockSize(restoreBlockSize)
+                                   double restoreSampleRate, int restoreBlockSize, bool stereoSource)
+        : mMixer(mixer), mRestoreSampleRate(restoreSampleRate), mRestoreBlockSize(restoreBlockSize),
+          mRestoreStereoDemoOverride(mixer.IsStereoDemoOverride())
     {
+        if (stereoSource)
+        {
+            mMixer.SetStereoDemoOverride(true);
+        }
+
         mMixer.Prepare(renderSampleRate, renderBlockSize);
         mMixer.Reset();
     }
@@ -111,6 +117,8 @@ class OfflineRenderMixerPrepareScope
     {
         try
         {
+            mMixer.SetStereoDemoOverride(mRestoreStereoDemoOverride);
+
             if (mRestoreSampleRate > 0.0 && mRestoreBlockSize > 0)
             {
                 mMixer.Prepare(mRestoreSampleRate, mRestoreBlockSize);
@@ -129,6 +137,7 @@ class OfflineRenderMixerPrepareScope
     guitarfx::MultiPresetMixer& mMixer;
     double mRestoreSampleRate = 0.0;
     int mRestoreBlockSize = 0;
+    bool mRestoreStereoDemoOverride = false;
 };
 
 std::size_t FindTrailingAudibleFrameCount(const std::vector<float>& left, const std::vector<float>& right,
@@ -292,7 +301,7 @@ bool RenderBufferThroughMixer(guitarfx::MultiPresetMixer& mixer, std::mutex& dsp
 
     std::lock_guard<std::mutex> lock(dspMutex);
     OfflineRenderMixerPrepareScope renderPrepare(mixer, source.sampleRate, safeBlockSize, restoreSampleRate,
-                                                 std::max(1, restoreBlockSize));
+                                                 std::max(1, restoreBlockSize), hasRightChannel);
 
     while (frameOffset < totalFrames || tailBlocks < maxTailBlocks)
     {

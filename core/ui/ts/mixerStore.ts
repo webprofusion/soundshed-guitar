@@ -11,12 +11,17 @@
  */
 
 import { uiState } from "./state.js";
-import type { MixerPresetState, MixerState } from "./types.js";
+import type { MixerPresetState, MixerState, PresetInputSource } from "./types.js";
 
-type SlotMix = Pick<MixerPresetState, "mix" | "pan" | "mute" | "solo">;
+type SlotMix = Pick<MixerPresetState, "mix" | "pan" | "mute" | "solo" | "inputSource">;
+
+export function normalizePresetInputSource(value: unknown): PresetInputSource {
+  if (value === "input1" || value === "input2") return value;
+  return "all";
+}
 
 function defaultSlot(id: string): MixerPresetState {
-  return { id, mix: 1.0, pan: 0.0, mute: false, solo: false };
+  return { id, mix: 1.0, pan: 0.0, mute: false, solo: false, inputSource: "all" };
 }
 
 function ensureMixer(): MixerState {
@@ -51,6 +56,9 @@ export function mergeMixerState(update: {
       pan: typeof slot.pan === "number" ? slot.pan : current.pan,
       mute: typeof slot.mute === "boolean" ? slot.mute : current.mute,
       solo: typeof slot.solo === "boolean" ? slot.solo : current.solo,
+      inputSource: typeof slot.inputSource === "string"
+        ? normalizePresetInputSource(slot.inputSource)
+        : normalizePresetInputSource(current.inputSource),
     };
   }
 }

@@ -190,8 +190,12 @@ void PluginController::BroadcastState(StateScope scope)
 
     for (const auto& cfg : slotConfigs)
     {
-        presetConfigs[cfg.id] = {
-            {"name", cfg.name}, {"mix", cfg.mix}, {"pan", cfg.pan}, {"mute", cfg.mute}, {"solo", cfg.solo}};
+        presetConfigs[cfg.id] = {{"name", cfg.name},
+                                 {"mix", cfg.mix},
+                                 {"pan", cfg.pan},
+                                 {"mute", cfg.mute},
+                                 {"solo", cfg.solo},
+                                 {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
     }
 
     mixer["presets"] = std::move(presetConfigs);

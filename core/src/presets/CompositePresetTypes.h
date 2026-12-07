@@ -18,8 +18,10 @@ struct CompositePresetSlot
     double pan = 0.0;     // Stereo pan [-1.0, 1.0]
     bool mute = false;
     bool solo = false;
+    std::string inputSource = "all"; // "all", "input1", "input2"
 
-    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(CompositePresetSlot, slotId, presetId, mix, pan, mute, solo)
+    NLOHMANN_DEFINE_TYPE_INTRUSIVE_WITH_DEFAULT(CompositePresetSlot, slotId, presetId, mix, pan, mute, solo,
+                                                inputSource)
 };
 
 /**

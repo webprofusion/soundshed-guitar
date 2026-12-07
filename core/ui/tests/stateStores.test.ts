@@ -107,14 +107,14 @@ describe("mixer store", () => {
   it("creates the mixer on a slot update and gives new slots default settings", () => {
     mixer.setMixerSlots(["a", "b"]);
     expect(uiState.mixer?.activePresetIds).toEqual(["a", "b"]);
-    expect(uiState.mixer?.presets.b).toEqual({ id: "b", mix: 1, pan: 0, mute: false, solo: false });
+    expect(uiState.mixer?.presets.b).toEqual({ id: "b", mix: 1, pan: 0, mute: false, solo: false, inputSource: "all" });
   });
 
   it("merges an engine update over what each slot already has", () => {
     mixer.setMixerSlots(["a"]);
-    mixer.updateMixerSlot("a", { pan: -0.5 });
+    mixer.updateMixerSlot("a", { pan: -0.5, inputSource: "input2" });
     mixer.mergeMixerState({ mixGainDb: -6, presets: { a: { mute: true } } });
-    expect(uiState.mixer?.presets.a).toEqual({ id: "a", mix: 1, pan: -0.5, mute: true, solo: false });
+    expect(uiState.mixer?.presets.a).toEqual({ id: "a", mix: 1, pan: -0.5, mute: true, solo: false, inputSource: "input2" });
     expect(uiState.mixer?.mixGainDb).toBe(-6);
     expect(uiState.mixer?.activePresetIds).toEqual(["a"]);
   });

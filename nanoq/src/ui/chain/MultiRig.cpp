@@ -230,6 +230,21 @@ std::string GainDb(double db)
     std::snprintf(text, sizeof(text), "%+.1f dB", db);
     return text;
 }
+
+std::string InputSourceLabel(const std::string& source)
+{
+    if (source == "input1")
+    {
+        return "Input 1";
+    }
+
+    if (source == "input2")
+    {
+        return "Input 2";
+    }
+
+    return "All Inputs";
+}
 } // namespace
 
 bool Shell::MultiRigShown() const
@@ -251,7 +266,8 @@ std::string Shell::MixerSignature() const
         const auto it = mState.mixer.slots.find(id);
         s += "|" + id + ":" +
              (it != mState.mixer.slots.end()
-                  ? it->second.name + (it->second.mute ? "M" : "") + (it->second.solo ? "S" : "")
+                  ? it->second.name + (it->second.mute ? "M" : "") + (it->second.solo ? "S" : "") + "@" +
+                        it->second.inputSource
                   : "");
     }
 
@@ -281,6 +297,15 @@ Ptr Shell::BuildMixerTabs()
 
         if (it != mState.mixer.slots.end())
         {
+            if (it->second.inputSource == "input1")
+            {
+                label += "  In 1";
+            }
+            else if (it->second.inputSource == "input2")
+            {
+                label += "  In 2";
+            }
+
             if (it->second.mute)
             {
                 label += "  M";
@@ -398,9 +423,44 @@ Ptr Shell::BuildInlineMixer()
                 return s != nullptr && s->solo;
             },
             &ParamToggle::Set);
+        const std::string currentInput = slot != nullptr && !slot->inputSource.empty() ? slot->inputSource : "all";
+        auto inputField = std::make_shared<SelectField>(mTheme, mIcons, InputSourceLabel(currentInput),
+                                                        currentInput != "all", false);
+        inputField->AccessName("Input");
+        inputField->Tooltip("Input channel sent to this rig");
+        inputField->onClick = [this, id, currentInput, weak = std::weak_ptr<SelectField>(inputField)] {
+            const auto self = weak.lock();
+
+            if (!self)
+            {
+                return;
+            }
+
+            static const std::pair<const char*, const char*> kOptions[] = {
+                {"all", "All Inputs"},
+                {"input1", "Input 1"},
+                {"input2", "Input 2"},
+            };
+
+            std::vector<MenuItem> items;
+
+            for (const auto& [value, label] : kOptions)
+            {
+                MenuItem item;
+                item.label = label;
+                item.selected = currentInput == value;
+                item.onChoose = [this, id, chosen = std::string(value)] {
+                    mSession.Commands().SetPresetInputSource(id, chosen);
+                };
+                items.push_back(std::move(item));
+            }
+
+            OpenDropdown(self->Bounds(), std::move(items), std::max(132.0f, self->Bounds().width()));
+        };
         auto body = Col({FixedHeight(20, name), VGap(4), FixedHeight(92, Row({Stretch(), mixKnob, panKnob, Stretch()})),
-                         VGap(6), FixedHeight(63, Row({Stretch(), mute, solo, Stretch()}))});
-        strips.push_back(FixedWidth(140, Over(PadXY(4, 8, body), std::make_shared<InsetBox>(mTheme))));
+                         VGap(6), FixedHeight(63, Row({Stretch(), mute, solo, Stretch()})), VGap(6),
+                         FixedHeight(26, inputField)});
+        strips.push_back(FixedWidth(148, Over(PadXY(8, 8, body), std::make_shared<InsetBox>(mTheme))));
         strips.push_back(HGap(10));
     }
 
@@ -442,7 +502,7 @@ Ptr Shell::BuildInlineMixer()
         row->push_back(s);
     }
 
-    return Col({VGap(16), FixedHeight(210, Row({HGap(24), HScroll(row), Stretch()})), std::make_shared<el::element>()});
+    return Col({VGap(16), FixedHeight(244, Row({HGap(24), HScroll(row), Stretch()})), std::make_shared<el::element>()});
 }
 
 void Shell::SaveMultiRig()

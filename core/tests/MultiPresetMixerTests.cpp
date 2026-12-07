@@ -839,5 +839,112 @@ int main()
         }
     }
 
+    // Per-slot stereo input routing (All Inputs / Input 1 / Input 2), stereo demo override,
+    // and preservation of inputSource across an in-place slot replacement.
+    {
+        bool routingOk = true;
+        const auto expect = [&](bool condition, const std::string& what) {
+            if (!condition)
+            {
+                std::cerr << "Per-slot input routing: " << what << std::endl;
+                routingOk = false;
+            }
+        };
+        const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+
+        MultiPresetMixer mixer;
+        ResourceLibrary lib;
+        mixer.SetResourceLibrary(&lib);
+        mixer.SetSleepOnSilenceEnabled(false);
+        mixer.Prepare(kTestSampleRate, kTestBlockSize);
+
+        mixer.AddActivePreset(MakePassthroughPreset("rigA"), "rigA", "Rig A");
+        mixer.AddActivePreset(MakePassthroughPreset("rigB"), "rigB", "Rig B");
+        mixer.SetPresetPan("rigA", -1.0); // hard left
+        mixer.SetPresetPan("rigB", 1.0);  // hard right
+
+        const auto run = [&](float left, float right) {
+            std::vector<float> inL(static_cast<size_t>(kTestBlockSize), left);
+            std::vector<float> inR(static_cast<size_t>(kTestBlockSize), right);
+            std::vector<float> outL(static_cast<size_t>(kTestBlockSize), 0.0f);
+            std::vector<float> outR(static_cast<size_t>(kTestBlockSize), 0.0f);
+            float* inputs[2] = {inL.data(), inR.data()};
+            float* outputs[2] = {outL.data(), outR.data()};
+            mixer.Process(inputs, outputs, kTestBlockSize);
+            return std::pair{outL.back(), outR.back()};
+        };
+
+        // Route Input 1 -> rigA (L), Input 2 -> rigB (R)
+        mixer.SetPresetInputSource("rigA", PresetInputSource::Input1);
+        mixer.SetPresetInputSource("rigB", PresetInputSource::Input2);
+        auto [l, r] = run(0.2f, 0.7f);
+        expect(near(l, 0.2f) && near(r, 0.7f), "Input 1 -> L rig and Input 2 -> R rig");
+
+        // Swap: Input 2 -> rigA (L), Input 1 -> rigB (R)
+        mixer.SetPresetInputSource("rigA", PresetInputSource::Input2);
+        mixer.SetPresetInputSource("rigB", PresetInputSource::Input1);
+        std::tie(l, r) = run(0.2f, 0.7f);
+        expect(near(l, 0.7f) && near(r, 0.2f), "swapped Input 2 -> L rig and Input 1 -> R rig");
+
+        // In-place replacement preserves inputSource
+        expect(mixer.ReplaceActivePresetInPlace(MakePassthroughPreset("rigA"), "rigA", "Rig A"),
+               "in-place replacement succeeded");
+        const auto replacedCfg = mixer.GetPresetConfig("rigA");
+        expect(replacedCfg.has_value() && replacedCfg->inputSource == PresetInputSource::Input2,
+               "in-place replacement preserved inputSource");
+
+        // Advance past crossfade
+        for (int i = 0; i < 8; ++i)
+        {
+            run(0.2f, 0.7f);
+        }
+
+        // Stereo demo override preserves both channels even when standalone Mono mode is active
+        mixer.SetPresetInputSource("rigA", PresetInputSource::Input1);
+        mixer.SetPresetInputSource("rigB", PresetInputSource::Input2);
+        mixer.SetMonoMode(true);
+        mixer.SetInputChannel(MultiPresetMixer::kInputChannelLeft);
+        std::tie(l, r) = run(0.2f, 0.7f);
+        expect(near(l, 0.2f) && near(r, 0.2f), "mono mode folds Input 1 onto both sides without stereo demo override");
+
+        mixer.SetStereoDemoOverride(true);
+        // Switching the pre-chain from Mono to Stereo fades the right side in over ~200 ms
+        // (StereoFadeIn) to avoid a click; advance past that ramp before checking steady state.
+        const int fadeBlocks = static_cast<int>(kTestSampleRate * 0.25) / kTestBlockSize + 2;
+
+        for (int i = 0; i < fadeBlocks; ++i)
+        {
+            std::tie(l, r) = run(0.2f, 0.7f);
+        }
+
+        expect(mixer.GetEffectiveInputMode() == MultiPresetMixer::InputMode::Stereo && near(l, 0.2f) && near(r, 0.7f),
+               "stereo demo override keeps L and R separate for Input 1 / Input 2 rigs");
+
+        mixer.SetStereoDemoOverride(false);
+        expect(mixer.GetEffectiveInputMode() == MultiPresetMixer::InputMode::Mono,
+               "clearing stereo demo override restores Mono mode");
+
+        // Back to stereo with All Inputs on a single centre-panned rig
+        mixer.SetMonoMode(false);
+        mixer.RemoveActivePreset("rigB");
+        mixer.SetPresetPan("rigA", 0.0);
+        mixer.SetPresetInputSource("rigA", PresetInputSource::All);
+        const float centre = static_cast<float>(std::sqrt(0.5));
+
+        for (int i = 0; i < fadeBlocks; ++i)
+        {
+            std::tie(l, r) = run(0.2f, 0.7f);
+        }
+
+        expect(near(l, 0.2f * centre) && near(r, 0.7f * centre), "All Inputs passes stereo through unchanged");
+
+        if (routingOk)
+        {
+            std::cout << "MultiPresetMixer per-slot input routing test passed" << std::endl;
+        }
+
+        allPassed = allPassed && routingOk;
+    }
+
     return allPassed ? 0 : 1;
 }

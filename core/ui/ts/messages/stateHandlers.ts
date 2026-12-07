@@ -34,7 +34,7 @@ import { refreshSettingsView } from "../settings.js";
 import { refreshLibraryView } from "../settings/libraryView.js";
 import { applyMonoOutputUnityInstance } from "../settings/monoOutputUnity.js";
 import { applyEnginePresetDirty, clonePreset, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, uiState } from "../state.js";
-import { replaceMixerState } from "../mixerStore.js";
+import { normalizePresetInputSource, replaceMixerState } from "../mixerStore.js";
 import { cachePreset, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setPresetLoadingId, showAllLibraryPresets } from "../presetLibraryStore.js";
 import { normalizeThemeName, themeSwitcher } from "../theme-switcher.js";
 import { applyToneSharingAppSettings } from "../toneSharingPanel.js";
@@ -167,6 +167,7 @@ export function onState(payload: IncomingPayload): void {
         pan: typeof entry?.pan === "number" ? entry.pan : 0.0,
         mute: Boolean(entry?.mute),
         solo: Boolean(entry?.solo),
+        inputSource: normalizePresetInputSource(entry?.inputSource),
       };
     };
 

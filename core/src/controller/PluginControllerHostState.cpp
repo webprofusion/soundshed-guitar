@@ -313,8 +313,12 @@ std::string PluginController::BuildHostState(HostedPluginStateSource source) con
     {
         const auto& id = cfg.id;
         activePresetIds.push_back(id);
-        presetConfigs[id] = {
-            {"name", cfg.name}, {"mix", cfg.mix}, {"pan", cfg.pan}, {"mute", cfg.mute}, {"solo", cfg.solo}};
+        presetConfigs[id] = {{"name", cfg.name},
+                             {"mix", cfg.mix},
+                             {"pan", cfg.pan},
+                             {"mute", cfg.mute},
+                             {"solo", cfg.solo},
+                             {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
 
         // The focused slot already rides in state["preset"] with its runtime state folded in.
         if (mActivePreset && id == mActivePresetId)
@@ -716,6 +720,7 @@ void PluginController::RestoreHostState(const std::string& json)
                     SetActivePresetPan(id, defaults.pan);
                     SetActivePresetMute(id, defaults.mute);
                     SetActivePresetSolo(id, defaults.solo);
+                    SetActivePresetInputSource(id, defaults.inputSource);
                     UpdateHostLatency();
                     added = true;
                     keptSlot.clear(); // a repeat of the id in the list is refused, as before
@@ -775,6 +780,12 @@ void PluginController::RestoreHostState(const std::string& json)
                     if (presetEntry.contains("solo") && presetEntry["solo"].is_boolean())
                     {
                         SetActivePresetSolo(id, presetEntry["solo"].get<bool>());
+                    }
+
+                    if (presetEntry.contains("inputSource") && presetEntry["inputSource"].is_string())
+                    {
+                        SetActivePresetInputSource(
+                            id, PresetInputSourceFromString(presetEntry["inputSource"].get<std::string>()));
                     }
                 }
             }

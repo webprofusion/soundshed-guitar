@@ -122,6 +122,7 @@ class UiCommands
     void SetPresetPan(const std::string& presetId, double pan);
     void SetPresetMute(const std::string& presetId, bool mute);
     void SetPresetSolo(const std::string& presetId, bool solo);
+    void SetPresetInputSource(const std::string& presetId, const std::string& inputSource);
     void SetMixGain(double gainDb);
     /// Saves the mix as a Multi-Rig; with `id`, updates that one in place.
     void SaveCompositePreset(const std::string& name, const std::string& description,

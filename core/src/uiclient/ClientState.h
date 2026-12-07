@@ -494,6 +494,7 @@ struct MixerSlot
     double pan = 0.0; // -1..1
     bool mute = false;
     bool solo = false;
+    std::string inputSource = "all"; // "all", "input1", "input2"
 };
 
 /// A saved Multi-Rig (compositePresetList).

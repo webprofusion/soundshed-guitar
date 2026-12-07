@@ -23,7 +23,7 @@ export function handleMixerStateMessage(message: Record<string, unknown>): void 
     mixGainDb: mixer.mixGainDb,
     // Per-preset states, merged over what each slot already has.
     presets: mixer.presets && typeof mixer.presets === "object"
-      ? (mixer.presets as Record<string, { mix?: number; pan?: number; mute?: boolean; solo?: boolean }>)
+      ? (mixer.presets as Record<string, { mix?: number; pan?: number; mute?: boolean; solo?: boolean; inputSource?: "all" | "input1" | "input2" }>)
       : undefined,
   });
 }

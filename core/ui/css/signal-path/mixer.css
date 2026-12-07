@@ -60,6 +60,10 @@
 }
 .tab-indicator.muted  { background: #c44; color: #fff; }
 .tab-indicator.soloed { background: #c94; color: #fff; }
+.tab-indicator.input-route {
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+  color: var(--color-primary);
+}
 
 .mixer-tab-close {
   display: inline-flex;
@@ -295,7 +299,7 @@ body.scene-badge-dragging {
 
 .iml-strip {
   flex: 0 0 auto;
-  width: 172px;
+  width: 244px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -345,6 +349,39 @@ body.scene-badge-dragging {
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.iml-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.iml-input-label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.iml-input-select {
+  height: 24px;
+  min-width: 78px;
+  padding: 0 6px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.iml-input-select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 /* Save/Update and Delete for the Multi-Rig, stacked beside the master knob. */

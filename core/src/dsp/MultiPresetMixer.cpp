@@ -133,6 +133,17 @@ void MultiPresetMixer::SetHostControlledInput(bool hostControlled)
     ApplyInputLayout();
 }
 
+void MultiPresetMixer::SetStereoDemoOverride(bool enabled)
+{
+    if (mStereoDemoOverride == enabled)
+    {
+        return;
+    }
+
+    mStereoDemoOverride = enabled;
+    ApplyInputLayout();
+}
+
 void MultiPresetMixer::ApplyInputLayout()
 {
     const bool twoInputs = mInputChannelCount >= 2;
@@ -140,13 +151,14 @@ void MultiPresetMixer::ApplyInputLayout()
 
     // A DAW's bus decides between mono and stereo; the standalone app's input mode does. One
     // input is mono whatever was asked for. Dual mono needs two outputs to be heard at all, so
-    // without them it is the two inputs summed.
+    // without them it is the two inputs summed. A stereo demo clip temporarily bypasses the
+    // standalone Mono fold so both channels reach the rigs.
     if (!twoInputs)
     {
         mEffectiveInputMode = InputMode::Mono;
         mFoldChannel = kInputChannelLeft;
     }
-    else if (!mHostControlledInput && mMonoMode)
+    else if (!mHostControlledInput && mMonoMode && !mStereoDemoOverride)
     {
         mEffectiveInputMode = InputMode::Mono;
         mFoldChannel = mInputChannel;
@@ -185,8 +197,9 @@ void MultiPresetMixer::ApplyInputLayout()
     // Retiring instances included: a tail still ringing hears the same input as the rest.
     for (auto& inst : mVoices.Instances())
     {
-        inst->executor.SetInputLayout(rigLayout);
-        inst->executor.SetDualMono(dualMono);
+        const bool monoSlot = inst->cfg.inputSource != PresetInputSource::All;
+        inst->executor.SetInputLayout(monoSlot ? ChannelLayout::Mono : rigLayout);
+        inst->executor.SetDualMono(monoSlot ? false : dualMono);
     }
 }
 
@@ -223,7 +236,8 @@ void MultiPresetMixer::UpdateIdenticalInputFold(const float* left, const float* 
 
     for (auto& inst : mVoices.Instances())
     {
-        inst->executor.SetInputLayout(rigLayout);
+        const bool monoSlot = inst->cfg.inputSource != PresetInputSource::All;
+        inst->executor.SetInputLayout(monoSlot ? ChannelLayout::Mono : rigLayout);
     }
 }
 
@@ -359,7 +373,18 @@ bool MultiPresetMixer::ReplaceActivePresetInPlace(const Preset& preset, const st
 
 bool MultiPresetMixer::CommitPresetReplacement(const std::string& presetId)
 {
-    return mVoices.CommitReplacement(presetId);
+    if (!mVoices.CommitReplacement(presetId))
+    {
+        return false;
+    }
+
+    if (auto* inst = mVoices.Find(presetId); inst != nullptr && inst->cfg.inputSource != PresetInputSource::All)
+    {
+        inst->executor.SetInputLayout(ChannelLayout::Mono);
+        inst->executor.SetDualMono(false);
+    }
+
+    return true;
 }
 
 bool MultiPresetMixer::CommitPresetAddition(const std::string& presetId)
@@ -411,6 +436,19 @@ void MultiPresetMixer::SetPresetSolo(const std::string& presetId, bool solo)
     if (auto* inst = mVoices.Find(presetId))
     {
         inst->cfg.solo = solo;
+    }
+}
+
+void MultiPresetMixer::SetPresetInputSource(const std::string& presetId, PresetInputSource source)
+{
+    if (auto* inst = mVoices.Find(presetId))
+    {
+        inst->cfg.inputSource = source;
+        const bool monoSlot = source != PresetInputSource::All;
+        const ChannelLayout rigLayout = mRigInputLayout.load(std::memory_order_acquire);
+        const bool dualMono = mGraphsDualMono.load(std::memory_order_acquire);
+        inst->executor.SetInputLayout(monoSlot ? ChannelLayout::Mono : rigLayout);
+        inst->executor.SetDualMono(monoSlot ? false : dualMono);
     }
 }
 
@@ -1433,16 +1471,29 @@ void MultiPresetMixer::ProcessStereoBlock(float** inputs, float** outputs, int n
         return true;
     };
 
-    // What an instance reads this block. Everything live shares the pre-chain output; a
-    // tailing instance gets its own copy, ramped to zero, so no new playing enters a chain
-    // the player has already switched away from — only what is still circulating in it.
+    // What an instance reads this block. Everything live shares the pre-chain output (or one
+    // channel of it when the slot selects Input 1 or Input 2); a tailing instance gets its own
+    // copy, ramped to zero, so no new playing enters a chain the player has already switched
+    // away from — only what is still circulating in it.
     const auto instanceInputs = [&](PresetInstance& inst) -> std::array<float*, 2> {
-        if (!inst.tailInput)
+        float* srcL = mPreChainOutL.data();
+        float* srcR = mPreChainOutR.data();
+
+        if (inst.cfg.inputSource == PresetInputSource::Input1)
         {
-            return {mPreChainOutL.data(), mPreChainOutR.data()};
+            srcR = srcL;
+        }
+        else if (inst.cfg.inputSource == PresetInputSource::Input2)
+        {
+            srcL = srcR;
         }
 
-        inst.FillTailInput(mPreChainOutL.data(), mPreChainOutR.data(), numSamples);
+        if (!inst.tailInput)
+        {
+            return {srcL, srcR};
+        }
+
+        inst.FillTailInput(srcL, srcR, numSamples);
         return {inst.tailInL.data(), inst.tailInR.data()};
     };
 

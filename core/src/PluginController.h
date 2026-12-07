@@ -373,6 +373,7 @@ class PluginController
     void SetActivePresetPan(const std::string& presetId, double pan);
     void SetActivePresetMute(const std::string& presetId, bool mute);
     void SetActivePresetSolo(const std::string& presetId, bool solo);
+    void SetActivePresetInputSource(const std::string& presetId, PresetInputSource source);
     void SetMasterGain(double value);
     void SetMixGainDb(double dB);
     void SetLimiterEnabled(bool enabled);

@@ -360,6 +360,13 @@ void UiCommands::SetPresetSolo(const std::string& presetId, bool solo)
     mClient.Notify(Topic::Mixer);
 }
 
+void UiCommands::SetPresetInputSource(const std::string& presetId, const std::string& inputSource)
+{
+    mClient.MutableState().mixer.slots[presetId].inputSource = inputSource;
+    mClient.Send("setPresetInputSource", {{"presetId", presetId}, {"inputSource", inputSource}});
+    mClient.Notify(Topic::Mixer);
+}
+
 void UiCommands::SetMixGain(double gainDb)
 {
     mClient.MutableState().mixer.mixGainDb = gainDb;

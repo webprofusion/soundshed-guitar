@@ -350,6 +350,8 @@ export interface CustomEffectLibraryEntry {
 
 export type CustomEffectLibrary = CustomEffectLibraryEntry[];
 
+export type PresetInputSource = "all" | "input1" | "input2";
+
 export interface MixerPresetState {
   id: string;
   name?: string;  // display name from mixer slot config
@@ -357,6 +359,7 @@ export interface MixerPresetState {
   pan: number; // -1..1 (L..R)
   mute: boolean;
   solo: boolean;
+  inputSource?: PresetInputSource;
 }
 
 export interface CompositePresetSlot {
@@ -366,6 +369,7 @@ export interface CompositePresetSlot {
   pan: number;       // -1..1 (L..R)
   mute: boolean;
   solo: boolean;
+  inputSource?: PresetInputSource;
 }
 
 export interface CompositePreset {

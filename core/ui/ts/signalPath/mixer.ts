@@ -1,10 +1,11 @@
 import { uiState, clonePreset, setActivePresetDraft, setFocusedMixerPresetId, isActivePresetComposite } from "../state.js";
-import { removeMixerSlot, setMixerMixGainDb, updateMixerSlot } from "../mixerStore.js";
+import { normalizePresetInputSource, removeMixerSlot, setMixerMixGainDb, updateMixerSlot } from "../mixerStore.js";
 import { setActivePresetId, setActivePresetSceneId } from "../presetLibraryStore.js";
 import type {
   Preset,
+  PresetInputSource,
 } from "../types.js";
-import { postMessage, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setMixGainDb, removeActivePreset, focusMixerPreset } from "../bridge.js";
+import { postMessage, setPresetMix, setPresetPan, setPresetMute, setPresetSolo, setPresetInputSource, setMixGainDb, removeActivePreset, focusMixerPreset } from "../bridge.js";
 import { escapeHtml, idAccentColor } from "../utils.js";
 import { GenericKnob, formatGainDb } from "../controls.js";
 import { renderIcon } from "../iconAssets.js";
@@ -67,8 +68,15 @@ export function renderMixerPresetTabs(): void {
     const ps = mixer?.presets[id];
     const muted = ps?.mute ?? false;
     const soloed = ps?.solo ?? false;
+    const inputSource = normalizePresetInputSource(ps?.inputSource);
     const active = !isMixTabActive() && id === focusedId;
+    const inputBadge = inputSource === "input1"
+      ? `<span class="tab-indicator input-route" title="Input 1 (Left)">In 1</span>`
+      : inputSource === "input2"
+        ? `<span class="tab-indicator input-route" title="Input 2 (Right)">In 2</span>`
+        : "";
     const indicators = [
+      inputBadge,
       muted ? `<span class="tab-indicator muted" title="Muted">M</span>` : "",
       soloed ? `<span class="tab-indicator soloed" title="Solo">S</span>` : "",
     ].join("");
@@ -188,7 +196,8 @@ export function buildInlineMixerHtml(): string {
 
   const strips = presetIds.map((id) => {
     const name = uiState.presetCache.get(id)?.name ?? mixer.presets[id]?.name ?? id;
-    const ps = mixer.presets[id] ?? { id, mix: 1.0, pan: 0.0, mute: false, solo: false };
+    const ps = mixer.presets[id] ?? { id, mix: 1.0, pan: 0.0, mute: false, solo: false, inputSource: "all" as PresetInputSource };
+    const inputSource = normalizePresetInputSource(ps.inputSource);
     return `
       <div class="iml-strip" data-preset-id="${escapeHtml(id)}" style="--accent:${idAccentColor(id)}">
         <div class="iml-strip-name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
@@ -214,6 +223,14 @@ export function buildInlineMixerHtml(): string {
               <span class="toggle-label">Solo</span>
               <label class="toggle-switch"><input type="checkbox" class="iml-solo"${ps.solo ? " checked" : ""}/><span class="toggle-slider"></span></label>
             </div>
+          </div>
+          <div class="iml-input">
+            <span class="iml-input-label">Input</span>
+            <select class="iml-input-select" aria-label="Input routing for ${escapeHtml(name)}" title="Input channel sent to this rig">
+              <option value="all"${inputSource === "all" ? " selected" : ""}>All Inputs</option>
+              <option value="input1"${inputSource === "input1" ? " selected" : ""}>Input 1</option>
+              <option value="input2"${inputSource === "input2" ? " selected" : ""}>Input 2</option>
+            </select>
           </div>
         </div>
       </div>`;
@@ -339,6 +356,14 @@ export function bindInlineMixerControls(panel: HTMLElement): void {
       const nowSolo = soloToggle.checked;
       setPresetSolo(pid, nowSolo);
       updateMixerSlot(pid, { solo: nowSolo });
+      renderMixerPresetTabs();
+    });
+
+    const inputSelect = strip.querySelector<HTMLSelectElement>(".iml-input-select");
+    inputSelect?.addEventListener("change", () => {
+      const source = normalizePresetInputSource(inputSelect.value);
+      setPresetInputSource(pid, source);
+      updateMixerSlot(pid, { inputSource: source });
       renderMixerPresetTabs();
     });
   });

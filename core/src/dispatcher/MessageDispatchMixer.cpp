@@ -101,6 +101,14 @@ bool MessageDispatcher::DispatchMixerAndMonitoring(PluginController& c, const nl
         return true;
     }
 
+    if (type == "setPresetInputSource")
+    {
+        std::string presetId = msg.value("presetId", "p1");
+        std::string raw = msg.contains("value") ? msg["value"].get<std::string>() : msg.value("inputSource", "all");
+        c.SetActivePresetInputSource(presetId, PresetInputSourceFromString(raw));
+        return true;
+    }
+
     if (type == "setMasterGain")
     {
         double gain = msg.contains("gain") ? msg["gain"].get<double>() : msg.value("value", 1.0);
