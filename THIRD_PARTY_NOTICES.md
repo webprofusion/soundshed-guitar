@@ -176,3 +176,9 @@ as a Latin-subset variable woff2 file.
 
 Copyright 2018 The Fraunces Project Authors. Licensed under the SIL Open Font
 License, Version 1.1; the full text ships beside the font as `Fraunces-OFL.txt`.
+
+
+## Lasso & Mago DI Demo Audio
+- Marco Cudan
+- Lasse Lammert
+- https://ultimatemetal.com/threads/lasse-mago-di-pack-real-drums-on-the-backingtrack.711085/
