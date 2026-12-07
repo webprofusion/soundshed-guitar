@@ -292,6 +292,7 @@ export function renderPresetList(
     onSelectFavorites: () => void;
     hasAnyPresets?: boolean;
     onOpenToneSharing?: () => void;
+    onOpenDetails?: (presetId: string) => void;
   },
 ): void {
   if (!presetListElement) {
@@ -408,6 +409,9 @@ export function renderPresetList(
         const addToMixerBtn = showMixerControls
           ? `<button class="preset-add-to-mixer-btn${inMixer ? " in-mixer" : ""}" data-preset-id="${escapeHtml(preset.id)}" title="${inMixer ? "Already in mixer" : "Add to mixer"}" type="button">${inMixer ? `${getCheckmarkSvg()} In Mixer` : "+ Mixer"}</button>`
           : "";
+        const detailsBtn = options?.onOpenDetails
+          ? `<button class="preset-item-details-btn" data-preset-id="${escapeHtml(preset.id)}" title="View preset details" aria-label="View preset details" type="button">Details</button>`
+          : "";
 
         const isLoadingPreset = preset.id === uiState.presetLoadingId;
 
@@ -415,7 +419,7 @@ export function renderPresetList(
         <article class="preset-item ${preset.id === activePresetId ? "active" : ""}${isLoadingPreset ? " loading" : ""}" data-id="${escapeHtml(preset.id)}">
           <header>
             <h3>${escapeHtml(preset.name)}</h3>
-            ${addToMixerBtn}
+            <div class="preset-item-header-actions">${detailsBtn}${addToMixerBtn}</div>
           </header>
           ${metaParts ? `<div class="preset-item-meta">${metaParts}</div>` : ""}
           ${tagChips}
@@ -439,6 +443,17 @@ export function renderPresetList(
         await onSelect(presetId);
       }
     });
+
+    const detailsBtn = element.querySelector<HTMLButtonElement>(".preset-item-details-btn");
+    if (detailsBtn && options?.onOpenDetails) {
+      detailsBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const pid = detailsBtn.dataset.presetId ?? "";
+        if (pid) {
+          options.onOpenDetails?.(pid);
+        }
+      });
+    }
 
     // Add-to-mixer button — toggles inclusion in mixer
     const addBtn = element.querySelector<HTMLButtonElement>(".preset-add-to-mixer-btn");

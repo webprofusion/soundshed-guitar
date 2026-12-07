@@ -14,10 +14,8 @@ import type {
 } from "./types.js";
 import { postMessage } from "./bridge.js";
 import { revealCompactNodeDetail } from "./compactStage.js";
-import { escapeHtml, safeImageDataUrl } from "./utils.js";
-import { EffectTypeRegistry, getNodeEffectInfo } from "./presetV2.js";
+import { EffectTypeRegistry } from "./presetV2.js";
 import { EffectGuids } from "./effectGuids.js";
-import { renderIcon } from "./iconAssets.js";
 import {
   sendAddSignalPathNode,
   sendAddSignalPathNodeOnEdge,
@@ -29,7 +27,6 @@ import { fxPayloadIdentity } from "./fxLibrary/catalog.js";
 import { recordFxRecent } from "./fxLibrary/favorites.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragGesture } from "./pointerDrag.js";
 import { resolveNodeDropAction, type NodeDropTarget } from "./signalPathDropTargets.js";
-import { resolveLayoutForNode } from "./layoutPreferences.js";
 import { layoutDesigner } from "./layoutDesigner.js";
 import { closeLayoutPicker } from "./layoutPicker.js";
 import { normalizePresetScenes } from "./presetScenes.js";
@@ -45,18 +42,17 @@ import {
 } from "./signalPath/state.js";
 import { sendCollapseParallelSplit, sendMoveSignalPathNodeToEdge, sendReplaceSignalPathNode, sendSignalPathNodeDelete, sendSignalPathNodeReorder } from "./signalPath/commands.js";
 import { getSelectedSignalPathNode } from "./signalPath/nodeResources.js";
-import { getEffectVisualizationEquipmentImage, showVisualizerPanel, updateEffectVisualization } from "./signalPath/visualization.js";
+import { showVisualizerPanel, updateEffectVisualization } from "./signalPath/visualization.js";
 import { expectAddedNode, forgetExpectedAddedNode, takeAddedNode } from "./signalPath/addedNode.js";
-import { getCategoryClass, getNodeCategory, getNodeIcon, handleNamIrFileDrop, inferResourceTypeFromFile, isNamOrCabIrNode, nodeAcceptsResourceType } from "./signalPath/nodeTypes.js";
+import { getNodeCategory, handleNamIrFileDrop, inferResourceTypeFromFile, isNamOrCabIrNode, nodeAcceptsResourceType } from "./signalPath/nodeTypes.js";
 import { getEditableSignalPathPreset, removeInlineMixer, renderInlineMixer, renderMixerPresetTabs } from "./signalPath/mixer.js";
 import { isMixTabActive } from "./signalPath/state.js";
 import { setNodeParamsRefresher, setSignalPathRenderer } from "./signalPath/render.js";
 import { SIGNAL_PATH_FULL_HEIGHT, scheduleSignalPathLayoutAdapt } from "./signalPath/layout.js";
-import { renderBoundaryNode, renderConnectorWrapper, renderSignalChainRow, signalChainLineAt } from "./signalPath/chainRow.js";
-import { nodeThumbnailImage } from "./signalPath/nodeThumbnails.js";
-import { type EdgeRef, buildGraphMaps, normalizeEdge, parseEdgeFromDataset, pickPrimaryOutgoingEdge, sortEdgesByPort } from "./signalPath/graph.js";
-import { collapseSplitTitle, redrawNodeParamsPanelIfOutOfDate, showNodeParamsPanel } from "./signalPath/paramsPanel.js";
-import { buildMissingResourceTooltip, buildNodeLayoutMatchText, getMissingResourceEntries, getNodeArchitectureBadge, getNodeDisplayName, getNodeResourceDisplayName, getNodeUserTitle } from "./signalPath/nodeLabels.js";
+import { signalChainLineAt } from "./signalPath/chainRow.js";
+import { renderEmptySignalChainHtml, renderSignalGraphHtml } from "./signalPath/graphRender.js";
+import { type EdgeRef, normalizeEdge, parseEdgeFromDataset } from "./signalPath/graph.js";
+import { redrawNodeParamsPanelIfOutOfDate, showNodeParamsPanel } from "./signalPath/paramsPanel.js";
 import { isProtectedSignalPathNode, isToggleableSignalPathNode, toggleSignalPathNodeBypass } from "./signalPath/bypass.js";
 import { updateSignalPathClipIndicators } from "./signalPath/telemetry.js";
 import { reanchorAddEffectDropdown, showAddEffectDropdown } from "./signalPath/addEffectDropdown.js";
@@ -630,13 +626,7 @@ function renderSignalPathBarContent(): void {
     renderGraphSignalPath(editablePreset);
   } else {
     // Empty preset - show only input/output
-    signalPathNodesElement.innerHTML = renderSignalChainRow([`
-      <div class="signal-connector-wrapper">
-        <div class="signal-connector"></div>
-        <button class="signal-add-btn" data-insert-after="__input__" title="Add Effect">
-          <span class="add-icon">+</span>
-        </button>
-      </div>${renderBoundaryNode("output")}`]);
+    signalPathNodesElement.innerHTML = renderEmptySignalChainHtml(true);
 
     // Bind minimal handlers (legacy fallback uses insertAfter=__input__)
     bindAddButtonHandlers();
@@ -675,213 +665,15 @@ function renderGraphSignalPath(preset: Preset): void {
     return;
   }
 
-  const { nodeById, outgoing } = buildGraphMaps(preset.graph);
-
-  const getOutgoingEdges = (nodeId: string): EdgeRef[] => outgoing.get(nodeId) ?? [];
-  const isSplitPoint = (nodeId: string): boolean => getOutgoingEdges(nodeId).length >= 2;
-
-  // Finds the first downstream node where all branches converge.
-  // This intentionally supports library presets that model split/join using ordinary nodes (e.g. gain nodes).
-  const findJoinNodeId = (splitterId: string, outs: EdgeRef[]): string | null => {
-    if (outs.length < 2) return null;
-
-    const walkBranch = (startNodeId: string): string[] => {
-      const path: string[] = [];
-      let currentId = startNodeId;
-      const localVisited = new Set<string>();
-      let guard = 0;
-      while (currentId && !localVisited.has(currentId) && guard++ < 500) {
-        localVisited.add(currentId);
-        if (currentId === "__output__") break;
-        path.push(currentId);
-
-        const edge = pickPrimaryOutgoingEdge(outgoing, currentId);
-        if (!edge) break;
-        currentId = edge.to;
-      }
-      return path;
-    };
-
-    const branchPaths = outs
-      .map((e) => e.to)
-      .filter((to) => to && to !== "__output__")
-      .map(walkBranch);
-
-    if (branchPaths.length < 2) return null;
-
-    const candidateSet = new Set(branchPaths[0]);
-    for (let i = 1; i < branchPaths.length; i++) {
-      for (const id of Array.from(candidateSet)) {
-        if (!branchPaths[i].includes(id)) {
-          candidateSet.delete(id);
-        }
-      }
-    }
-
-    candidateSet.delete(splitterId);
-
-    // Prefer the earliest common node along the first branch.
-    for (const id of branchPaths[0]) {
-      if (candidateSet.has(id)) {
-        return id;
-      }
-    }
-
-    return null;
-  };
-
-  const visited = new Set<string>();
-
-  // Deep enough for any split a person builds; it only stops a malformed graph recursing forever
-  // (SplitBranchSupport's kMaxNestedSplits).
-  const MAX_NESTED_SPLITS = 16;
-
-  const renderParallelForSplitter = (splitterId: string, depth = 0): { html: string; mixerId: string | null } => {
-    if (depth > MAX_NESTED_SPLITS) return { html: "", mixerId: null };
-    const outs = getOutgoingEdges(splitterId);
-    if (outs.length < 2) return { html: "", mixerId: null };
-
-    const joinId = findJoinNodeId(splitterId, outs);
-    if (!joinId) {
-      // Unsupported/ambiguous topology - render as a linear edge fallback
-      return { html: "", mixerId: null };
-    }
-
-    const joinNode = nodeById.get(joinId);
-    const canCollapse = nodeById.get(splitterId)?.type === EffectGuids.kSplitter && joinNode?.type === EffectGuids.kMixer;
-
-    const renderBranch = (firstEdge: EdgeRef): string => {
-      let html = "";
-      let edge: EdgeRef | null = firstEdge;
-      let guard = 0;
-      while (edge && guard++ < 200) {
-        html += renderConnectorWrapper(edge);
-
-        if (edge.to === joinId) {
-          break;
-        }
-
-        const node = nodeById.get(edge.to);
-        if (!node) {
-          break;
-        }
-
-        html += renderNodeElement(node);
-        let continueFrom = node.id;
-        if (node.type === EffectGuids.kSplitter || isSplitPoint(node.id)) {
-          // A split inside this branch draws its own branches and mixer, and the branch
-          // carries on from that mixer.
-          const nested = renderParallelForSplitter(node.id, depth + 1);
-          if (!nested.html || !nested.mixerId || nested.mixerId === joinId) {
-            break;
-          }
-          html += nested.html;
-          continueFrom = nested.mixerId;
-        }
-
-        edge = pickPrimaryOutgoingEdge(outgoing, continueFrom);
-      }
-      return html;
-    };
-
-    const branchesHtml = sortEdgesByPort(outs)
-      .map((edge) => {
-        const branchHtml = renderBranch(edge);
-        return `
-          <div class="parallel-branch" data-branch-port="${edge.fromPort}">
-            ${branchHtml}
-          </div>
-        `;
-      })
-      .join("");
-
-    // Collapse/remove lives on the mixer node delete control (same as other effects),
-    // not on the decorative join icon.
-    const mixerNodeHtml = joinNode
-      ? renderNodeElement(joinNode, canCollapse ? { collapseSplitterId: splitterId, collapseTitle: collapseSplitTitle(outs.filter((edge) => edge.to !== joinId).length) } : undefined)
-      : "";
-
-    const html = `
-      <div class="parallel-container" data-splitter-id="${escapeHtml(splitterId)}" data-mixer-id="${escapeHtml(joinId)}">
-        <div class="parallel-split">
-          <div class="split-icon" aria-hidden="true">
-            ${renderIcon("parallel-split", "parallel-flow-icon")}
-          </div>
-        </div>
-        <div class="parallel-branches">
-          ${branchesHtml}
-        </div>
-        <div class="parallel-join">
-          <div class="join-icon" aria-hidden="true">
-            ${renderIcon("parallel-join", "parallel-flow-icon")}
-          </div>
-        </div>
-      </div>
-      ${mixerNodeHtml}
-    `;
-
-    return { html, mixerId: joinId };
-  };
-
-  // One segment per connector and what it leads into (see signalPath/chainRow.ts):
-  // a wrapped chain breaks its lines only between segments.
-  const renderMainChain = (): string[] => {
-    const segments: string[] = [];
-    const appendToSegment = (html: string): void => {
-      if (segments.length) segments[segments.length - 1] += html;
-      else segments.push(html);
-    };
-    let currentId = "__input__";
-    let guard = 0;
-
-    while (guard++ < 500) {
-      if (currentId !== "__input__") {
-        if (visited.has(currentId)) break;
-        visited.add(currentId);
-
-        const node = nodeById.get(currentId);
-        if (node && (node.type === EffectGuids.kSplitter || isSplitPoint(currentId))) {
-          const { html: parallelHtml, mixerId } = renderParallelForSplitter(currentId);
-          if (parallelHtml && mixerId) {
-            appendToSegment(parallelHtml);
-            currentId = mixerId;
-            continue;
-          }
-        }
-      }
-
-      const edge = pickPrimaryOutgoingEdge(outgoing, currentId);
-      if (!edge) {
-        break;
-      }
-
-      segments.push(renderConnectorWrapper(edge));
-
-      if (edge.to === "__output__") {
-        appendToSegment(renderBoundaryNode("output"));
-        return segments;
-      }
-
-      const nextNode = nodeById.get(edge.to);
-      if (!nextNode) {
-        break;
-      }
-      appendToSegment(renderNodeElement(nextNode));
-      currentId = nextNode.id;
-    }
-
-    // The walk never reached the output: it stands alone, as it always did.
-    segments.push(renderBoundaryNode("output"));
-    return segments;
-  };
-
-  signalPathNodesElement.innerHTML = renderSignalChainRow(renderMainChain());
+  signalPathNodesElement.innerHTML = renderSignalGraphHtml(preset.graph, {
+    interactive: true,
+    selectedNodeId: getSelectedNodeId(),
+    presetId: uiState.activePresetId,
+  });
 
   // Bind click handlers
   bindNodeClickHandlers(preset);
   syncReplaceChooser(preset);
-
-  // Bind split/collapse buttons
 }
 
 function sendAddEffectAtEdgeOrFallback(
@@ -897,98 +689,6 @@ function sendAddEffectAtEdgeOrFallback(
     // Back-compat: linear chain insertion by node id
     sendAddSignalPathNode(effectType, fallbackInsertAfter, options);
   }
-}
-
-type RenderNodeElementOptions = {
-  /** When set on a mixer join node, delete collapses the parallel split; collapseTitle is its tooltip. */
-  collapseSplitterId?: string;
-  collapseTitle?: string;
-};
-
-/**
- * Renders a single effect node.
- */
-function renderNodeElement(node: GraphNode, options?: RenderNodeElementOptions): string {
-  const icon = getNodeIcon(node.type);
-  const categoryClass = getCategoryClass(getNodeCategory(node));
-  const nodeBypassed = isNodeBypassed(node);
-  const bypassedClass = nodeBypassed ? "bypassed" : "";
-  const selectedClass = getSelectedNodeId() === node.id ? "selected" : "";
-  const missingEntries = getMissingResourceEntries(node);
-  const missingClass = missingEntries.length ? "missing-resource" : "";
-  const collapseSplitterId = options?.collapseSplitterId;
-  const canCollapseParallel =
-    node.type === EffectGuids.kMixer && typeof collapseSplitterId === "string" && collapseSplitterId.length > 0;
-  // Splitter tiles stay non-deletable; parallel join mixers expose collapse via the normal delete control.
-  const allowDelete =
-    (node.type !== EffectGuids.kSplitter && node.type !== EffectGuids.kMixer) || canCollapseParallel;
-  const nodeTypeInfo = getNodeEffectInfo(node);
-  const firstResourceTitle = nodeTypeInfo?.requiresResource ? getNodeResourceDisplayName(node, 0) : "";
-  const displayName = getNodeUserTitle(node) || firstResourceTitle || getNodeDisplayName(node);
-  const effectTypeName = firstResourceTitle
-    ? (getNodeUserTitle(node) ? firstResourceTitle : (nodeTypeInfo?.displayName || ""))
-    : (nodeTypeInfo?.displayName && nodeTypeInfo.displayName !== displayName
-      ? nodeTypeInfo.displayName
-      : "");
-  const missingTooltip = buildMissingResourceTooltip(missingEntries);
-  const architectureBadge = getNodeArchitectureBadge(node);
-  const missingBadge = missingEntries.length
-    ? `<div class="node-missing-badge" title="${escapeHtml(missingTooltip)}" aria-label="Missing resource">⚠</div>`
-    : "";
-  // Tooltip remains available when the compact viewport hides node text.
-  const nodeTitle = [displayName, effectTypeName, architectureBadge]
-    .filter((part) => Boolean(part && String(part).trim()))
-    .join(" · ");
-  const nodeTitleAttr = nodeTitle ? ` title="${escapeHtml(nodeTitle)}"` : "";
-  const nodeAriaLabel = nodeTitle
-    ? ` aria-label="${escapeHtml(nodeTitle)}${nodeBypassed ? " (bypassed)" : ""}"`
-    : "";
-
-  // Avatar over the node's top edge, the whole tile in compact: layout thumbnail, else the custom-effect one, else the visualization panel's artwork.
-  const blendId = node.config?.blendId ?? "";
-  // Honour the user's layout preference so the avatar matches what the params
-  // panel will actually render for this node.
-  const nodeLayout = resolveLayoutForNode({
-    effectType: node.type,
-    blendId: blendId || undefined,
-    matchText: buildNodeLayoutMatchText(node),
-    presetId: uiState.activePresetId,
-  });
-  // Layout and Custom Effect thumbnails are someone's own word, so inline images only; the
-  // equipment pictures are the app's own assets.
-  const thumbUrl = safeImageDataUrl(nodeLayout?.thumbnailDataUrl ?? nodeTypeInfo?.thumbnailDataUrl)
-    || (getEffectVisualizationEquipmentImage(node) || null);
-  const thumbAvatar = thumbUrl
-    ? `<span class="node-layout-thumb-wrap" aria-hidden="true">${nodeThumbnailImage(thumbUrl)}</span>`
-    : "";
-  const thumbClass = thumbUrl ? " has-thumb" : "";
-  const deleteButton = allowDelete
-    ? (canCollapseParallel
-      ? `<button class="signal-node-delete" type="button" title="${escapeHtml(options?.collapseTitle ?? "Remove split")}" aria-label="Collapse split" data-collapse-splitter-id="${escapeHtml(collapseSplitterId!)}" data-collapse-mixer-id="${escapeHtml(node.id)}">×</button>`
-      : '<button class="signal-node-delete" type="button" title="Remove" aria-label="Remove">×</button>')
-    : "";
-  const bypassButton = isToggleableSignalPathNode(node)
-    ? `<button class="signal-node-bypass${nodeBypassed ? " bypassed" : ""}" type="button" title="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-label="${nodeBypassed ? "Enable effect" : "Bypass effect"}" aria-pressed="${String(nodeBypassed)}">${renderIcon("output", "fx-effect-icon signal-node-bypass-icon")}</button>`
-    : "";
-
-  return `
-    <div class="signal-node ${escapeHtml(categoryClass)} ${bypassedClass} ${selectedClass} ${missingClass}${thumbClass}" 
-         data-node-id="${escapeHtml(node.id)}" 
-         tabindex="0"${nodeTitleAttr}${nodeAriaLabel}>
-      ${thumbAvatar}
-      ${deleteButton}
-      ${bypassButton}
-      ${thumbUrl ? `<div class="node-icon"></div>` : `<div class="node-icon">${icon}</div>`}
-      <div class="node-info">
-        <div class="node-name">${escapeHtml(displayName)}</div>
-        ${effectTypeName ? `<div class="node-type">${escapeHtml(effectTypeName)}</div>` : ""}
-        ${architectureBadge ? `<div class="node-architecture-badge" aria-label="Model architecture">${escapeHtml(architectureBadge)}</div>` : ""}
-      </div>
-      <span class="node-clip-indicator clip-inactive" aria-hidden="true"></span>
-      ${nodeBypassed ? '<div class="node-bypass-badge">OFF</div>' : ""}
-      ${missingBadge}
-    </div>
-  `;
 }
 
 function bindNodeClickHandlers(preset: Preset): void {

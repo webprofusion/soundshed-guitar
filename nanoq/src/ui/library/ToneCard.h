@@ -80,6 +80,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
     std::vector<Action> actions;
     std::vector<std::string> lines; // extra lines (Installed's details) in place of chips and tags
     bool row = false;               // the List layout's row (.tone-sharing-feed.is-list) rather than a card
+    std::function<void()> onOpen;   // clicking the card body outside action buttons opens its Details modal
 
     [[nodiscard]] AccessInfo Describe() const override
     {
@@ -439,10 +440,17 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
         const int hit = HitAction(ctx.bounds, btn.pos);
 
-        if (!btn.down && hit >= 0 && actions[static_cast<std::size_t>(hit)].enabled &&
-            actions[static_cast<std::size_t>(hit)].onClick)
+        if (!btn.down)
         {
-            actions[static_cast<std::size_t>(hit)].onClick();
+            if (hit >= 0 && actions[static_cast<std::size_t>(hit)].enabled &&
+                actions[static_cast<std::size_t>(hit)].onClick)
+            {
+                actions[static_cast<std::size_t>(hit)].onClick();
+            }
+            else if (hit < 0 && onOpen)
+            {
+                onOpen();
+            }
         }
 
         return true;

@@ -486,13 +486,12 @@ Ptr Shell::BuildChain()
         float height = 0.0f;
     };
 
-    std::function<Block(const ChainItem&)> parallelBlock;
+    std::function<Block(const ChainItem&, bool)> parallelBlock;
 
     const auto laneOf = [&](const ChainItem& item, const ChainBranch& branch, int branchIndex) {
         Block lane;
         lane.height = rowHeight;
         std::string after = item.splitNodeId;
-        bool joinsBlock = false;
         const auto colour = BranchColour(branchIndex);
 
         // The first cable is the splitter's edge for this branch, picked out by its port.
@@ -503,37 +502,38 @@ Ptr Shell::BuildChain()
             return connector;
         };
 
-        for (const auto& step : branch.items)
+        for (std::size_t idx = 0; idx < branch.items.size(); ++idx)
         {
+            const auto& step = branch.items[idx];
+
             if (step.kind == ChainItem::Kind::Node)
             {
-                // Into a nested block's mixer the cable is drawing only, as on the main row.
-                if (joinsBlock)
-                {
-                    auto drawing = std::make_shared<Connector>(mTheme, std::function<void(el::rect)>{});
-                    drawing->RowHeight(rowHeight);
-                    drawing->Tint(colour);
-                    lane.parts.push_back(drawing);
-                }
-                else
-                {
-                    lane.parts.push_back(into(step.nodeId));
-                }
-
+                lane.parts.push_back(into(step.nodeId));
                 float w = 0.0f;
                 lane.parts.push_back(makeCard(step.nodeId, w));
                 lane.width += kConnectorWidth + w;
                 after = step.nodeId;
-                joinsBlock = false;
                 continue;
             }
 
             lane.parts.push_back(into(step.splitNodeId));
-            auto nested = parallelBlock(step);
+            const bool hasJoin = idx + 1 < branch.items.size() &&
+                                 branch.items[idx + 1].kind == ChainItem::Kind::Node &&
+                                 branch.items[idx + 1].nodeId == step.joinNodeId;
+            auto nested = parallelBlock(step, hasJoin);
             lane.parts.insert(lane.parts.end(), nested.parts.begin(), nested.parts.end());
             lane.width += kConnectorWidth + nested.width;
             lane.height = std::max(lane.height, nested.height);
-            joinsBlock = true;
+
+            if (hasJoin)
+            {
+                after = step.joinNodeId;
+                ++idx;
+            }
+            else
+            {
+                after = step.splitNodeId;
+            }
         }
 
         // The branch runs on to the join, with a + to add at its end (or into it, empty).
@@ -542,7 +542,7 @@ Ptr Shell::BuildChain()
         return lane;
     };
 
-    parallelBlock = [&](const ChainItem& item) {
+    parallelBlock = [&](const ChainItem& item, bool includeJoin) {
         const int laneCount = static_cast<int>(std::max<std::size_t>(1, item.branches.size()));
         std::vector<Ptr> lanes;
         std::vector<float> laneHeights;
@@ -568,33 +568,46 @@ Ptr Shell::BuildChain()
             ++branchIndex;
         }
 
-        auto split = std::make_shared<Rail>(laneCount, false);
-        auto join = std::make_shared<Rail>(laneCount, true);
-        split->RowHeight(rowHeight + 2.0f * kBranchPadY);
-        join->RowHeight(rowHeight + 2.0f * kBranchPadY);
-        split->LaneHeights(laneHeights);
-        join->LaneHeights(laneHeights);
-
         // The box round the branches, 4 px off each rail.
         constexpr float kBoxInsetX = kBranchBoxPadX + 1.0f, kBoxInsetY = kBranchBoxPadY + 1.0f;
         const float boxWidth = lanesWidth + 2.0f * kBranchPadX + 2.0f * kBoxInsetX;
+        const float boxOuterWidth = boxWidth + 2.0f * kBranchBoxMargin;
         auto box = Pad(kBranchBoxMargin, 0.0f, kBranchBoxMargin, 0.0f,
                        FixedWidth(boxWidth, Over(Pad(kBoxInsetX, kBoxInsetY, kBoxInsetX, kBoxInsetY, Col(lanes)),
                                                  std::make_shared<BranchBox>(mTheme))));
 
-        // The splitter is a card of its own, as the mixer that joins the branches is.
+        // The splitter and join mixer sit over the routes layer so the branch lines sprout cleanly
+        // from above/below the splitter card and merge into the mixer card (parallel.css).
         float splitWidth = 0.0f;
         auto splitter = makeCard(item.splitNodeId, splitWidth);
+        float mixerWidth = 0.0f;
+        Ptr mixer;
+        if (includeJoin)
+        {
+            mixer = makeCard(item.joinNodeId, mixerWidth);
+        }
+
+        std::vector<Ptr> fg{splitter, HGap(kRailWidth), box, HGap(kRailWidth)};
+        if (mixer)
+        {
+            fg.push_back(mixer);
+        }
+
+        const float cardHeight = icons ? kIconCardSize : kPlainCardHeight;
+        const float tuck = icons ? 12.0f : 16.0f;
 
         Block block;
-        block.parts = {splitter, split, box, join};
-        block.width = splitWidth + kRailWidth * 2.0f + boxWidth + 2.0f * kBranchBoxMargin;
+        block.width = splitWidth + kRailWidth + boxOuterWidth + kRailWidth + mixerWidth;
         block.height = static_cast<float>(laneCount - 1) * kLaneGap + 2.0f * kBoxInsetY;
 
         for (const float h : laneHeights)
         {
             block.height += h;
         }
+
+        auto routes = std::make_shared<ParallelRoutes>(splitWidth, mixerWidth, boxOuterWidth, cardHeight, tuck,
+                                                       std::move(laneHeights));
+        block.parts = {FixedWidth(block.width, Over(Row(fg), std::move(routes)))};
 
         return block;
     };
@@ -610,28 +623,13 @@ Ptr Shell::BuildChain()
     }
 
     std::string previous = inputId;
-    bool afterParallel = false;
 
-    for (const auto& item : layout.items)
+    for (std::size_t idx = 0; idx < layout.items.size(); ++idx)
     {
+        const auto& item = layout.items[idx];
         Segment segment;
-
-        // Into a parallel block's mixer the cable is drawing only: the branches are its inputs.
-        if (afterParallel)
-        {
-            auto drawing = std::make_shared<Connector>(mTheme, std::function<void(el::rect)>{});
-            drawing->RowHeight(rowHeight);
-            segment.parts.push_back(drawing);
-        }
-        else
-        {
-            segment.parts.push_back(
-                cable(previous, item.kind == ChainItem::Kind::Node ? item.nodeId : item.splitNodeId));
-        }
-
+        segment.parts.push_back(cable(previous, item.kind == ChainItem::Kind::Node ? item.nodeId : item.splitNodeId));
         segment.width = kConnectorWidth;
-        const bool joinsBlock = afterParallel;
-        afterParallel = item.kind == ChainItem::Kind::Parallel;
 
         if (item.kind == ChainItem::Kind::Node)
         {
@@ -641,33 +639,34 @@ Ptr Shell::BuildChain()
             segment.cards = cardHeights[item.nodeId];
             segment.last = item.nodeId;
             previous = item.nodeId;
-
-            // The mixer stays on the line of the block it joins (chainRow.ts's segments).
-            if (joinsBlock && !segments.empty())
-            {
-                auto& block = segments.back();
-                block.parts.insert(block.parts.end(), segment.parts.begin(), segment.parts.end());
-                block.width += segment.width;
-                block.cards = std::max(block.cards, segment.cards);
-                block.last = item.nodeId;
-            }
-            else
-            {
-                segments.push_back(std::move(segment));
-            }
-
+            segments.push_back(std::move(segment));
             continue;
         }
 
-        // A parallel block: the split, each branch as a lane, and the join; the mixer that
-        // joins them is the next item.
-        auto block = parallelBlock(item);
+        // A parallel block: the splitter, each branch as a lane, the routes, and the mixer that
+        // joins them, kept on one line (chainRow.ts's segments).
+        const bool hasJoin = idx + 1 < layout.items.size() &&
+                             layout.items[idx + 1].kind == ChainItem::Kind::Node &&
+                             layout.items[idx + 1].nodeId == item.joinNodeId;
+        auto block = parallelBlock(item, hasJoin);
         segment.parts.insert(segment.parts.end(), block.parts.begin(), block.parts.end());
         segment.width += block.width;
         segment.height = block.height;
         segment.cards = block.height;
-        segment.last = item.splitNodeId;
-        // The mixer that joins the branches follows as a node item of its own.
+
+        if (hasJoin)
+        {
+            segment.cards = std::max(segment.cards, cardHeights[item.joinNodeId]);
+            segment.last = item.joinNodeId;
+            previous = item.joinNodeId;
+            ++idx;
+        }
+        else
+        {
+            segment.last = item.splitNodeId;
+            previous = item.splitNodeId;
+        }
+
         segments.push_back(std::move(segment));
     }
 
@@ -913,5 +912,333 @@ Ptr Shell::BuildChain()
 
     return withFloatingAdd(
         Col({std::make_shared<el::element>(), FixedHeight(total, Col(rows)), std::make_shared<el::element>()}));
+}
+
+Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissingBadges,
+                              const std::map<std::string, std::string>& resourceNames,
+                              const std::map<std::string, std::string>& blendNames)
+{
+    using namespace guitarfx::uiclient;
+
+    const auto layout = BuildChainLayout(graph);
+    constexpr float kRowHeight = kCardHeight;
+
+    auto boundaryId = [&graph](bool input) {
+        for (const auto& node : graph.nodes)
+        {
+            if (node.type == (input ? guitarfx::kNodeTypeInput : guitarfx::kNodeTypeOutput) ||
+                node.id == (input ? kInputNodeId : kOutputNodeId))
+            {
+                return node.id;
+            }
+        }
+
+        return std::string(input ? kInputNodeId : kOutputNodeId);
+    };
+    const auto inputId = boundaryId(true);
+    const auto outputId = boundaryId(false);
+
+    auto resolveResourceLabel = [&](const guitarfx::GraphNode& node) -> std::string {
+        auto local = NodeResourceName(mState, node);
+        std::string rawId;
+        if (!node.resources.empty() && !node.resources.front().resourceId.empty())
+        {
+            rawId = node.resources.front().resourceId;
+        }
+        if (!rawId.empty() && (local.empty() || local == rawId))
+        {
+            if (const auto it = resourceNames.find(rawId); it != resourceNames.end() && !it->second.empty())
+            {
+                return it->second;
+            }
+        }
+        return local;
+    };
+
+    auto makeCard = [&](const std::string& nodeId, float& width) -> Ptr {
+        NodeCard::Look look;
+        const auto* node = graph.FindNode(nodeId);
+        const bool input =
+            nodeId == inputId || (node != nullptr && IsBoundaryNode(*node) && node->type == guitarfx::kNodeTypeInput);
+        const bool output =
+            nodeId == outputId || (node != nullptr && IsBoundaryNode(*node) && node->type == guitarfx::kNodeTypeOutput);
+
+        if (input || output)
+        {
+            look.name = input ? "Input" : "Output";
+            look.icon = input ? "guitar" : "output";
+            look.tint = input ? el::rgba(104, 168, 104, 255) : el::rgba(104, 136, 168, 255);
+            look.width = kBoundaryWidth;
+            look.canBypass = false;
+            look.canRemove = false;
+            look.boundary = input ? NodeCard::Boundary::Input : NodeCard::Boundary::Output;
+        }
+        else if (node != nullptr)
+        {
+            const auto* type = mState.FindEffectType(node->type);
+            const auto category = NodeCategory(mState, *node);
+            const auto resourceTitle = (type != nullptr && type->requiresResource) ? resolveResourceLabel(*node) : std::string{};
+            std::string blendName;
+            if (const auto it = node->config.find("blendId"); it != node->config.end() && !it->second.empty())
+            {
+                if (const auto bit = blendNames.find(it->second); bit != blendNames.end())
+                {
+                    blendName = bit->second;
+                }
+            }
+
+            if (!node->title.empty())
+            {
+                look.name = node->title;
+            }
+            else if (!resourceTitle.empty())
+            {
+                look.name = resourceTitle;
+            }
+            else if (!blendName.empty())
+            {
+                look.name = blendName;
+            }
+            else
+            {
+                look.name = NodeDisplayName(mState, *node);
+            }
+
+            look.detail = type != nullptr ? type->name : std::string();
+            if (!node->title.empty() && !resourceTitle.empty())
+            {
+                look.detail = resourceTitle;
+            }
+            if (look.detail == look.name)
+            {
+                look.detail.clear();
+            }
+
+            look.badge = NodeArchitectureBadge(mState, *node);
+            look.icon = mPresentation.IconFor(node->type, category);
+            look.tint = NodeAccent(mPresentation.NodeClass(category));
+            look.enabled = node->enabled;
+            look.canBypass = false;
+            look.canRemove = false;
+
+            if (showMissingBadges && type != nullptr && type->requiresResource && !node->resources.empty())
+            {
+                const auto& ref = node->resources.front();
+                const auto rType = ref.resourceType.empty() ? type->resourceType : ref.resourceType;
+                if (!ref.resourceId.empty())
+                {
+                    bool found = false;
+                    if (const auto it = mState.resources.find(rType); it != mState.resources.end())
+                    {
+                        for (const auto& entry : it->second)
+                        {
+                            if (entry.id == ref.resourceId && !entry.fileMissing)
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!found)
+                    {
+                        look.missing = true;
+                    }
+                }
+            }
+
+            if (const auto avatar = guitarfx::uiclient::NodeAvatarDataUrl(mState, *node); !avatar.empty())
+            {
+                const auto bytes = guitarfx::uiclient::ImageDataUrlBytes(avatar);
+                look.thumbnail =
+                    mRemoteImages.Find("thumb:" + std::to_string(std::hash<std::string>{}(avatar)), &bytes);
+            }
+            if (!look.thumbnail)
+            {
+                if (const auto image = mPresentation.EquipmentImage(node->type, category); !image.empty())
+                {
+                    look.thumbnail = mImages.Find(image);
+                }
+            }
+
+            look.width = CardWidthFor(look.name, look.detail);
+        }
+        else
+        {
+            width = 0.0f;
+            return HGap(0);
+        }
+
+        width = look.width;
+        std::string tip = look.name;
+        for (const auto* part : {&look.detail, &look.badge})
+        {
+            if (!part->empty())
+            {
+                tip += " \xC2\xB7 " + *part;
+            }
+        }
+        auto card = std::make_shared<NodeCard>(mTheme, mIcons, std::move(look));
+        card->Tooltip(std::move(tip));
+        return card;
+    };
+
+    auto cable = [&](bool stretch = false, std::optional<el::color> tint = std::nullopt) {
+        auto connector = std::make_shared<Connector>(mTheme, std::function<void(el::rect)>{}, stretch);
+        connector->RowHeight(kRowHeight);
+        if (tint)
+        {
+            connector->Tint(*tint);
+        }
+        return connector;
+    };
+
+    struct Block
+    {
+        std::vector<Ptr> parts;
+        float width = 0.0f;
+        float height = 0.0f;
+    };
+
+    std::function<Block(const ChainItem&, bool)> parallelBlock;
+    parallelBlock = [&](const ChainItem& item, bool includeJoin) {
+        const int laneCount = static_cast<int>(std::max<std::size_t>(1, item.branches.size()));
+        std::vector<Ptr> lanes;
+        std::vector<float> laneHeights;
+        float lanesWidth = 0.0f;
+        int branchIndex = 0;
+
+        for (const auto& branch : item.branches)
+        {
+            Block lane;
+            lane.height = kRowHeight;
+            const auto colour = BranchColour(branchIndex);
+
+            for (std::size_t idx = 0; idx < branch.items.size(); ++idx)
+            {
+                const auto& step = branch.items[idx];
+                lane.parts.push_back(cable(false, colour));
+                if (step.kind == ChainItem::Kind::Node)
+                {
+                    float w = 0.0f;
+                    lane.parts.push_back(makeCard(step.nodeId, w));
+                    lane.width += kConnectorWidth + w;
+                }
+                else
+                {
+                    const bool hasJoin = idx + 1 < branch.items.size() &&
+                                         branch.items[idx + 1].kind == ChainItem::Kind::Node &&
+                                         branch.items[idx + 1].nodeId == step.joinNodeId;
+                    auto nested = parallelBlock(step, hasJoin);
+                    lane.parts.insert(lane.parts.end(), nested.parts.begin(), nested.parts.end());
+                    lane.width += kConnectorWidth + nested.width;
+                    lane.height = std::max(lane.height, nested.height);
+                    if (hasJoin)
+                    {
+                        ++idx;
+                    }
+                }
+            }
+
+            lane.parts.push_back(cable(true, colour));
+            lane.width += kConnectorWidth;
+            lanesWidth = std::max(lanesWidth, std::max(lane.width, 2.0f * kConnectorWidth));
+
+            if (!lanes.empty())
+            {
+                lanes.push_back(VGap(kLaneGap));
+            }
+
+            const float height = lane.height + 2.0f * kBranchPadY;
+            lanes.push_back(
+                FixedHeight(height, Over(Pad(kBranchPadX, kBranchPadY, kBranchPadX, kBranchPadY, Row(lane.parts)),
+                                         std::make_shared<BranchRow>(branchIndex))));
+            laneHeights.push_back(height);
+            ++branchIndex;
+        }
+
+        constexpr float kBoxInsetX = kBranchBoxPadX + 1.0f, kBoxInsetY = kBranchBoxPadY + 1.0f;
+        const float boxWidth = lanesWidth + 2.0f * kBranchPadX + 2.0f * kBoxInsetX;
+        const float boxOuterWidth = boxWidth + 2.0f * kBranchBoxMargin;
+        auto box = Pad(kBranchBoxMargin, 0.0f, kBranchBoxMargin, 0.0f,
+                       FixedWidth(boxWidth, Over(Pad(kBoxInsetX, kBoxInsetY, kBoxInsetX, kBoxInsetY, Col(lanes)),
+                                                 std::make_shared<BranchBox>(mTheme))));
+
+        float splitWidth = 0.0f;
+        auto splitter = makeCard(item.splitNodeId, splitWidth);
+        float mixerWidth = 0.0f;
+        Ptr mixer;
+        if (includeJoin)
+        {
+            mixer = makeCard(item.joinNodeId, mixerWidth);
+        }
+
+        std::vector<Ptr> fg{splitter, HGap(kRailWidth), box, HGap(kRailWidth)};
+        if (mixer)
+        {
+            fg.push_back(mixer);
+        }
+
+        auto routes = std::make_shared<ParallelRoutes>(splitWidth, mixerWidth, boxOuterWidth, kPlainCardHeight, 16.0f,
+                                                       laneHeights);
+
+        Block block;
+        block.width = splitWidth + kRailWidth + boxOuterWidth + kRailWidth + mixerWidth;
+        block.parts = {FixedWidth(block.width, Over(Row(fg), std::move(routes)))};
+        block.height = static_cast<float>(laneCount - 1) * kLaneGap + 2.0f * kBoxInsetY;
+        for (const float h : laneHeights)
+        {
+            block.height += h;
+        }
+        return block;
+    };
+
+    std::vector<Ptr> rowParts;
+    float totalWidth = 0.0f;
+    float totalHeight = kRowHeight;
+
+    float inputW = 0.0f;
+    rowParts.push_back(makeCard(inputId, inputW));
+    totalWidth += inputW;
+
+    for (std::size_t idx = 0; idx < layout.items.size(); ++idx)
+    {
+        const auto& item = layout.items[idx];
+        rowParts.push_back(cable(false));
+        totalWidth += kConnectorWidth;
+        if (item.kind == ChainItem::Kind::Node)
+        {
+            float w = 0.0f;
+            rowParts.push_back(makeCard(item.nodeId, w));
+            totalWidth += w;
+        }
+        else
+        {
+            const bool hasJoin = idx + 1 < layout.items.size() &&
+                                 layout.items[idx + 1].kind == ChainItem::Kind::Node &&
+                                 layout.items[idx + 1].nodeId == item.joinNodeId;
+            auto block = parallelBlock(item, hasJoin);
+            rowParts.insert(rowParts.end(), block.parts.begin(), block.parts.end());
+            totalWidth += block.width;
+            totalHeight = std::max(totalHeight, block.height);
+            if (hasJoin)
+            {
+                ++idx;
+            }
+        }
+    }
+
+    rowParts.push_back(cable(false));
+    totalWidth += kConnectorWidth;
+    float outputW = 0.0f;
+    rowParts.push_back(makeCard(outputId, outputW));
+    totalWidth += outputW;
+
+    const float padX = 16.0f;
+    const float padTop = 18.0f;
+    const float padBottom = 14.0f;
+    auto inner = Pad(padX, padTop, padX, padBottom, FixedWidth(totalWidth, FixedHeight(totalHeight, Row(rowParts))));
+    const float boxHeight = totalHeight + padTop + padBottom + 10.0f;
+    return FixedHeight(boxHeight,
+                       Over(HScroll(inner), el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f))));
 }
 } // namespace nanoq::ui

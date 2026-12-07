@@ -263,14 +263,7 @@ function bindDemoAudioControlsSet(config: DemoAudioBindConfig): void {
     selectElement.value = uiState.demoAudioSelectedId ?? selectElement.value;
     selectElement.addEventListener("change", async (event) => {
       const value = (event.target as HTMLSelectElement).value;
-      uiState.demoAudioSelectedId = value;
-      persistDemoAudioSelection(value);
-      if (config.syncSelectId) {
-        const syncSelect = document.getElementById(config.syncSelectId) as HTMLSelectElement | null;
-        if (syncSelect) {
-          syncSelect.value = value;
-        }
-      }
+      selectDemoAudioSource(value);
 
       if (demoAudioPlaying) {
         stopDemoAudio();
@@ -294,19 +287,7 @@ function bindDemoAudioControlsSet(config: DemoAudioBindConfig): void {
   if (repeatElement) {
     const isCheckbox = repeatElement instanceof HTMLInputElement;
     const setRepeatState = (enabled: boolean) => {
-      uiState.demoAudioRepeat = enabled;
-      if (isCheckbox) {
-        (repeatElement as HTMLInputElement).checked = enabled;
-      } else {
-        repeatElement.classList.toggle("is-active", enabled);
-        repeatElement.setAttribute("aria-pressed", enabled ? "true" : "false");
-      }
-      if (config.syncRepeatId) {
-        const syncRepeat = document.getElementById(config.syncRepeatId) as HTMLInputElement | null;
-        if (syncRepeat) {
-          syncRepeat.checked = enabled;
-        }
-      }
+      setDemoAudioRepeat(enabled);
     };
 
     setRepeatState(uiState.demoAudioRepeat);
@@ -650,6 +631,40 @@ export async function previewSelectedDemoAudio(): Promise<void> {
   appendLog(`preview sent → ${sample.title}`);
 }
 
+export function hasDemoAudioSources(): boolean {
+  return getDemoAudioSources().length > 0;
+}
+
+export function renderDemoAudioOptionsHtml(): string {
+  return renderDemoAudioOptions();
+}
+
+export function selectDemoAudioSource(id: string): void {
+  uiState.demoAudioSelectedId = id;
+  persistDemoAudioSelection(id);
+  for (const selectId of ["demo-audio-select", "footer-demo-audio-select", "preset-details-demo-select"]) {
+    const el = document.getElementById(selectId) as HTMLSelectElement | null;
+    if (el && el.value !== id) {
+      el.value = id;
+    }
+  }
+}
+
+export function setDemoAudioRepeat(enabled: boolean): void {
+  uiState.demoAudioRepeat = enabled;
+  const mainRepeat = document.getElementById("demo-audio-repeat-checkbox") as HTMLInputElement | null;
+  if (mainRepeat) {
+    mainRepeat.checked = enabled;
+  }
+  for (const btnId of ["footer-demo-audio-repeat", "preset-details-demo-repeat"]) {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.classList.toggle("is-active", enabled);
+      btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+    }
+  }
+}
+
 export function refreshDemoAudioSelectors(): void {
   const options = renderDemoAudioOptions();
   const sources = getDemoAudioSources();
@@ -661,16 +676,12 @@ export function refreshDemoAudioSelectors(): void {
     ? uiState.demoAudioSelectedId
     : sources[0].id;
 
-  const mainSelect = document.getElementById("demo-audio-select") as HTMLSelectElement | null;
-  if (mainSelect) {
-    mainSelect.innerHTML = options;
-    mainSelect.value = selectedId;
-  }
-
-  const footerSelect = document.getElementById("footer-demo-audio-select") as HTMLSelectElement | null;
-  if (footerSelect) {
-    footerSelect.innerHTML = options;
-    footerSelect.value = selectedId;
+  for (const selectId of ["demo-audio-select", "footer-demo-audio-select", "preset-details-demo-select"]) {
+    const el = document.getElementById(selectId) as HTMLSelectElement | null;
+    if (el) {
+      el.innerHTML = options;
+      el.value = selectedId;
+    }
   }
 }
 
@@ -680,18 +691,7 @@ export function syncDemoAudioSelectionFromPreview(previewId: string | null | und
     return;
   }
 
-  uiState.demoAudioSelectedId = normalizedId;
-  persistDemoAudioSelection(normalizedId);
-
-  const mainSelect = document.getElementById("demo-audio-select") as HTMLSelectElement | null;
-  if (mainSelect) {
-    mainSelect.value = normalizedId;
-  }
-
-  const footerSelect = document.getElementById("footer-demo-audio-select") as HTMLSelectElement | null;
-  if (footerSelect) {
-    footerSelect.value = normalizedId;
-  }
+  selectDemoAudioSource(normalizedId);
 }
 
 /**
@@ -760,5 +760,14 @@ function updatePlayButtonIcons(playing: boolean): void {
     mainBtn.innerHTML = `${playing ? getStopSvg() : getPlaySvg()} ${playing ? "Stop" : "Play"}`;
     mainBtn.title = playTitle;
     mainBtn.classList.toggle("is-playing", playing);
+  }
+
+  // Update Preset Details modal play button
+  const detailsBtn = document.getElementById("preset-details-demo-play");
+  if (detailsBtn && !detailsBtn.classList.contains("is-busy")) {
+    detailsBtn.innerHTML = playing ? getStopSvg() : getPlaySvg();
+    detailsBtn.title = playTitle;
+    detailsBtn.setAttribute("aria-label", playTitle);
+    detailsBtn.classList.toggle("is-playing", playing);
   }
 }

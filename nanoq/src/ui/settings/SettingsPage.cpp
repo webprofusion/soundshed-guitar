@@ -996,9 +996,9 @@ Ptr Shell::BuildSettingsPage()
                       "the tempo; Delete removes it, or clears the pad playing on the pads; F2 renames the scene; Esc "
                       "closes a menu or dialog.");
         topic("Library and Sharing",
-              "Tone3000 results come through the Soundshed API by default; your own Tone3000 key is set in Soundshed "
-              "Guitar's Settings. Tones installed from tone sharing bring the models they need with them. Publishing "
-              "is in Soundshed Guitar.");
+              "Tone3000 results come through the Soundshed API by default. Tones installed from tone sharing bring "
+              "the models they need with them, and you can publish presets and packs directly from the toolbar or "
+              "the Tones page.");
         topic("Performance and Diagnostics",
               "DSP load measures the audio thread against its block deadline, not the whole CPU, so it can sit near "
               "100% while the machine reports a low overall load. In an effect's DSP readouts a blank figure means it "
@@ -1023,12 +1023,6 @@ Ptr Shell::BuildSettingsPage()
         line("Profile", guitarfx::util::PathToUtf8(ProfileFolder()));
         card.push_back(VGap(6));
         card.push_back(FixedHeight(40, button("soundshed.com", [&commands] { commands.OpenUrl(kWebsite); })));
-
-        if (!mState.environment.nativeEditor)
-        {
-            describe("Publishing tones and making packs are in Soundshed Guitar, which shares this app's presets, "
-                     "library and settings.");
-        }
 
         endCard();
         break;

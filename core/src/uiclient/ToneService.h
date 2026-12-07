@@ -101,6 +101,63 @@ class ToneService
     /// PATCH with a JSON body (the profile), and DELETE (the account's own preset or pack).
     void Patch(const std::string& path, const nlohmann::json& body, Callback callback);
     void Delete(const std::string& path, Callback callback);
+    /// PUT raw binary bytes (uploads) to a Tone Sharing API path with the session header.
+    void PutBinary(const std::string& path, const std::string& mimeType, const std::string& bytes, Callback callback);
+
+    // ── Publishing presets & packs (ToneServicePublish.cpp) ─────────────────────
+    struct ConsentStatus
+    {
+        bool accepted = false;
+        int version = tones::kPublishConsentVersion;
+        std::string acceptedAt;
+    };
+
+    struct PresetPublishMeta
+    {
+        std::string title;
+        std::string description;
+        std::vector<std::string> tags;
+    };
+
+    struct PackSaveRequest
+    {
+        std::string editingPackId;
+        std::string title;
+        std::string description;
+        std::vector<std::string> itemIds;
+        /// Items in `itemIds` currently in "draft" status: submitted alongside the pack on publish.
+        std::vector<std::string> draftItemIds;
+        std::string thumbnailMimeType;
+        std::string thumbnailBytes;
+        bool publish = false;
+    };
+
+    struct PackSaveResult
+    {
+        bool ok = false;
+        std::string packId;
+        bool live = false;
+        std::string conflictPackId; // set when POST /packs returns PACK_EXISTS
+        std::string error;
+    };
+
+    void UploadAsset(const std::string& kind, const std::string& mimeType, const std::string& bytes,
+                     std::function<void(const std::string& assetId, const std::string& error)> callback);
+    void CheckPublishConsent(
+        std::function<void(const std::optional<ConsentStatus>& status, const std::string& error)> callback);
+    void AcceptPublishConsent(
+        std::function<void(const std::optional<ConsentStatus>& status, const std::string& error)> callback);
+    void CreatePresetItem(
+        const std::string& presetId, const PresetPublishMeta& meta,
+        std::function<void(const std::optional<tones::Tone>& item, bool updatedExisting, const std::string& error)>
+            callback);
+    void UpdatePresetItem(const std::string& itemId, const std::string& presetId, const PresetPublishMeta& meta,
+                          std::function<void(const std::optional<tones::Tone>& item, const std::string& error)>
+                              callback);
+    void PublishItem(const std::string& itemId, std::function<void(bool ok, bool live, const std::string& error)> cb);
+    void AddItemToExistingPack(const std::string& packId, const std::string& itemId,
+                               std::function<void(bool ok, const std::string& error)> callback);
+    void SavePack(const PackSaveRequest& request, std::function<void(const PackSaveResult& result)> callback);
 
     /// A picture's bytes by absolute URL: null while it is being fetched (listeners hear when it
     /// arrives), empty when the fetch failed. A failed fetch is not retried.
@@ -135,9 +192,24 @@ class ToneService
     /// archive gives), and has the engine play it (previewPresetArchive), which writes nothing.
     /// The preset playing before the first preview is remembered for StopPreview. A pack's
     /// presets are previewed one by one.
-    void Preview(const tones::Tone& item);
+    void Preview(const tones::Tone& item, std::string sceneId = {}, std::function<void(bool ok)> onReady = {});
     /// Loads the preset that was playing before the first preview, and ends the preview.
     void StopPreview();
+
+    /// Parsed metadata from a community preset's archive, for inspecting its signal chain and
+    /// referenced models/IRs/blends without installing or decompressing audio blobs.
+    struct ItemArchiveDetail
+    {
+        Preset preset;
+        std::map<std::string, std::string> resourceNames;
+        std::map<std::string, std::string> blendNames;
+        std::set<std::string> bundledResourceIds;
+        std::map<std::string, std::string> remoteResourceNames;
+    };
+
+    /// Downloads and parses a community preset archive (cached in memory per itemId).
+    void FetchItemArchive(const std::string& itemId,
+                          std::function<void(std::optional<ItemArchiveDetail>, const std::string& error)> callback);
 
     /// The item previewed, or being fetched for a preview; empty when none.
     [[nodiscard]] const std::string& PreviewItemId() const noexcept
@@ -346,10 +418,13 @@ class ToneService
 
     // The preview (ToneServicePreview.cpp).
     std::string mPreviewItemId, mPreviewTitle;
+    std::string mPreviewSceneId;
+    std::function<void(bool ok)> mPreviewOnReady;
     std::string mPriorPresetId; // what played before the first preview, put back by StopPreview
     bool mPreviewLoading = false;
     int mPreviewGeneration = 0; // a newer preview or a stop drops what an older one fetches
     Subscription mActivePresetSubscription;
+    std::map<std::string, ItemArchiveDetail> mItemArchiveCache;
 
     // Lost models (CheckMissingModels).
     std::set<std::string> mReportedMissing; // "type:id", raised already this session

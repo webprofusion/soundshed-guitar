@@ -37,6 +37,16 @@ export function hidePreviewIndicator(): void {
  */
 let previewRequestId = 0;
 
+function clearDetailsModalPreviewButton(): void {
+  const btn = document.querySelector<HTMLButtonElement>('#preset-details-footer-actions [data-details-action="preview"]');
+  if (btn) {
+    btn.classList.remove("is-active");
+    btn.setAttribute("aria-pressed", "false");
+    btn.textContent = "Preview";
+    btn.title = "Temporarily load this preset without installing";
+  }
+}
+
 export async function clearPreviewPreset(): Promise<void> {
   previewRequestId += 1;
   const feedEl = element<HTMLElement>("tone-sharing-feed");
@@ -46,6 +56,7 @@ export async function clearPreviewPreset(): Promise<void> {
       syncFeedPreviewButton(card, false);
     }
   }
+  clearDetailsModalPreviewButton();
   previewState.itemId = null;
   hidePreviewIndicator();
   if (previewState.priorPresetId) {
@@ -153,6 +164,7 @@ export function onPresetArchivePreviewFailed(payload: IncomingPayload): void {
       syncFeedPreviewButton(card, false);
     }
   }
+  clearDetailsModalPreviewButton();
   previewState.itemId = null;
   previewState.priorPresetId = null;
   hidePreviewIndicator();

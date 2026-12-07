@@ -325,7 +325,7 @@ Ptr Shell::BuildTonesCommunity()
         auto b = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         b->Size(width, 26).Label("+ Create Pack", 12.0f);
         b->Ink(mTheme.TextSecondary());
-        b->onClick = [this] { OpenPublishInfo(true); };
+        b->onClick = [this] { OpenPackFlow(); };
         return b;
     };
     const auto layout = [this](float segment) {
@@ -345,8 +345,7 @@ Ptr Shell::BuildTonesCommunity()
     nav.compactTools = {FixedWidth(110, Middle(createPack(110.0f))), FixedWidth(112, Middle(layout(56.0f)))};
     nav.compactToolsWidth = 110.0f + 112.0f;
     nav.top = 12.0f; // under the section strip
-    nav.help = "Share a preset in 3 steps: load it in Soundshed Guitar, click Publish there, then use Share on "
-               "its card here after approval.";
+    nav.help = "Share a preset in 3 steps: load a preset, click Publish, then use Share on its card.";
 
     std::vector<Ptr> body;
 
@@ -426,17 +425,22 @@ Ptr Shell::BuildTonesCommunity()
         {
             actions.push_back({"ui-eye", false, true, {}, [this, tone] { OpenPackDetail(tone); }});
         }
-        else if (service.PreviewItemId() == tone.id && service.IsPreviewLoading())
-        {
-            actions.push_back({"", false, false, "Loading...", {}});
-        }
-        else if (service.PreviewItemId() == tone.id)
-        {
-            actions.push_back({"ui-stop", true, true, {}, [this] { mSession.Tones().StopPreview(); }});
-        }
         else
         {
-            actions.push_back({"ui-play", false, true, {}, [this, tone] { mSession.Tones().Preview(tone); }});
+            actions.push_back({"ui-eye", false, true, {}, [this, tone] { OpenCommunityPresetDetail(tone); }});
+
+            if (service.PreviewItemId() == tone.id && service.IsPreviewLoading())
+            {
+                actions.push_back({"", false, false, "Loading...", {}});
+            }
+            else if (service.PreviewItemId() == tone.id)
+            {
+                actions.push_back({"ui-stop", true, true, {}, [this] { mSession.Tones().StopPreview(); }});
+            }
+            else
+            {
+                actions.push_back({"ui-play", false, true, {}, [this, tone] { mSession.Tones().Preview(tone); }});
+            }
         }
 
         const auto entryId = tones::EntryIdFor(tone);
@@ -460,9 +464,13 @@ Ptr Shell::BuildTonesCommunity()
 
         actions.push_back({"ui-share", false, true, {}, [this, tone] { ShareTone(tone); }});
 
-        // The account's own, in My Content: deleted from tone sharing (the web's Delete).
+        // The account's own, in My Content: Edit a pack, or delete a preset/pack from tone sharing.
         if (mTonesTab == TonesTab::Mine)
         {
+            if (tone.IsPack())
+            {
+                actions.push_back({"ui-edit", false, true, {}, [this, id = tone.id] { OpenPackFlow(id); }});
+            }
             actions.push_back({"ui-trash", false, true, {}, [this, tone] { DeleteMyTone(tone); }});
         }
 
@@ -480,6 +488,10 @@ Ptr Shell::BuildTonesCommunity()
                 auto card = std::make_shared<ToneCard>(mTheme, mIcons, tone, image, contentWidth, 32.0f);
                 card->row = true;
                 card->actions = actionsFor(tone);
+                if (!tone.IsPack())
+                {
+                    card->onOpen = [this, tone] { OpenCommunityPresetDetail(tone); };
+                }
 
                 if (!rows.empty())
                 {
@@ -504,6 +516,10 @@ Ptr Shell::BuildTonesCommunity()
             {
                 auto card = std::make_shared<ToneCard>(mTheme, mIcons, list[j], image, width, height);
                 card->actions = actionsFor(list[j]);
+                if (!list[j].IsPack())
+                {
+                    card->onOpen = [this, tone = list[j]] { OpenCommunityPresetDetail(tone); };
+                }
 
                 if (!row.empty())
                 {
@@ -736,17 +752,17 @@ Ptr Shell::BuildTonesCommunity()
         if (!mTonesLoading && mToneMine.empty() && mToneMinePacks.empty())
         {
             auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-            publish->Size(120, 30).IconSize(13).Label("How to publish", 11.0f);
-            publish->onClick = [this] { OpenPublishInfo(); };
+            publish->Size(136, 30).IconSize(13).Label("Publish Preset", 11.0f);
+            publish->onClick = [this] { OpenPublishPresetFlow(); };
             const float room = PageRoom();
             body.push_back(EmptyState("Nothing published yet",
-                                      "Presets and packs you publish from Soundshed Guitar show here.", room - 40.0f));
+                                      "Publish your active preset or create a pack to share with the community.",
+                                      room - 40.0f));
             body.push_back(FixedHeight(30, Row({Stretch(), publish, Stretch()})));
             break;
         }
 
-        // What the account has published, as the web UI's two rows. Editing and deleting them
-        // are Soundshed Guitar's.
+        // What the account has published, as the web UI's two rows.
         const auto section = [&](const char* title, const std::vector<tones::Tone>& list, bool packs) {
             body.push_back(SectionTitle(mTheme, title));
 
@@ -763,8 +779,8 @@ Ptr Shell::BuildTonesCommunity()
         section("My presets on Tone Sharing", mToneMine, false);
         section("My packs on Tone Sharing", mToneMinePacks, true);
         auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
-        publish->Size(120, 30).IconSize(13).Label("How to publish", 11.0f);
-        publish->onClick = [this] { OpenPublishInfo(); };
+        publish->Size(136, 30).IconSize(13).Label("Publish Preset", 11.0f);
+        publish->onClick = [this] { OpenPublishPresetFlow(); };
         body.push_back(VGap(12));
         body.push_back(FixedHeight(30, Row({Stretch(), publish, Stretch()})));
         break;

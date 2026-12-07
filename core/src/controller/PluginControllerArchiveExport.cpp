@@ -31,6 +31,7 @@
 #include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/EffectGuids.h"
 #include "resources/ResourceLibrary.h"
+#include "util/Base64.h"
 #include "util/FileIO.h"
 #include "util/PathEncoding.h"
 #include "util/Sha256.h"
@@ -919,6 +920,222 @@ std::string LibraryArchiveFileName(const LibraryResource& resource, const std::s
         }
     }
 }
+
+std::string NormaliseLicenceId(std::string value)
+{
+    value = ToLowerAscii(Trim(value));
+
+    if (value.empty())
+    {
+        return {};
+    }
+
+    std::string out;
+    bool inSep = false;
+
+    for (const char ch : value)
+    {
+        if (ch == ' ' || ch == '\t' || ch == '_' || ch == '\r' || ch == '\n')
+        {
+            if (!inSep)
+            {
+                out.push_back('-');
+                inSep = true;
+            }
+        }
+        else
+        {
+            out.push_back(ch);
+            inSep = false;
+        }
+    }
+
+    if (out == "cco" || out == "cc-0")
+    {
+        return "cc0";
+    }
+
+    return out;
+}
+
+bool IsRedistributableLicence(const std::string& licence)
+{
+    const std::string norm = NormaliseLicenceId(licence);
+    return norm == "cc0" || norm == "cc-by" || norm == "cc-by-sa";
+}
+
+struct RemoteAttribution
+{
+    std::string provider;
+    std::string providerKey;
+    std::string licence;
+    std::string licenceUrl;
+    std::string creatorName;
+    std::string creatorUrl;
+    std::string sourceUrl;
+    std::string captureScope;
+};
+
+std::string MetaString(const std::map<std::string, std::string>& meta, const char* key)
+{
+    const auto it = meta.find(key);
+    return it != meta.end() ? Trim(it->second) : std::string{};
+}
+
+std::optional<RemoteAttribution> ReadRemoteAttribution(const LibraryResource& resource)
+{
+    const std::string provider = MetaString(resource.metadata, "provider");
+
+    if (provider.empty())
+    {
+        return std::nullopt;
+    }
+
+    std::string providerKey = MetaString(resource.metadata, "providerKey");
+    const std::string prefix = provider + ":";
+
+    if (providerKey.empty() && resource.id.rfind(prefix, 0) == 0)
+    {
+        providerKey = resource.id.substr(prefix.size());
+    }
+
+    if (providerKey.empty())
+    {
+        return std::nullopt;
+    }
+
+    RemoteAttribution out;
+    out.provider = provider;
+    out.providerKey = providerKey;
+    const std::string rawLicence =
+        !MetaString(resource.metadata, "licence").empty() ? MetaString(resource.metadata, "licence")
+                                                          : MetaString(resource.metadata, "license");
+    out.licence = NormaliseLicenceId(rawLicence);
+    out.licenceUrl = MetaString(resource.metadata, "licenceUrl");
+    out.creatorName = !MetaString(resource.metadata, "creatorName").empty()
+                          ? MetaString(resource.metadata, "creatorName")
+                          : MetaString(resource.metadata, "authorUsername");
+    out.creatorUrl = MetaString(resource.metadata, "creatorUrl");
+    out.sourceUrl = MetaString(resource.metadata, "sourceUrl");
+    out.captureScope = MetaString(resource.metadata, "captureScope");
+    return out;
+}
+
+/// remoteArchiveResources.ts shouldReferenceRemotely: Tone3000 resources always go by reference,
+/// and other fetchable providers do when their licence is not redistributable.
+bool ShouldReferenceRemotely(const LibraryResource& resource)
+{
+    const auto attribution = ReadRemoteAttribution(resource);
+
+    if (!attribution)
+    {
+        return false;
+    }
+
+    if (attribution->provider == "tone3000")
+    {
+        return true;
+    }
+
+    return false;
+}
+
+bool BuildArchiveRemoteRef(const LibraryResource& resource, const std::string& type, nlohmann::json& outRef,
+                           nlohmann::json& outLegacy, std::string& error)
+{
+    const auto attribution = ReadRemoteAttribution(resource);
+
+    if (!attribution)
+    {
+        error = "Resource \"" + (!resource.name.empty() ? resource.name : resource.id) +
+                "\" has no provider and cannot be shared by reference.";
+        return false;
+    }
+
+    outRef = nlohmann::json{{"provider", attribution->provider},
+                            {"providerKey", attribution->providerKey},
+                            {"id", resource.id},
+                            {"type", type},
+                            {"name", resource.name},
+                            {"category", resource.category}};
+
+    if (!attribution->licence.empty())
+    {
+        outRef["licence"] = attribution->licence;
+    }
+
+    if (!attribution->licenceUrl.empty())
+    {
+        outRef["licenceUrl"] = attribution->licenceUrl;
+    }
+
+    if (!attribution->creatorName.empty())
+    {
+        outRef["creatorName"] = attribution->creatorName;
+    }
+
+    if (!attribution->creatorUrl.empty())
+    {
+        outRef["creatorUrl"] = attribution->creatorUrl;
+    }
+
+    if (!attribution->sourceUrl.empty())
+    {
+        outRef["sourceUrl"] = attribution->sourceUrl;
+    }
+
+    if (!attribution->captureScope.empty())
+    {
+        outRef["captureScope"] = attribution->captureScope;
+    }
+
+    if (!resource.hash.empty())
+    {
+        outRef["hash"] = resource.hash;
+    }
+
+    if (const std::string contentHash = MetaString(resource.metadata, "contentHash"); !contentHash.empty())
+    {
+        outRef["contentHash"] = contentHash;
+    }
+
+    outLegacy = nullptr;
+
+    if (attribution->provider != "tone3000")
+    {
+        return true;
+    }
+
+    const std::string toneId = MetaString(resource.metadata, "toneId");
+    const std::string modelId = MetaString(resource.metadata, "modelId");
+
+    if (toneId.empty() || modelId.empty())
+    {
+        error = "Tone3000 resource \"" + (!resource.name.empty() ? resource.name : resource.id) +
+                "\" is missing toneId/modelId metadata and cannot be shared.";
+        return false;
+    }
+
+    outRef["providerData"] = {{"toneId", toneId}, {"modelId", modelId}};
+    outLegacy = nlohmann::json{{"id", resource.id},
+                               {"name", resource.name},
+                               {"category", resource.category},
+                               {"type", type},
+                               {"toneId", toneId},
+                               {"modelId", modelId}};
+
+    if (const std::string creatorId = MetaString(resource.metadata, "creatorId"); !creatorId.empty())
+    {
+        outLegacy["creatorId"] = creatorId;
+    }
+
+    if (!attribution->creatorName.empty())
+    {
+        outLegacy["creatorName"] = attribution->creatorName;
+    }
+
+    return true;
+}
 } // namespace
 
 void PluginController::HandleExportPresetArchiveRequest(const nlohmann::json& payload)
@@ -1485,5 +1702,269 @@ void PluginController::HandleExportLibraryArchiveRequest(const nlohmann::json& p
                              std::to_string(presetCount) + " preset(s), " + std::to_string(resourceCount) +
                              " resource(s))");
         });
+}
+
+void PluginController::HandleBuildToneSharingPresetArchivesRequest(const nlohmann::json& payload)
+{
+    const std::string requestId = payload.value("requestId", std::string{});
+    const std::string presetId = payload.value("presetId", std::string{});
+
+    const auto fail = [this, &requestId, &presetId](const std::string& message) {
+        SendMessageToUI(nlohmann::json{{"type", "toneSharingPresetArchives"},
+                                       {"requestId", requestId},
+                                       {"presetId", presetId},
+                                       {"error", message}}
+                            .dump());
+    };
+
+    if (presetId.empty())
+    {
+        fail("No preset selected.");
+        return;
+    }
+
+    const std::optional<Preset> preset =
+        ResolveActivePresetSlotId(presetId) && mActivePreset ? mActivePreset : LoadPresetById(presetId);
+
+    if (!preset)
+    {
+        fail("Preset not found.");
+        return;
+    }
+
+    const nlohmann::json sourcePreset = SerializePresetForUi(*preset);
+
+    std::vector<std::string> blendIds;
+    std::unordered_set<std::string> seenBlendIds;
+    CollectPresetBlendIds(sourcePreset, blendIds, seenBlendIds);
+
+    nlohmann::json blendDefs = nlohmann::json::array();
+
+    if (mBlendLibrary.is_array())
+    {
+        for (const auto& blend : mBlendLibrary)
+        {
+            if (blend.is_object() && seenBlendIds.contains(StringField(blend, "id")))
+            {
+                blendDefs.push_back(blend);
+            }
+        }
+    }
+
+    RefCollector refs;
+    refs.AddPreset(sourcePreset, blendDefs);
+
+    // Private archive: carries every shareable resource file directly.
+    // Public archive: names Tone3000 (and non-redistributable remote) resources by reference.
+    IdMap privateIdMap;
+    nlohmann::json privateResources = nlohmann::json::array();
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> privateFiles;
+    std::unordered_set<std::string> privateCarried;
+
+    IdMap publicIdMap;
+    nlohmann::json publicResources = nlohmann::json::array();
+    nlohmann::json remoteResources = nlohmann::json::array();
+    nlohmann::json tone3000Resources = nlohmann::json::array();
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> publicFiles;
+    std::unordered_set<std::string> publicCarried;
+
+    for (const auto& ref : refs.Refs())
+    {
+        if (!IsShareableResourceType(ref.type))
+        {
+            continue;
+        }
+
+        const auto resource = FindLibraryResource(mResourceLibrary, ref.type, ref.id);
+
+        if (!resource)
+        {
+            continue;
+        }
+
+        const bool remote = ShouldReferenceRemotely(*resource);
+
+        if (remote)
+        {
+            nlohmann::json remoteRef;
+            nlohmann::json legacyRef;
+            std::string refError;
+
+            if (!BuildArchiveRemoteRef(*resource, ref.type, remoteRef, legacyRef, refError))
+            {
+                fail(refError);
+                return;
+            }
+
+            remoteResources.push_back(std::move(remoteRef));
+
+            if (!legacyRef.is_null())
+            {
+                tone3000Resources.push_back(std::move(legacyRef));
+            }
+        }
+
+        ResourceRef lookup;
+        lookup.resourceType = ref.type;
+        lookup.resourceId = ref.id;
+        const auto path = ResolveResourceRef(lookup);
+        auto bytes = path && !path->empty() ? util::ReadFileBytes(*path) : std::vector<std::uint8_t>{};
+
+        if (bytes.empty())
+        {
+            continue;
+        }
+
+        const std::string hash = util::Sha256Hex(bytes);
+        const std::string fileName = BuildArchiveFileNameWithHash(*resource, ref.type, hash);
+        nlohmann::json entry = {{"id", hash},       {"name", resource->name}, {"category", resource->category},
+                                {"type", ref.type}, {"fileName", fileName},   {"hash", hash}};
+
+        privateIdMap[ref.id] = hash;
+
+        if (ref.id.find("__") != std::string::npos)
+        {
+            privateIdMap[IdSuffix(ref.id)] = hash;
+        }
+
+        if (privateCarried.insert(ref.type + ":" + hash).second)
+        {
+            privateResources.push_back(entry);
+            privateFiles.emplace_back(fileName, bytes);
+        }
+
+        if (!remote)
+        {
+            publicIdMap[ref.id] = hash;
+
+            if (ref.id.find("__") != std::string::npos)
+            {
+                publicIdMap[IdSuffix(ref.id)] = hash;
+            }
+
+            if (publicCarried.insert(ref.type + ":" + hash).second)
+            {
+                publicResources.push_back(std::move(entry));
+                publicFiles.emplace_back(fileName, std::move(bytes));
+            }
+        }
+    }
+
+    auto buildZip = [](nlohmann::json presetJson, nlohmann::json blendsJson, const IdMap& idMap,
+                       const nlohmann::json& resources, const nlohmann::json& remote, const nlohmann::json& tone3000,
+                       const std::vector<std::pair<std::string, std::vector<std::uint8_t>>>& files) {
+        SanitizePresetForArchive(presetJson);
+        RemapPresetResourceReferences(presetJson, idMap);
+        RemapBlendResourceReferences(blendsJson, idMap);
+
+        nlohmann::json archive = {{"formatVersion", 1},
+                                  {"preset", std::move(presetJson)},
+                                  {"resources", resources},
+                                  {"blends", std::move(blendsJson)}};
+
+        if (!remote.empty())
+        {
+            archive["remoteResources"] = remote;
+        }
+
+        if (!tone3000.empty())
+        {
+            archive["tone3000Resources"] = tone3000;
+        }
+
+        return BuildArchiveZip(files, "preset.json", DumpArchiveJson(archive));
+    };
+
+    const auto privateZip =
+        buildZip(sourcePreset, blendDefs, privateIdMap, privateResources, nlohmann::json::array(),
+                 nlohmann::json::array(), privateFiles);
+    const auto publicZip =
+        buildZip(sourcePreset, blendDefs, publicIdMap, publicResources, remoteResources, tone3000Resources,
+                 publicFiles);
+
+    if (!privateZip || !publicZip)
+    {
+        fail("Unable to create preset archive.");
+        return;
+    }
+
+    SendMessageToUI(nlohmann::json{{"type", "toneSharingPresetArchives"},
+                                   {"requestId", requestId},
+                                   {"presetId", presetId},
+                                   {"publicBase64", util::EncodeBase64(*publicZip)},
+                                   {"privateBase64", util::EncodeBase64(*privateZip)}}
+                        .dump());
+}
+
+void PluginController::HandleBrowsePackImageRequest(const nlohmann::json& payload)
+{
+    const std::string requestId = payload.value("requestId", std::string{});
+    mHost.BrowseFileAsync(BrowseFileType::ImageFile, "Choose Pack Image",
+                          [this, requestId](const BrowseFileResult& result) {
+                              if (!result.success || result.path.empty())
+                              {
+                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                                                 {"requestId", requestId},
+                                                                 {"cancelled", true}}
+                                                      .dump());
+                                  return;
+                              }
+
+                              const std::string ext = ToLowerAscii(util::PathToUtf8(result.path.extension()));
+                              std::string mimeType;
+
+                              if (ext == ".png")
+                              {
+                                  mimeType = "image/png";
+                              }
+                              else if (ext == ".jpg" || ext == ".jpeg")
+                              {
+                                  mimeType = "image/jpeg";
+                              }
+                              else if (ext == ".webp")
+                              {
+                                  mimeType = "image/webp";
+                              }
+                              else if (ext == ".gif")
+                              {
+                                  mimeType = "image/gif";
+                              }
+
+                              if (mimeType.empty())
+                              {
+                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                                                 {"requestId", requestId},
+                                                                 {"error", "Pack images take PNG, JPEG, WebP or GIF files."}}
+                                                      .dump());
+                                  return;
+                              }
+
+                              const auto bytes = util::ReadFileBytes(result.path);
+
+                              if (bytes.empty())
+                              {
+                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                                                 {"requestId", requestId},
+                                                                 {"error", "The image file could not be read."}}
+                                                      .dump());
+                                  return;
+                              }
+
+                              if (bytes.size() > 10u * 1024u * 1024u)
+                              {
+                                  SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                                                 {"requestId", requestId},
+                                                                 {"error", "Pack image must be 10 MB or smaller."}}
+                                                      .dump());
+                                  return;
+                              }
+
+                              SendMessageToUI(nlohmann::json{{"type", "packImagePicked"},
+                                                             {"requestId", requestId},
+                                                             {"fileName", util::PathToUtf8(result.path.filename())},
+                                                             {"mimeType", mimeType},
+                                                             {"base64", util::EncodeBase64(bytes)}}
+                                                  .dump());
+                          });
 }
 } // namespace guitarfx

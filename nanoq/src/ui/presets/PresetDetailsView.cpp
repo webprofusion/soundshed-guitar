@@ -1,0 +1,1070 @@
+// Full Preset Details modal for both local presets and Tone Sharing community presets.
+//
+// Mirrors core/ui/ts/presets/detailsModal.ts, localDetails.ts, and toneSharingPanel/itemDetail.ts:
+// header with Share button (for community presets), badges, full description, tags, creator,
+// metadata grid, scene tabs, read-only signal chain (reusing BuildReadOnlyChain), resource summary,
+// compact demo audio controls that audition through the viewed preset & scene, and Preview /
+// Previewing · Stop (cancelling preview + demo audio) / Download / Load / Favourite footer actions.
+
+#include "ui/dialogs/DialogChrome.h"
+#include "ui/library/ToneCard.h"
+#include "ui/shell/FrameParts.h"
+#include "ui/shell/Shell.h"
+
+#include "uiclient/NodeLabels.h"
+#include "uiclient/PresetBrowse.h"
+#include "uiclient/ToneSharing.h"
+#include "util/PathEncoding.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace nanoq::ui
+{
+namespace tones = guitarfx::uiclient::tones;
+using namespace frame;
+
+struct Shell::PresetDetailViewState
+{
+    bool isCommunity = false;
+    std::string id;
+    tones::Tone communityTone;
+    std::optional<guitarfx::Preset> preset;
+    bool loadingPreset = false;
+    std::string loadError;
+    int selectedSceneIndex = 0;
+
+    std::map<std::string, std::string> resourceNames;
+    std::map<std::string, std::string> blendNames;
+    std::set<std::string> bundledResourceIds;
+    std::map<std::string, std::string> remoteResourceNames;
+};
+
+namespace
+{
+/// Multi-line wrapped text that calculates its exact height for a given width.
+class MultiLineText final : public el::element
+{
+  public:
+    MultiLineText(std::string text, float size, int maxLines, el::color colour, float approxWidth)
+        : mText(std::move(text)), mSize(size), mMaxLines(maxLines), mColour(colour), mApproxWidth(approxWidth)
+    {
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        const auto font = Font(Weight::Regular).size(mSize);
+        const float w = MeasureTextWidth(mText, font);
+        const int estLines =
+            std::clamp(static_cast<int>(std::ceil(w / std::max(80.0f, mApproxWidth))) + CountNewlines(), 1, mMaxLines);
+        const float h = static_cast<float>(estLines) * (mSize + 5.0f);
+        return {{40.0f, h}, {el::full_extent, h}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto font = Font(Weight::Regular).size(mSize);
+        const float width = ctx.bounds.width();
+        float y = ctx.bounds.top;
+        const auto lines = WrapLines(cnv, mText, font, width, mMaxLines);
+        for (const auto& line : lines)
+        {
+            FillText(cnv, line, font, mColour, el::rect{ctx.bounds.left, y, ctx.bounds.right, y + mSize + 5.0f},
+                     HAlign::Left);
+            y += mSize + 5.0f;
+        }
+    }
+
+  private:
+    [[nodiscard]] int CountNewlines() const
+    {
+        return static_cast<int>(std::count(mText.begin(), mText.end(), '\n'));
+    }
+
+    std::string mText;
+    float mSize;
+    int mMaxLines;
+    el::color mColour;
+    float mApproxWidth;
+};
+
+/// A rounded pill chip (badge, tag, or resource summary chip).
+class PillChip final : public el::element
+{
+  public:
+    PillChip(std::string text, el::color ink, el::color fill, el::color border, float fontSize = 10.5f,
+             Weight weight = Weight::SemiBold)
+        : mText(std::move(text)), mInk(ink), mFill(fill), mBorder(border), mFontSize(fontSize), mWeight(weight)
+    {
+        mWidth = std::ceil(MeasureTextWidth(mText, Font(mWeight).size(mFontSize))) + 18.0f;
+    }
+
+    [[nodiscard]] float Width() const noexcept
+    {
+        return mWidth;
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{mWidth, 22.0f}, {mWidth, 22.0f}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds.inset(0.5f, 0.5f);
+        cnv.fill_style(mFill);
+        cnv.fill_round_rect(b, 11.0f);
+        cnv.stroke_style(mBorder);
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(b, 11.0f);
+        FillText(cnv, mText, Font(mWeight).size(mFontSize), mInk, b, HAlign::Centre);
+    }
+
+  private:
+    std::string mText;
+    el::color mInk, mFill, mBorder;
+    float mFontSize;
+    Weight mWeight;
+    float mWidth = 40.0f;
+};
+
+/// Lays out fixed-width chips into wrapped horizontal rows.
+Ptr WrapChips(const std::vector<std::shared_ptr<PillChip>>& chips, float maxWidth)
+{
+    std::vector<Ptr> rows, row;
+    float used = 0.0f;
+    constexpr float kGap = 6.0f;
+
+    for (const auto& chip : chips)
+    {
+        const float w = chip->Width();
+        if (!row.empty() && used + kGap + w > maxWidth)
+        {
+            row.push_back(Stretch());
+            rows.push_back(FixedHeight(22.0f, Row(row)));
+            rows.push_back(VGap(6.0f));
+            row.clear();
+            used = 0.0f;
+        }
+        if (!row.empty())
+        {
+            row.push_back(HGap(kGap));
+            used += kGap;
+        }
+        row.push_back(chip);
+        used += w;
+    }
+
+    if (!row.empty())
+    {
+        row.push_back(Stretch());
+        rows.push_back(FixedHeight(22.0f, Row(row)));
+    }
+    return Col(rows);
+}
+
+std::string FormatCompactCount(std::int64_t value)
+{
+    if (value >= 1000000)
+    {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.1fM", static_cast<double>(value) / 1000000.0);
+        return buf;
+    }
+    if (value >= 1000)
+    {
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.1fk", static_cast<double>(value) / 1000.0);
+        return buf;
+    }
+    return std::to_string(value);
+}
+
+const guitarfx::uiclient::LibraryResource* FindLibraryResource(const guitarfx::uiclient::ClientState& state,
+                                                               const std::string& type, const std::string& id)
+{
+    if (id.empty())
+    {
+        return nullptr;
+    }
+    const auto it = state.resources.find(type);
+    if (it == state.resources.end())
+    {
+        return nullptr;
+    }
+    for (const auto& entry : it->second)
+    {
+        if (entry.id == id)
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+std::string FindPresetFolderPath(const std::vector<guitarfx::uiclient::PresetFolder>& folders,
+                                 const std::string& presetId, const std::string& prefix = {})
+{
+    for (const auto& f : folders)
+    {
+        const std::string path = prefix.empty() ? f.name : (prefix + " / " + f.name);
+        if (std::find(f.presetIds.begin(), f.presetIds.end(), presetId) != f.presetIds.end())
+        {
+            return path;
+        }
+        if (auto inner = FindPresetFolderPath(f.children, presetId, path); !inner.empty())
+        {
+            return inner;
+        }
+    }
+    return {};
+}
+
+std::vector<guitarfx::PresetScene> ExtractScenes(const guitarfx::Preset& preset)
+{
+    if (!preset.scenes.empty())
+    {
+        std::vector<guitarfx::PresetScene> out;
+        for (std::size_t i = 0; i < preset.scenes.size(); ++i)
+        {
+            auto s = preset.scenes[i];
+            if (s.id.empty())
+            {
+                s.id = "scene-" + std::to_string(i + 1);
+            }
+            if (s.title.empty())
+            {
+                s.title = "Scene " + std::to_string(i + 1);
+            }
+            out.push_back(std::move(s));
+        }
+        return out;
+    }
+
+    guitarfx::PresetScene fallback;
+    fallback.id = "scene-1";
+    fallback.title = "Scene 1";
+    fallback.graph = preset.graph;
+    return {std::move(fallback)};
+}
+
+std::string ResourceKindLabel(const std::string& type)
+{
+    const auto lower = Lower(type);
+    if (lower == "nam")
+    {
+        return "NAM";
+    }
+    if (lower == "ir")
+    {
+        return "IR";
+    }
+    if (lower == "wasm")
+    {
+        return "WASM";
+    }
+    if (lower == "plugin")
+    {
+        return "Plugin";
+    }
+    return type.empty() ? std::string("Resource") : Upper(type);
+}
+
+int CountGraphEffects(const guitarfx::SignalGraph& graph)
+{
+    int count = 0;
+    for (const auto& n : graph.nodes)
+    {
+        if (!guitarfx::uiclient::IsBoundaryNode(n) && !guitarfx::uiclient::IsSplitterType(n.type) &&
+            !guitarfx::uiclient::IsMixerType(n.type))
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+} // namespace
+
+std::string Shell::PresetDetailSignature() const
+{
+    if (!mPresetDetail)
+    {
+        return {};
+    }
+
+    const auto& d = *mPresetDetail;
+    const auto& service = mSession.Tones();
+    const auto* clip = SelectedDemoClip();
+    const bool repeat = BoolSetting(mState.appSettings, kDemoRepeatSetting, false);
+    const bool fav = !d.isCommunity && std::find(mState.presetFavorites.begin(), mState.presetFavorites.end(), d.id) !=
+                                           mState.presetFavorites.end();
+
+    std::string s = (d.isCommunity ? "C:" : "L:") + d.id + "|sc" + std::to_string(d.selectedSceneIndex) +
+                    (d.loadingPreset ? "|ld" : "|") + (d.preset.has_value() ? "p" : "") + "|" + d.loadError + "|" +
+                    mState.activePresetId + "|" + mState.activeSceneId + "|" + TonePreviewSignature() + "|" +
+                    (mState.demo.playing ? "dp1" : "dp0") + "|" + (clip ? clip->id : std::string{}) + "|" +
+                    (repeat ? "rp1" : "rp0") + "|" + (fav ? "fv1" : "fv0") + "|" + mAppliedTheme + "|" +
+                    std::to_string(static_cast<int>(ViewSize().x / 32.0f));
+    return s;
+}
+
+void Shell::SyncPresetDetailModal()
+{
+    if (!mPresetDetail || !mOverlay || mOverlay != mPresetDetailOverlay)
+    {
+        return;
+    }
+
+    const auto sig = PresetDetailSignature();
+    if (sig != mPresetDetailSignature)
+    {
+        ShowPresetDetailModal();
+    }
+}
+
+void Shell::OpenLocalPresetDetail(const std::string& presetId)
+{
+    const auto summaryIt =
+        std::find_if(mState.presetList.begin(), mState.presetList.end(),
+                     [&](const guitarfx::uiclient::PresetSummary& p) { return p.id == presetId; });
+    if (summaryIt == mState.presetList.end() && (!mState.activePreset || mState.activePreset->id != presetId))
+    {
+        return;
+    }
+
+    const int gen = ++mPresetDetailGeneration;
+    auto st = std::make_shared<PresetDetailViewState>();
+    st->isCommunity = false;
+    st->id = presetId;
+
+    if (mState.activePreset && mState.activePreset->id == presetId)
+    {
+        st->preset = *mState.activePreset;
+        const auto scenes = ExtractScenes(*st->preset);
+        for (std::size_t i = 0; i < scenes.size(); ++i)
+        {
+            if (scenes[i].id == mState.activeSceneId)
+            {
+                st->selectedSceneIndex = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    else
+    {
+        st->loadingPreset = true;
+    }
+
+    mPresetDetail = st;
+    ShowPresetDetailModal();
+
+    if (st->loadingPreset)
+    {
+        mSession.Client().RequestPresetById(presetId, [this, gen, st](std::optional<guitarfx::Preset> loaded) {
+            if (gen != mPresetDetailGeneration || mPresetDetail != st)
+            {
+                return;
+            }
+            st->loadingPreset = false;
+            if (loaded)
+            {
+                st->preset = std::move(*loaded);
+            }
+            else
+            {
+                st->loadError = "Could not load preset signal chain.";
+            }
+            if (mOverlay && mOverlay == mPresetDetailOverlay)
+            {
+                ShowPresetDetailModal();
+            }
+        });
+    }
+}
+
+void Shell::OpenCommunityPresetDetail(const tones::Tone& item)
+{
+    const int gen = ++mPresetDetailGeneration;
+    auto st = std::make_shared<PresetDetailViewState>();
+    st->isCommunity = true;
+    st->id = item.id;
+    st->communityTone = item;
+    st->loadingPreset = true;
+
+    mPresetDetail = st;
+    ShowPresetDetailModal();
+
+    auto& service = mSession.Tones();
+    // Fetch full item metadata (e.g. creator bio, latest stats) and archive in parallel.
+    service.Get(tones::ItemPath(item.id), [this, gen, st](const tones::Response& response) {
+        if (gen != mPresetDetailGeneration || mPresetDetail != st || !response.ok)
+        {
+            return;
+        }
+        if (auto fresh = tones::ParseItem(response.data))
+        {
+            st->communityTone = std::move(*fresh);
+            if (mOverlay && mOverlay == mPresetDetailOverlay)
+            {
+                ShowPresetDetailModal();
+            }
+        }
+    });
+
+    service.FetchItemArchive(
+        item.id, [this, gen, st](std::optional<guitarfx::uiclient::ToneService::ItemArchiveDetail> archive,
+                                 const std::string& error) {
+            if (gen != mPresetDetailGeneration || mPresetDetail != st)
+            {
+                return;
+            }
+            st->loadingPreset = false;
+            if (archive)
+            {
+                st->preset = std::move(archive->preset);
+                st->resourceNames = std::move(archive->resourceNames);
+                st->blendNames = std::move(archive->blendNames);
+                st->bundledResourceIds = std::move(archive->bundledResourceIds);
+                st->remoteResourceNames = std::move(archive->remoteResourceNames);
+
+                if (mSession.Tones().PreviewItemId() == st->id && !mState.activeSceneId.empty())
+                {
+                    const auto scenes = ExtractScenes(*st->preset);
+                    for (std::size_t i = 0; i < scenes.size(); ++i)
+                    {
+                        if (scenes[i].id == mState.activeSceneId)
+                        {
+                            st->selectedSceneIndex = static_cast<int>(i);
+                            break;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                st->loadError = error.empty() ? std::string("Could not load signal chain.") : error;
+            }
+
+            if (mOverlay && mOverlay == mPresetDetailOverlay)
+            {
+                ShowPresetDetailModal();
+            }
+        });
+}
+
+void Shell::ShowPresetDetailModal()
+{
+    if (!mPresetDetail)
+    {
+        return;
+    }
+
+    auto st = mPresetDetail;
+    auto& service = mSession.Tones();
+    const auto view = ViewSize();
+    const float dialogW = std::min(880.0f, std::max(360.0f, view.x - 48.0f));
+    const float dialogH = std::min(680.0f, std::max(360.0f, view.y - 48.0f));
+    const float innerW = dialogW - 40.0f;
+
+    const guitarfx::uiclient::PresetSummary* localSummary = nullptr;
+    if (!st->isCommunity)
+    {
+        for (const auto& p : mState.presetList)
+        {
+            if (p.id == st->id)
+            {
+                localSummary = &p;
+                break;
+            }
+        }
+    }
+
+    const std::string title = st->isCommunity
+                                  ? (st->communityTone.title.empty() ? std::string("Community Preset")
+                                                                     : st->communityTone.title)
+                                  : (st->preset && !st->preset->name.empty()
+                                         ? st->preset->name
+                                         : (localSummary && !localSummary->name.empty() ? localSummary->name
+                                                                                        : std::string("Untitled Preset")));
+    const std::string description =
+        st->isCommunity ? (!st->communityTone.description.empty()
+                               ? st->communityTone.description
+                               : (st->preset ? st->preset->description : std::string{}))
+                        : (st->preset && !st->preset->description.empty()
+                               ? st->preset->description
+                               : (localSummary ? localSummary->description : std::string{}));
+    const std::string category =
+        st->preset && !st->preset->category.empty()
+            ? st->preset->category
+            : (localSummary ? localSummary->category : std::string{});
+    const std::vector<std::string> tags =
+        st->isCommunity ? st->communityTone.tags
+                        : (st->preset && !st->preset->tags.empty()
+                               ? st->preset->tags
+                               : (localSummary ? localSummary->tags : std::vector<std::string>{}));
+
+    const auto accent = tone_cards::AccentFor(st->id);
+    const auto entryId = st->isCommunity ? tones::ItemEntryId(st->id) : std::string{};
+    const bool installed = st->isCommunity && tones::FindInstalled(mState.appSettings, entryId).has_value();
+    const bool installing =
+        st->isCommunity &&
+        (service.IsDownloading(entryId) ||
+         (mState.toneInstalls.count(entryId) > 0 &&
+          mState.toneInstalls.at(entryId).status == guitarfx::uiclient::ToneInstall::Status::Installing));
+    const bool previewing = st->isCommunity && service.PreviewItemId() == st->id;
+    const bool previewLoading = previewing && service.IsPreviewLoading();
+    const bool localActive = !st->isCommunity && mState.activePresetId == st->id;
+    const bool localFav = !st->isCommunity &&
+                          std::find(mState.presetFavorites.begin(), mState.presetFavorites.end(), st->id) !=
+                              mState.presetFavorites.end();
+
+    std::vector<guitarfx::PresetScene> scenes;
+    if (st->preset)
+    {
+        scenes = ExtractScenes(*st->preset);
+        st->selectedSceneIndex = std::clamp(st->selectedSceneIndex, 0, std::max(0, static_cast<int>(scenes.size()) - 1));
+    }
+
+    auto activeSceneId = [&]() -> std::string {
+        if (!scenes.empty() && st->selectedSceneIndex >= 0 &&
+            st->selectedSceneIndex < static_cast<int>(scenes.size()))
+        {
+            return scenes[static_cast<std::size_t>(st->selectedSceneIndex)].id;
+        }
+        return {};
+    };
+
+    // ── Header extras: Share button for community presets ──
+    std::vector<Ptr> headerExtras;
+    if (st->isCommunity)
+    {
+        auto share = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Boxed);
+        share->Size(78.0f, 28.0f).IconSize(12.0f).Label("Share", 11.0f);
+        share->Tooltip("Copy share link");
+        share->onClick = [this, tone = st->communityTone] { ShareTone(tone); };
+        headerExtras.push_back(share);
+    }
+
+    // ── Body sections ──
+    std::vector<Ptr> bodyRows;
+
+    // Badges
+    {
+        std::vector<std::shared_ptr<PillChip>> badges;
+        const std::string kindLabel =
+            st->isCommunity ? "Community Preset"
+                            : ((localSummary && localSummary->source == "factory") ? "Factory Preset" : "Local Preset");
+        badges.push_back(std::make_shared<PillChip>(kindLabel, mTheme.ModalText(), accent.opacity(0.22f),
+                                                    accent.opacity(0.55f)));
+        if (!category.empty())
+        {
+            badges.push_back(std::make_shared<PillChip>(category, mTheme.ModalText(), mTheme.Accent().opacity(0.16f),
+                                                        mTheme.Accent().opacity(0.45f)));
+        }
+        if (st->isCommunity && st->communityTone.featured)
+        {
+            badges.push_back(std::make_shared<PillChip>("Featured", mTheme.ModalText(), mTheme.Warning().opacity(0.22f),
+                                                        mTheme.Warning().opacity(0.55f)));
+        }
+        if (installed)
+        {
+            badges.push_back(std::make_shared<PillChip>("Installed", mTheme.ModalText(), mTheme.Success().opacity(0.22f),
+                                                        mTheme.Success().opacity(0.55f)));
+        }
+        if (st->preset && st->preset->composite.has_value())
+        {
+            badges.push_back(std::make_shared<PillChip>("Composite", mTheme.ModalText(), mTheme.Elevated(),
+                                                        mTheme.ModalBorder()));
+        }
+        bodyRows.push_back(WrapChips(badges, innerW));
+        bodyRows.push_back(VGap(10.0f));
+    }
+
+    // Full description
+    if (!description.empty())
+    {
+        bodyRows.push_back(
+            std::make_shared<MultiLineText>(description, 12.5f, 8, mTheme.ModalTextSecondary(), innerW));
+        bodyRows.push_back(VGap(10.0f));
+    }
+
+    // Tags
+    if (!tags.empty())
+    {
+        std::vector<std::shared_ptr<PillChip>> tagChips;
+        for (const auto& t : tags)
+        {
+            if (!t.empty())
+            {
+                tagChips.push_back(std::make_shared<PillChip>(t, mTheme.ModalTextSecondary(), mTheme.Elevated(),
+                                                              mTheme.ModalBorder(), 10.5f, Weight::Medium));
+            }
+        }
+        if (!tagChips.empty())
+        {
+            bodyRows.push_back(WrapChips(tagChips, innerW));
+            bodyRows.push_back(VGap(10.0f));
+        }
+    }
+
+    // Creator card
+    if (st->isCommunity && (!st->communityTone.creatorName.empty() || !st->communityTone.creatorHandle.empty()))
+    {
+        const std::string primary = !st->communityTone.creatorName.empty() ? st->communityTone.creatorName
+                                                                           : st->communityTone.creatorHandle;
+        const std::string secondary =
+            (!st->communityTone.creatorName.empty() && !st->communityTone.creatorHandle.empty() &&
+             st->communityTone.creatorName != st->communityTone.creatorHandle)
+                ? st->communityTone.creatorHandle
+                : std::string{};
+        auto nameText = std::make_shared<Text>(mTheme, "Creator: " + primary + (secondary.empty() ? "" : (" (" + secondary + ")")),
+                                               12.0f, Weight::SemiBold);
+        nameText->Colour(mTheme.ModalText());
+        bodyRows.push_back(FixedHeight(
+            34.0f,
+            Over(PadXY(12.0f, 6.0f, Row({Middle(nameText), Stretch()})),
+                 el::share(Surface(mTheme.ModalRaised(), mTheme.ModalRule(), 8.0f)))));
+        bodyRows.push_back(VGap(10.0f));
+    }
+
+    // Metadata chips row (Downloads, Folder, Rating, Effects, Scenes, Input Target)
+    {
+        std::vector<std::pair<std::string, std::string>> meta;
+        if (st->isCommunity)
+        {
+            if (st->communityTone.downloads >= 0)
+            {
+                meta.emplace_back("Downloads", FormatCompactCount(st->communityTone.downloads));
+            }
+        }
+        else
+        {
+            if (auto folder = FindPresetFolderPath(mState.presetFolders, st->id); !folder.empty())
+            {
+                meta.emplace_back("Folder", folder);
+            }
+            if (mState.presetRatings.is_object() && mState.presetRatings.contains(st->id) &&
+                mState.presetRatings[st->id].is_number())
+            {
+                const int r = mState.presetRatings[st->id].get<int>();
+                if (r > 0)
+                {
+                    meta.emplace_back("Rating", std::to_string(r) + " / 5");
+                }
+            }
+            if (localFav)
+            {
+                meta.emplace_back("Favourite", "Yes");
+            }
+        }
+
+        if (st->preset)
+        {
+            const auto& activeGraph =
+                !scenes.empty() ? scenes[static_cast<std::size_t>(st->selectedSceneIndex)].graph : st->preset->graph;
+            meta.emplace_back("Effects", std::to_string(CountGraphEffects(activeGraph)));
+            if (scenes.size() > 1)
+            {
+                meta.emplace_back("Scenes", std::to_string(scenes.size()));
+            }
+            if (st->preset->designedPeakInputDbfs.has_value())
+            {
+                char buf[32];
+                std::snprintf(buf, sizeof(buf), "%.1f dBFS", *st->preset->designedPeakInputDbfs);
+                meta.emplace_back("Input Target", buf);
+            }
+        }
+
+        if (!meta.empty())
+        {
+            std::vector<std::shared_ptr<PillChip>> metaChips;
+            for (const auto& [k, v] : meta)
+            {
+                metaChips.push_back(std::make_shared<PillChip>(k + ": " + v, mTheme.ModalText(), mTheme.ModalRaised(),
+                                                               mTheme.ModalRule(), 10.5f, Weight::Medium));
+            }
+            bodyRows.push_back(WrapChips(metaChips, innerW));
+            bodyRows.push_back(VGap(12.0f));
+        }
+    }
+
+    // Signal Chain section header + Scene tabs
+    {
+        auto secTitle = std::make_shared<Text>(mTheme, "SIGNAL CHAIN", 11.0f, Weight::SemiBold);
+        secTitle->Colour(mTheme.ModalTextMuted());
+        std::vector<Ptr> headerRow{Middle(secTitle), Stretch()};
+
+        if (scenes.size() > 1)
+        {
+            for (std::size_t i = 0; i < scenes.size(); ++i)
+            {
+                const bool active = static_cast<int>(i) == st->selectedSceneIndex;
+                auto tab = std::make_shared<IconButton>(mTheme, mIcons, "",
+                                                        active ? IconButton::Look::Accent : IconButton::Look::Boxed);
+                const float w = std::max(64.0f, MeasureTextWidth(scenes[i].title, Font(Weight::SemiBold).size(11.0f)) + 20.0f);
+                tab->Size(w, 24.0f).Label(scenes[i].title, 11.0f).Lit(active);
+                tab->onClick = [this, st, idx = static_cast<int>(i), sceneId = scenes[i].id] {
+                    if (st->selectedSceneIndex == idx)
+                    {
+                        return;
+                    }
+                    st->selectedSceneIndex = idx;
+                    if ((st->isCommunity && mSession.Tones().PreviewItemId() == st->id) ||
+                        (!st->isCommunity && mState.activePresetId == st->id))
+                    {
+                        mSession.Commands().SelectScene(sceneId);
+                    }
+                    ShowPresetDetailModal();
+                };
+                if (i > 0)
+                {
+                    headerRow.push_back(HGap(6.0f));
+                }
+                headerRow.push_back(Middle(tab));
+            }
+        }
+
+        bodyRows.push_back(FixedHeight(26.0f, Row(headerRow)));
+        bodyRows.push_back(VGap(8.0f));
+    }
+
+    // Signal Chain render
+    if (st->loadingPreset)
+    {
+        auto msg = std::make_shared<Text>(mTheme, "Loading signal chain\xE2\x80\xA6", 12.0f, Weight::Medium);
+        msg->Colour(mTheme.ModalTextMuted());
+        bodyRows.push_back(FixedHeight(
+            96.0f, Over(Middle(Row({Stretch(), msg, Stretch()})),
+                        el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f)))));
+    }
+    else if (!st->loadError.empty())
+    {
+        auto msg = std::make_shared<Text>(mTheme, st->loadError, 12.0f, Weight::Medium);
+        msg->Colour(mTheme.Error());
+        bodyRows.push_back(FixedHeight(
+            76.0f, Over(Middle(Row({Stretch(), msg, Stretch()})),
+                        el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f)))));
+    }
+    else if (st->preset)
+    {
+        const auto& graph =
+            !scenes.empty() ? scenes[static_cast<std::size_t>(st->selectedSceneIndex)].graph : st->preset->graph;
+        bodyRows.push_back(
+            BuildReadOnlyChain(graph, /*showMissingBadges=*/!st->isCommunity, st->resourceNames, st->blendNames));
+    }
+
+    // Models, IRs & Resources summary
+    if (st->preset)
+    {
+        std::set<std::string> seen;
+        std::vector<std::shared_ptr<PillChip>> resChips;
+        for (const auto& scene : scenes)
+        {
+            for (const auto& node : scene.graph.nodes)
+            {
+                if (const auto bit = node.config.find("blendId"); bit != node.config.end() && !bit->second.empty())
+                {
+                    const std::string key = "blend:" + bit->second;
+                    if (seen.insert(key).second)
+                    {
+                        std::string bName = bit->second;
+                        for (const auto& b : mState.blends)
+                        {
+                            if (b.id == bit->second && !b.name.empty())
+                            {
+                                bName = b.name;
+                                break;
+                            }
+                        }
+                        if (bName == bit->second)
+                        {
+                            if (const auto it = st->blendNames.find(bit->second); it != st->blendNames.end())
+                            {
+                                bName = it->second;
+                            }
+                        }
+                        resChips.push_back(std::make_shared<PillChip>(
+                            "BLEND: " + bName, mTheme.ModalText(), mTheme.ModalRaised(), mTheme.ModalRule(), 10.5f,
+                            Weight::Medium));
+                    }
+                }
+
+                const auto* type = mState.FindEffectType(node.type);
+                for (const auto& ref : node.resources)
+                {
+                    if (ref.resourceId.empty() && ref.filePath.empty())
+                    {
+                        continue;
+                    }
+                    const std::string rType =
+                        !ref.resourceType.empty() ? ref.resourceType : (type ? type->resourceType : std::string{"resource"});
+                    const std::string rId =
+                        !ref.resourceId.empty() ? ref.resourceId : guitarfx::util::PathToUtf8(ref.filePath);
+                    const std::string key = rType + ":" + rId;
+                    if (!seen.insert(key).second)
+                    {
+                        continue;
+                    }
+
+                    std::string rName = rId;
+                    const auto* lib = !ref.resourceId.empty() ? FindLibraryResource(mState, rType, ref.resourceId) : nullptr;
+                    if (lib != nullptr && !lib->name.empty())
+                    {
+                        rName = lib->name;
+                    }
+                    else if (const auto it = st->resourceNames.find(rId); it != st->resourceNames.end())
+                    {
+                        rName = it->second;
+                    }
+
+                    std::string suffix;
+                    bool missing = false;
+                    if (!st->isCommunity)
+                    {
+                        if (lib == nullptr || lib->fileMissing)
+                        {
+                            suffix = " (Missing)";
+                            missing = true;
+                        }
+                    }
+                    else if (st->remoteResourceNames.count(rId) > 0)
+                    {
+                        suffix = (lib != nullptr && !lib->fileMissing) ? " (In Library)" : " (Tone3000)";
+                    }
+                    else if (st->bundledResourceIds.count(rId) > 0)
+                    {
+                        suffix = " (Bundled)";
+                    }
+
+                    resChips.push_back(std::make_shared<PillChip>(
+                        ResourceKindLabel(rType) + ": " + rName + suffix, mTheme.ModalText(), mTheme.ModalRaised(),
+                        missing ? mTheme.Warning().opacity(0.65f) : mTheme.ModalRule(), 10.5f, Weight::Medium));
+                }
+            }
+        }
+
+        if (!resChips.empty())
+        {
+            bodyRows.push_back(VGap(14.0f));
+            auto resTitle = std::make_shared<Text>(mTheme, "MODELS, IRS & RESOURCES", 11.0f, Weight::SemiBold);
+            resTitle->Colour(mTheme.ModalTextMuted());
+            bodyRows.push_back(FixedHeight(20.0f, Middle(resTitle)));
+            bodyRows.push_back(VGap(6.0f));
+            bodyRows.push_back(WrapChips(resChips, innerW));
+        }
+    }
+
+    // ── Footer Left: Compact Demo Audio controls that audition through the viewed preset & scene ──
+    Ptr footerLeft;
+    if (const auto* clip = SelectedDemoClip())
+    {
+        const bool demoPlaying = mState.demo.playing;
+        const bool repeat = BoolSetting(mState.appSettings, kDemoRepeatSetting, false);
+
+        auto startDemoClip = [this] {
+            if (const auto* c = SelectedDemoClip())
+            {
+                if (c->takeId.empty())
+                {
+                    mSession.Commands().PreviewDemoClip(c->id, BoolSetting(mState.appSettings, kDemoRepeatSetting, false));
+                }
+                else
+                {
+                    mSession.Commands().PreviewRiff(c->takeId);
+                }
+            }
+        };
+
+        auto auditionAndPlay = [this, st, activeSceneId, startDemoClip] {
+            const auto sceneId = activeSceneId();
+            if (st->isCommunity)
+            {
+                if (mSession.Tones().PreviewItemId() == st->id)
+                {
+                    if (!sceneId.empty() && sceneId != mState.activeSceneId)
+                    {
+                        mSession.Commands().SelectScene(sceneId);
+                    }
+                    startDemoClip();
+                }
+                else
+                {
+                    mSession.Tones().Preview(st->communityTone, sceneId, [startDemoClip](bool ok) {
+                        if (ok)
+                        {
+                            startDemoClip();
+                        }
+                    });
+                }
+            }
+            else
+            {
+                if (mState.activePresetId != st->id)
+                {
+                    mSession.Commands().LoadPreset(st->id, sceneId);
+                }
+                else if (!sceneId.empty() && sceneId != mState.activeSceneId)
+                {
+                    mSession.Commands().SelectScene(sceneId);
+                }
+                startDemoClip();
+            }
+        };
+
+        const float pickerW = std::clamp(innerW - 460.0f, 110.0f, 180.0f);
+
+        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO", 11.0f, Weight::SemiBold);
+        demoLabel->Colour(mTheme.ModalTextMuted()).Fixed(true).Tracking(0.05f);
+
+        auto clipPicker = std::make_shared<PickerField>(mTheme, mIcons);
+        clipPicker->Set(clip->title);
+        clipPicker->AccessName("Demo audio clip");
+        clipPicker->Tooltip("Select demo audio clip");
+        clipPicker->onClick = [this, weak = std::weak_ptr<PickerField>(clipPicker), auditionAndPlay] {
+            const auto btn = weak.lock();
+            if (!btn)
+            {
+                return;
+            }
+            const auto* cur = SelectedDemoClip();
+            std::vector<MenuItem> items;
+            for (const auto* list : DemoClipLists())
+            {
+                if (list == &mState.demo.riffClips && !list->empty())
+                {
+                    items.push_back({"Favourite riffs", false, true, {}});
+                }
+                for (const auto& c : *list)
+                {
+                    items.push_back({c.title, cur != nullptr && cur->id == c.id, false,
+                                     [this, id = c.id, auditionAndPlay] {
+                                         mSession.Commands().SetSetting(kDemoClipSetting, id);
+                                         if (mState.demo.playing)
+                                         {
+                                             mSession.Commands().StopDemo();
+                                             auditionAndPlay();
+                                         }
+                                     }});
+                }
+            }
+            OpenDropdown(btn->Bounds(), std::move(items), 210.0f, true);
+        };
+
+        auto playBtn = std::make_shared<IconButton>(
+            mTheme, mIcons, demoPlaying ? "ui-stop" : "ui-play", IconButton::Look::Chip);
+        playBtn->Size(32.0f, 32.0f).IconSize(12.0f).Lit(demoPlaying);
+        playBtn->Tooltip(demoPlaying ? "Stop demo audio" : "Play demo audio through this preset");
+        playBtn->onClick = [this, auditionAndPlay] {
+            if (mState.demo.playing)
+            {
+                mSession.Commands().StopDemo();
+            }
+            else
+            {
+                auditionAndPlay();
+            }
+        };
+
+        auto repeatBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-loop", IconButton::Look::Chip);
+        repeatBtn->Size(32.0f, 32.0f).IconSize(13.0f).Lit(repeat);
+        repeatBtn->Tooltip("Repeat demo audio");
+        repeatBtn->onClick = [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); };
+
+        footerLeft = Row({Middle(demoLabel), HGap(8.0f), Middle(FixedWidth(pickerW, clipPicker)), HGap(6.0f),
+                          Middle(playBtn), HGap(4.0f), Middle(repeatBtn), Stretch()});
+    }
+
+    // ── Footer Right Actions ──
+    constexpr float kFooterBtnH = 32.0f;
+    std::vector<Ptr> actions;
+    if (st->isCommunity)
+    {
+        auto previewBtn = std::make_shared<IconButton>(
+            mTheme, mIcons, previewing && !previewLoading ? "ui-stop" : "ui-play", IconButton::Look::Chip);
+        const std::string previewLabel =
+            previewLoading ? "Previewing\xE2\x80\xA6" : (previewing ? "Previewing \xC2\xB7 Stop" : "Preview");
+        previewBtn->Size(previewing ? 136.0f : 92.0f, kFooterBtnH)
+            .IconSize(12.0f)
+            .Label(previewLabel, metrics::kSmallText)
+            .Lit(previewing);
+        previewBtn->Disabled(previewLoading);
+        previewBtn->Tooltip(previewing ? "Stop preview and restore your previous preset"
+                                       : "Temporarily load this preset without installing");
+        previewBtn->onClick = [this, st, previewing, activeSceneId] {
+            if (previewing)
+            {
+                if (mState.demo.playing)
+                {
+                    mSession.Commands().StopDemo();
+                }
+                mSession.Tones().StopPreview();
+            }
+            else
+            {
+                mSession.Tones().Preview(st->communityTone, activeSceneId());
+            }
+        };
+        actions.push_back(previewBtn);
+
+        auto installBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        installBtn->Size(96.0f, kFooterBtnH)
+            .Label(installed ? "Installed" : (installing ? "Downloading\xE2\x80\xA6" : "Download"), metrics::kSmallText)
+            .Ink(mTheme.OnAccent())
+            .Disabled(installed || installing);
+        installBtn->onClick = [this, tone = st->communityTone] { mSession.Tones().Install(tone); };
+        actions.push_back(installBtn);
+    }
+    else
+    {
+        auto favBtn = std::make_shared<IconButton>(
+            mTheme, mIcons, localFav ? "ui-star-filled" : "ui-star", IconButton::Look::Chip);
+        favBtn->Size(100.0f, kFooterBtnH)
+            .IconSize(13.0f)
+            .Label(localFav ? "Favourited" : "Favourite", metrics::kSmallText)
+            .Lit(localFav);
+        favBtn->onClick = [this, id = st->id, localFav] {
+            mSession.Commands().SetPresetFavorite(id, !localFav);
+        };
+        actions.push_back(favBtn);
+
+        auto loadBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        loadBtn->Size(96.0f, kFooterBtnH)
+            .Label(localActive ? "Loaded" : "Load Preset", metrics::kSmallText)
+            .Ink(mTheme.OnAccent())
+            .Disabled(localActive);
+        loadBtn->onClick = [this, id = st->id, activeSceneId] {
+            mSession.Commands().LoadPreset(id, activeSceneId());
+            DismissOverlay();
+        };
+        actions.push_back(loadBtn);
+    }
+
+    auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+    closeBtn->Size(76.0f, kFooterBtnH).Label("Close", metrics::kSmallText);
+    closeBtn->onClick = [this] { DismissOverlay(); };
+    actions.push_back(closeBtn);
+
+    mPresetDetailSignature = PresetDetailSignature();
+    ShowDialog({
+        .title = title,
+        .body = VScroll(Pad(0.0f, 0.0f, 10.0f, 0.0f, Col(bodyRows))),
+        .actions = std::move(actions),
+        .footerLeft = std::move(footerLeft),
+        .headerExtras = std::move(headerExtras),
+        .width = dialogW,
+        .height = dialogH,
+        .padX = 20.0f,
+        .padY = 14.0f,
+        .stretch = true,
+    });
+    mPresetDetailOverlay = mOverlay;
+}
+} // namespace nanoq::ui

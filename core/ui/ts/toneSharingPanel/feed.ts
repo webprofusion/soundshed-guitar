@@ -167,6 +167,7 @@ export async function renderFeedRows(rows: ToneSharingRow[], requestVersion = br
             : "";
           const actionsMarkup = item.kind === "item"
             ? `
+                        ${renderToneIconButton({ kind: "action", value: "view", icon: "view", label: "View preset details" })}
                         ${renderToneIconButton({ kind: "action", value: "preview", icon: "preview", label: isPreviewing ? "Previewing preset" : "Preview preset", active: isPreviewing })}
                         ${renderToneIconButton({ kind: "action", value: "download", icon: "download", label: isInstalled ? "Preset already installed" : "Download preset", primary: true, disabled: isInstalled })}
                         ${renderToneIconButton({ kind: "action", value: "share", icon: "share", label: "Share preset" })}`

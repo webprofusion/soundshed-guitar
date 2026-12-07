@@ -698,6 +698,22 @@ class Shell
     void SyncDevicePage();
     void DeviceRequest(const std::string& action, nlohmann::json args = nlohmann::json::object());
     std::shared_ptr<DevicePage> mDevicePage;
+    // PresetDetailsView.cpp: full read-only Preset Details modal for local and community presets,
+    // with reused signal chain rendering, scene switching, and compact demo audio controls.
+    struct PresetDetailViewState;
+    void OpenLocalPresetDetail(const std::string& presetId);
+    void OpenCommunityPresetDetail(const guitarfx::uiclient::tones::Tone& item);
+    void ShowPresetDetailModal();
+    void SyncPresetDetailModal();
+    [[nodiscard]] std::string PresetDetailSignature() const;
+    [[nodiscard]] Ptr BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissingBadges = true,
+                                         const std::map<std::string, std::string>& resourceNames = {},
+                                         const std::map<std::string, std::string>& blendNames = {});
+    std::shared_ptr<PresetDetailViewState> mPresetDetail;
+    Ptr mPresetDetailOverlay;
+    std::string mPresetDetailSignature;
+    int mPresetDetailGeneration = 0;
+
     // TonePreview.cpp: a shared preset auditioned before installing it (a bar over every page
     // while it plays), a pack's own view, and links that open the Tones page on a shared tone.
     void SyncTonePreview();
@@ -994,6 +1010,15 @@ class Shell
     [[nodiscard]] Ptr WithSectionNav(SectionNav nav, Ptr content);
     /// Says where publishing is (Soundshed Guitar), with a way to My Content.
     void OpenPublishInfo(bool pack = false);
+    // TonesPublish.cpp: publishing presets, creating/editing packs, and CC0 consent.
+    void OpenPublishPresetFlow();
+    void OpenPublishPresetModal();
+    void OpenPackFlow(const std::string& packId = {}, const std::string& preCheckItemId = {});
+    void OpenFolderPackFlow(const std::string& folderId);
+    void OpenPackModal(const std::string& packId = {}, const std::string& preCheckItemId = {},
+                       const std::string& folderName = {}, std::vector<std::string> folderPresetIds = {});
+    void EnsurePublishConsent(std::function<void()> onAccepted,
+                              std::function<void(const std::string& reason)> onCancelled);
     [[nodiscard]] std::string TonesPageSignature() const;
     /// Asks the service for the open tab's tones: page 1 afresh, or with `more` the next page.
     void LoadTones(bool more);

@@ -14,6 +14,7 @@ import { downloadAsset } from "./assets.js";
 import { element, setUploadStatus } from "./dom.js";
 import { applyFeedLayout, loadStandardBrowsePage, scheduleCommunitySearch, updateBrowseFooter, updateCommunityPresetSearchUi } from "./feed.js";
 import { clearPackDetail } from "./packDetail.js";
+import { viewCommunityPreset } from "./itemDetail.js";
 import { closePackModal, openPackModal, savePack } from "./packEditor.js";
 import { clearPreviewPreset, previewPreset } from "./preview.js";
 import { closeToneSharingPublishPresetModal, uploadAndPublishItem } from "./publish.js";
@@ -279,7 +280,9 @@ export function bindTopControls(): void {
     const action = button.dataset.packAction!;
     const itemId = button.dataset.itemId!;
     const itemTitle = button.dataset.itemTitle!;
-    if (action === "preview") {
+    if (action === "view-item") {
+      void viewCommunityPreset(itemId, { title: itemTitle });
+    } else if (action === "preview") {
       const restoreBusy = setActionButtonBusy(button, "Previewing...");
       try {
         await previewPreset(itemId, itemTitle);

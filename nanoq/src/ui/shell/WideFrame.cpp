@@ -420,7 +420,7 @@ Ptr Shell::BuildHeader()
         more->Size(38, 28).IconSize(12).Caret(true);
         more->onClick = [this, b = more.get()] { OpenPresetMenu(b->Bounds()); };
 
-        // Publish (#preset-publish): publishing is Soundshed Guitar's, and this says so.
+        // Publish (#preset-publish).
         auto publish = std::make_shared<IconButton>(mTheme, mIcons, "ui-share", IconButton::Look::Accent);
         publish->IconSize(12);
 
@@ -433,7 +433,7 @@ Ptr Shell::BuildHeader()
             publish->Size(28, 28);
         }
 
-        publish->onClick = [this] { OpenPublishInfo(); };
+        publish->onClick = [this] { OpenPublishPresetFlow(); };
 
         // Keys in a group 4 apart (.preset-toolbar-group), 6 where the labels are dropped.
         const float keyGap = labelled ? 4.0f : 6.0f;

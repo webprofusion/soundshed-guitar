@@ -165,6 +165,20 @@ class UiClient
     /// calls it when it first draws a layout, as the web UI's renderer does.
     void RequestLayoutImages();
 
+    /// Asks the engine for one preset's full document by id (getPresetById / presetData).
+    void RequestPresetById(const std::string& presetId, std::function<void(std::optional<Preset>)> callback);
+
+    /// Asks the engine to build the public and private Tone Sharing ZIP archives for `presetId`
+    /// (buildToneSharingPresetArchives / toneSharingPresetArchives).
+    using ToneSharingArchivesCallback =
+        std::function<void(std::string publicZipBytes, std::string privateZipBytes, std::string error)>;
+    void RequestToneSharingPresetArchives(const std::string& presetId, ToneSharingArchivesCallback callback);
+
+    /// Opens the host's image picker for a Tone Sharing pack thumbnail (browsePackImage / packImagePicked).
+    using PackImageCallback =
+        std::function<void(std::string fileName, std::string mimeType, std::string bytes, std::string error)>;
+    void RequestBrowsePackImage(PackImageCallback callback);
+
     // ── Leases ──────────────────────────────────────────────────────────────
     /// The audio device's input level feed (standalone), held while its page is on screen.
     void SetDeviceLevelWatch(bool enabled);
@@ -211,6 +225,10 @@ class UiClient
     ClientState mState;
     std::unordered_map<std::string, Handler> mHandlers;
     std::deque<std::string> mPending;
+    std::map<std::string, std::function<void(std::optional<Preset>)>> mPresetRequests;
+    std::map<std::string, ToneSharingArchivesCallback> mToneSharingArchiveRequests;
+    std::map<std::string, PackImageCallback> mPackImageRequests;
+    int mNextPresetRequestId = 1;
 
     struct ListenerEntry
     {

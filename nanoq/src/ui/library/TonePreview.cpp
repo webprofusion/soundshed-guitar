@@ -189,6 +189,8 @@ void Shell::SyncTonePreview()
         ShowPackDetail(*mPackDetail);
     }
 
+    SyncPresetDetailModal();
+
     if (signature == mTonePreviewBarShown)
     {
         return;
@@ -373,6 +375,11 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         auto aboutText = std::make_shared<Text>(mTheme, about, 11.0f);
         aboutText->Colour(mTheme.TextSecondary());
 
+        auto viewBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-eye", IconButton::Look::Boxed);
+        viewBtn->Size(30, 28).IconSize(12);
+        viewBtn->Tooltip("View preset details");
+        viewBtn->onClick = [this, item] { OpenCommunityPresetDetail(item); };
+
         auto preview = std::make_shared<IconButton>(mTheme, mIcons,
                                                     previewing && !service.IsPreviewLoading() ? "ui-stop" : "ui-play",
                                                     previewing ? IconButton::Look::Accent : IconButton::Look::Boxed);
@@ -398,7 +405,8 @@ void Shell::ShowPackDetail(const tones::PackDetail& detail)
         install->onClick = [this, item] { mSession.Tones().Install(item); };
 
         auto text = about.empty() ? Middle(title) : Col({VGap(4), FixedHeight(18, title), FixedHeight(16, aboutText)});
-        auto row = Row({HGap(10), text, HGap(8), Middle(preview), HGap(6), Middle(install), HGap(10)});
+        auto row = Row({HGap(10), text, HGap(8), Middle(viewBtn), HGap(6), Middle(preview), HGap(6), Middle(install),
+                        HGap(10)});
         auto face =
             previewing
                 ? Over(row, el::share(Surface(mTheme.Accent().opacity(0.10f), mTheme.Accent().opacity(0.5f), 8.0f)))

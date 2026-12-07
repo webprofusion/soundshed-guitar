@@ -132,6 +132,18 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "buildToneSharingPresetArchives")
+    {
+        c.HandleBuildToneSharingPresetArchivesRequest(msg);
+        return true;
+    }
+
+    if (type == "browsePackImage")
+    {
+        c.HandleBrowsePackImageRequest(msg);
+        return true;
+    }
+
     if (type == "exportLibraryArchive")
     {
         c.HandleExportLibraryArchiveRequest(msg);
