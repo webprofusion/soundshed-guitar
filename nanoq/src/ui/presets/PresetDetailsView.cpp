@@ -919,13 +919,16 @@ void Shell::ShowPresetDetailModal()
             }
         };
 
-        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO", 10.5f, Weight::SemiBold);
-        demoLabel->Colour(mTheme.ModalTextMuted());
+        const float pickerW = std::clamp(innerW - 460.0f, 110.0f, 180.0f);
 
-        auto clipPicker = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
-        clipPicker->Size(136.0f, 28.0f).Label(clip->title, 11.0f);
+        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO", 11.0f, Weight::SemiBold);
+        demoLabel->Colour(mTheme.ModalTextMuted()).Fixed(true).Tracking(0.05f);
+
+        auto clipPicker = std::make_shared<PickerField>(mTheme, mIcons);
+        clipPicker->Set(clip->title);
+        clipPicker->AccessName("Demo audio clip");
         clipPicker->Tooltip("Select demo audio clip");
-        clipPicker->onClick = [this, weak = std::weak_ptr<IconButton>(clipPicker), auditionAndPlay] {
+        clipPicker->onClick = [this, weak = std::weak_ptr<PickerField>(clipPicker), auditionAndPlay] {
             const auto btn = weak.lock();
             if (!btn)
             {
@@ -956,9 +959,8 @@ void Shell::ShowPresetDetailModal()
         };
 
         auto playBtn = std::make_shared<IconButton>(
-            mTheme, mIcons, demoPlaying ? "ui-stop" : "ui-play",
-            demoPlaying ? IconButton::Look::Accent : IconButton::Look::Boxed);
-        playBtn->Size(28.0f, 28.0f).IconSize(12.0f).Lit(demoPlaying);
+            mTheme, mIcons, demoPlaying ? "ui-stop" : "ui-play", IconButton::Look::Chip);
+        playBtn->Size(32.0f, 32.0f).IconSize(12.0f).Lit(demoPlaying);
         playBtn->Tooltip(demoPlaying ? "Stop demo audio" : "Play demo audio through this preset");
         playBtn->onClick = [this, auditionAndPlay] {
             if (mState.demo.playing)
@@ -971,28 +973,27 @@ void Shell::ShowPresetDetailModal()
             }
         };
 
-        auto repeatBtn = std::make_shared<IconButton>(
-            mTheme, mIcons, "ui-loop", repeat ? IconButton::Look::Accent : IconButton::Look::Boxed);
-        repeatBtn->Size(28.0f, 28.0f).IconSize(13.0f).Lit(repeat);
+        auto repeatBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-loop", IconButton::Look::Chip);
+        repeatBtn->Size(32.0f, 32.0f).IconSize(13.0f).Lit(repeat);
         repeatBtn->Tooltip("Repeat demo audio");
         repeatBtn->onClick = [this, repeat] { mSession.Commands().SetSetting(kDemoRepeatSetting, !repeat); };
 
-        footerLeft = Row({Middle(demoLabel), HGap(6.0f), Middle(clipPicker), HGap(4.0f), Middle(playBtn), HGap(4.0f),
-                          Middle(repeatBtn)});
+        footerLeft = Row({Middle(demoLabel), HGap(8.0f), Middle(FixedWidth(pickerW, clipPicker)), HGap(6.0f),
+                          Middle(playBtn), HGap(4.0f), Middle(repeatBtn), Stretch()});
     }
 
     // ── Footer Right Actions ──
+    constexpr float kFooterBtnH = 32.0f;
     std::vector<Ptr> actions;
     if (st->isCommunity)
     {
         auto previewBtn = std::make_shared<IconButton>(
-            mTheme, mIcons, previewing && !previewLoading ? "ui-stop" : "ui-play",
-            previewing ? IconButton::Look::Accent : IconButton::Look::Boxed);
+            mTheme, mIcons, previewing && !previewLoading ? "ui-stop" : "ui-play", IconButton::Look::Chip);
         const std::string previewLabel =
             previewLoading ? "Previewing\xE2\x80\xA6" : (previewing ? "Previewing \xC2\xB7 Stop" : "Preview");
-        previewBtn->Size(previewing ? 136.0f : 92.0f, 32.0f)
+        previewBtn->Size(previewing ? 136.0f : 92.0f, kFooterBtnH)
             .IconSize(12.0f)
-            .Label(previewLabel, 11.5f)
+            .Label(previewLabel, metrics::kSmallText)
             .Lit(previewing);
         previewBtn->Disabled(previewLoading);
         previewBtn->Tooltip(previewing ? "Stop preview and restore your previous preset"
@@ -1013,31 +1014,43 @@ void Shell::ShowPresetDetailModal()
         };
         actions.push_back(previewBtn);
 
-        auto installBtn = DialogButton(installed ? "Installed" : (installing ? "Downloading\xE2\x80\xA6" : "Download"),
-                                       [this, tone = st->communityTone] { mSession.Tones().Install(tone); }, true);
-        installBtn->Enabled(!(installed || installing));
+        auto installBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        installBtn->Size(96.0f, kFooterBtnH)
+            .Label(installed ? "Installed" : (installing ? "Downloading\xE2\x80\xA6" : "Download"), metrics::kSmallText)
+            .Ink(mTheme.OnAccent())
+            .Disabled(installed || installing);
+        installBtn->onClick = [this, tone = st->communityTone] { mSession.Tones().Install(tone); };
         actions.push_back(installBtn);
     }
     else
     {
-        auto favBtn = DialogButton(localFav ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite",
-                                   [this, id = st->id, localFav] {
-                                       mSession.Commands().SetPresetFavorite(id, !localFav);
-                                   },
-                                   false);
+        auto favBtn = std::make_shared<IconButton>(
+            mTheme, mIcons, localFav ? "ui-star-filled" : "ui-star", IconButton::Look::Chip);
+        favBtn->Size(100.0f, kFooterBtnH)
+            .IconSize(13.0f)
+            .Label(localFav ? "Favourited" : "Favourite", metrics::kSmallText)
+            .Lit(localFav);
+        favBtn->onClick = [this, id = st->id, localFav] {
+            mSession.Commands().SetPresetFavorite(id, !localFav);
+        };
         actions.push_back(favBtn);
 
-        auto loadBtn = DialogButton(localActive ? "Loaded" : "Load Preset",
-                                    [this, id = st->id, activeSceneId] {
-                                        mSession.Commands().LoadPreset(id, activeSceneId());
-                                        DismissOverlay();
-                                    },
-                                    true);
-        loadBtn->Enabled(!localActive);
+        auto loadBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Primary);
+        loadBtn->Size(96.0f, kFooterBtnH)
+            .Label(localActive ? "Loaded" : "Load Preset", metrics::kSmallText)
+            .Ink(mTheme.OnAccent())
+            .Disabled(localActive);
+        loadBtn->onClick = [this, id = st->id, activeSceneId] {
+            mSession.Commands().LoadPreset(id, activeSceneId());
+            DismissOverlay();
+        };
         actions.push_back(loadBtn);
     }
 
-    actions.push_back(DialogButton("Close", [this] { DismissOverlay(); }, false));
+    auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+    closeBtn->Size(76.0f, kFooterBtnH).Label("Close", metrics::kSmallText);
+    closeBtn->onClick = [this] { DismissOverlay(); };
+    actions.push_back(closeBtn);
 
     mPresetDetailSignature = PresetDetailSignature();
     ShowDialog({
