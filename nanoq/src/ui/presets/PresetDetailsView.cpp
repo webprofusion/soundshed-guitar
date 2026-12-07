@@ -533,14 +533,10 @@ void Shell::ShowPresetDetailModal()
         st->selectedSceneIndex = std::clamp(st->selectedSceneIndex, 0, std::max(0, static_cast<int>(scenes.size()) - 1));
     }
 
-    auto activeSceneId = [&]() -> std::string {
-        if (!scenes.empty() && st->selectedSceneIndex >= 0 &&
-            st->selectedSceneIndex < static_cast<int>(scenes.size()))
-        {
-            return scenes[static_cast<std::size_t>(st->selectedSceneIndex)].id;
-        }
-        return {};
-    };
+    const std::string selectedSceneId =
+        (!scenes.empty() && st->selectedSceneIndex >= 0 && st->selectedSceneIndex < static_cast<int>(scenes.size()))
+            ? scenes[static_cast<std::size_t>(st->selectedSceneIndex)].id
+            : std::string{};
 
     // ── Header extras: Share button for community presets ──
     std::vector<Ptr> headerExtras;
@@ -883,37 +879,38 @@ void Shell::ShowPresetDetailModal()
             }
         };
 
-        auto auditionAndPlay = [this, st, activeSceneId, startDemoClip] {
-            const auto sceneId = activeSceneId();
+        auto auditionAndPlay = [this, st, selectedSceneId, startDemoClip] {
             if (st->isCommunity)
             {
                 if (mSession.Tones().PreviewItemId() == st->id)
                 {
-                    if (!sceneId.empty() && sceneId != mState.activeSceneId)
+                    if (!selectedSceneId.empty() && selectedSceneId != mState.activeSceneId)
                     {
-                        mSession.Commands().SelectScene(sceneId);
+                        mSession.Commands().SelectScene(selectedSceneId);
                     }
                     startDemoClip();
                 }
                 else
                 {
-                    mSession.Tones().Preview(st->communityTone, sceneId, [startDemoClip](bool ok) {
-                        if (ok)
-                        {
-                            startDemoClip();
-                        }
-                    });
+                    mSession.Tones().Preview(
+                        st->communityTone, selectedSceneId,
+                        [alive = std::weak_ptr<bool>(mAlive), startDemoClip](bool ok) {
+                            if (ok && alive.lock())
+                            {
+                                startDemoClip();
+                            }
+                        });
                 }
             }
             else
             {
                 if (mState.activePresetId != st->id)
                 {
-                    mSession.Commands().LoadPreset(st->id, sceneId);
+                    mSession.Commands().LoadPreset(st->id, selectedSceneId);
                 }
-                else if (!sceneId.empty() && sceneId != mState.activeSceneId)
+                else if (!selectedSceneId.empty() && selectedSceneId != mState.activeSceneId)
                 {
-                    mSession.Commands().SelectScene(sceneId);
+                    mSession.Commands().SelectScene(selectedSceneId);
                 }
                 startDemoClip();
             }
@@ -998,7 +995,7 @@ void Shell::ShowPresetDetailModal()
         previewBtn->Disabled(previewLoading);
         previewBtn->Tooltip(previewing ? "Stop preview and restore your previous preset"
                                        : "Temporarily load this preset without installing");
-        previewBtn->onClick = [this, st, previewing, activeSceneId] {
+        previewBtn->onClick = [this, st, previewing, selectedSceneId] {
             if (previewing)
             {
                 if (mState.demo.playing)
@@ -1009,7 +1006,7 @@ void Shell::ShowPresetDetailModal()
             }
             else
             {
-                mSession.Tones().Preview(st->communityTone, activeSceneId());
+                mSession.Tones().Preview(st->communityTone, selectedSceneId);
             }
         };
         actions.push_back(previewBtn);
@@ -1040,8 +1037,8 @@ void Shell::ShowPresetDetailModal()
             .Label(localActive ? "Loaded" : "Load Preset", metrics::kSmallText)
             .Ink(mTheme.OnAccent())
             .Disabled(localActive);
-        loadBtn->onClick = [this, id = st->id, activeSceneId] {
-            mSession.Commands().LoadPreset(id, activeSceneId());
+        loadBtn->onClick = [this, id = st->id, selectedSceneId] {
+            mSession.Commands().LoadPreset(id, selectedSceneId);
             DismissOverlay();
         };
         actions.push_back(loadBtn);
