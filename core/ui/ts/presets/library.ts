@@ -19,6 +19,7 @@ import { movePresetFolder, setActivePresetFolder, syncPresetFolderToolbarState }
 import { presetLibraryPopover, presetSourceFilter } from "./dom.js";
 import { syncPresetFolderPickerLabel } from "./folderPicker.js";
 import { applyPresetFromLibrary, bindLoadButtons, requestSignalPathTest } from "./load.js";
+import { openLocalPresetDetails } from "./localDetails.js";
 import { closePresetLibraryPopover, takePresetChooserOverride } from "./popover.js";
 import { notifyPresetUIRendered, setPresetUIRenderer } from "./refresh.js";
 import { updatePresetFolderExportButtons } from "./toolbar.js";
@@ -103,6 +104,10 @@ function renderPresetRows(): void {
     onOpenToneSharing: () => {
       closePresetLibraryPopover();
       switchMainPanel("tones-community");
+    },
+    onOpenDetails: (presetId) => {
+      closePresetLibraryPopover();
+      openLocalPresetDetails(presetId);
     },
   });
   syncPresetFolderPickerLabel();

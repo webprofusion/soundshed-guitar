@@ -50,6 +50,7 @@ class LocalPresetCard final : public Pressable
 
     std::function<void(int rating)> onRate;
     std::function<void()> onFavourite;
+    std::function<void()> onDetails;
 
     /// How tall a card must be for what it has in `width` (the grid's rows are as tall as their
     /// tallest card, as the web's max-content rows).
@@ -210,6 +211,12 @@ class LocalPresetCard final : public Pressable
                      i < mC.rating ? mTheme.Accent() : mTheme.TextMuted().opacity(mHover ? 0.65f : 0.4f));
         }
 
+        const auto details = DetailsRect(b);
+        cnv.stroke_style(mTheme.Border());
+        cnv.line_width(1.0f);
+        cnv.stroke_round_rect(details.inset(0.5f, 0.5f), 6.0f);
+        FillText(cnv, "Details", Font(Weight::SemiBold).size(10.5f), mTheme.TextSecondary(), details, HAlign::Centre);
+
         const auto load = LoadRect(b);
         const std::string label = mC.loading ? "Loading\xE2\x80\xA6" : (mC.active ? "Loaded" : "Load");
 
@@ -260,6 +267,16 @@ class LocalPresetCard final : public Pressable
                 if (!btn.down && onFavourite)
                 {
                     onFavourite();
+                }
+
+                return true;
+            }
+
+            if (DetailsRect(b).inset(-2.0f, -4.0f).includes(btn.pos))
+            {
+                if (!btn.down && onDetails)
+                {
+                    onDetails();
                 }
 
                 return true;
@@ -333,10 +350,16 @@ class LocalPresetCard final : public Pressable
         return el::rect{left, mid - 6.5f, left + 13.0f, mid + 6.5f};
     }
 
+    [[nodiscard]] el::rect DetailsRect(const el::rect& b) const
+    {
+        const auto load = LoadRect(b);
+        return el::rect{load.left - 6.0f - 54.0f, load.top, load.left - 6.0f, load.bottom};
+    }
+
     [[nodiscard]] el::rect LoadRect(const el::rect& b) const
     {
         const float mid = b.bottom - kFooterHeight * 0.5f;
-        return el::rect{b.right - 12.0f - 76.0f, mid - 13.0f, b.right - 12.0f, mid + 13.0f};
+        return el::rect{b.right - 12.0f - 68.0f, mid - 13.0f, b.right - 12.0f, mid + 13.0f};
     }
 
     const Theme& mTheme;
@@ -534,6 +557,7 @@ void Shell::RefillTonesLocalGrid()
             };
             card->onRate = [this, id](int rating) { mSession.Commands().SetPresetRating(id, rating); };
             card->onFavourite = [this, id, favourite] { mSession.Commands().SetPresetFavorite(id, !favourite); };
+            card->onDetails = [this, id] { OpenLocalPresetDetail(id); };
 
             if (!row.empty())
             {

@@ -13,6 +13,7 @@ import { element, setUploadStatus } from "./dom.js";
 import { updateActiveSharedFilter, updateCommunityPresetSearchUi } from "./feed.js";
 import { deleteInstalledPackById } from "./installedPacks.js";
 import { clearPackDetail, viewPack } from "./packDetail.js";
+import { viewCommunityPreset } from "./itemDetail.js";
 import { openPackModal } from "./packEditor.js";
 import { previewPreset } from "./preview.js";
 import { copyToneSharingShareLink } from "./shareLinks.js";
@@ -72,13 +73,21 @@ export function bindBrowseActions(): void {
 
     const button = target.closest("button[data-action]") as HTMLButtonElement | null;
     const card = target.closest(".tone-sharing-card-item") as HTMLElement | null;
-    if (!button || !card) {
+    if (!card) {
       return;
     }
 
     const kind = (card.dataset.kind ?? "item") as "item" | "pack";
     const id = card.dataset.id ?? "";
     if (!id) {
+      return;
+    }
+
+    if (!button) {
+      // Clicking a community preset card body opens its full Details modal.
+      if (kind === "item" && !target.closest(".tone-sharing-admin-menu, a, input, select, textarea")) {
+        void viewCommunityPreset(id, { title: card.dataset.title });
+      }
       return;
     }
 
@@ -103,6 +112,11 @@ export function bindBrowseActions(): void {
       } catch (error) {
         setUploadStatus(`Delete failed: ${(error as Error).message}`);
       }
+      return;
+    }
+
+    if (button.dataset.action === "view" && kind === "item") {
+      void viewCommunityPreset(id, { title: card.dataset.title });
       return;
     }
 

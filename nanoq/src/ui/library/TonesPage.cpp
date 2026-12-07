@@ -426,17 +426,22 @@ Ptr Shell::BuildTonesCommunity()
         {
             actions.push_back({"ui-eye", false, true, {}, [this, tone] { OpenPackDetail(tone); }});
         }
-        else if (service.PreviewItemId() == tone.id && service.IsPreviewLoading())
-        {
-            actions.push_back({"", false, false, "Loading...", {}});
-        }
-        else if (service.PreviewItemId() == tone.id)
-        {
-            actions.push_back({"ui-stop", true, true, {}, [this] { mSession.Tones().StopPreview(); }});
-        }
         else
         {
-            actions.push_back({"ui-play", false, true, {}, [this, tone] { mSession.Tones().Preview(tone); }});
+            actions.push_back({"ui-eye", false, true, {}, [this, tone] { OpenCommunityPresetDetail(tone); }});
+
+            if (service.PreviewItemId() == tone.id && service.IsPreviewLoading())
+            {
+                actions.push_back({"", false, false, "Loading...", {}});
+            }
+            else if (service.PreviewItemId() == tone.id)
+            {
+                actions.push_back({"ui-stop", true, true, {}, [this] { mSession.Tones().StopPreview(); }});
+            }
+            else
+            {
+                actions.push_back({"ui-play", false, true, {}, [this, tone] { mSession.Tones().Preview(tone); }});
+            }
         }
 
         const auto entryId = tones::EntryIdFor(tone);
@@ -480,6 +485,10 @@ Ptr Shell::BuildTonesCommunity()
                 auto card = std::make_shared<ToneCard>(mTheme, mIcons, tone, image, contentWidth, 32.0f);
                 card->row = true;
                 card->actions = actionsFor(tone);
+                if (!tone.IsPack())
+                {
+                    card->onOpen = [this, tone] { OpenCommunityPresetDetail(tone); };
+                }
 
                 if (!rows.empty())
                 {
@@ -504,6 +513,10 @@ Ptr Shell::BuildTonesCommunity()
             {
                 auto card = std::make_shared<ToneCard>(mTheme, mIcons, list[j], image, width, height);
                 card->actions = actionsFor(list[j]);
+                if (!list[j].IsPack())
+                {
+                    card->onOpen = [this, tone = list[j]] { OpenCommunityPresetDetail(tone); };
+                }
 
                 if (!row.empty())
                 {

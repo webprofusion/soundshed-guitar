@@ -17,6 +17,7 @@ import { getPresetRating, isPresetFavorite, setPresetRating, toggleFavoritePrese
 import { getFilteredPresets, getPresetSourceFilter, normalizePresetSourceFilter, setPresetSourceFilter } from "../presets/filter.js";
 import { findFolderById, getPresetFolderPath, isVirtualPresetFolderId, sortPresetFoldersAlphabetically } from "../presets/folders.js";
 import { applyPresetFromLibrary } from "../presets/load.js";
+import { openLocalPresetDetails } from "../presets/localDetails.js";
 import { beginPresetDrag } from "../presets/drag.js";
 import { onPresetUIRendered } from "../presets/refresh.js";
 import { PRESET_FOLDER_ALL_ID, PRESET_FOLDER_FAVORITES_ID, PRESET_FOLDER_RECENTS_ID } from "../presets/sorting.js";
@@ -144,7 +145,10 @@ function renderCard(preset: Preset): string {
       </div>
       <div class="tones-local-card-footer">
         <div class="preset-rating-stars" role="group" aria-label="Rating">${stars}</div>
-        <button class="tones-local-card-load" type="button" data-action="load"${isLoading ? " disabled" : ""}>${loadLabel}</button>
+        <div class="tones-local-card-actions">
+          <button class="tones-local-card-details" type="button" data-action="details" aria-label="View preset details">Details</button>
+          <button class="tones-local-card-load" type="button" data-action="load"${isLoading ? " disabled" : ""}>${loadLabel}</button>
+        </div>
       </div>
     </article>
   `;
@@ -232,6 +236,11 @@ function handleGridClick(event: MouseEvent): void {
   if (target.closest('[data-action="favorite"]')) {
     toggleFavoritePreset(presetId);
     localPresetsView.request();
+    return;
+  }
+
+  if (target.closest('[data-action="details"]')) {
+    openLocalPresetDetails(presetId);
     return;
   }
 

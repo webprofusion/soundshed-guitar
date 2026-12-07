@@ -87,6 +87,16 @@ export async function renderPackDetail(details: ToneSharingPackDetails): Promise
             <div class="tone-sharing-pack-preset-actions">
               ${renderToneIconButton({
                 kind: "pack-action",
+                value: "view-item",
+                icon: "view",
+                label: "View preset details",
+                attrs: {
+                  "data-item-id": item.itemId,
+                  "data-item-title": item.title,
+                },
+              })}
+              ${renderToneIconButton({
+                kind: "pack-action",
                 value: "preview",
                 icon: "preview",
                 label: "Preview preset",

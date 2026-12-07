@@ -165,6 +165,9 @@ class UiClient
     /// calls it when it first draws a layout, as the web UI's renderer does.
     void RequestLayoutImages();
 
+    /// Asks the engine for one preset's full document by id (getPresetById / presetData).
+    void RequestPresetById(const std::string& presetId, std::function<void(std::optional<Preset>)> callback);
+
     // ── Leases ──────────────────────────────────────────────────────────────
     /// The audio device's input level feed (standalone), held while its page is on screen.
     void SetDeviceLevelWatch(bool enabled);
@@ -211,6 +214,8 @@ class UiClient
     ClientState mState;
     std::unordered_map<std::string, Handler> mHandlers;
     std::deque<std::string> mPending;
+    std::map<std::string, std::function<void(std::optional<Preset>)>> mPresetRequests;
+    int mNextPresetRequestId = 1;
 
     struct ListenerEntry
     {

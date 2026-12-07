@@ -67,15 +67,18 @@ export function renderBoundaryNode(kind: "input" | "output"): string {
     </div>`;
 }
 
-export function renderConnectorWrapper(edge: EdgeRef): string {
+export function renderConnectorWrapper(edge: EdgeRef, interactive = true): string {
   const data = `data-edge-from="${escapeHtml(edge.from)}" data-edge-to="${escapeHtml(edge.to)}" data-edge-from-port="${edge.fromPort}"`
     + ` data-edge-to-port="${edge.toPort}" data-edge-gain="${edge.gain}"`;
-  return `
-    <div class="signal-connector-wrapper" ${data}>
-      <div class="signal-connector"><span class="signal-flow"></span></div>
+  const addBtn = interactive
+    ? `
       <button class="signal-add-btn" ${data} title="Add Effect">
         <span class="add-icon">+</span>
-      </button>
+      </button>`
+    : "";
+  return `
+    <div class="signal-connector-wrapper" ${data}>
+      <div class="signal-connector"><span class="signal-flow"></span></div>${addBtn}
     </div>
   `;
 }

@@ -250,6 +250,18 @@ void UiClient::ApplyRiffLibrary(const nlohmann::json& library)
     Notify(Topic::Riffs);
 }
 
+void UiClient::RequestPresetById(const std::string& presetId, std::function<void(std::optional<Preset>)> callback)
+{
+    if (presetId.empty() || !callback)
+    {
+        return;
+    }
+
+    const std::string requestId = "nanoq-preset-" + std::to_string(mNextPresetRequestId++);
+    mPresetRequests[requestId] = std::move(callback);
+    Send("getPresetById", {{"presetId", presetId}, {"requestId", requestId}});
+}
+
 void UiClient::RegisterPresetHandlers()
 {
     On("state", [this](const nlohmann::json& m) {
@@ -542,6 +554,24 @@ void UiClient::RegisterPresetHandlers()
         Notify(Topic::ActivePreset);
     });
 
+    On("presetData", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mPresetRequests.end() : mPresetRequests.find(requestId);
+        if (it == mPresetRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mPresetRequests.erase(it);
+        std::optional<Preset> parsed;
+        if (m.contains("preset") && m["preset"].is_object())
+        {
+            parsed = parse::ParsePreset(m["preset"]);
+        }
+        cb(std::move(parsed));
+    });
+
     // ── Composite edit mode & composite library ──────────────────────────────
     const auto summaryFromDef = [](const CompositeEffectDefinition& def) {
         CompositeSummary comp;
@@ -690,6 +720,24 @@ void UiClient::RegisterPresetHandlers()
     On("presetDirtyChanged", [this](const nlohmann::json& m) {
         mState.activePresetDirty = m.value("dirty", false);
         Notify(Topic::ActivePreset);
+    });
+
+    On("presetData", [this](const nlohmann::json& m) {
+        const std::string requestId = m.value("requestId", std::string{});
+        auto it = requestId.empty() ? mPresetRequests.end() : mPresetRequests.find(requestId);
+        if (it == mPresetRequests.end())
+        {
+            return;
+        }
+
+        auto cb = std::move(it->second);
+        mPresetRequests.erase(it);
+        std::optional<Preset> parsed;
+        if (m.contains("preset") && m["preset"].is_object())
+        {
+            parsed = parse::ParsePreset(m["preset"]);
+        }
+        cb(std::move(parsed));
     });
 
     On("presetSaved", [this](const nlohmann::json& m) {

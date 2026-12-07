@@ -1,0 +1,46 @@
+<div id="preset-details-modal" class="modal preset-details-modal" role="dialog" aria-modal="true" aria-labelledby="preset-details-title" style="display: none;">
+  <div class="modal-content preset-details-content">
+    <div class="modal-header preset-details-header">
+      <div class="preset-details-header-main">
+        <div class="preset-details-badges" id="preset-details-badges"></div>
+        <h3 class="preset-details-title" id="preset-details-title">Preset Details</h3>
+      </div>
+      <div class="preset-details-header-right">
+        <div class="preset-details-header-actions" id="preset-details-header-actions"></div>
+        <button id="preset-details-close" class="modal-close" type="button" aria-label="Close">&times;</button>
+      </div>
+    </div>
+
+    <div class="modal-body preset-details-body">
+      <section class="preset-details-overview" id="preset-details-overview">
+        <p class="preset-details-description" id="preset-details-description"></p>
+        <div class="preset-details-tags" id="preset-details-tags"></div>
+        <div class="preset-details-creator" id="preset-details-creator" hidden></div>
+        <div class="preset-details-moderation-note" id="preset-details-moderation-note" hidden></div>
+        <div class="preset-details-meta-grid" id="preset-details-meta-grid"></div>
+      </section>
+
+      <section class="preset-details-chain-section" aria-label="Signal Chain">
+        <div class="preset-details-section-header">
+          <h4 class="preset-details-section-title">Signal Chain</h4>
+          <div class="preset-details-scene-tabs" id="preset-details-scene-tabs" role="tablist" aria-label="Scenes" hidden></div>
+        </div>
+        <div class="preset-details-chain-stage" id="preset-details-chain-stage">
+          <div class="signal-path-nodes preset-details-chain-nodes" id="preset-details-chain-nodes"></div>
+        </div>
+      </section>
+
+      <section class="preset-details-resources-section" id="preset-details-resources-section" hidden>
+        <div class="preset-details-section-header">
+          <h4 class="preset-details-section-title">Models, IRs &amp; Resources</h4>
+        </div>
+        <div class="preset-details-resources-list" id="preset-details-resources-list"></div>
+      </section>
+    </div>
+
+    <div class="modal-footer preset-details-footer">
+      <div class="preset-details-footer-left" id="preset-details-footer-left"></div>
+      <div class="preset-details-footer-actions" id="preset-details-footer-actions"></div>
+    </div>
+  </div>
+</div>

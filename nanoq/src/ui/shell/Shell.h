@@ -698,6 +698,22 @@ class Shell
     void SyncDevicePage();
     void DeviceRequest(const std::string& action, nlohmann::json args = nlohmann::json::object());
     std::shared_ptr<DevicePage> mDevicePage;
+    // PresetDetailsView.cpp: full read-only Preset Details modal for local and community presets,
+    // with reused signal chain rendering, scene switching, and compact demo audio controls.
+    struct PresetDetailViewState;
+    void OpenLocalPresetDetail(const std::string& presetId);
+    void OpenCommunityPresetDetail(const guitarfx::uiclient::tones::Tone& item);
+    void ShowPresetDetailModal();
+    void SyncPresetDetailModal();
+    [[nodiscard]] std::string PresetDetailSignature() const;
+    [[nodiscard]] Ptr BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissingBadges = true,
+                                         const std::map<std::string, std::string>& resourceNames = {},
+                                         const std::map<std::string, std::string>& blendNames = {});
+    std::shared_ptr<PresetDetailViewState> mPresetDetail;
+    Ptr mPresetDetailOverlay;
+    std::string mPresetDetailSignature;
+    int mPresetDetailGeneration = 0;
+
     // TonePreview.cpp: a shared preset auditioned before installing it (a bar over every page
     // while it plays), a pack's own view, and links that open the Tones page on a shared tone.
     void SyncTonePreview();

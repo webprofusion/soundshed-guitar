@@ -135,9 +135,24 @@ class ToneService
     /// archive gives), and has the engine play it (previewPresetArchive), which writes nothing.
     /// The preset playing before the first preview is remembered for StopPreview. A pack's
     /// presets are previewed one by one.
-    void Preview(const tones::Tone& item);
+    void Preview(const tones::Tone& item, std::string sceneId = {}, std::function<void(bool ok)> onReady = {});
     /// Loads the preset that was playing before the first preview, and ends the preview.
     void StopPreview();
+
+    /// Parsed metadata from a community preset's archive, for inspecting its signal chain and
+    /// referenced models/IRs/blends without installing or decompressing audio blobs.
+    struct ItemArchiveDetail
+    {
+        Preset preset;
+        std::map<std::string, std::string> resourceNames;
+        std::map<std::string, std::string> blendNames;
+        std::set<std::string> bundledResourceIds;
+        std::map<std::string, std::string> remoteResourceNames;
+    };
+
+    /// Downloads and parses a community preset archive (cached in memory per itemId).
+    void FetchItemArchive(const std::string& itemId,
+                          std::function<void(std::optional<ItemArchiveDetail>, const std::string& error)> callback);
 
     /// The item previewed, or being fetched for a preview; empty when none.
     [[nodiscard]] const std::string& PreviewItemId() const noexcept
@@ -346,10 +361,13 @@ class ToneService
 
     // The preview (ToneServicePreview.cpp).
     std::string mPreviewItemId, mPreviewTitle;
+    std::string mPreviewSceneId;
+    std::function<void(bool ok)> mPreviewOnReady;
     std::string mPriorPresetId; // what played before the first preview, put back by StopPreview
     bool mPreviewLoading = false;
     int mPreviewGeneration = 0; // a newer preview or a stop drops what an older one fetches
     Subscription mActivePresetSubscription;
+    std::map<std::string, ItemArchiveDetail> mItemArchiveCache;
 
     // Lost models (CheckMissingModels).
     std::set<std::string> mReportedMissing; // "type:id", raised already this session

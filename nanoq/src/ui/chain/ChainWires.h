@@ -324,115 +324,206 @@ class Connector final : public el::element, public Drawn, public Focusable
     std::optional<el::color> mTint;
 };
 
-/// Where a parallel block splits (or joins), between the splitter's (mixer's) card and the box of
-/// branches: each branch's route in its colour at 72% (parallel.css), out of the card's edge and
-/// round a 12 px elbow into the branch. The outer two meet their neighbours halfway across the
-/// gap; a middle one is a T. They reach on past the rail, over the box's margin and padding, to
-/// where the branch's first (last) cable starts.
-class Rail final : public el::element
+/// Where a parallel block splits and joins, drawn behind the splitter card, branch box and mixer
+/// card (parallel.css): each branch's route in its colour at 72% tucks behind the splitter and
+/// mixer cards so upper branches sprout from above and lower branches from below with 12 px
+/// rounded elbows, while a middle branch centred on the card runs straight out of its side.
+class ParallelRoutes final : public el::element
 {
   public:
-    Rail(int lanes, bool join) : mLanes(lanes), mJoin(join)
+    ParallelRoutes(float splitWidth, float mixerWidth, float boxWidth, float cardHeight, float tuck,
+                   std::vector<float> laneHeights)
+        : mSplitWidth(splitWidth), mMixerWidth(mixerWidth), mBoxWidth(boxWidth), mCardHeight(cardHeight), mTuck(tuck),
+          mLaneHeights(std::move(laneHeights))
     {
     }
 
-    /// Each lane's height: the cards' (kCardHeight), or the tiles' (kIconRowHeight).
-    void RowHeight(float height)
+    el::element* hit_test(const el::context&, el::point, bool, bool) override
     {
-        mRowHeight = height;
-    }
-
-    /// Lanes of their own heights, top first, with each branch's padding: a lane holding a nested
-    /// split is as tall as its branches. Unset, every lane is RowHeight.
-    void LaneHeights(std::vector<float> heights)
-    {
-        mLaneHeights = std::move(heights);
+        return nullptr;
     }
 
     el::view_limits limits(const el::basic_context&) const override
     {
+        const float w = mSplitWidth + kRailWidth + mBoxWidth + kRailWidth + mMixerWidth;
         const float h = Height();
-        return {{kRailWidth, h}, {kRailWidth, el::full_extent}};
+        return {{w, h}, {w, el::full_extent}};
     }
 
     void draw(const el::context& ctx) override
     {
+        const int lanes = static_cast<int>(mLaneHeights.size());
+
+        if (lanes <= 0)
+        {
+            return;
+        }
+
         auto& cnv = ctx.canvas;
         const auto b = ctx.bounds;
-        const float top = b.top + std::max(0.0f, (b.height() - Height()) * 0.5f);
-        const float x = mJoin ? b.right - 1.5f : b.left + 1.5f; // the spine, at the card's edge
-        const float inside = mJoin ? b.left - kBranchReach : b.right + kBranchReach;
+        const float totalH = Height();
+        const float top = b.top + std::max(0.0f, (b.height() - totalH) * 0.5f);
+        const float midY = top + totalH * 0.5f;
+        const float cardTop = midY - mCardHeight * 0.5f;
+        const float cardBottom = midY + mCardHeight * 0.5f;
 
-        // Each lane's middle, where its route runs, and the middle of the gap under it.
-        std::vector<float> middles, gaps;
+        // Each lane's vertical centre, where its cables run.
+        std::vector<float> middles;
+        middles.reserve(static_cast<std::size_t>(lanes));
         float laneTop = top;
 
-        for (int i = 0; i < mLanes; ++i)
+        for (int i = 0; i < lanes; ++i)
         {
-            const float h = LaneHeight(i);
+            const float h = mLaneHeights[static_cast<std::size_t>(i)];
             middles.push_back(laneTop + h * 0.5f);
-            gaps.push_back(laneTop + h + kLaneGap * 0.5f);
             laneTop += h + kLaneGap;
         }
+
+        // The vertical spines sit tucked behind the splitter's right edge and the mixer's left
+        // edge (parallel.css's --parallel-route-reach), clear of the cards' rounded corners.
+        const float splitRight = b.left + mSplitWidth;
+        const float splitTuck = mSplitWidth > 0.0f ? std::min(mTuck, mSplitWidth * 0.45f) : 0.0f;
+        const float splitSpineX = splitRight - splitTuck;
+        const float splitInsideX = splitRight + kRailWidth + kBranchReach + 1.5f;
+
+        const float mixerLeft = b.right - mMixerWidth;
+        const float joinTuck = mMixerWidth > 0.0f ? std::min(mTuck, mMixerWidth * 0.45f) : 0.0f;
+        const float joinSpineX = mMixerWidth > 0.0f ? mixerLeft + joinTuck : b.right - 1.5f;
+        const float joinInsideX = mixerLeft - kRailWidth - kBranchReach - 1.5f;
 
         auto state = cnv.new_state();
         cnv.line_width(3.0f);
         cnv.line_cap(artist::canvas::butt);
         cnv.line_join(artist::canvas::round_join);
 
-        for (int i = 0; i < mLanes; ++i)
-        {
-            const float m = middles[static_cast<std::size_t>(i)];
-            cnv.stroke_style(BranchColour(i).opacity(0.72f));
-            cnv.begin_path();
+        const auto drawSide = [&](float spineX, float insideX) {
+            const float availX = std::abs(insideX - spineX);
 
-            if (mLanes == 1)
+            if (lanes == 1)
             {
-                cnv.move_to(mJoin ? b.right : b.left, m);
-                cnv.line_to(inside, m);
-            }
-            else if (i == 0 || i == mLanes - 1)
-            {
-                // An elbow from the spine, halfway into the gap toward its neighbour.
-                const float end = i == 0 ? gaps.front() : gaps[static_cast<std::size_t>(i - 1)];
-                const float r = std::min(12.0f, std::abs(end - m));
-                cnv.move_to(x, end);
-                cnv.arc_to(el::point{x, m}, el::point{inside, m}, r);
-                cnv.line_to(inside, m);
-            }
-            else
-            {
-                cnv.move_to(x, gaps[static_cast<std::size_t>(i - 1)]);
-                cnv.line_to(x, gaps[static_cast<std::size_t>(i)]);
-                cnv.move_to(x, m);
-                cnv.line_to(inside, m);
+                cnv.stroke_style(BranchColour(0).opacity(0.72f));
+                cnv.begin_path();
+                cnv.move_to(spineX, middles[0]);
+                cnv.line_to(insideX, middles[0]);
+                cnv.stroke();
+                return;
             }
 
-            cnv.stroke();
-        }
+            // Partition lanes into those sprouting above the card, those centred on its side edge,
+            // and those sprouting below it.
+            int lastUpper = -1;
+            int firstLower = lanes;
+
+            for (int i = 0; i < lanes; ++i)
+            {
+                const float m = middles[static_cast<std::size_t>(i)];
+
+                if (m < cardTop + 4.0f)
+                {
+                    lastUpper = i;
+                }
+                else if (m > cardBottom - 4.0f)
+                {
+                    if (firstLower == lanes)
+                    {
+                        firstLower = i;
+                    }
+                }
+                else
+                {
+                    // Straight out of the card's side edge.
+                    cnv.stroke_style(BranchColour(i).opacity(0.72f));
+                    cnv.begin_path();
+                    cnv.move_to(spineX, m);
+                    cnv.line_to(insideX, m);
+                    cnv.stroke();
+                }
+            }
+
+            // Upper branches: start behind the card's top edge; each outer branch continues from
+            // the tangent point where the branch inside it begins curving horizontally, so no two
+            // semi-transparent strokes overlap.
+            float upperTrunkY = std::min(midY, cardTop + 12.0f);
+
+            for (int i = lastUpper; i >= 0; --i)
+            {
+                const float m = middles[static_cast<std::size_t>(i)];
+                const float availY = std::max(0.0f, upperTrunkY - m);
+                const float r = std::min({12.0f, availY, availX});
+                cnv.stroke_style(BranchColour(i).opacity(0.72f));
+                cnv.begin_path();
+
+                if (r < 1.0f)
+                {
+                    cnv.move_to(spineX, m);
+                    cnv.line_to(insideX, m);
+                }
+                else
+                {
+                    cnv.move_to(spineX, upperTrunkY);
+                    cnv.arc_to(el::point{spineX, m}, el::point{insideX, m}, r);
+                    cnv.line_to(insideX, m);
+                }
+
+                cnv.stroke();
+                upperTrunkY = m + r;
+            }
+
+            // Lower branches: symmetric, starting behind the card's bottom edge.
+            float lowerTrunkY = std::max(midY, cardBottom - 12.0f);
+
+            for (int i = firstLower; i < lanes; ++i)
+            {
+                const float m = middles[static_cast<std::size_t>(i)];
+                const float availY = std::max(0.0f, m - lowerTrunkY);
+                const float r = std::min({12.0f, availY, availX});
+                cnv.stroke_style(BranchColour(i).opacity(0.72f));
+                cnv.begin_path();
+
+                if (r < 1.0f)
+                {
+                    cnv.move_to(spineX, m);
+                    cnv.line_to(insideX, m);
+                }
+                else
+                {
+                    cnv.move_to(spineX, lowerTrunkY);
+                    cnv.arc_to(el::point{spineX, m}, el::point{insideX, m}, r);
+                    cnv.line_to(insideX, m);
+                }
+
+                cnv.stroke();
+                lowerTrunkY = m - r;
+            }
+        };
+
+        drawSide(splitSpineX, splitInsideX);
+        drawSide(joinSpineX, joinInsideX);
     }
 
   private:
-    [[nodiscard]] float LaneHeight(int lane) const
-    {
-        return lane < static_cast<int>(mLaneHeights.size()) ? mLaneHeights[static_cast<std::size_t>(lane)] : mRowHeight;
-    }
-
     [[nodiscard]] float Height() const
     {
-        float height = static_cast<float>(std::max(0, mLanes - 1)) * kLaneGap;
-
-        for (int i = 0; i < mLanes; ++i)
+        if (mLaneHeights.empty())
         {
-            height += LaneHeight(i);
+            return 0.0f;
+        }
+
+        float height = static_cast<float>(mLaneHeights.size() - 1) * kLaneGap;
+
+        for (const float h : mLaneHeights)
+        {
+            height += h;
         }
 
         return height;
     }
 
-    int mLanes;
-    bool mJoin;
-    float mRowHeight = kCardHeight;
+    float mSplitWidth;
+    float mMixerWidth;
+    float mBoxWidth;
+    float mCardHeight;
+    float mTuck;
     std::vector<float> mLaneHeights;
 };
 
