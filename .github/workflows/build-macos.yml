@@ -139,7 +139,7 @@ jobs:
           ./build_macos.sh --universal --no-pkg
 
       - name: Validate plugin formats (pluginval, clap-validator)
-        # Before pruning and signing: auval registers the AU from a copy under
+        # Before signing: auval registers the AU from a copy under
         # ~/Library, and a validation failure should not cost a signing round.
         run: node tools/validate-plugins.mjs --config Release
 
@@ -151,36 +151,9 @@ jobs:
           path: juce/builds/validation
           if-no-files-found: ignore
 
-      - name: Prune bundled ui non-runtime files (pre-sign)
-        run: bash juce/packaging/prune-ui.sh juce/builds/SoundshedGuitar_artefacts/Release
-
-      - name: Sign built bundles
-        timeout-minutes: 15
-        run: |
-          set -euo pipefail
-          ARTEFACTS="juce/builds/SoundshedGuitar_artefacts/Release"
-          PRODUCT="Soundshed Guitar"
-
-          sign_if_exists() {
-            local path="$1"
-            local entitlements="${2:-}"
-            if [[ -e "$path" ]]; then
-              local args=(--force --keychain "${{ steps.keychain.outputs.keychain-path }}" -s "${{ secrets.DEVELOPER_ID_APPLICATION }}" --deep --strict --options runtime --timestamp)
-              if [[ -n "$entitlements" ]]; then
-                args+=(--entitlements "$entitlements")
-              fi
-              codesign "${args[@]}" "$path"
-            fi
-          }
-
-          sign_if_exists "$ARTEFACTS/Standalone/$PRODUCT.app" "core/macos.standalone.entitlements"
-          sign_if_exists "$ARTEFACTS/VST3/$PRODUCT.vst3"
-          sign_if_exists "$ARTEFACTS/AU/$PRODUCT.component"
-          sign_if_exists "$ARTEFACTS/CLAP/$PRODUCT.clap"
-          # The AAX is signed by wraptool in the next step, which runs codesign itself.
-
-      # After the prune above and before the package is built: any change to the
-      # bundle after this, another codesign included, breaks the PACE signature.
+      # Before the package is built: any change to the bundle after this, another
+      # codesign included, breaks the PACE signature. --strip-ui: the installer ships
+      # the UI once, shared by every format, so the AAX goes without its copy.
       - name: Sign AAX with PACE wraptool
         if: ${{ inputs.aax }}
         timeout-minutes: 15
@@ -189,12 +162,18 @@ jobs:
           GUITARFX_AAX_CUSTOMER_NAME: ${{ vars.PACE_CUSTOMER_NAME }}
           GUITARFX_AAX_SIGN_ID: ${{ secrets.DEVELOPER_ID_APPLICATION }}
           GUITARFX_AAX_KEYCHAIN: ${{ steps.keychain.outputs.keychain-path }}
-        run: bash juce/packaging/sign-aax.sh "juce/builds/SoundshedGuitar_artefacts/Release/AAX/Soundshed Guitar.aaxplugin"
+        run: bash juce/packaging/sign-aax.sh --strip-ui "juce/builds/SoundshedGuitar_artefacts/Release/AAX/Soundshed Guitar.aaxplugin"
 
+      # Stages the bundles, prunes their UI and moves it to the one shared copy the
+      # installer carries, then signs the app and plugins (GUITARFX_CODESIGN_ID): they
+      # are signed here, not in the build folder, because their UI leaves them first.
       - name: Build macOS installer package
+        timeout-minutes: 20
         env:
           # With aax ticked, fail rather than ship an installer without the AAX.
           GUITARFX_REQUIRE_SIGNED_AAX: ${{ inputs.aax && '1' || '0' }}
+          GUITARFX_CODESIGN_ID: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          GUITARFX_CODESIGN_KEYCHAIN: ${{ steps.keychain.outputs.keychain-path }}
         run: ./build_macos.sh --skip-ts --skip-build --pkg
 
       # Re-unlock the keychain immediately before calling productsign.

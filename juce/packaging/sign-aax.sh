@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sign-aax.sh — Sign the macOS AAX plugin with PACE's wraptool, or check that it is signed.
 #
-# Usage: sign-aax.sh [--verify-only] <path to .aaxplugin bundle>
+# Usage: sign-aax.sh [--verify-only] [--strip-ui] <path to .aaxplugin bundle>
 #
 # Retail Pro Tools loads an AAX only once it carries a PACE signature. wraptool adds
 # that signature using the signing credentials on a plugged-in iLok, and has codesign
@@ -35,17 +35,23 @@
 #     GUITARFX_WRAPTOOL              wraptool to use. Found on PATH or in the default
 #                                    install folder when not set.
 #
+# --strip-ui removes the bundle's Contents/Resources/ui before signing, for the macOS
+# installer, which ships the UI once in /Library/Application Support (build_macos.sh).
+# Without it the UI's development files are pruned and the rest kept.
+#
 # With --verify-only nothing is changed. Exit code 0: signed. 1: not signed.
 # 2: the check itself failed.
 
 set -euo pipefail
 
 VERIFY_ONLY=false
+STRIP_UI=false
 BUNDLE=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --verify-only) VERIFY_ONLY=true ;;
+        --strip-ui) STRIP_UI=true ;;
         -h|--help)
             sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
@@ -114,6 +120,15 @@ if [[ "$VERIFY_ONLY" == true ]]; then
     exit 1
 fi
 
+# Settle the bundle's UI first: removing files after signing (build_macos.sh prunes
+# what it stages) would break the signature.
+if [[ "$STRIP_UI" == true ]]; then
+    rm -rf "$BUNDLE/Contents/Resources/ui"
+    echo "Removed the bundle's UI; the installer ships it shared."
+else
+    bash "$(dirname "${BASH_SOURCE[0]}")/prune-ui.sh" "$BUNDLE"
+fi
+
 # A bundle signed by an earlier run and not changed since is left alone. On Windows
 # wraptool fails when asked to sign a binary a second time, and the same is assumed
 # here. Both checks have to pass: codesign's also covers the bundle's resources.
@@ -122,11 +137,6 @@ if "$WRAPTOOL" verify --in "$BUNDLE" >/dev/null 2>&1 \
     echo "The AAX is already signed and has not changed since; leaving it as it is."
     exit 0
 fi
-
-# Remove the UI's development files first, as the Build macOS workflow does before it
-# signs: removing them later (build_macos.sh prunes what it stages) would break the
-# signature.
-bash "$(dirname "${BASH_SOURCE[0]}")/prune-ui.sh" "$BUNDLE"
 
 args=(sign --verbose)
 if [[ -n "${GUITARFX_AAX_ACCOUNT:-}" ]]; then

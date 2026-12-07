@@ -91,6 +91,10 @@ Common options:
 
 This builds Standalone, VST3, AU, and CLAP targets and stages them into `macos-dist/`.
 
+The installer carries the UI (`core/ui`'s runtime files, about 40 MB) once, in `/Library/Application Support/Soundshed Guitar/resources/ui`, rather than in every bundle: the staging step moves it there and the bundles in `macos-dist/` go without. The app and plugins look in their own `Contents/Resources` first and then in that folder, so a bundle from the build folder, which keeps its copy, still runs on its own; a bundle from `macos-dist/` needs the shared folder installed (or `SOUNDSHED_RESOURCE_ROOT` pointing at `macos-dist/Library/Application Support/Soundshed Guitar/resources`). Windows does the same with `ProgramData`.
+
+Every install first clears what earlier versions left ([juce/packaging/macos-preinstall.sh](juce/packaging/macos-preinstall.sh)): the previous shared UI, the shared UI 1.1.0 to 1.3.x put in `/Library/Application Support/Soundshed/Guitar`, copies of the app and plugins in the installing user's `~/Applications` and `~/Library/Audio/Plug-Ins` (which hosts would list beside the installed ones), and bundles under the old name `SoundshedGuitar`. It removes a bundle only when its identifier is `com.soundshed.guitar`. A development build copied into `~/Library/Audio/Plug-Ins` is removed too.
+
 A local build can sign and notarize as the **Build macOS** workflow does. `./build_macos_release.sh` does all of it in one go: it checks the signing setup, builds the UI and every format, signs the AAX with `wraptool`, then stages, signs, packages, notarizes and staples the installer in `macos-dist/`. It reads its settings from `./set_aax.sh` (a local file git ignores) or `--settings <file>`. `--clean` removes the built bundles and `macos-dist` first, `--native` builds for the host architecture only, and `--no-notarize` skips notarization. Only one macOS build runs at a time in a checkout: a second `build_macos.sh` or `build_macos_release.sh` stops with an error rather than overwriting the first.
 
 Each step is off unless its setting is in the environment:

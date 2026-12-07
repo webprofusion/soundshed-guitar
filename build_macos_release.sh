@@ -149,7 +149,8 @@ echo "▶ Building (UI and every format)…"
 if [[ "$AAX_ENABLED" == true ]]; then
     echo ""
     echo "▶ Signing the AAX (PACE wraptool)…"
-    bash "${SCRIPT_DIR}/juce/packaging/sign-aax.sh" "$AAX_BUNDLE"
+    # --strip-ui: the installer ships the UI once, shared by every format.
+    bash "${SCRIPT_DIR}/juce/packaging/sign-aax.sh" --strip-ui "$AAX_BUNDLE"
     # A release must not quietly ship without the AAX.
     export GUITARFX_REQUIRE_SIGNED_AAX=1
 fi

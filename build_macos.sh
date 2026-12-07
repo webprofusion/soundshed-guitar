@@ -228,6 +228,32 @@ if [[ "$ENABLE_AAX" == true ]]; then copy_artifact "$SRC_AAX" "$AAX_DST"; fi
 
 bash "${SCRIPT_DIR}/juce/packaging/prune-ui.sh" "$DIST_DIR"
 
+# ── Shared UI resources ─────────────────────────────────────────────────────
+# Every format carries the same ui/ (about 40 MB), so the installer ships it once in
+# /Library/Application Support/<product>/resources, where the app and plugins look
+# after their own Resources (PluginProcessorAdapter::locateAssetsRoot), and the bundles
+# go without. Before signing: removing files from a signed bundle breaks it. The AAX is
+# signed before it is staged, so sign-aax.sh --strip-ui removes its copy; an AAX signed
+# with its ui keeps it, which works but costs the space again.
+SHARED_RES_DST="${DIST_DIR}/Library/Application Support/${PRODUCT}/resources"
+SHARED_UI_SRC="${APP_DST}/${PRODUCT}.app/Contents/Resources/ui"
+if [[ ! -f "${SHARED_UI_SRC}/index.html" ]]; then
+    echo "  ✗ The staged app has no UI to share: ${SHARED_UI_SRC#"$SCRIPT_DIR/"}" >&2
+    exit 1
+fi
+mkdir -p "$SHARED_RES_DST"
+cp -R "$SHARED_UI_SRC" "$SHARED_RES_DST/"
+rm -f "${SHARED_RES_DST}/ui/.soundshed-ui-stage"
+for bundle in "${APP_DST}/${PRODUCT}.app" "${VST3_DST}/${PRODUCT}.vst3" \
+              "${AU_DST}/${PRODUCT}.component" "${CLAP_DST}/${PRODUCT}.clap"; do
+    rm -rf "${bundle}/Contents/Resources/ui"
+done
+echo "  ✓ UI shared once → ${SHARED_RES_DST#"$SCRIPT_DIR/"} ($(du -sh "${SHARED_RES_DST}/ui" | cut -f1))"
+# Only when packaging: a build-only run stages the AAX before it is signed.
+if [[ "$BUILD_PKG" == true && "$ENABLE_AAX" == true && -d "${AAX_DST}/${PRODUCT}.aaxplugin/Contents/Resources/ui" ]]; then
+    echo "  ⚠ The AAX carries its own UI: sign it with sign-aax.sh --strip-ui to use the shared copy."
+fi
+
 require_staged_artifact() {
     local path="$1"
     local label="$2"
@@ -354,11 +380,13 @@ if [[ "$BUILD_PKG" == true ]]; then
     ROOT_AU="${PKG_STAGING}/root-au"
     ROOT_CLAP="${PKG_STAGING}/root-clap"
     ROOT_AAX="${PKG_STAGING}/root-aax"
+    ROOT_RESOURCES="${PKG_STAGING}/root-resources"
 
     mkdir -p "${ROOT_STANDALONE}/Applications"
     mkdir -p "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     mkdir -p "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
     mkdir -p "${ROOT_CLAP}/Library/Audio/Plug-Ins/CLAP"
+    mkdir -p "${ROOT_RESOURCES}/Library/Application Support/${PRODUCT}"
     if [[ "$INCLUDE_AAX" == true ]]; then mkdir -p "${ROOT_AAX}/Library/Application Support/Avid/Audio/Plug-Ins"; fi
 
 
@@ -375,6 +403,12 @@ if [[ "$BUILD_PKG" == true ]]; then
         fi
     }
 
+    if [[ ! -f "${SHARED_RES_DST}/ui/index.html" ]]; then
+        echo "  ✗ No shared UI staged: ${SHARED_RES_DST#"$SCRIPT_DIR/"}" >&2
+        exit 1
+    fi
+    cp -R "$SHARED_RES_DST" "${ROOT_RESOURCES}/Library/Application Support/${PRODUCT}/"
+    echo "  ✓ Staged: shared resources"
     stage_bundle "${APP_DST}/${PRODUCT}.app"      "${ROOT_STANDALONE}/Applications"
     stage_bundle "${VST3_DST}/${PRODUCT}.vst3"    "${ROOT_VST3}/Library/Audio/Plug-Ins/VST3"
     stage_bundle "${AU_DST}/${PRODUCT}.component" "${ROOT_AU}/Library/Audio/Plug-Ins/Components"
@@ -406,6 +440,22 @@ if [[ "$BUILD_PKG" == true ]]; then
         --install-location "/" \
         "${COMPONENTS_DIR}/standalone.pkg"
     echo "  ✓ standalone.pkg"
+
+    # The shared UI, installed with any format. Its preinstall, which so runs on every
+    # install, clears what earlier versions left: the old shared UI, and copies of the
+    # plugins in the user's own folders (juce/packaging/macos-preinstall.sh).
+    RESOURCES_SCRIPTS="${PKG_STAGING}/resources-scripts"
+    mkdir -p "$RESOURCES_SCRIPTS"
+    cp "${SCRIPT_DIR}/juce/packaging/macos-preinstall.sh" "${RESOURCES_SCRIPTS}/preinstall"
+    chmod +x "${RESOURCES_SCRIPTS}/preinstall"
+    pkgbuild \
+        --root "$ROOT_RESOURCES" \
+        --scripts "$RESOURCES_SCRIPTS" \
+        --identifier "com.soundshed.guitar.resources" \
+        --version "$VERSION" \
+        --install-location "/" \
+        "${COMPONENTS_DIR}/resources.pkg"
+    echo "  ✓ resources.pkg"
 
     pkgbuild \
         --root "$ROOT_VST3" \
@@ -462,6 +512,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     <options customize="always" require-scripts="true" rootVolumeOnly="true"/>
 
     <choices-outline>
+        <line choice="choice-resources"/>
         <line choice="choice-standalone"/>
         <line choice="choice-vst3"/>
         <line choice="choice-au"/>
@@ -473,6 +524,12 @@ if [[ "$BUILD_PKG" == true ]]; then
          not selected: Installer re-evaluates selected on every click, so
          selected="true" re-ticks each earlier choice and only one can stay
          deselected. -->
+    <!-- The UI every format shares. Hidden and always installed. -->
+    <choice id="choice-resources" title="Shared Resources"
+            description="Interface and factory content used by the app and every plugin."
+            visible="false" enabled="false" start_selected="true">
+        <pkg-ref id="com.soundshed.guitar.resources"/>
+    </choice>
     <choice id="choice-standalone" title="Standalone App"
             description="Soundshed Guitar standalone application."
             start_selected="true">
@@ -495,6 +552,7 @@ if [[ "$BUILD_PKG" == true ]]; then
     </choice>
     ${AAX_CHOICE}
 
+    <pkg-ref id="com.soundshed.guitar.resources">#resources.pkg</pkg-ref>
     <pkg-ref id="com.soundshed.guitar.standalone">#standalone.pkg</pkg-ref>
     <pkg-ref id="com.soundshed.guitar.vst3">#vst3.pkg</pkg-ref>
     <pkg-ref id="com.soundshed.guitar.au">#au.pkg</pkg-ref>

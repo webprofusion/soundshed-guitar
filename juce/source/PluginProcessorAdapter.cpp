@@ -1829,6 +1829,24 @@ std::filesystem::path PluginProcessorAdapter::locateAssetsRoot() const
 
 #endif
 
+#if JUCE_MAC
+    // The macOS installer ships the UI once, for the app and every plugin format, in
+    // /Library/Application Support/<product>/resources (build_macos.sh), as the Windows
+    // installer does in ProgramData above. After the bundle's own Resources, so a
+    // development build, which carries its own copy, still uses that.
+    const auto sharedResources =
+        soundshed::toStdPath(juce::File::getSpecialLocation(juce::File::commonApplicationDataDirectory)
+                                 .getChildFile("Application Support")
+                                 .getChildFile(PRODUCT_NAME_WITHOUT_VERSION)
+                                 .getChildFile("resources"));
+
+    if (!sharedResources.empty())
+    {
+        candidates.push_back(sharedResources);
+    }
+
+#endif
+
     return guitarfx::ui::ResolveResourceRoot(candidates);
 }
 
