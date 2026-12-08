@@ -16,7 +16,24 @@ import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
 import { isDoubleClickExempt } from "./helpers.js";
-import { getActiveRoot, getActiveRootId, getFolderLastLocations, getFolderRoots, normalizeFolderPath, rememberFolderLocation, resolveFolderStartLocation, setActiveRootId, setFolderLastLocations, setFolderRoots } from "./folderRoots.js";
+import {
+  clearFolderDefaultLocation,
+  clearSessionFolderLocationsForRoot,
+  getActiveRoot,
+  getActiveRootId,
+  getFolderDefaultLocations,
+  getFolderLastLocations,
+  getFolderRoots,
+  normalizeFolderPath,
+  rememberFolderLocation,
+  resolveFolderDefaultLocation,
+  resolveFolderStartLocation,
+  setActiveRootId,
+  setFolderDefaultLocation,
+  setFolderDefaultLocations,
+  setFolderLastLocations,
+  setFolderRoots,
+} from "./folderRoots.js";
 import type { FolderRowState } from "./folderRows.js";
 import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, renderFolderTagFilters } from "./folderRows.js";
 import { folderFilesInListOrder, folderVirtualEntries, groupFolderFiles } from "./folderGroups.js";
@@ -30,7 +47,7 @@ import {
   needsFolderLookup,
 } from "./folderTone3000.js";
 import { FolderVirtualList } from "./folderVirtualList.js";
-import { DEFAULT_RESOURCE_CONTEXT_KEY } from "./settings.js";
+import { DEFAULT_RESOURCE_CONTEXT_KEY, folderRoleLabel } from "./settings.js";
 import type { FolderListing, FolderListingFile, FolderVirtualEntry, ResourceBrowserOptions, ResourceNavigationState, ResourceType } from "./types.js";
 
 /**
@@ -87,11 +104,13 @@ export class FolderTab {
    */
   /** The slice of tab state a row builder draws from. */
   private folderRowState(): FolderRowState {
+    const currentNorm = this.folderListing?.path ? normalizeFolderPath(this.folderListing.path) : "";
     return {
       wantedResourceType: this.host.getOptions()?.resourceType ?? null,
       previewPath: this.folderPreviewPath,
       selectedPath: this.selectedFolderPath,
       expandedPath: this.expandedFolderItemPath,
+      lastVisitedDirPath: currentNorm ? (this.lastVisitedChildByParent.get(currentNorm) ?? null) : null,
       isResourceFavorite: (resourceId) => this.host.isResourceFavorite(resourceId),
       tone3000: isFeatureEnabled(Features.Tone3000)
         ? { canLookUp: canLookUpFolderFile, metadataFor: folderFileTone3000Metadata }
@@ -105,6 +124,8 @@ export class FolderTab {
     this.folderRemoveBtn = document.getElementById("resource-browser-folder-remove") as HTMLButtonElement | null;
     this.folderSearch = document.getElementById("resource-browser-folder-search") as HTMLInputElement | null;
     this.folderUpBtn = document.getElementById("resource-browser-folder-up") as HTMLButtonElement | null;
+    this.folderGoDefaultBtn = document.getElementById("resource-browser-folder-go-default") as HTMLButtonElement | null;
+    this.folderSetDefaultBtn = document.getElementById("resource-browser-folder-set-default") as HTMLButtonElement | null;
     this.folderPathLabel = document.getElementById("resource-browser-folder-path");
     this.folderTagFilterBar = document.getElementById("resource-browser-folder-tag-filters");
     this.folderStatus = document.getElementById("resource-browser-folder-status");
@@ -116,6 +137,8 @@ export class FolderTab {
     this.folderRemoveBtn?.addEventListener("click", () => this.removeActiveFolderRoot());
     this.folderRootSelect?.addEventListener("change", () => this.onFolderRootChanged());
     this.folderUpBtn?.addEventListener("click", () => this.navigateFolderUp());
+    this.folderGoDefaultBtn?.addEventListener("click", () => this.goToDefaultFolder());
+    this.folderSetDefaultBtn?.addEventListener("click", () => this.toggleDefaultFolder());
     this.folderSearch?.addEventListener("input", () => this.renderFolderList(true));
     this.folderTagFilterBar?.addEventListener("click", (event) => {
       const target = event.target as HTMLElement | null;
@@ -135,7 +158,10 @@ export class FolderTab {
     });
     this.folderList?.addEventListener("click", (event) => this.handleFolderClick(event));
     this.folderList?.addEventListener("dblclick", (event) => this.handleFolderDoubleClick(event));
-    this.folderList?.addEventListener("scroll", () => this.virtualList.queueWindowRender(), { passive: true });
+    this.folderList?.addEventListener("scroll", () => {
+      this.saveCurrentScrollPosition();
+      this.virtualList.queueWindowRender();
+    }, { passive: true });
 
     document.addEventListener("resource-browser:folder-listing", this.handleFolderListingEvent as EventListener);
     document.addEventListener("resource-browser:folder-metadata", this.handleFolderMetadataEvent as EventListener);
@@ -163,6 +189,10 @@ export class FolderTab {
   private folderSearch: HTMLInputElement | null = null;
 
   private folderUpBtn: HTMLButtonElement | null = null;
+
+  private folderGoDefaultBtn: HTMLButtonElement | null = null;
+
+  private folderSetDefaultBtn: HTMLButtonElement | null = null;
 
   private folderPathLabel: HTMLElement | null = null;
 
@@ -204,6 +234,21 @@ export class FolderTab {
 
   folderListingFallbackAttempted = false;
 
+  /** Scroll offset (px) remembered per normalized folder path so going Up returns to the same spot. */
+  private readonly folderScrollPositions = new Map<string, number>();
+
+  /** Last subfolder entered from a parent (normalized parent -> normalized child) for visual cue on Up. */
+  private readonly lastVisitedChildByParent = new Map<string, string>();
+
+  /** Whether the next incoming folder listing should restore its saved scroll offset. */
+  private pendingRestoreScroll = false;
+
+  private saveCurrentScrollPosition(): void {
+    const currentPath = this.folderListing?.path;
+    if (!currentPath || !this.folderList) return;
+    this.folderScrollPositions.set(normalizeFolderPath(currentPath), this.folderList.scrollTop);
+  }
+
   private handleFolderListingEvent = (event: Event): void => {
     const listing = (event as CustomEvent<FolderListing>).detail;
     if (!listing || typeof listing.path !== "string") {
@@ -219,12 +264,15 @@ export class FolderTab {
       truncated: Boolean(listing.truncated),
     };
     this.virtualList.resetMeasurements();
-    this.folderList?.scrollTo({ top: 0 });
+    const restoreScrollTop = this.pendingRestoreScroll
+      ? (this.folderScrollPositions.get(normalizeFolderPath(listing.path)) ?? 0)
+      : 0;
+    this.pendingRestoreScroll = false;
     this.folderCurrentPath = listing.path;
     this.folderListingFallbackAttempted = false;
     rememberFolderLocation(this.folderContextKey, listing.path);
     this.renderFolderPath();
-    this.renderFolderList(true);
+    this.renderFolderList(true, restoreScrollTop);
   };
 
   private handleFolderMetadataEvent = (event: Event): void => {
@@ -346,6 +394,7 @@ export class FolderTab {
     const target = this.folderCurrentPath && this.folderCurrentPath.length > 0
       ? this.folderCurrentPath
       : path;
+    this.pendingRestoreScroll = true;
     this.requestFolderListing(target);
   }
 
@@ -353,12 +402,17 @@ export class FolderTab {
     if (!this.folderRootSelect) return;
     const roots = getFolderRoots();
     const activeRoot = getActiveRoot();
+    const defaultLoc = resolveFolderDefaultLocation(this.folderContextKey);
     if (!roots.length) {
       this.folderRootSelect.innerHTML = `<option value="">No folder selected</option>`;
       this.folderRootSelect.value = "";
     } else {
       this.folderRootSelect.innerHTML = roots
-        .map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.path)}</option>`)
+        .map((r) => {
+          const baseLabel = r.label || r.path;
+          const suffix = defaultLoc && defaultLoc.root.id === r.id ? " (Default)" : "";
+          return `<option value="${escapeHtml(r.id)}">${escapeHtml(baseLabel + suffix)}</option>`;
+        })
         .join("");
       this.folderRootSelect.value = activeRoot?.id ?? roots[0].id;
     }
@@ -386,6 +440,7 @@ export class FolderTab {
     }
     setActiveRootId(existing.id);
     this.folderCurrentPath = existing.path;
+    this.pendingRestoreScroll = false;
     this.renderFolderRootOptions();
     this.requestFolderListing(existing.path);
   }
@@ -399,11 +454,12 @@ export class FolderTab {
       "Remove Folder"
     ).then((confirmed) => {
       if (!confirmed) return;
-       
+
       const roots = getFolderRoots().filter((r) => r.id !== activeRoot.id);
       setFolderRoots(roots);
 
-      // Drop any per-effect-type positions that pointed into the removed root.
+      // Drop any per-effect-type positions and defaults that pointed into the removed root.
+      clearSessionFolderLocationsForRoot(activeRoot.id);
       const locations = getFolderLastLocations();
       const pruned = Object.fromEntries(
         Object.entries(locations).filter(([, location]) => location.rootId !== activeRoot.id),
@@ -412,10 +468,19 @@ export class FolderTab {
         setFolderLastLocations(pruned);
       }
 
+      const defaults = getFolderDefaultLocations();
+      const prunedDefaults = Object.fromEntries(
+        Object.entries(defaults).filter(([, location]) => location.rootId !== activeRoot.id),
+      );
+      if (Object.keys(prunedDefaults).length !== Object.keys(defaults).length) {
+        setFolderDefaultLocations(prunedDefaults);
+      }
+
       const next = roots[0] ?? null;
       setActiveRootId(next?.id ?? "");
       this.folderCurrentPath = next?.path ?? "";
       this.folderListing = null;
+      this.pendingRestoreScroll = false;
       this.renderFolderRootOptions();
       if (next) {
         this.requestFolderListing(next.path);
@@ -431,9 +496,46 @@ export class FolderTab {
     if (!id) return;
     const root = getFolderRoots().find((r) => r.id === id);
     if (!root) return;
+    this.saveCurrentScrollPosition();
     setActiveRootId(root.id);
     this.folderCurrentPath = root.path;
+    this.pendingRestoreScroll = false;
     this.requestFolderListing(root.path);
+  }
+
+  private toggleDefaultFolder(): void {
+    const activeRoot = getActiveRoot();
+    const currentPath = this.folderListing?.path || this.folderCurrentPath;
+    if (!activeRoot || !currentPath) return;
+
+    const roleLabel = folderRoleLabel(this.folderContextKey);
+    const existingDefault = resolveFolderDefaultLocation(this.folderContextKey);
+    const isCurrentDefault = Boolean(
+      existingDefault && normalizeFolderPath(existingDefault.path) === normalizeFolderPath(currentPath),
+    );
+
+    if (isCurrentDefault) {
+      clearFolderDefaultLocation(this.folderContextKey);
+      showNotification("Default folder cleared", `Cleared default folder for ${roleLabel}.`);
+    } else {
+      setFolderDefaultLocation(this.folderContextKey, activeRoot.id, currentPath);
+      showNotification("Default folder set", `${currentPath} is now the default for ${roleLabel}.`);
+    }
+    this.renderFolderRootOptions();
+    this.updateFolderDefaultControls();
+  }
+
+  private goToDefaultFolder(): void {
+    const defaultLoc = resolveFolderDefaultLocation(this.folderContextKey);
+    if (!defaultLoc) return;
+    this.saveCurrentScrollPosition();
+    if (defaultLoc.root.id !== getActiveRootId()) {
+      setActiveRootId(defaultLoc.root.id);
+      this.renderFolderRootOptions();
+    }
+    this.folderCurrentPath = defaultLoc.path;
+    this.pendingRestoreScroll = false;
+    this.requestFolderListing(defaultLoc.path);
   }
 
   private navigateFolderUp(): void {
@@ -445,10 +547,25 @@ export class FolderTab {
       const currentNorm = (this.folderListing?.path ?? "").replace(/\\/g, "/").toLowerCase();
       if (currentNorm === rootNorm) return;
     }
+    if (this.folderListing?.path) {
+      this.lastVisitedChildByParent.set(
+        normalizeFolderPath(parent),
+        normalizeFolderPath(this.folderListing.path),
+      );
+    }
+    this.pendingRestoreScroll = true;
     this.requestFolderListing(parent);
   }
 
   private navigateFolderTo(path: string): void {
+    this.saveCurrentScrollPosition();
+    if (this.folderListing?.path) {
+      this.lastVisitedChildByParent.set(
+        normalizeFolderPath(this.folderListing.path),
+        normalizeFolderPath(path),
+      );
+    }
+    this.pendingRestoreScroll = false;
     this.requestFolderListing(path);
   }
 
@@ -456,6 +573,7 @@ export class FolderTab {
     if (!path) return;
     this.folderLoading = true;
     this.folderCurrentPath = path;
+    this.renderFolderPath();
     if (this.folderStatus) this.folderStatus.textContent = "Loading…";
     if (this.folderList) {
       this.folderList.innerHTML = `<div class="resource-browser-empty">Loading…</div>`;
@@ -474,9 +592,42 @@ export class FolderTab {
         : true;
       this.folderUpBtn.disabled = !this.folderListing?.parent || atRoot;
     }
+    this.updateFolderDefaultControls();
   }
 
-  renderFolderList(resetVirtualScroll = false): void {
+  private updateFolderDefaultControls(): void {
+    const roleLabel = folderRoleLabel(this.folderContextKey);
+    const activeRoot = getActiveRoot();
+    const currentPath = this.folderListing?.path || this.folderCurrentPath;
+    const defaultLoc = resolveFolderDefaultLocation(this.folderContextKey);
+    const isCurrentDefault = Boolean(
+      defaultLoc && currentPath && normalizeFolderPath(defaultLoc.path) === normalizeFolderPath(currentPath),
+    );
+
+    if (this.folderSetDefaultBtn) {
+      const canSet = Boolean(activeRoot && currentPath);
+      this.folderSetDefaultBtn.disabled = !canSet;
+      this.folderSetDefaultBtn.classList.toggle("is-active", isCurrentDefault);
+      this.folderSetDefaultBtn.setAttribute("aria-pressed", isCurrentDefault ? "true" : "false");
+      const label = isCurrentDefault
+        ? `Default folder for ${roleLabel} (click to clear)`
+        : `Set as default folder for ${roleLabel}`;
+      this.folderSetDefaultBtn.title = label;
+      this.folderSetDefaultBtn.setAttribute("aria-label", label);
+    }
+
+    if (this.folderGoDefaultBtn) {
+      const showGoDefault = Boolean(defaultLoc && !isCurrentDefault);
+      this.folderGoDefaultBtn.hidden = !showGoDefault;
+      if (defaultLoc) {
+        const label = `Go to default folder for ${roleLabel} (${defaultLoc.path})`;
+        this.folderGoDefaultBtn.title = label;
+        this.folderGoDefaultBtn.setAttribute("aria-label", label);
+      }
+    }
+  }
+
+  renderFolderList(resetVirtualScroll = false, targetScrollTop = 0): void {
     if (!this.folderList) return;
     if (this.folderLoading) return;
 
@@ -531,9 +682,6 @@ export class FolderTab {
         selectedPath: this.selectedFolderPath,
       }),
     ]);
-    if (resetVirtualScroll && this.folderList) {
-      this.folderList.scrollTop = 0;
-    }
     this.updateLookupButton();
 
     this.folderNavigationStates.set(this.folderContextKey, {
@@ -570,7 +718,11 @@ export class FolderTab {
       this.folderList.innerHTML = `<div class="resource-browser-empty">No matching items in this folder.</div>`;
       return;
     }
-    this.virtualList.renderWindow();
+    if (resetVirtualScroll) {
+      this.virtualList.renderWindow(targetScrollTop);
+    } else {
+      this.virtualList.renderWindow();
+    }
   }
 
   /**

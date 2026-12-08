@@ -23,6 +23,8 @@ export interface FolderRowState {
   previewPath: string | null;
   selectedPath: string;
   expandedPath: string | null;
+  /** Normalized path of the subfolder we just navigated back out of, if any. */
+  lastVisitedDirPath?: string | null;
   isResourceFavorite(resourceId: string): boolean;
   /**
    * The Tone3000 side of the details panel, when the Tone3000 feature is on: whether the file can

@@ -69,6 +69,12 @@
               <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-up" type="button" title="Up one level" aria-label="Up one level">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
               </button>
+              <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-go-default" type="button" title="Go to default folder" aria-label="Go to default folder" hidden>
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20h5v-6h4v6h5V9.5"></path></svg>
+              </button>
+              <button class="resource-browser-toolbar-icon-btn resource-browser-folder-default-btn" id="resource-browser-folder-set-default" type="button" aria-pressed="false" title="Set as default folder" aria-label="Set as default folder" disabled>
+                <span class="resource-browser-icon" style="--icon-url: url('/images/icons/star.svg')" aria-hidden="true"></span>
+              </button>
               <span id="resource-browser-folder-path" class="resource-browser-folder-path"></span>
               <div id="resource-browser-folder-status" class="resource-browser-status"></div>
               <button class="btn btn-secondary" id="resource-browser-folder-lookup" type="button" hidden

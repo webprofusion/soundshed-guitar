@@ -73,6 +73,10 @@ struct ResourceBrowserMemory
     // What the slot's previous and next walk: the list its choice was last picked from.
     int stepFrom = 0;                                     // the Tab it was picked on
     std::vector<ResourceFolderListing::File> folderFiles; // the Folder list then shown
+    std::string sessionFolderRootId;                      // last folder root browsed this session
+    std::string sessionFolderPath;                        // last folder path browsed this session
+    std::map<std::string, float> folderScrollPositions;   // saved scroll offsets per folder path
+    std::map<std::string, std::string> lastVisitedChildByParent; // parent -> last entered subfolder
     std::map<std::string, std::vector<t3::Model>> t3ModelsByTone;
     std::string t3ModelsArch;            // the architecture filter t3ModelsByTone was listed under
     std::optional<std::string> category; // the library category the browser last showed ("" all)
@@ -217,6 +221,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::string expandedPath;                       // the Folder row showing its details
         std::weak_ptr<VirtualList> folderRows;          // the Folder list shown, its scroll kept by a rebuild
         std::string folderRowsKey;                      // its folder and filter: another starts at the top
+        bool pendingRestoreScroll = false;              // restore saved scroll offset for the next listing
         std::set<std::string> pendingFavourites;        // folder files starred before they reach the library
         std::set<std::string> usageAsked;               // rows whose in-use answer has been asked for
         bool tagBar = false;                            // the Library's tag chips are showing
@@ -951,7 +956,33 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
         return list;
     };
-    const auto rememberLocation = [this, b](const std::string& path) {
+    const auto defaultLocationForRole = [this, b, roots]() -> std::optional<std::pair<std::string, std::string>> {
+        const auto defaults = mState.appSettings.find(kDefaultLocationsSetting);
+        if (defaults == mState.appSettings.end() || !defaults->is_object())
+        {
+            return std::nullopt;
+        }
+        const auto roleKey = RoleContextKey(b->role.context);
+        if (!defaults->contains(roleKey) || !(*defaults)[roleKey].is_object())
+        {
+            return std::nullopt;
+        }
+        const auto& entry = (*defaults)[roleKey];
+        const auto defRootId = entry.value("rootId", std::string());
+        const auto defPath = entry.value("path", std::string());
+        for (const auto& [id, name, rootPath] : roots())
+        {
+            if (id == defRootId)
+            {
+                return std::make_pair(id, IsPathWithinRoot(defPath, rootPath) ? defPath : rootPath);
+            }
+        }
+        return std::nullopt;
+    };
+    const auto rememberLocation = [this, b, memory](const std::string& path) {
+        memory->sessionFolderRootId = b->rootId;
+        memory->sessionFolderPath = path;
+
         auto locations = mState.appSettings.value(kLastLocationsSetting, nlohmann::json::object());
 
         if (!locations.is_object())
@@ -962,7 +993,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         locations[b->role.context] = {{"rootId", b->rootId}, {"path", path}};
         mSession.Commands().SetSetting(kLastLocationsSetting, locations);
     };
-    const auto openFolder = [this, b, rememberLocation](const std::string& path) {
+    const auto saveCurrentFolderScroll = [this, b, memory]() {
+        if (!mState.resourceFolder.path.empty())
+        {
+            if (const auto old = b->folderRows.lock())
+            {
+                memory->folderScrollPositions[ComparablePath(mState.resourceFolder.path)] = old->Scrolled();
+            }
+        }
+    };
+    const auto openFolder = [this, b, rememberLocation, saveCurrentFolderScroll](const std::string& path,
+                                                                                 bool restoreScroll = false) {
+        saveCurrentFolderScroll();
+        b->pendingRestoreScroll = restoreScroll;
         mSession.Commands().ListResourceFolder(path);
         rememberLocation(path);
     };
@@ -1049,8 +1092,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         refillList();
     };
 
-    const auto folderList = [this, b, preview, refillList, openFolder, entryFor, saveFolderFile, toggleFolderFavourite,
-                             folderImportCategory]() -> Ptr {
+    const auto folderList = [this, b, memory, preview, refillList, openFolder, entryFor, saveFolderFile,
+                             toggleFolderFavourite, folderImportCategory]() -> Ptr {
         const auto& listing = mState.resourceFolder;
         // Made as they scroll into view (the web UI's virtualList.ts): each row's height and maker.
         std::vector<VirtualRow> rows;
@@ -1072,6 +1115,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         const auto filter = Lower(b->filter);
         std::vector<std::string> inLibrary; // the files' library ids, for their tone pictures
 
+        const auto parentNorm = ComparablePath(listing.path);
+        const auto lastVisitedIt = memory->lastVisitedChildByParent.find(parentNorm);
+        const std::string lastVisitedChild =
+            lastVisitedIt != memory->lastVisitedChildByParent.end() ? lastVisitedIt->second : std::string();
+
         for (const auto& dir : listing.dirs)
         {
             if (!filter.empty() && Lower(dir.name).find(filter) == std::string::npos)
@@ -1079,12 +1127,19 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 continue;
             }
 
-            rows.push_back({kFolderRowHeight, [this, openFolder, name = dir.name, path = dir.path]() -> Ptr {
-                                auto row = std::make_shared<BrowserRow>(mTheme, mIcons, name, "");
-                                row->icon = "ui-folder";
-                                row->onClick = [openFolder, path] { openFolder(path); };
-                                return row;
-                            }});
+            const bool wasLastVisited = !lastVisitedChild.empty() && ComparablePath(dir.path) == lastVisitedChild;
+            rows.push_back(
+                {kFolderRowHeight,
+                 [this, openFolder, memory, parentNorm, name = dir.name, path = dir.path, wasLastVisited]() -> Ptr {
+                     auto row = std::make_shared<BrowserRow>(mTheme, mIcons, name, "");
+                     row->icon = "ui-folder";
+                     row->selected = wasLastVisited;
+                     row->onClick = [openFolder, memory, parentNorm, path] {
+                         memory->lastVisitedChildByParent[parentNorm] = ComparablePath(path);
+                         openFolder(path, false);
+                     };
+                     return row;
+                 }});
         }
 
         // Files known to come from the same tone (a lookup's, or their library entries') are one
@@ -1326,8 +1381,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             row.make = [make = std::move(row.make)] { return Pad(0, 0, 0, kFolderRowGap, make()); };
         }
 
-        // A rebuild (a click, a lookup's answer) keeps the place; another folder or filter starts
-        // at the top.
+        // A rebuild (a click, a lookup's answer) keeps the place; returning via Up or reopening
+        // restores the saved scroll offset for this folder; entering a new subfolder starts at top.
         auto list = std::make_shared<VirtualList>(std::make_shared<VirtualRows>(std::move(rows)), kFolderOverscan);
         const auto key = listing.path + "\n" + b->filter;
 
@@ -1335,14 +1390,28 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         {
             list->StartAt(old->Scrolled());
         }
+        else if (b->pendingRestoreScroll && b->filter.empty())
+        {
+            if (const auto it = memory->folderScrollPositions.find(ComparablePath(listing.path));
+                it != memory->folderScrollPositions.end() && it->second > 0.0f)
+            {
+                list->StartAt(it->second);
+            }
+            b->pendingRestoreScroll = false;
+        }
+        else
+        {
+            b->pendingRestoreScroll = false;
+        }
 
         b->folderRows = list;
         b->folderRowsKey = key;
         return list;
     };
 
-    const auto folderControls = [this, b, roots, openFolder, refillList]() -> Ptr {
+    const auto folderControls = [this, b, memory, roots, defaultLocationForRole, openFolder, refillList]() -> Ptr {
         const auto list = roots();
+        const auto defaultLoc = defaultLocationForRole();
         std::string label = "Choose a folder";
 
         for (const auto& [id, name, path] : list)
@@ -1350,22 +1419,31 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             if (id == b->rootId)
             {
                 label = name.empty() ? path : name;
+                if (defaultLoc && defaultLoc->first == id)
+                {
+                    label += " (Default)";
+                }
             }
         }
 
         auto rootButton = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
         rootButton->Size(140, 30).Label(label, 11.0f).Caret(true).Disabled(list.empty());
-        rootButton->onClick = [this, b, list, openFolder, r = rootButton.get()] {
+        rootButton->onClick = [this, b, list, defaultLoc, openFolder, r = rootButton.get()] {
             std::vector<MenuItem> items;
 
             for (const auto& [id, name, path] : list)
             {
+                auto itemLabel = name.empty() ? path : name;
+                if (defaultLoc && defaultLoc->first == id)
+                {
+                    itemLabel += " (Default)";
+                }
                 items.push_back(
-                    {name.empty() ? path : name, id == b->rootId, false, [this, b, id = id, path = path, openFolder] {
+                    {itemLabel, id == b->rootId, false, [this, b, id = id, path = path, openFolder] {
                          b->rootId = id;
                          mSession.Commands().SetSetting(kActiveRootSetting, id);
                          b->fillControls();
-                         openFolder(path);
+                         openFolder(path, false);
                      }});
             }
 
@@ -1373,19 +1451,51 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         };
         auto remove = std::make_shared<IconButton>(mTheme, mIcons, "ui-trash", IconButton::Look::Boxed);
         remove->Size(30, 30).IconSize(14).Disabled(b->rootId.empty());
-        remove->onClick = [this, b] {
+        remove->onClick = [this, b, memory] {
+            const auto removedId = b->rootId;
             auto rootsJson = mState.appSettings.value(kRootsSetting, nlohmann::json::array());
             nlohmann::json kept = nlohmann::json::array();
 
             for (const auto& r : rootsJson)
             {
-                if (r.is_object() && r.value("id", "") != b->rootId)
+                if (r.is_object() && r.value("id", "") != removedId)
                 {
                     kept.push_back(r);
                 }
             }
 
             mSession.Commands().SetSetting(kRootsSetting, kept);
+
+            const auto pruneByRoot = [this, &removedId](const char* key) {
+                auto mapJson = mState.appSettings.value(key, nlohmann::json::object());
+                if (!mapJson.is_object())
+                {
+                    return;
+                }
+                nlohmann::json pruned = nlohmann::json::object();
+                bool changed = false;
+                for (const auto& [k, v] : mapJson.items())
+                {
+                    if (v.is_object() && v.value("rootId", "") == removedId)
+                    {
+                        changed = true;
+                        continue;
+                    }
+                    pruned[k] = v;
+                }
+                if (changed)
+                {
+                    mSession.Commands().SetSetting(key, pruned);
+                }
+            };
+            pruneByRoot(kLastLocationsSetting);
+            pruneByRoot(kDefaultLocationsSetting);
+            if (memory->sessionFolderRootId == removedId)
+            {
+                memory->sessionFolderRootId.clear();
+                memory->sessionFolderPath.clear();
+            }
+
             b->rootId.clear();
             // Refilled once this click is over: the button is in what the refill replaces.
             mSession.View().post([weak = b->self] {
@@ -1425,11 +1535,75 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             };
         }
 
-        // Where the listing is, with the way up.
+        // Where the listing is, with the way up and per-role default controls.
         const auto& listing = mState.resourceFolder;
         auto up = std::make_shared<IconButton>(mTheme, mIcons, "ui-up", IconButton::Look::Boxed);
         up->Size(30, 30).IconSize(14).Disabled(listing.parent.empty() || b->rootId.empty());
-        up->onClick = [openFolder, parent = listing.parent] { openFolder(parent); };
+        up->onClick = [openFolder, memory, parent = listing.parent, current = listing.path] {
+            if (!parent.empty() && !current.empty())
+            {
+                memory->lastVisitedChildByParent[ComparablePath(parent)] = ComparablePath(current);
+            }
+            openFolder(parent, true);
+        };
+
+        const auto roleKey = RoleContextKey(b->role.context);
+        const auto roleLabel = RoleLabel(b->role.context);
+        const bool isCurrentDefault =
+            defaultLoc && !listing.path.empty() && ComparablePath(defaultLoc->second) == ComparablePath(listing.path);
+
+        auto setDefault = std::make_shared<IconButton>(mTheme, mIcons, isCurrentDefault ? "ui-star-filled" : "ui-star",
+                                                       IconButton::Look::Boxed);
+        setDefault->Size(30, 30)
+            .IconSize(14)
+            .Lit(isCurrentDefault)
+            .Disabled(b->rootId.empty() || listing.path.empty());
+        setDefault->Tooltip(isCurrentDefault ? "Default folder for " + roleLabel + " (click to clear)"
+                                             : "Set as default folder for " + roleLabel);
+        setDefault->onClick = [this, b, roleKey, isCurrentDefault, rootId = b->rootId, path = listing.path] {
+            auto defaults = mState.appSettings.value(kDefaultLocationsSetting, nlohmann::json::object());
+            if (!defaults.is_object())
+            {
+                defaults = nlohmann::json::object();
+            }
+            if (isCurrentDefault)
+            {
+                defaults.erase(roleKey);
+            }
+            else
+            {
+                defaults[roleKey] = {{"rootId", rootId}, {"path", path}};
+            }
+            mSession.Commands().SetSetting(kDefaultLocationsSetting, defaults);
+            mSession.View().post([weak = b->self] {
+                if (const auto st = weak.lock(); st && st->fillControls)
+                {
+                    st->fillControls();
+                }
+            });
+        };
+
+        std::vector<Ptr> second{up};
+        if (defaultLoc && !isCurrentDefault)
+        {
+            auto goDefault = std::make_shared<IconButton>(mTheme, mIcons, "ui-home", IconButton::Look::Boxed);
+            goDefault->Size(30, 30).IconSize(14);
+            goDefault->Tooltip("Go to default folder for " + roleLabel + " (" + defaultLoc->second + ")");
+            goDefault->onClick = [this, b, openFolder, defRootId = defaultLoc->first, defPath = defaultLoc->second] {
+                if (b->rootId != defRootId)
+                {
+                    b->rootId = defRootId;
+                    mSession.Commands().SetSetting(kActiveRootSetting, defRootId);
+                }
+                b->fillControls();
+                openFolder(defPath, false);
+            };
+            second.push_back(HGap(4));
+            second.push_back(goDefault);
+        }
+        second.push_back(HGap(4));
+        second.push_back(setDefault);
+
         auto where =
             std::make_shared<Text>(mTheme, b->rootId.empty() ? std::string() : listing.path, 11.0f, Weight::Medium);
         where->Colour(mTheme.TextSecondary());
@@ -1448,7 +1622,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                                            std::to_string(files) + (files == 1 ? " file" : " files"),
                                    10.5f);
         counts->Colour(mTheme.TextMuted()).Fixed(true);
-        std::vector<Ptr> second{up, HGap(10), where, HGap(10), counts};
+        second.push_back(HGap(10));
+        second.push_back(where);
+        second.push_back(HGap(10));
+        second.push_back(counts);
 
         // "Look up details" goes to Tone3000 (through Soundshed's relay), so only with that on.
         b->lookupButton.reset();
@@ -2578,52 +2755,83 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         mSession.View().refresh();
     };
 
-    // The folder to show first: where this kind of slot was browsed last, else the active root.
+    // The folder to show first:
+    // 1. In-session last location for this slot
+    // 2. Configured default folder for this role
+    // 3. Persisted last location for this slot/role
+    // 4. Global active root or first root
     {
         const auto list = roots();
         const auto active = mState.appSettings.value(kActiveRootSetting, std::string());
         std::string path;
 
-        if (const auto locations = mState.appSettings.find(kLastLocationsSetting);
-            locations != mState.appSettings.end() && locations->is_object() && locations->contains(b->role.context))
-        {
-            const auto& last = (*locations)[b->role.context];
-            b->rootId = last.value("rootId", std::string());
-            path = last.value("path", std::string());
-        }
-
-        if (b->rootId.empty())
-        {
-            b->rootId = active;
-        }
-
-        bool known = false;
-
-        for (const auto& [id, name, rootPath] : list)
-        {
-            if (id == b->rootId)
+        const auto tryCandidate = [&](const std::string& candRootId, const std::string& candPath) -> bool {
+            if (candRootId.empty())
             {
-                known = true;
-
-                if (path.empty())
+                return false;
+            }
+            for (const auto& [id, name, rootPath] : list)
+            {
+                if (id == candRootId)
                 {
-                    path = rootPath;
+                    b->rootId = id;
+                    path = IsPathWithinRoot(candPath, rootPath) ? candPath : rootPath;
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        bool resolved = tryCandidate(memory->sessionFolderRootId, memory->sessionFolderPath);
+
+        if (!resolved)
+        {
+            if (const auto def = defaultLocationForRole())
+            {
+                resolved = tryCandidate(def->first, def->second);
+            }
+        }
+
+        if (!resolved)
+        {
+            if (const auto locations = mState.appSettings.find(kLastLocationsSetting);
+                locations != mState.appSettings.end() && locations->is_object())
+            {
+                const auto roleKey = RoleContextKey(b->role.context);
+                const nlohmann::json* last = nullptr;
+                if (locations->contains(b->role.context) && (*locations)[b->role.context].is_object())
+                {
+                    last = &(*locations)[b->role.context];
+                }
+                else if (locations->contains(roleKey) && (*locations)[roleKey].is_object())
+                {
+                    last = &(*locations)[roleKey];
+                }
+                if (last != nullptr)
+                {
+                    resolved = tryCandidate(last->value("rootId", std::string()), last->value("path", std::string()));
                 }
             }
         }
 
-        if (!known && !list.empty())
+        if (!resolved)
+        {
+            resolved = tryCandidate(active, std::string());
+        }
+
+        if (!resolved && !list.empty())
         {
             b->rootId = std::get<0>(list.front());
             path = std::get<2>(list.front());
         }
-        else if (!known)
+        else if (!resolved)
         {
             b->rootId.clear();
         }
 
         if (!path.empty())
         {
+            b->pendingRestoreScroll = true;
             mSession.Commands().ListResourceFolder(path);
         }
     }

@@ -10,6 +10,7 @@
 
 import { escapeHtml } from "../utils.js";
 import { renderIcon } from "../iconAssets.js";
+import { normalizeFolderPath } from "./folderRoots.js";
 import type { FolderRowState } from "./folderRows.js";
 import { folderFileLibraryEntry, renderFolderFileRow } from "./folderRows.js";
 import { renderFolderGroupHeader } from "./folderGroups.js";
@@ -94,10 +95,16 @@ export class FolderVirtualList {
     return Math.max(0, high);
   }
 
-  renderWindow(): void {
+  renderWindow(restoreScrollTop?: number): void {
     const scrollElement = this.host.getScrollElement();
     if (!scrollElement || !this.entries.length) return;
-    const scrollTop = scrollElement.scrollTop;
+    const total = this.totalHeight();
+    const maxScroll = scrollElement.clientHeight > 0
+      ? Math.max(0, total - scrollElement.clientHeight)
+      : Math.max(0, total);
+    const scrollTop = restoreScrollTop !== undefined
+      ? Math.max(0, Math.min(restoreScrollTop, maxScroll))
+      : scrollElement.scrollTop;
     const viewportBottom = scrollTop + Math.max(scrollElement.clientHeight, 1);
     const firstVisible = this.indexAtOffset(scrollTop);
     const lastVisible = this.indexAtOffset(viewportBottom);
@@ -110,22 +117,30 @@ export class FolderVirtualList {
     }).join("");
 
     scrollElement.classList.add("is-virtualized");
-    scrollElement.innerHTML = `<div class="resource-browser-virtual-spacer" style="height:${this.totalHeight()}px">${rows}</div>`;
+    scrollElement.innerHTML = `<div class="resource-browser-virtual-spacer" style="height:${total}px">${rows}</div>`;
+    if (restoreScrollTop !== undefined) {
+      scrollElement.scrollTop = scrollTop;
+    }
     this.queueMeasurement();
   }
 
   private renderEntry(entry: FolderVirtualEntry, rowState: FolderRowState): string {
     if (entry.kind === "file") return renderFolderFileRow(entry.file, rowState, entry.groupMember);
     if (entry.kind === "group") return renderFolderGroupHeader(entry, folderFileLibraryEntry);
-    return `
-      <div class="resource-browser-folder-entry" data-kind="dir" data-path="${escapeHtml(entry.dir.path)}">
-        <div class="results-item resource-browser-item resource-browser-folder-dir-row">
-          <div class="results-item-main resource-browser-item-info">
-            <div class="results-item-title resource-browser-item-title">${renderIcon("folder", "resource-browser-icon")}<span>${escapeHtml(entry.dir.name)}</span></div>
-          </div>
-        </div>
-      </div>
-    `;
+    const isLastVisited = Boolean(
+      rowState.lastVisitedDirPath && normalizeFolderPath(entry.dir.path) === rowState.lastVisitedDirPath,
+    );
+    const dirClass = isLastVisited
+      ? "resource-browser-folder-entry is-last-visited"
+      : "resource-browser-folder-entry";
+    const escapedPath = escapeHtml(entry.dir.path);
+    const escapedName = escapeHtml(entry.dir.name);
+    const icon = renderIcon("folder", "resource-browser-icon");
+    return `<div class="${dirClass}" data-kind="dir" data-path="${escapedPath}">`
+      + `<div class="results-item resource-browser-item resource-browser-folder-dir-row">`
+      + `<div class="results-item-main resource-browser-item-info">`
+      + `<div class="results-item-title resource-browser-item-title">${icon}<span>${escapedName}</span></div>`
+      + `</div></div></div>`;
   }
 
   queueWindowRender(): void {

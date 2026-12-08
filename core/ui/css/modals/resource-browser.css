@@ -178,6 +178,12 @@
   cursor: default;
 }
 
+.resource-browser-folder-default-btn.is-active {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: var(--bg-browser-selected);
+}
+
 /* Segmented control: the library's All/Favourites and Tone3000's Search/Favourites. */
 .resource-browser-segmented {
   flex: none;
@@ -426,6 +432,11 @@
 
 .resource-browser-folder-dir-row {
   min-height: 36px;
+}
+
+.resource-browser-folder-entry.is-last-visited .resource-browser-folder-dir-row {
+  background: var(--bg-browser-selected);
+  box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
 .resource-browser-folder-dir-row .resource-browser-item-title {

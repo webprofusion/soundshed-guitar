@@ -25,6 +25,29 @@ using namespace guitarfx::uiclient;
 inline constexpr const char* kRootsSetting = "resources.folderBrowser.roots";
 inline constexpr const char* kActiveRootSetting = "resources.folderBrowser.activeRootId";
 inline constexpr const char* kLastLocationsSetting = "resources.folderBrowser.lastLocationByContext";
+inline constexpr const char* kDefaultLocationsSetting = "resources.folderBrowser.defaultLocationByContext";
+
+inline std::string RoleContextKey(const std::string& context)
+{
+    const auto hash = context.find('#');
+    return hash == std::string::npos ? context : context.substr(0, hash);
+}
+
+inline std::string RoleLabel(const std::string& context)
+{
+    const auto role = RoleContextKey(context);
+    if (role == "nam-amp")
+        return "Amp Models";
+    if (role == "nam-fx")
+        return "Pedal Models";
+    if (role == "ir-cab")
+        return "Cab IRs";
+    if (role == "ir-reverb")
+        return "Reverb IRs";
+    if (role == "blend-models")
+        return "Blend Models";
+    return "Resources";
+}
 
 inline std::string MetaText(const nlohmann::json& metadata, const char* key)
 {
@@ -52,9 +75,24 @@ inline std::string MetaText(const nlohmann::json& metadata, const char* key)
 inline std::string ComparablePath(std::string path)
 {
     std::replace(path.begin(), path.end(), '\\', '/');
+    while (path.size() > 1 && path.back() == '/')
+    {
+        path.pop_back();
+    }
     std::transform(path.begin(), path.end(), path.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return path;
+}
+
+inline bool IsPathWithinRoot(const std::string& path, const std::string& rootPath)
+{
+    const auto normPath = ComparablePath(path);
+    const auto normRoot = ComparablePath(rootPath);
+    if (normPath.empty() || normRoot.empty())
+    {
+        return false;
+    }
+    return normPath == normRoot || (normPath.size() > normRoot.size() && normPath.rfind(normRoot + "/", 0) == 0);
 }
 
 /// A cached thumbnail file (the engine's resource-thumbnails cache), read once. Kept for the

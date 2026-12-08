@@ -16,6 +16,10 @@ export const FOLDER_ACTIVE_ROOT_SETTING = "resources.folderBrowser.activeRootId"
 // picker reopens where IR Cab browsing left off, independent of NAM browsing.
 export const FOLDER_LAST_LOCATIONS_SETTING = "resources.folderBrowser.lastLocationByContext";
 
+// Default starting folder per effect role (e.g. "nam-amp", "nam-fx", "ir-cab", "ir-reverb").
+// Used when a session has not browsed that role yet, or when clicking Go to Default.
+export const FOLDER_DEFAULT_LOCATIONS_SETTING = "resources.folderBrowser.defaultLocationByContext";
+
 export const DEFAULT_RESOURCE_CONTEXT_KEY = "default";
 
 /// A slot after a node's first browses as a context of its own, "<role>#<index>", so its
@@ -28,6 +32,23 @@ export function withResourceSlotContext(roleContextKey: string, resourceIndex: n
 
 export function resourceRoleContextKey(contextKey: string): string {
   return contextKey.split(SLOT_CONTEXT_SEPARATOR)[0];
+}
+
+export function folderRoleLabel(contextKey: string): string {
+  switch (resourceRoleContextKey(contextKey)) {
+    case "nam-amp":
+      return "Amp Models";
+    case "nam-fx":
+      return "Pedal Models";
+    case "ir-cab":
+      return "Cab IRs";
+    case "ir-reverb":
+      return "Reverb IRs";
+    case "blend-models":
+      return "Blend Models";
+    default:
+      return "Resources";
+  }
 }
 
 export const FOLDER_VIRTUAL_GAP = 2;
