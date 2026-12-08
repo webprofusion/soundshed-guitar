@@ -42,6 +42,7 @@ void RiffRecorder::Prepare(double sampleRate, int maxBlockSize)
     }
 
     mSampleRate = sampleRate;
+    mMonoScratch.assign(static_cast<std::size_t>(std::max(1, maxBlockSize)), 0.0f);
     mEngine.Prepare(sampleRate, maxBlockSize);
     mEngine.SetTransportClock(&mClock);
 
@@ -130,16 +131,61 @@ RiffRecorder::Audio RiffRecorder::Release()
     return audio;
 }
 
-bool RiffRecorder::Process(float** inputs, int numSamples) noexcept
+bool RiffRecorder::Process(float** inputs, int numSamples, InputFold fold) noexcept
 {
     if (mLeft.empty())
     {
         return false;
     }
 
-    const float* left = inputs ? inputs[0] : nullptr;
-    const float* right = inputs && inputs[1] ? inputs[1] : left;
-    mEngine.NoteInput(left, right, numSamples, 1.0f);
+    const float* inL = inputs ? inputs[0] : nullptr;
+    const float* inR = inputs ? inputs[1] : nullptr;
+
+    switch (fold)
+    {
+        case InputFold::Left:
+        {
+            const float* mono = inL ? inL : inR;
+            mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
+            break;
+        }
+        case InputFold::Right:
+        {
+            const float* mono = inR ? inR : inL;
+            mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
+            break;
+        }
+        case InputFold::Sum:
+        {
+            if (inL && inR && !mMonoScratch.empty())
+            {
+                const int n = std::min(numSamples, static_cast<int>(mMonoScratch.size()));
+
+                for (int i = 0; i < n; ++i)
+                {
+                    mMonoScratch[static_cast<std::size_t>(i)] = 0.5f * (inL[i] + inR[i]);
+                }
+
+                mEngine.NoteInput(mMonoScratch.data(), nullptr, n, 1.0f);
+            }
+            else
+            {
+                const float* mono = inL ? inL : inR;
+                mEngine.NoteInput(mono, nullptr, numSamples, 1.0f);
+            }
+
+            break;
+        }
+        case InputFold::Stereo:
+        default:
+        {
+            const float* left = inL ? inL : inR;
+            const float* right = inR ? inR : left;
+            mEngine.NoteInput(left, right, numSamples, 1.0f);
+            break;
+        }
+    }
+
     mEngine.Process(nullptr, nullptr, numSamples, false);
     const bool recording = Busy();
     const bool ended = mWasRecording && !recording;

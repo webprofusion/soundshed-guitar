@@ -480,10 +480,41 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
     // The block's MIDI first, so a footswitch pressed before it lands on it and not the next.
     DrainQueuedMidiLocked();
 
-    // Riff capture records the raw input, ahead of the demo clip; a take that fills up stops the click.
-    if (mRiffRecorder->HasTake() && mRiffRecorder->Process(inputs, numSamples))
+    // Riff capture records the host input ahead of the demo clip and calibration, applying the
+    // mixer's configured input fold (so a mono guitar on input 2 lands on both channels rather than
+    // playing back right-only); a take that fills up stops the click.
+    if (mRiffRecorder->HasTake())
     {
-        DeactivateRiffGuidance(false);
+        RiffRecorder::InputFold fold = RiffRecorder::InputFold::Stereo;
+
+        if (mPresetMixer.GetInputChannelCount() < 2)
+        {
+            fold = RiffRecorder::InputFold::Left;
+        }
+        else if (!mPresetMixer.IsHostControlledInput() && mPresetMixer.IsMonoMode())
+        {
+            switch (mPresetMixer.GetInputChannel())
+            {
+                case MultiPresetMixer::kInputChannelRight:
+                    fold = RiffRecorder::InputFold::Right;
+                    break;
+                case MultiPresetMixer::kInputChannelSum:
+                    fold = RiffRecorder::InputFold::Sum;
+                    break;
+                default:
+                    fold = RiffRecorder::InputFold::Left;
+                    break;
+            }
+        }
+        else if (mPresetMixer.IsDualMono() && mPresetMixer.GetOutputChannelCount() < 2)
+        {
+            fold = RiffRecorder::InputFold::Sum;
+        }
+
+        if (mRiffRecorder->Process(inputs, numSamples, fold))
+        {
+            DeactivateRiffGuidance(false);
+        }
     }
 
     // Mix in demo audio preview if active

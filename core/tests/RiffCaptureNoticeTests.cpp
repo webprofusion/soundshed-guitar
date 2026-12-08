@@ -48,6 +48,13 @@ class RecordingHost : public test::PumpedTestHost
   public:
     using test::PumpedTestHost::PumpedTestHost;
 
+    bool standalone = false;
+
+    [[nodiscard]] bool IsStandalone() const override
+    {
+        return standalone;
+    }
+
     void SendMessageToUI(const std::string& message) override
     {
         const auto parsed = nlohmann::json::parse(message, nullptr, false);
@@ -256,6 +263,92 @@ bool TestStopAnswersForTheTake(PluginController& controller, RecordingHost& host
     return passed;
 }
 
+/// Standalone Mono Right input: a guitar plugged into input 2 (silence on input 1) must record
+/// onto both channels so playback through the rig is centered rather than right-side only.
+bool TestMonoRightCapturePlaysBothChannels(const fs::path& sandbox)
+{
+    RecordingHost host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock);
+    host.standalone = true;
+    PluginController controller(host);
+    controller.Initialize();
+    controller.Prepare(kSampleRate, kBlock);
+    host.Pump();
+    controller.OnIdle();
+    (void)host.Take();
+
+    bool passed = true;
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "setInputMode"}, {"monoMode", true}, {"inputChannel", 1}, {"dualMono", false}}.dump());
+    controller.HandleUIMessage(nlohmann::json{{"type", "startRiffCapture"},
+                                              {"tempoBpm", 240.0},
+                                              {"timeSigNum", 4},
+                                              {"timeSigDen", 4},
+                                              {"bars", 1},
+                                              {"countInBars", 0},
+                                              {"metronomeClickEnabled", false}}
+                                   .dump());
+    (void)host.Take();
+
+    // Feed silence on Left (input 1) and a sine tone on Right (input 2).
+    std::vector<float> left(kBlock, 0.0f);
+    std::vector<float> right(kBlock, 0.0f);
+    std::vector<float> outLeft(kBlock, 0.0f);
+    std::vector<float> outRight(kBlock, 0.0f);
+    const int blocks = static_cast<int>(kTakeSamples / kBlock) + 10;
+    std::size_t phase = 0;
+
+    for (int block = 0; block < blocks; ++block)
+    {
+        for (int i = 0; i < kBlock; ++i, ++phase)
+        {
+            left[static_cast<std::size_t>(i)] = 0.0f;
+            right[static_cast<std::size_t>(i)] =
+                static_cast<float>(0.5 * std::sin(2.0 * kPi * 220.0 * static_cast<double>(phase) / kSampleRate));
+        }
+
+        float* inputs[2] = {left.data(), right.data()};
+        float* outputs[2] = {outLeft.data(), outRight.data()};
+        controller.ProcessAudio(inputs, outputs, kBlock);
+    }
+
+    controller.OnIdle();
+    const auto stopped = host.Take();
+    passed = Check(!stopped.empty() && stopped.back().value("type", std::string()) == "riffCaptureStopped",
+                   "mono-right capture completes") &&
+             passed;
+
+    // Preview the captured take with silent live inputs and check both output channels carry audio.
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "previewCapturedRiff"}, {"startRatio", 0.0}, {"endRatio", 1.0}, {"repeat", false}}
+            .dump());
+    float peakL = 0.0f;
+    float peakR = 0.0f;
+
+    for (int block = 0; block < 40; ++block)
+    {
+        std::fill(left.begin(), left.end(), 0.0f);
+        std::fill(right.begin(), right.end(), 0.0f);
+        std::fill(outLeft.begin(), outLeft.end(), 0.0f);
+        std::fill(outRight.begin(), outRight.end(), 0.0f);
+        float* inputs[2] = {left.data(), right.data()};
+        float* outputs[2] = {outLeft.data(), outRight.data()};
+        controller.ProcessAudio(inputs, outputs, kBlock);
+
+        for (int i = 0; i < kBlock; ++i)
+        {
+            peakL = std::max(peakL, std::abs(outLeft[static_cast<std::size_t>(i)]));
+            peakR = std::max(peakR, std::abs(outRight[static_cast<std::size_t>(i)]));
+        }
+    }
+
+    controller.HandleUIMessage(nlohmann::json{{"type", "stopDemoAudio"}}.dump());
+    passed = Check(peakL > 0.01f && peakR > 0.01f,
+                   "mono-right riff preview plays on both channels (peakL=" + std::to_string(peakL) +
+                       ", peakR=" + std::to_string(peakR) + ")") &&
+             passed;
+    return passed;
+}
+
 bool Run(const fs::path& sandbox)
 {
     RecordingHost host(sandbox, std::this_thread::get_id(), kSampleRate, kBlock);
@@ -269,6 +362,7 @@ bool Run(const fs::path& sandbox)
     bool passed = TestWholeTakeBeforeIdle(controller, host);
     passed = TestProgressAsItGoes(controller, host) && passed;
     passed = TestStopAnswersForTheTake(controller, host) && passed;
+    passed = TestMonoRightCapturePlaysBothChannels(sandbox) && passed;
     return passed;
 }
 } // namespace

@@ -45,6 +45,7 @@ struct Feed
     std::int64_t now = 0;
     std::int64_t soundFrom = 0;
     int ends = 0;
+    RiffRecorder::InputFold fold = RiffRecorder::InputFold::Stereo;
 
     void Run(std::int64_t samples)
     {
@@ -63,7 +64,7 @@ struct Feed
             }
 
             float* inputs[2] = {l.data(), r.data()};
-            ends += recorder.Process(inputs, n) ? 1 : 0;
+            ends += recorder.Process(inputs, n, fold) ? 1 : 0;
             now += n;
             samples -= n;
         }
@@ -186,6 +187,37 @@ void TestArmedStopBeforeANote()
     const auto audio = recorder.Release();
     Check(audio.length == 0 && !recorder.Busy(), "and the recorder is free");
 }
+/// Mono folds duplicate the chosen input (or L+R sum) onto both channels of the take.
+void TestMonoInputFolds()
+{
+    const auto count = static_cast<std::int64_t>(kBar);
+    const auto checkMono = [&](RiffRecorder::InputFold fold, const char* label, auto expected) {
+        RiffRecorder recorder;
+        recorder.Prepare(kSampleRate, kBlock);
+        Feed feed{recorder};
+        feed.fold = fold;
+        recorder.Start(std::vector<float>(static_cast<std::size_t>(count)),
+                       std::vector<float>(static_cast<std::size_t>(count)), false, kBar, 0);
+        feed.Run(count + 200);
+        auto audio = recorder.Release();
+        audio.Rotate();
+        bool ok = static_cast<std::int64_t>(audio.left.size()) == count &&
+                  static_cast<std::int64_t>(audio.right.size()) == count;
+
+        for (std::int64_t k = 0; ok && k < count; ++k)
+        {
+            const float want = expected(k);
+            ok = std::abs(audio.left[static_cast<std::size_t>(k)] - want) < 1e-6f &&
+                 std::abs(audio.right[static_cast<std::size_t>(k)] - want) < 1e-6f;
+        }
+
+        Check(ok, std::string("mono fold ") + label + " duplicates the selected signal to both channels");
+    };
+
+    checkMono(RiffRecorder::InputFold::Left, "Left", [](std::int64_t t) { return Left(t); });
+    checkMono(RiffRecorder::InputFold::Right, "Right", [](std::int64_t t) { return Right(t); });
+    checkMono(RiffRecorder::InputFold::Sum, "Sum", [](std::int64_t t) { return 0.5f * (Left(t) + Right(t)); });
+}
 } // namespace
 
 int main()
@@ -194,6 +226,7 @@ int main()
     TestStoppedEarlyKeepsWhatWasPlayed();
     TestArmedTakeAfterCountIn();
     TestArmedStopBeforeANote();
+    TestMonoInputFolds();
 
     if (gFailures > 0)
     {

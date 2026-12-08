@@ -3,8 +3,9 @@
 // RiffRecorder — riff capture's recorder: the looper's recorder (LooperEngine), with playback off,
 // recording one take at a time.
 //
-// It is fed the raw host input, ahead of the demo clip and of the input fold and calibration, so a
-// take is what the guitar played: replayed later through the rig (DemoPreviewService), it is
+// It is fed the host input ahead of the demo clip and of calibration (applying the mixer's input
+// fold, so a mono guitar on input 2 lands on both channels instead of playing back right-only), so
+// a take is what the guitar played: replayed later through the rig (DemoPreviewService), it is
 // calibrated once, there. Its engine is a second instance, not the mixer's looper, so a riff take
 // never disturbs a loop and a loop never lands in a riff.
 //
@@ -72,10 +73,19 @@ class RiffRecorder
     /// A finished take's audio; the recorder holds nothing after.
     Audio Release();
 
+    /// How the two host input channels are combined into a take, matching the mixer's input mode.
+    enum class InputFold
+    {
+        Stereo, ///< Keep left and right separate
+        Left,   ///< Mono from input 1 (left), duplicated to both channels
+        Right,  ///< Mono from input 2 (right), duplicated to both channels
+        Sum,    ///< Mono sum 0.5 * (L + R), duplicated to both channels
+    };
+
     // ── Audio thread, under the DSP lock ─────────────────────────────────────────────
-    /// One block of the raw input (`inputs[1]` may be null). True on the block the take stops
-    /// recording, by filling up: the caller stops the guidance click there.
-    bool Process(float** inputs, int numSamples) noexcept;
+    /// One block of the host input (`inputs[1]` may be null), folded according to `fold`. True on
+    /// the block the take stops recording, by filling up: the caller stops the guidance click there.
+    bool Process(float** inputs, int numSamples, InputFold fold = InputFold::Stereo) noexcept;
 
     // ── Message thread, no lock ──────────────────────────────────────────────────────
     [[nodiscard]] Status Poll() const;
@@ -93,6 +103,7 @@ class RiffRecorder
     TransportClock mClock;
     std::vector<float> mLeft;
     std::vector<float> mRight;
+    std::vector<float> mMonoScratch;
     looper::LayerAudio mCapture;
     double mSampleRate = 0.0;
     bool mWasRecording = false;
