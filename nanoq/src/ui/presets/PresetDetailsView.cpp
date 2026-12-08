@@ -916,9 +916,9 @@ void Shell::ShowPresetDetailModal()
             }
         };
 
-        const float pickerW = std::clamp(innerW - 460.0f, 110.0f, 180.0f);
+        const float pickerW = std::clamp(innerW - 500.0f, 110.0f, 180.0f);
 
-        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO", 11.0f, Weight::SemiBold);
+        auto demoLabel = std::make_shared<Text>(mTheme, "DEMO AUDIO", 11.0f, Weight::SemiBold);
         demoLabel->Colour(mTheme.ModalTextMuted()).Fixed(true).Tracking(0.05f);
 
         auto clipPicker = std::make_shared<PickerField>(mTheme, mIcons);

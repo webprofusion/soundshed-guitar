@@ -433,7 +433,7 @@ function renderCompactDemoAudio(
 
   container.innerHTML = [
     `<div class="preset-details-demo-controls" aria-label="Demo audio">`,
-    `<span class="preset-details-demo-label">Demo</span>`,
+    `<span class="preset-details-demo-label">Demo Audio</span>`,
     `<select id="preset-details-demo-select" class="preset-details-demo-select themed-select" aria-label="Select demo audio" title="Select demo audio">`,
     renderDemoAudioOptionsHtml(),
     `</select>`,
