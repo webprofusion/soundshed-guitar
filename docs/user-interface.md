@@ -781,6 +781,15 @@ A list the device offers only one entry for is shown disabled, with a line sayin
 - *Android record permission.* If it was refused, an alert offers to ask again, and the input
   side is reopened once it is granted — including when it is granted from the system settings
   while the app keeps running.
+- *Audio devices that come and go.* The input and output devices chosen here, with their
+  channels, sample rate and buffer size, are remembered (`soundshedAudioDevice` in the
+  settings file) and reopened when they reappear: an interface on a dock plugged back in
+  while the app runs, or present at the next launch. JUCE's device manager falls back to
+  the default devices when the open one goes away, never goes back, and saves the fallback
+  on exit. Each side returns on its own, so the guitar input comes back even while the
+  chosen output is still away. A channel, rate or buffer change made on the fallback
+  devices does not replace the choice; picking another device does. Only within the
+  chosen driver type, and desktop only.
 - *MIDI ports that come and go.* The MIDI inputs and output turned on here are remembered
   (`soundshedMidiDevices` in the settings file) and reopened whenever they appear: switched
   on or plugged in while the app runs, or present at the next launch. JUCE's device manager

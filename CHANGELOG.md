@@ -66,6 +66,7 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
   * Reloading a preset now updates the open effect panel to show the saved settings. (#56)
   * Android: fixed noisy/distorted audio on 24-bit-only USB audio interfaces.
   * macOS: added **Settings…** (`⌘,`) to the app menu. (#60)
+  * Standalone: switches back to your chosen audio interface by itself when it is plugged in again (for example, after re-docking a laptop), instead of staying on the built-in microphone.
   * Updated JUCE (9.0.6), Wasmtime, SQLite, and bundled audio libraries for improved stability and security.
 
 ## 1.7.3 (Oct 31, 2026)

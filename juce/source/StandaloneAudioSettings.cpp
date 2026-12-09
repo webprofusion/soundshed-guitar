@@ -142,6 +142,17 @@ StandaloneAudioSettings::StandaloneAudioSettings(juce::StandalonePluginHolder& h
 {
     mDeviceManager.addChangeListener(this);
 
+#if !JUCE_IOS && !JUCE_ANDROID
+    // A phone has its one built-in device, and on Android the holder's input-permission
+    // dance reopens the device itself.
+    mManageAudioDevice = true;
+    loadWantedAudioDevice();
+
+    // The holder has opened what JUCE's saved setup named, which is the fallback if the
+    // app was quit while the chosen device was away.
+    reconcileAudioDevice();
+#endif
+
     mManageMidiDevices = !holder.autoOpenMidiDevices;
 
     if (mManageMidiDevices)
@@ -198,6 +209,8 @@ void StandaloneAudioSettings::changeListenerCallback(juce::ChangeBroadcaster*)
         }
     }
 
+    // A device list change lands here too: the chosen audio device plugged back in.
+    reconcileAudioDevice();
     applyMonitoringPolicy();
     sendState();
 }
@@ -433,6 +446,7 @@ juce::String StandaloneAudioSettings::setDeviceType(const juce::String& typeName
         return "Couldn't switch to " + typeName + ".";
     }
 
+    rememberWantedAudioDevice(true, true);
     saveDeviceSetup();
     return {};
 }
@@ -444,7 +458,9 @@ juce::String StandaloneAudioSettings::setDevice(const juce::String& kind, const 
 
     // An empty name is "no device", a legitimate choice on either side. A device
     // on the side that changed starts on its default channels, as in JUCE's dialog.
-    if (kind == "linked" || (type != nullptr && !type->hasSeparateInputsAndOutputs()))
+    const bool linked = kind == "linked" || (type != nullptr && !type->hasSeparateInputsAndOutputs());
+
+    if (linked)
     {
         setup.inputDeviceName = name;
         setup.outputDeviceName = name;
@@ -470,6 +486,7 @@ juce::String StandaloneAudioSettings::setDevice(const juce::String& kind, const 
 
     if (error.isEmpty())
     {
+        rememberWantedAudioDevice(linked || kind == "input", linked || kind == "output");
         saveDeviceSetup();
     }
 
@@ -520,6 +537,7 @@ juce::String StandaloneAudioSettings::setChannelGroup(bool isInput, int group)
 
     if (error.isEmpty())
     {
+        rememberWantedAudioDevice(false, false);
         saveDeviceSetup();
     }
 
@@ -540,6 +558,7 @@ juce::String StandaloneAudioSettings::setSampleRate(double sampleRate)
 
     if (error.isEmpty())
     {
+        rememberWantedAudioDevice(false, false);
         saveDeviceSetup();
     }
 
@@ -560,6 +579,7 @@ juce::String StandaloneAudioSettings::setBufferSize(int bufferSize)
 
     if (error.isEmpty())
     {
+        rememberWantedAudioDevice(false, false);
         saveDeviceSetup();
     }
 
@@ -606,7 +626,20 @@ juce::String StandaloneAudioSettings::showControlPanel()
     }
 
     // The panel can change the setup behind our back, so reopen to read it back.
-    return shown ? resetDevice() : juce::String();
+    if (!shown)
+    {
+        return {};
+    }
+
+    const auto error = resetDevice();
+
+    if (error.isEmpty())
+    {
+        rememberWantedAudioDevice(false, false);
+        saveDeviceSetup();
+    }
+
+    return error;
 }
 
 juce::String StandaloneAudioSettings::resetDevice()
