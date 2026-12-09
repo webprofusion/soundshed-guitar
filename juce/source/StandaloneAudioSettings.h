@@ -43,12 +43,18 @@ class StandalonePluginHolder;
  *  - It saves the device setup as soon as it changes. JUCE writes it on a clean
  *    exit, which a phone rarely gives an app.
  *
- * And one the device manager gets wrong on desktop: MIDI ports that come and go.
- * It reopens a returning port only if the setup it loaded at startup named it, and
- * a port that goes away leaves a dead connection behind that it still counts as
- * enabled, so the port coming back is never reopened. Here the MIDI ports the user
- * chose are remembered on their own, and the open ports are matched to them
- * whenever the device list changes.
+ * And two the device manager gets wrong on desktop, both about devices that come
+ * and go, such as an interface on a dock:
+ *
+ *  - Audio devices. When the open device goes away it falls back to the default
+ *    devices, and never goes back when the chosen one returns; the fallback is
+ *    then what it saves on exit. Here the audio devices the user chose are
+ *    remembered on their own, and reopened when they reappear.
+ *  - MIDI ports. It reopens a returning port only if the setup it loaded at
+ *    startup named it, and a port that goes away leaves a dead connection behind
+ *    that it still counts as enabled, so the port coming back is never reopened.
+ *    Here the MIDI ports the user chose are remembered on their own, and the open
+ *    ports are matched to them whenever the device list changes.
  *
  * The UI sends {"type": "audioDevice", "action": ...}. Every request is answered
  * with a whole "audioDeviceState" snapshot, and so is every change the device
@@ -108,6 +114,14 @@ class StandaloneAudioSettings final : private juce::ChangeListener, private juce
     [[nodiscard]] std::optional<bool> rememberedMute(const juce::String& pairKey) const;
     void rememberMute(const juce::String& pairKey, bool muted);
 
+    // The audio devices the user chose (see the class comment); defined in
+    // StandaloneAudioSettingsDevice.cpp. Called after every successful device change,
+    // naming the sides whose device was picked; channel, rate and buffer changes name
+    // neither, and are kept only while the chosen devices are the ones open.
+    void loadWantedAudioDevice();
+    void rememberWantedAudioDevice(bool chooseInput, bool chooseOutput);
+    void reconcileAudioDevice();
+
     // The MIDI ports the user chose (see the class comment); defined in StandaloneAudioSettingsMidi.cpp.
     void loadWantedMidiDevices();
     void saveWantedMidiDevices();
@@ -132,6 +146,17 @@ class StandaloneAudioSettings final : private juce::ChangeListener, private juce
     // Android: the holder opened the device without input because record
     // permission was refused. Set until the input has been opened again.
     bool mInputNeedsReopen = false;
+
+    // The audio devices the user chose, whether or not they are plugged in now, and
+    // whether each side's device was listed when the device list was last looked at:
+    // a device is reopened when it goes from not listed to listed. Off on mobile.
+    bool mManageAudioDevice = false;
+    bool mHasWantedAudioDevice = false;
+    juce::String mWantedDeviceType;
+    juce::AudioDeviceManager::AudioDeviceSetup mWantedAudioSetup;
+    bool mWantedPresenceKnown = false;
+    bool mWantedInputListed = false;
+    bool mWantedOutputListed = false;
 
     // The MIDI inputs and output the user turned on, whether or not they are
     // plugged in now, by the identifier they were last opened under. Off on
