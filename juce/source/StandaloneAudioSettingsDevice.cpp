@@ -233,11 +233,9 @@ void StandaloneAudioSettings::reconcileAudioDevice()
     // look, at startup, has no last time: there it is a device listed but not open.
     const bool firstLook = !mWantedPresenceKnown;
     const bool inputBack =
-        input.isNotEmpty() &&
-        (firstLook ? !sameDeviceName(current.inputDeviceName, input) : !mWantedInputListed);
+        input.isNotEmpty() && (firstLook ? !sameDeviceName(current.inputDeviceName, input) : !mWantedInputListed);
     const bool outputBack =
-        output.isNotEmpty() &&
-        (firstLook ? !sameDeviceName(current.outputDeviceName, output) : !mWantedOutputListed);
+        output.isNotEmpty() && (firstLook ? !sameDeviceName(current.outputDeviceName, output) : !mWantedOutputListed);
 
     mWantedPresenceKnown = true;
     mWantedInputListed = input.isNotEmpty();
