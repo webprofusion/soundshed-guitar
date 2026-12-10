@@ -25,6 +25,7 @@
 #include "ui/widgets/Graphics.h"
 #include "ui/input/KeyRouter.h"
 #include "ui/widgets/Layout.h"
+#include "ui/widgets/RowMark.h"
 #include "ui/effects/LayoutView.h"
 #include "uiclient/LayoutEditing.h"
 #include "ui/effects/MultibandPlot.h"
@@ -534,6 +535,17 @@ class Shell
     void ShowAuditionBar();
     std::optional<AuditionSession> mAudition;
     Ptr mAuditionBar; // its layer, over the page on every page
+    /// Whether the library entry `resourceId`, or the file at `filePath`, is the one being
+    /// listened to: its row is drawn marked (RowMark.h).
+    [[nodiscard]] bool IsAuditioned(const std::string& resourceId, const std::string& filePath) const;
+    /// The lists that mark the row being listened to draw it again: it moved, or the listen ended.
+    void RefreshAuditionRows();
+    /// The models and IRs in the chain, as one number: the lists' ACTIVE badges follow it.
+    [[nodiscard]] std::size_t ChainResourceStamp() const;
+    /// How far the lists leave their last rows clear of the bar while it is up.
+    static constexpr float kAuditionFootPad = 68.0f;
+    bool mAuditionReveal = false; // the marked row is scrolled into view when next drawn
+    std::size_t mChainResourceStamp = 0;
 
     void DragLibraryEffect(const guitarfx::uiclient::FxLibraryItem& item, el::point to, bool done);
 

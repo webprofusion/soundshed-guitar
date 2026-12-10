@@ -1110,6 +1110,13 @@ Ptr Shell::BuildLibraryResults(float textWidth)
             rows.push_back(itemRow);
         }
 
+        // The one being listened to is marked, and in view after a step to it.
+        if (IsAuditioned(id, {}))
+        {
+            rows.back() = std::make_shared<MarkedRow>(rows.back(), mTheme.Accent(), mTheme.Border(),
+                                                      std::exchange(mAuditionReveal, false), kAuditionFootPad);
+        }
+
         if (detailsOpen)
         {
             std::function<void()> onOpenTone;
@@ -1356,6 +1363,12 @@ Ptr Shell::BuildLibraryResults(float textWidth)
                                                 Stretch()})));
         }
 
+        // The audition bar lies over the foot of the list: its last rows scroll clear of it.
+        if (mAudition)
+        {
+            rows.push_back(VGap(kAuditionFootPad));
+        }
+
         return Col(rows);
     }
 
@@ -1386,6 +1399,11 @@ Ptr Shell::BuildLibraryResults(float textWidth)
                                                 [this](el::rect) { ShowMoreLibraryRows(kRowsPerPage); },
                                                 100.0f),
                                             Stretch()})));
+    }
+
+    if (mAudition)
+    {
+        rows.push_back(VGap(kAuditionFootPad));
     }
 
     (void)textWidth;

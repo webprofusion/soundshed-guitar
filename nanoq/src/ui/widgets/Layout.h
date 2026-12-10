@@ -19,6 +19,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <utility>
 #include <functional>
 #include <vector>
 
@@ -469,7 +470,7 @@ class ScrollAnchor final : public el::proxy_base
     {
         el::proxy_base::layout(ctx);
 
-        if (!mStartAt)
+        if (!mStartAt && !mReveal)
         {
             return;
         }
@@ -483,9 +484,34 @@ class ScrollAnchor final : public el::proxy_base
             return;
         }
 
+        float at = mStartAt.value_or(mScrolled);
+
+        // A row asked to be seen (Reveal): scrolled no further than brings it in.
+        if (mReveal)
+        {
+            if (mReveal->first < at)
+            {
+                at = std::max(0.0f, mReveal->first);
+            }
+            else if (mReveal->second > at + available)
+            {
+                at = mReveal->second - available;
+            }
+
+            mReveal.reset();
+        }
+
         const float travel = ctx.bounds.height() - available;
-        port->valign(travel > 0.0f ? std::clamp(static_cast<double>(*mStartAt / travel), 0.0, 1.0) : 0.0);
+        port->valign(travel > 0.0f ? std::clamp(static_cast<double>(at / travel), 0.0, 1.0) : 0.0);
+        mScrolled = at;
         mStartAt.reset();
+    }
+
+    /// Brings the part of what it holds from `top` to `bottom` (pixels down it) into view at its
+    /// next layout, if it is not; one of its rows asks, from its own layout (MarkedRow).
+    void Reveal(float top, float bottom)
+    {
+        mReveal = std::pair(top, bottom);
     }
 
     /// How far down it was scrolled when last drawn, in pixels.
@@ -511,6 +537,7 @@ class ScrollAnchor final : public el::proxy_base
     Ptr mSubject;
     float mScrolled = 0.0f;
     std::optional<float> mStartAt;
+    std::optional<std::pair<float, float>> mReveal;
 };
 
 /// A VScroll that stays at the same pixels when its page is rebuilt, whatever the content's new

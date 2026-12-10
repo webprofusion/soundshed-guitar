@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
 
 namespace nanoq::ui
 {
@@ -174,6 +175,9 @@ void Shell::LoadAudition(const ResourceChainDrag& item)
     NoteChainEdit();
     Mark(kChain | kPage);
     ShowAuditionBar();
+    // Its row is marked, and brought into view where a step left it outside.
+    mAuditionReveal = true;
+    RefreshAuditionRows();
 }
 
 void Shell::StepAudition(int direction)
@@ -269,13 +273,71 @@ void Shell::RevertAudition()
 
 void Shell::EndAudition()
 {
+    const bool was = mAudition.has_value();
     mAudition.reset();
+    mAuditionReveal = false;
 
     if (mAuditionBar)
     {
         RemoveLayer(std::exchange(mAuditionBar, nullptr));
         mSession.View().refresh();
     }
+
+    if (was)
+    {
+        RefreshAuditionRows();
+    }
+}
+
+bool Shell::IsAuditioned(const std::string& resourceId, const std::string& filePath) const
+{
+    if (!mAudition)
+    {
+        return false;
+    }
+
+    const auto& current = mAudition->current;
+    return (!resourceId.empty() && resourceId == current.resourceId) ||
+           (!filePath.empty() && current.kind == ResourceChainDrag::Kind::FolderFile && filePath == current.filePath);
+}
+
+void Shell::RefreshAuditionRows()
+{
+    if (mPage != Page::Tones)
+    {
+        return;
+    }
+
+    // The library refills its rows in place; the folder list is rebuilt with its page, whose
+    // signature holds what is being listened to.
+    if (ResolveTonesSection(mTonesSection) == TonesSection::Resources)
+    {
+        RefreshLibraryResults();
+    }
+    else
+    {
+        Mark(kPage);
+    }
+}
+
+std::size_t Shell::ChainResourceStamp() const
+{
+    std::size_t stamp = 0;
+
+    if (mState.activePreset)
+    {
+        for (const auto& node : mState.activePreset->graph.nodes)
+        {
+            for (const auto& ref : node.resources)
+            {
+                const auto one = std::hash<std::string>{}(node.id + "|" + ref.resourceType + ":" + ref.resourceId +
+                                                          "|" + guitarfx::util::PathToUtf8(ref.filePath));
+                stamp = stamp * 1000003u + one;
+            }
+        }
+    }
+
+    return stamp;
 }
 
 bool Shell::AuditionKey(const el::key_info& k)

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace nanoq::ui
@@ -91,9 +92,17 @@ class VirtualList final : public el::list
         mStartAt = scrolled;
     }
 
+    /// Brings the rows from `top` to `bottom` (pixels down the list) into view at its first
+    /// layout, if they are not, scrolling no further than that takes.
+    void Reveal(float top, float bottom)
+    {
+        mReveal = std::pair(top, bottom);
+    }
+
   private:
     std::size_t mOverscan;
     float mScrolled = 0.0f;
     std::optional<float> mStartAt;
+    std::optional<std::pair<float, float>> mReveal;
 };
 } // namespace nanoq::ui

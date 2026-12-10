@@ -97,6 +97,20 @@ std::string ParentDirOf(const std::string& path)
     return slash != std::string::npos && slash > 0 ? path.substr(0, slash) : std::string();
 }
 
+/// The category a folder file is filed under when it is added to the library: its own, else the
+/// name of the folder it lies in (not the one being browsed: a search across folders lists files
+/// of many), as the web UI's folderFilePayload.
+std::string DefaultFolderCategory(const ResourceFolderListing::File& file)
+{
+    if (!file.category.empty())
+    {
+        return file.category;
+    }
+
+    const auto parent = FolderBaseName(ParentDirOf(file.path));
+    return parent.empty() ? std::string("Folder") : parent;
+}
+
 std::string LowerAscii(std::string s)
 {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -231,6 +245,12 @@ std::string Shell::TonesFoldersSignature() const
         {
             s += t + ",";
         }
+    }
+    // A row's ACTIVE follows the chain, and the row being listened to is marked.
+    s += "|" + std::to_string(ChainResourceStamp());
+    if (mAudition)
+    {
+        s += "|a" + mAudition->current.resourceId + "|" + mAudition->current.filePath;
     }
     const auto roots = ReadSavedRoots(mState.appSettings);
     s += "|" + std::to_string(roots.size());
@@ -1191,15 +1211,14 @@ Ptr Shell::BuildTonesFolders()
 
             auto importBtn = std::make_shared<Button>(
                 mTheme, "Import to Library",
-                [this, &st, selectedFiles, folderName = listing.name.empty() ? std::string("Folder") : listing.name,
-                 folderPath = listing.path] {
+                [this, &st, selectedFiles, folderPath = listing.path] {
                     int imported = 0;
                     for (const auto& f : selectedFiles)
                     {
                         if (f.inLibrary || f.indexStatus == "missing" || f.indexStatus == "offline") continue;
                         const auto* td = mSession.FolderLookup().DetailsFor(f);
                         const auto payload =
-                            BuildFolderImport(f, td, f.resourceType == "ir" ? "cab" : folderName, folderPath);
+                            BuildFolderImport(f, td, f.resourceType == "ir" ? "cab" : DefaultFolderCategory(f), folderPath);
                         mSession.Commands().SaveLocalLibraryResource(
                             f.resourceType, f.path, FolderFileDisplayName(f), payload.metadata, {}, -1,
                             payload.category, FolderFileTags(f, nullptr));
@@ -1387,6 +1406,7 @@ Ptr Shell::BuildTonesFolders()
 
     // ── Virtualized rows ──
     std::vector<VirtualRow> rows;
+    std::optional<std::size_t> auditionedRow; // the row being listened to, if it is listed
     const std::string lastVisitedNorm =
         !listing.path.empty() && st.lastVisitedChild.count(ComparablePath(listing.path))
             ? st.lastVisitedChild[ComparablePath(listing.path)]
@@ -1435,8 +1455,7 @@ Ptr Shell::BuildTonesFolders()
 
         // What the play button loads for a file, and the files it can step through: those of the
         // list that can be loaded, in the order shown.
-        const auto payloadFor = [this, findLibraryEntry,
-                                 listingName = listing.name](const ResourceFolderListing::File& file) {
+        const auto payloadFor = [this, findLibraryEntry](const ResourceFolderListing::File& file) {
             const auto* existing = findLibraryEntry(file);
             const auto* toneDetails = mSession.FolderLookup().DetailsFor(file);
             ResourceChainDrag payload;
@@ -1445,10 +1464,7 @@ Ptr Shell::BuildTonesFolders()
             payload.name = !file.displayName.empty() ? file.displayName : FolderFileDisplayName(file);
             payload.resourceId = existing ? existing->id : file.libraryId;
             payload.filePath = file.path;
-            payload.category = file.resourceType == "ir"
-                                   ? std::string("cab")
-                                   : (!file.category.empty() ? file.category
-                                                             : (listingName.empty() ? std::string("Folder") : listingName));
+            payload.category = file.resourceType == "ir" ? std::string("cab") : DefaultFolderCategory(file);
             payload.tags = FolderFileTags(file, existing);
 
             if (toneDetails != nullptr && toneDetails->is_object())
@@ -1518,13 +1534,19 @@ Ptr Shell::BuildTonesFolders()
 
             const std::string sizeStr = FormatBytes(file.sizeBytes);
             const std::string typeBadge = file.resourceType == "ir" ? "IR" : "NAM";
-            const std::string folderName =
-                !file.category.empty() ? file.category : (listing.name.empty() ? "Folder" : listing.name);
+            const std::string folderName = DefaultFolderCategory(file);
             nlohmann::json detailsCopy =
                 toneDetails ? *toneDetails
                             : (file.externalMetadata.is_object() && file.externalMetadata.contains("toneId")
                                    ? file.externalMetadata
                                    : nlohmann::json());
+
+            // The one being listened to is marked, and in view after a step to it.
+            const bool auditioned = IsAuditioned(existingId, file.path);
+            if (auditioned)
+            {
+                auditionedRow = rows.size();
+            }
 
             // Use -1.0f auto-measured height when details are open so FolderFileDetailsPanel is never clipped!
             const float rowH = detailsOpen ? -1.0f : 48.0f;
@@ -1532,7 +1554,7 @@ Ptr Shell::BuildTonesFolders()
                 {rowH,
                  [this, &st, fileCopy, existingId, isFav, isUnavailable, isChecked, isActiveInChain, detailsOpen,
                   displayName, meta, sizeStr, typeBadge, folderName, fileTags, detailsCopy, indented, indexedMode,
-                  navigateTo, sendIndexedQuery, listWidth, payloadFor, stepFiles] {
+                  navigateTo, sendIndexedQuery, listWidth, payloadFor, stepFiles, auditioned] {
                      auto checkBtn = std::make_shared<Button>(
                          mTheme, isChecked ? "\xE2\x98\x91" : "\xE2\x98\x90",
                          [this, &st, path = fileCopy.path, isChecked] {
@@ -1731,8 +1753,12 @@ Ptr Shell::BuildTonesFolders()
                          Row({HGap(indented ? 18.0f : 0.0f), FixedWidth(22, Middle(checkBtn)), HGap(4),
                               FixedWidth(34, Middle(badge)), HGap(6), Stretch(Col({title, VGap(2), sub}), 1.0), HGap(8),
                               Tight(right)}));
-                     auto card = FixedHeight(
-                         44, Over(rowContent, el::share(Surface(mTheme.Elevated(), mTheme.Border().opacity(0.6f), 6.0f))));
+                     Ptr surface = el::share(Surface(mTheme.Elevated(), mTheme.Border().opacity(0.6f), 6.0f));
+                     if (auditioned)
+                     {
+                         surface = Over(std::make_shared<RowMark>(mTheme.Accent(), mTheme.Border(), 6.0f), surface);
+                     }
+                     auto card = FixedHeight(44, Over(rowContent, surface));
 
                      Ptr rowVisual = card;
                      if (!isUnavailable)
@@ -1832,7 +1858,30 @@ Ptr Shell::BuildTonesFolders()
         }
     }
 
+    // Where the row being listened to lies, for bringing it into view after a step (a row with
+    // its details open is measured later: taken as a closed one here).
+    std::optional<std::pair<float, float>> reveal;
+    if (auditionedRow && std::exchange(mAuditionReveal, false))
+    {
+        float top = 0.0f;
+        for (std::size_t i = 0; i < *auditionedRow; ++i)
+        {
+            top += rows[i].height < 0.0f ? 48.0f : rows[i].height;
+        }
+        reveal = std::pair(top, top + 48.0f + kAuditionFootPad);
+    }
+
+    // The audition bar lies over the foot of the list: its last rows scroll clear of it.
+    if (mAudition)
+    {
+        rows.push_back({kAuditionFootPad, [] { return VGap(kAuditionFootPad); }});
+    }
+
     auto vlist = std::make_shared<VirtualList>(std::make_shared<VirtualRows>(std::move(rows)));
+    if (reveal)
+    {
+        vlist->Reveal(reveal->first, reveal->second);
+    }
     // The same listing built again (a row starred, ticked, opened, added, a look-up's answer)
     // stays where it was scrolled; another folder, search or filter starts at its top.
     std::string listKey = (indexedMode ? "i|" : "f|") + ComparablePath(listing.path) + "|" + st.scope + "|" +

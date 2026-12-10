@@ -91,7 +91,7 @@ void VirtualList::layout(const el::context& ctx)
 {
     el::list::layout(ctx);
 
-    if (!mStartAt)
+    if (!mStartAt && !mReveal)
     {
         return;
     }
@@ -105,8 +105,25 @@ void VirtualList::layout(const el::context& ctx)
         return;
     }
 
+    float at = mStartAt.value_or(mScrolled);
+
+    if (mReveal)
+    {
+        if (mReveal->first < at)
+        {
+            at = std::max(0.0f, mReveal->first);
+        }
+        else if (mReveal->second > at + available)
+        {
+            at = mReveal->second - available;
+        }
+
+        mReveal.reset();
+    }
+
     const float travel = ctx.bounds.height() - available;
-    port->valign(travel > 0.0f ? std::clamp(static_cast<double>(*mStartAt / travel), 0.0, 1.0) : 0.0);
+    port->valign(travel > 0.0f ? std::clamp(static_cast<double>(at / travel), 0.0, 1.0) : 0.0);
+    mScrolled = at;
     mStartAt.reset();
 }
 

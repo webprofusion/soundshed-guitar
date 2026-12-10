@@ -148,7 +148,21 @@ void Shell::Subscribe()
         }
     }));
     // An audition is of one node of one preset: it is over, saying nothing, once either has gone.
-    mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] { (void)LiveAudition(); }));
+    // The library's rows say which models and IRs are in the chain (ACTIVE): they are drawn again
+    // when those change. (The folder list holds the same number in its page's signature.)
+    mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] {
+        (void)LiveAudition();
+
+        if (const auto stamp = ChainResourceStamp(); stamp != mChainResourceStamp)
+        {
+            mChainResourceStamp = stamp;
+
+            if (mPage == Page::Tones && ResolveTonesSection(mTonesSection) == TonesSection::Resources)
+            {
+                RefreshLibraryResults();
+            }
+        }
+    }));
     // The saved filters are a setting too (resources.savedFilters): their row is rebuilt with the
     // page when one is saved or deleted, here or in the web UI.
     mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
