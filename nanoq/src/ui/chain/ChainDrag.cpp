@@ -480,11 +480,12 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
     }
 }
 
-void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
+std::optional<std::pair<std::string, Shell::ResourceDropSlot>> Shell::FindResourceLoadTarget(
+    const std::string& resourceType) const
 {
-    if (!mState.activePreset || drag.resourceType.empty())
+    if (!mState.activePreset || resourceType.empty())
     {
-        return;
+        return std::nullopt;
     }
 
     std::vector<std::string> candidateIds;
@@ -500,16 +501,30 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
         }
     }
 
-    std::string hitNode;
-    std::optional<ResourceDropSlot> hitSlot;
     for (const auto& nid : candidateIds)
     {
-        if (auto slot = ResourceDropSlotForNode(nid, drag.resourceType))
+        if (auto slot = ResourceDropSlotForNode(nid, resourceType))
         {
-            hitNode = nid;
-            hitSlot = slot;
-            break;
+            return std::make_pair(nid, *slot);
         }
+    }
+
+    return std::nullopt;
+}
+
+void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
+{
+    if (!mState.activePreset || drag.resourceType.empty())
+    {
+        return;
+    }
+
+    std::string hitNode;
+    std::optional<ResourceDropSlot> hitSlot;
+    if (const auto target = FindResourceLoadTarget(drag.resourceType))
+    {
+        hitNode = target->first;
+        hitSlot = target->second;
     }
 
     if (hitNode.empty() || !hitSlot)

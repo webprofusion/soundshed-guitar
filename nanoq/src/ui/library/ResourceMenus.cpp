@@ -796,20 +796,41 @@ void Shell::EditLibraryResource(const std::string& resourceType, const std::stri
 
     const auto name = TrimmedText(r->name);
     const auto category = TrimmedText(r->category);
+    const auto shownName = name.empty() ? r->id : name;
     OpenResourceEditor(
-        anchor, resourceType, name.empty() ? r->id : name, category.empty() ? std::string("Local") : category,
-        ResourceTags(*r),
+        anchor, resourceType, shownName, category.empty() ? std::string("Local") : category, ResourceTags(*r),
         [this, resourceType, resourceId](std::string name, std::string category, std::vector<std::string> tags) {
             name = name.empty() ? resourceId : name;
             mSession.Commands().UpdateLibraryResource(resourceType, resourceId, name,
                                                       category.empty() ? std::string("Uncategorized") : category, tags);
             ShowToast("Resource updated", name, false);
-        });
+        },
+        library_manager::SuggestTagsForItem(mState, {r, resourceType}, shownName, ResourceTags(*r)));
+}
+
+std::vector<std::string> Shell::SuggestFolderFileTags(const std::string& name, const std::string& path,
+                                                      const std::vector<std::string>& tags) const
+{
+    // The folder a file sits in often names the amp or the pack.
+    library_manager::TagSuggestionSubject subject;
+    subject.name = name;
+    subject.tags = tags;
+    const auto end = path.find_last_of("/\\");
+
+    if (end != std::string::npos && end > 0)
+    {
+        const auto start = path.find_last_of("/\\", end - 1);
+        subject.folder = path.substr(start == std::string::npos ? 0 : start + 1,
+                                     end - (start == std::string::npos ? 0 : start + 1));
+    }
+
+    return library_manager::SuggestTags(subject, library_manager::KnownTags(mState));
 }
 
 void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType, const std::string& name,
                                const std::string& category, const std::vector<std::string>& tags,
-                               std::function<void(std::string, std::string, std::vector<std::string>)> onSave)
+                               std::function<void(std::string, std::string, std::vector<std::string>)> onSave,
+                               std::vector<std::string> suggestedTags)
 {
     struct Fields
     {
@@ -896,6 +917,24 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     }
 
     column.push_back(field("Tags", "Comma-separated tags", tagText, fields->tags));
+
+    if (!suggestedTags.empty())
+    {
+        // What it could be tagged with: a click adds one to the tags, nothing is saved until Save.
+        auto suggested = MakeSuggestedTags(mTheme, mSession.View(), std::move(suggestedTags), 336.0f,
+                                           mTheme.TextSecondary(), [fields](const std::string& tag) {
+                                               auto text = fields->tags->get_utf8();
+                                               const auto last = text.find_last_not_of(" \t");
+                                               const bool open = last == std::string::npos || text[last] == ',';
+                                               fields->tags->set_text(
+                                                   text +
+                                                   (open ? (text.empty() || text.back() == ' ' ? "" : " ") : ", ") +
+                                                   tag);
+                                           });
+        column.push_back(Pad(0, -4, 0, 6, FixedHeight(suggested.height, suggested.slot)));
+        height += suggested.height + 2.0f;
+    }
+
     column.push_back(FixedHeight(32, Row({Stretch(), cancel, HGap(8), save})));
     height += 58.0f + 32.0f + 20.0f;
     auto panel = Pad(12, 10, 12, 10, Col(column));

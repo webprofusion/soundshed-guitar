@@ -103,6 +103,13 @@ Ptr Shell::BuildLibrarySection(float textWidth, bool ownScroll)
             if (mLibraryManager.results)
             {
                 Fill(*mLibraryManager.results, BuildLibraryResults(mLibraryManager.textWidth));
+
+                // A search is a filter: it can be saved, and may be one that already is.
+                if (mLibraryManager.saved)
+                {
+                    Fill(*mLibraryManager.saved, BuildSavedFilterRow());
+                }
+
                 mSession.View().layout();
                 mSession.View().refresh();
             }
@@ -137,6 +144,11 @@ Ptr Shell::BuildLibrarySection(float textWidth, bool ownScroll)
             32, Row({Stretch(search, 1.0), HGap(8), Middle(type), HGap(6), Middle(arch), HGap(6), Middle(creator),
                      HGap(6), Middle(favToggle)})));
     }
+
+    // The saved filters, over the tag chips: a row of its own slot, as the search changes it.
+    ui.saved = MakeSlot();
+    Fill(*ui.saved, BuildSavedFilterRow());
+    column.push_back(ui.saved);
 
     // Compact, frequency-sorted, category-scoped tag bar + Manage Tags... dialog.
     column.push_back(VGap(6));
@@ -447,6 +459,14 @@ Ptr Shell::BuildLibrarySection(float textWidth, bool ownScroll)
                 [this, selectedItems] {
                     PromptOptions opts;
                     opts.placeholder = "Tag name(s), comma-separated";
+
+                    // What suits the most of the rows ticked.
+                    std::vector<lm::TagSuggestionSubject> subjects;
+                    for (const auto& item : selectedItems)
+                    {
+                        subjects.push_back(lm::TagSubjectFor(item));
+                    }
+                    opts.suggestedTags = lm::SuggestTagsForMany(subjects, lm::KnownTags(mState));
                     PostPrompt("Add tag to " + std::to_string(selectedItems.size()) + " selected resources", "", "Add",
                                opts, [this, selectedItems](const std::string& entered) {
                                    nlohmann::json addTags = nlohmann::json::array();
@@ -615,6 +635,142 @@ Ptr Shell::BuildLibrarySection(float textWidth, bool ownScroll)
     return Rounded(mTheme.Card(), 8.0f, Pad(14, 10, 14, 10, Col(column)));
 }
 
+Ptr Shell::BuildSavedFilterRow()
+{
+    const auto saved = lm::ParseSavedFilters(mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+    const auto& current = mLibraryManager.filter;
+    const bool active = lm::IsFilterActive(current);
+
+    if (saved.empty() && !active)
+    {
+        return VGap(0.0f);
+    }
+
+    std::vector<Ptr> cells;
+    bool matched = false;
+
+    if (!saved.empty())
+    {
+        auto label = std::make_shared<Text>(mTheme, "SAVED", 9.5f, Weight::SemiBold);
+        label->Colour(mTheme.TextSecondary()).Tracking(0.06f).Fixed(true);
+        cells.push_back(Middle(label));
+        cells.push_back(HGap(8));
+    }
+
+    for (std::size_t i = 0; i < saved.size(); ++i)
+    {
+        const auto& entry = saved[i];
+        const bool on = active && !matched && lm::SameFilter(entry.filter, current);
+        matched = matched || on;
+
+        auto apply = std::make_shared<Button>(
+            mTheme, entry.name,
+            [this, filter = entry.filter, on] {
+                // A second click on the one in force lifts it; the sort order stays as it is.
+                auto next = filter;
+
+                if (on)
+                {
+                    next = lm::Filter{};
+                    next.sort = mLibraryManager.filter.sort;
+                }
+
+                ApplyLibraryFilter(std::move(next));
+            },
+            Button::Style::Flat);
+        apply->Selected(on).TextSize(11.0f);
+        apply->Tooltip(lm::DescribeFilter(entry.filter));
+
+        auto remove = std::make_shared<Button>(
+            mTheme, "\xC3\x97",
+            [this, i, name = entry.name] {
+                auto now = lm::ParseSavedFilters(mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+
+                if (i < now.size() && now[i].name == name)
+                {
+                    now.erase(now.begin() + static_cast<std::ptrdiff_t>(i));
+                    mSession.Commands().SetSetting(lm::kSavedFiltersSetting, lm::SavedFiltersJson(now));
+                    ShowToast("Saved filter deleted", name, false);
+                }
+            },
+            Button::Style::Flat);
+        remove->TextSize(11.0f);
+        remove->Tooltip("Delete this saved filter");
+        remove->AccessName("Delete saved filter " + entry.name);
+        cells.push_back(Middle(apply));
+        cells.push_back(Middle(remove));
+        cells.push_back(HGap(6));
+    }
+
+    if (active && !matched)
+    {
+        auto save = std::make_shared<DashedChip>(mTheme, "+ Save this filter");
+        save->Tooltip("Keep this search and its filters under a name");
+        save->onClick = [this] {
+            const auto current = mLibraryManager.filter;
+            PromptOptions opts;
+            opts.message = "Name this filter";
+            PostPrompt("Save filter", lm::SavedFilterName(lm::DescribeFilter(current)), "Save", opts,
+                       [this, current](const std::string& entered) {
+                           const auto name = lm::SavedFilterName(entered);
+
+                           if (name.empty())
+                           {
+                               return;
+                           }
+
+                           const auto now = lm::ParseSavedFilters(
+                               mState.appSettings.value(lm::kSavedFiltersSetting, nlohmann::json()));
+                           mSession.Commands().SetSetting(lm::kSavedFiltersSetting,
+                                                          lm::SavedFiltersJson(lm::WithSavedFilter(now, name, current)));
+                           ShowToast("Filter saved", name, false);
+                       });
+        };
+        cells.push_back(Middle(save));
+    }
+
+    // Drawn past the row's end it is dragged along, with no bar under it.
+    auto strip = MakeScroller(Tight(cells), el::no_vscroll | el::no_scrollbars);
+    return Pad(0, 6, 0, 0, FixedHeight(26, Expand(strip)));
+}
+
+void Shell::ApplyLibraryFilter(lm::Filter filter)
+{
+    // Posted: the chip clicked is in the row this rebuilds.
+    mSession.View().post([this, alive = std::weak_ptr<bool>(mAlive), filter = std::move(filter)]() mutable {
+        if (!alive.lock())
+        {
+            return;
+        }
+
+        auto& ui = mLibraryManager;
+        filter.grouped = ui.filter.grouped; // how the list is drawn is not part of a saved filter
+        ui.filter = std::move(filter);
+
+        if (ui.searchBox)
+        {
+            ui.searchBox->set_text(ui.filter.query);
+        }
+
+        ui.ResetView(kRowsPerPage);
+        Mark(kPage); // the selects, where one changed (TonesPageSignature)
+
+        // The search alone rebuilds no page: the list and this row follow it here.
+        if (ui.results)
+        {
+            Fill(*ui.results, BuildLibraryResults(ui.textWidth));
+        }
+
+        if (ui.saved)
+        {
+            Fill(*ui.saved, BuildSavedFilterRow());
+        }
+
+        mSession.View().layout();
+        mSession.View().refresh();
+    });
+}
+
 Ptr Shell::BuildLibraryResults(float textWidth)
 {
     auto& ui = mLibraryManager;
@@ -759,6 +915,8 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         return FixedHeight(18, Row(cells));
     };
 
+    // The rows as drawn, in their order: what the audition bar steps through.
+    const auto drawnRows = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
     const auto appendItemRow = [&](const lm::Item& item, bool indented) {
         const auto& r = *item.resource;
         const std::string type = item.type, id = r.id;
@@ -792,19 +950,51 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         const bool isSelected = mLibraryManager.selectedKeys.count(itemKey) > 0;
         const std::string displayName = r.name.empty() ? r.id : r.name;
 
+        if (!r.fileMissing)
+        {
+            drawnRows->emplace_back(type, id);
+        }
+
         auto loadBtn = std::make_shared<Button>(
             mTheme, "\xE2\x96\xB6",
-            [this, type, id, displayName] {
+            [this, type, id, displayName, drawnRows] {
                 ResourceChainDrag payload;
                 payload.kind = ResourceChainDrag::Kind::Library;
                 payload.resourceType = type;
                 payload.resourceId = id;
                 payload.name = displayName;
-                QuickLoadResourceToChain(payload);
+
+                // Its neighbours of the same kind among the rows drawn, for the bar's steps.
+                AuditionSteps steps;
+
+                for (const auto& [rowType, rowId] : *drawnRows)
+                {
+                    if (rowType == type)
+                    {
+                        steps.keys.push_back(rowId);
+                    }
+                }
+
+                steps.item = [this, type, ids = steps.keys](std::size_t index) -> std::optional<ResourceChainDrag> {
+                    const auto* entry = index < ids.size() ? mState.FindLibraryResource(type, ids[index]) : nullptr;
+
+                    if (entry == nullptr)
+                    {
+                        return std::nullopt;
+                    }
+
+                    ResourceChainDrag next;
+                    next.kind = ResourceChainDrag::Kind::Library;
+                    next.resourceType = type;
+                    next.resourceId = entry->id;
+                    next.name = entry->name.empty() ? entry->id : entry->name;
+                    return next;
+                };
+                AuditionResource(payload, std::move(steps));
             },
             Button::Style::Flat);
         loadBtn->TextSize(11.0f);
-        loadBtn->Tooltip("Load into first compatible signal chain node");
+        loadBtn->Tooltip("Listen to it in the first node of the chain that takes one");
 
         constexpr float actionsWidth = 26.0f + 4.0f + 28.0f + 4.0f + 26.0f + 6.0f + 52.0f + 6.0f + 96.0f + 6.0f + 60.0f;
         std::vector<Ptr> actions{Stretch()};

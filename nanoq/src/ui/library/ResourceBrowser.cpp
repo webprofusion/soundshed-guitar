@@ -1403,7 +1403,10 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                                                 mSession.Commands().ListResourceFolder(mState.resourceFolder.path);
                                             }
                                             refillList();
-                                        });
+                                        },
+                                        SuggestFolderFileTags(
+                                            file.displayName.empty() ? FolderFileDisplayName(file) : file.displayName,
+                                            file.path, FolderFileTags(file, nullptr)));
                  }});
             row->actions.push_back({"ui-info", [b, refillList, path = file.path](el::rect) {
                                         b->expandedPath = b->expandedPath == path ? std::string() : path;

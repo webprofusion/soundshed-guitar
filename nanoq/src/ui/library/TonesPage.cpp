@@ -81,7 +81,8 @@ std::string Shell::TonesPageSignature() const
                         std::to_string(mLibraryManager.packTabs.size()) + "|" +
                         std::to_string(mState.resourceStorage.appDataTotalBytes) + ":" +
                         std::to_string(mState.resourceStorage.appDataUnusedBytes) + "|" +
-                        mLibraryManager.expandedDetailsKey + "|" + std::to_string(static_cast<int>(StageWidth())) + "|";
+                        mLibraryManager.expandedDetailsKey + "|" + std::to_string(static_cast<int>(StageWidth())) + "|" +
+                        std::to_string(mSavedFiltersStamp) + "|";
         for (const auto& tag : mLibraryManager.filter.tags)
         {
             s += tag + ",";

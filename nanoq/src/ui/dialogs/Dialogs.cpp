@@ -379,6 +379,25 @@ void Shell::OpenPrompt(const std::string& title, const std::string& initial, con
         rows.push_back(FixedHeight(40, Labelled(title, el::share(std::move(boxElement)))));
         bodyHeight += 40.0f;
         line = box;
+
+        if (!options.suggestedTags.empty())
+        {
+            // A click adds the tag to what is typed, as one more of a comma-separated list.
+            auto suggested = MakeSuggestedTags(
+                mTheme, mSession.View(), options.suggestedTags, width - 40.0f, mTheme.ModalTextMuted(),
+                [weak = std::weak_ptr<el::basic_input_box>(box)](const std::string& tag) {
+                    if (const auto b = weak.lock())
+                    {
+                        auto text = b->get_utf8();
+                        const auto last = text.find_last_not_of(" \t");
+                        const bool open = last == std::string::npos || text[last] == ',';
+                        b->set_text(text + (open ? (text.empty() || text.back() == ' ' ? "" : " ") : ", ") + tag);
+                    }
+                });
+            rows.push_back(VGap(4));
+            rows.push_back(FixedHeight(suggested.height, suggested.slot));
+            bodyHeight += 4.0f + suggested.height;
+        }
     }
 
     // Under the field: why OK did nothing, when nothing was entered.
@@ -500,7 +519,9 @@ void Shell::ShowToast(const std::string& title, const std::string& detail, bool 
 
     // At the bottom, centred, above the transport bar, or above the on-screen keyboard. It takes
     // no clicks.
-    const float above = mKeyboard && mKeyboard->Showing() ? OnScreenKeyboard::PanelHeight(ViewSize().y) + 8.0f : 64.0f;
+    // Over the audition bar, which waits in the same place.
+    const float above = mKeyboard && mKeyboard->Showing() ? OnScreenKeyboard::PanelHeight(ViewSize().y) + 8.0f
+                                                          : (mAuditionBar ? 120.0f : 64.0f);
     auto toast = std::make_shared<Toast>(mTheme, title, detail, isError);
     // Said too, as the web's toast region (aria-live): an error at once.
     AccessBridge::Announce(detail.empty() ? title : title + ". " + detail, isError);

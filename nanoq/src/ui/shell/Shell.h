@@ -35,6 +35,7 @@
 #include "ui/widgets/Buttons.h"
 #include "ui/widgets/Panels.h"
 #include "ui/UiSession.h"
+#include "ui/widgets/SuggestedTags.h"
 #include "ui/widgets/Widgets.h"
 #include "uiclient/Automation.h"
 #include "uiclient/LibraryManager.h"
@@ -493,6 +494,46 @@ class Shell
     void DragResourceToChain(const ResourceChainDrag& drag, el::point to, bool done);
     /// One-click fallback for drag-to-chain: loads into the selected compatible node or the first compatible node.
     void QuickLoadResourceToChain(const ResourceChainDrag& drag);
+    /// Where a click loads a model or IR: the selected node if it takes one, else the first node
+    /// of the chain that does.
+    [[nodiscard]] std::optional<std::pair<std::string, ResourceDropSlot>> FindResourceLoadTarget(
+        const std::string& resourceType) const;
+
+    // Audition.cpp: the play button on a model or IR loads it for a listen, and a bar at the foot
+    // of the window offers to keep it, put back what was there, or step to its neighbours in the
+    // list it was played from (the web UI's signalPath/resourceAudition.ts).
+    /// The list an auditioned item was played from, to step through: each row's key (a library
+    /// id, a file's path) in the order shown, and what to load for one.
+    struct AuditionSteps
+    {
+        std::vector<std::string> keys;
+        std::function<std::optional<ResourceChainDrag>(std::size_t index)> item;
+    };
+    struct AuditionSession
+    {
+        std::string presetId, nodeId, nodeLabel, resourceType;
+        ResourceDropSlot slot;
+        /// What the slot held before the first listen: an id, else a path, else it was empty.
+        std::string originalId, originalPath, originalName;
+        ResourceChainDrag current;
+        AuditionSteps steps;
+    };
+    /// Loads `item` for a listen, into the node being auditioned or the one a click would load.
+    /// A file not in the library plays from where it is; it is added only when kept.
+    void AuditionResource(const ResourceChainDrag& item, AuditionSteps steps = {});
+    /// The session, if the preset it began in is still loaded and its node is still there;
+    /// otherwise it is over, and null.
+    AuditionSession* LiveAudition();
+    void StepAudition(int direction);
+    void KeepAudition();
+    void RevertAudition();
+    /// Up and Down step, Enter keeps and Esc puts back, while the bar is up. False for any other.
+    bool AuditionKey(const el::key_info& k);
+    void LoadAudition(const ResourceChainDrag& item);
+    void EndAudition();
+    void ShowAuditionBar();
+    std::optional<AuditionSession> mAudition;
+    Ptr mAuditionBar; // its layer, over the page on every page
 
     void DragLibraryEffect(const guitarfx::uiclient::FxLibraryItem& item, el::point to, bool done);
 
@@ -962,6 +1003,9 @@ class Shell
         std::string placeholder = "Name"; // what the empty field reads
         bool multiline = false;           // several lines, in a box where Enter starts a new one
         bool allowEmpty = false;          // OK with nothing entered gives ""; otherwise it says so
+        /// Tags offered under a one-line field as "+ tag" chips: a click adds one to what is
+        /// typed, after a comma, and takes its chip away.
+        std::vector<std::string> suggestedTags;
     };
 
     /// A menu or prompt opened from another menu's item, once that menu has closed.
@@ -1272,10 +1316,15 @@ class Shell
     void EditLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// The Edit resource popover over `anchor`: name, category (an IR's offering cab and reverb) and
     /// tags, as given; Save hands back what was typed, trimmed, the tags split on commas.
+    /// `suggestedTags` are offered under the tags as "+ tag" chips (LibraryManager's SuggestTags).
     void OpenResourceEditor(
         el::rect anchor, const std::string& resourceType, const std::string& name, const std::string& category,
         const std::vector<std::string>& tags,
-        std::function<void(std::string name, std::string category, std::vector<std::string> tags)> onSave);
+        std::function<void(std::string name, std::string category, std::vector<std::string> tags)> onSave,
+        std::vector<std::string> suggestedTags = {});
+    /// Tags a file in a folder could carry, from its name, the folder it is in and its tags.
+    [[nodiscard]] std::vector<std::string> SuggestFolderFileTags(const std::string& name, const std::string& path,
+                                                                 const std::vector<std::string>& tags) const;
     /// A Folder tab file's details under its row (renderFolderFileDetails): the Tone3000 card for
     /// the tone it matched (`tone`, may be null), its path, size and metadata.
     [[nodiscard]] Ptr FolderFileDetailsPanel(const guitarfx::uiclient::ResourceFolderListing::File& file,
@@ -1329,6 +1378,7 @@ class Shell
         Ptr searchElement;
         SlotPtr results; // refilled alone by the search and the library's changes
         SlotPtr summary; // the row over them (select all, the count, Filters & cleanup), filled with them
+        SlotPtr saved;   // the saved filters' row, refilled as the search is typed
         std::weak_ptr<ScrollAnchor> scroll; // the list in its scroller: a rebuilt page stays where it was
         std::string advancedQuery;
         std::shared_ptr<el::basic_input_box> advancedSearchBox;
@@ -1357,6 +1407,12 @@ class Shell
     };
 
     LibraryManagerUi mLibraryManager;
+    /// The saved filters' row (LibraryManager.h SavedFilter): a chip each, and "+ Save this
+    /// filter" while what is on screen matches none. Nothing with no saved filter and none on.
+    [[nodiscard]] Ptr BuildSavedFilterRow();
+    /// Puts `filter` in force (a saved one, or none): the search box, the selects and the list.
+    void ApplyLibraryFilter(guitarfx::uiclient::library_manager::Filter filter);
+    std::size_t mSavedFiltersStamp = 0; // of the setting, so the page follows a save or a delete
     int mCompositeEditorTab = 0; // 0 = Signal Chain, 1 = Properties & Exposed
     void StartNewComposite();
     void OpenCompositeForEdit(const std::string& id);

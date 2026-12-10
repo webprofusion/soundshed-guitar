@@ -1121,9 +1121,21 @@ Ptr Shell::BuildTonesFolders()
                 mTheme, std::to_string(selectedFiles.size()) + " selected", 11.0f, Weight::SemiBold);
             auto addTagBtn = std::make_shared<Button>(
                 mTheme, "Add Tag\xE2\x80\xA6",
-                [this, &st, selectedFiles, sendIndexedQuery] {
+                [this, &st, selectedFiles, sendIndexedQuery, findLibraryEntry] {
                     PromptOptions opts;
                     opts.placeholder = "Tag(s), comma-separated";
+
+                    // What suits the most of the files ticked, from their names and folders.
+                    std::vector<lm::TagSuggestionSubject> subjects;
+                    for (const auto& f : selectedFiles)
+                    {
+                        lm::TagSuggestionSubject subject;
+                        subject.name = !f.displayName.empty() ? f.displayName : FolderFileDisplayName(f);
+                        subject.folder = FolderBaseName(ParentDirOf(f.path));
+                        subject.tags = FolderFileTags(f, findLibraryEntry(f));
+                        subjects.push_back(std::move(subject));
+                    }
+                    opts.suggestedTags = lm::SuggestTagsForMany(subjects, lm::KnownTags(mState));
                     PostPrompt("Add tags to " + std::to_string(selectedFiles.size()) + " local files", "", "Add", opts,
                                [this, &st, selectedFiles, sendIndexedQuery](const std::string& entered) {
                                    const auto tags = SplitCsvTags(entered);
@@ -1421,6 +1433,53 @@ Ptr Shell::BuildTonesFolders()
         shownPtrs.reserve(listedFiles.size());
         for (const auto& f : listedFiles) shownPtrs.push_back(&f);
 
+        // What the play button loads for a file, and the files it can step through: those of the
+        // list that can be loaded, in the order shown.
+        const auto payloadFor = [this, findLibraryEntry,
+                                 listingName = listing.name](const ResourceFolderListing::File& file) {
+            const auto* existing = findLibraryEntry(file);
+            const auto* toneDetails = mSession.FolderLookup().DetailsFor(file);
+            ResourceChainDrag payload;
+            payload.kind = ResourceChainDrag::Kind::FolderFile;
+            payload.resourceType = file.resourceType;
+            payload.name = !file.displayName.empty() ? file.displayName : FolderFileDisplayName(file);
+            payload.resourceId = existing ? existing->id : file.libraryId;
+            payload.filePath = file.path;
+            payload.category = file.resourceType == "ir"
+                                   ? std::string("cab")
+                                   : (!file.category.empty() ? file.category
+                                                             : (listingName.empty() ? std::string("Folder") : listingName));
+            payload.tags = FolderFileTags(file, existing);
+
+            if (toneDetails != nullptr && toneDetails->is_object())
+            {
+                payload.metadata = *toneDetails;
+            }
+            else if (file.externalMetadata.is_object() && file.externalMetadata.contains("toneId"))
+            {
+                payload.metadata = file.externalMetadata;
+            }
+            else if (file.metadata.is_object())
+            {
+                payload.metadata = file.metadata;
+            }
+
+            if (!payload.metadata.contains("provider"))
+            {
+                payload.metadata["provider"] = "local";
+            }
+
+            return payload;
+        };
+        const auto stepFiles = std::make_shared<std::vector<ResourceFolderListing::File>>();
+        for (const auto& f : listedFiles)
+        {
+            if (f.indexStatus != "missing" && f.indexStatus != "offline")
+            {
+                stepFiles->push_back(f);
+            }
+        }
+
         const auto appendFileRow = [&](const ResourceFolderListing::File& file, bool indented) {
             const auto* existing = findLibraryEntry(file);
             const auto fileTags = FolderFileTags(file, existing);
@@ -1473,7 +1532,7 @@ Ptr Shell::BuildTonesFolders()
                 {rowH,
                  [this, &st, fileCopy, existingId, isFav, isUnavailable, isChecked, isActiveInChain, detailsOpen,
                   displayName, meta, sizeStr, typeBadge, folderName, fileTags, detailsCopy, indented, indexedMode,
-                  navigateTo, sendIndexedQuery, listWidth] {
+                  navigateTo, sendIndexedQuery, listWidth, payloadFor, stepFiles] {
                      auto checkBtn = std::make_shared<Button>(
                          mTheme, isChecked ? "\xE2\x98\x91" : "\xE2\x98\x90",
                          [this, &st, path = fileCopy.path, isChecked] {
@@ -1515,28 +1574,30 @@ Ptr Shell::BuildTonesFolders()
                      {
                          auto loadBtn = std::make_shared<Button>(
                              mTheme, "\xE2\x96\xB6",
-                             [this, fileCopy, existingId, displayName, folderName, fileTags, detailsCopy] {
-                                 ResourceChainDrag payload;
-                                 payload.kind = ResourceChainDrag::Kind::FolderFile;
-                                 payload.resourceType = fileCopy.resourceType;
-                                 payload.name = displayName;
-                                 payload.resourceId = existingId;
-                                 payload.filePath = fileCopy.path;
-                                 payload.category = fileCopy.resourceType == "ir" ? "cab" : folderName;
-                                 payload.tags = fileTags;
-                                 payload.metadata = detailsCopy.is_object()
-                                                        ? detailsCopy
-                                                        : (fileCopy.metadata.is_object() ? fileCopy.metadata
-                                                                                         : nlohmann::json::object());
-                                 if (!payload.metadata.contains("provider"))
+                             [this, fileCopy, payloadFor, stepFiles] {
+                                 // Its neighbours of the same kind in the list, for the bar's steps.
+                                 AuditionSteps steps;
+                                 auto files = std::make_shared<std::vector<const ResourceFolderListing::File*>>();
+
+                                 for (const auto& f : *stepFiles)
                                  {
-                                     payload.metadata["provider"] = "local";
+                                     if (f.resourceType == fileCopy.resourceType)
+                                     {
+                                         steps.keys.push_back(f.path);
+                                         files->push_back(&f);
+                                     }
                                  }
-                                 QuickLoadResourceToChain(payload);
+
+                                 steps.item = [payloadFor, stepFiles,
+                                               files](std::size_t index) -> std::optional<ResourceChainDrag> {
+                                     return index < files->size() ? std::optional(payloadFor(*(*files)[index]))
+                                                                  : std::nullopt;
+                                 };
+                                 AuditionResource(payloadFor(fileCopy), std::move(steps));
                              },
                              Button::Style::Flat);
                          loadBtn->TextSize(11.0f);
-                         loadBtn->Tooltip("Load into first compatible signal chain node");
+                         loadBtn->Tooltip("Listen to it in the first node of the chain that takes one");
                          right.push_back(FixedWidth(26, Middle(loadBtn)));
                          right.push_back(HGap(4));
 
@@ -1633,7 +1694,8 @@ Ptr Shell::BuildTonesFolders()
                                      if (st.IsIndexedMode()) sendIndexedQuery();
                                      else if (!mState.resourceFolder.path.empty())
                                          mSession.Commands().ListResourceFolder(mState.resourceFolder.path);
-                                 });
+                                 },
+                                 SuggestFolderFileTags(displayName, fileCopy.path, fileTags));
                          };
                          right.push_back(Middle(editBtn));
                          right.push_back(HGap(6));

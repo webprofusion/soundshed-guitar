@@ -147,6 +147,24 @@ void Shell::Subscribe()
             Mark(kPage);
         }
     }));
+    // An audition is of one node of one preset: it is over, saying nothing, once either has gone.
+    mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] { (void)LiveAudition(); }));
+    // The saved filters are a setting too (resources.savedFilters): their row is rebuilt with the
+    // page when one is saved or deleted, here or in the web UI.
+    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
+        const auto it = mState.appSettings.find(guitarfx::uiclient::library_manager::kSavedFiltersSetting);
+        const std::size_t stamp = it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump());
+
+        if (stamp != mSavedFiltersStamp)
+        {
+            mSavedFiltersStamp = stamp;
+
+            if (mPage == Page::Tones && mTonesSection == TonesSection::Resources)
+            {
+                Mark(kPage);
+            }
+        }
+    }));
     // A resource's star is a setting (resources.favorites), which redraws no page of its own:
     // the lists that draw stars follow it, and only when it is the stars that changed.
     mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
@@ -518,6 +536,10 @@ void Shell::Rebuild()
     // would drop the drag.
     if ((mDirty & kPage) && PlayShown() && mState.activePreset)
     {
+        // The Tones and Jam pages are forgotten, so coming back to one builds it again: with its
+        // signature kept, a page that had not changed while away was never put back.
+        mTonesSignature.clear();
+        mJamSignature.clear();
         const auto signature = EffectPageSignature();
 
         if (signature == mEffectSignature)

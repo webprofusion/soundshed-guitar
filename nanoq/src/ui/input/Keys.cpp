@@ -158,6 +158,12 @@ bool Shell::HandleKey(const el::key_info& k)
             return LayoutEditorKey(k);
         }
 
+        // An audition puts back what was there.
+        if (AuditionKey(k))
+        {
+            return true;
+        }
+
         // A Tone 3000 tone page steps back, as the web UI's.
         if (mPage == Page::Tones && mTonesSection == TonesSection::Tone3000 && HasTone3000TonePage())
         {
@@ -254,6 +260,12 @@ bool Shell::HandleKey(const el::key_info& k)
     if (k.modifiers & (el::mod_alt | el::mod_control | el::mod_super))
     {
         return false;
+    }
+
+    // While a model or IR is being auditioned: Up and Down step through its list, Enter keeps it.
+    if (AuditionKey(k))
+    {
+        return true;
     }
 
     const auto* node = mChainFocused ? SelectedNode() : nullptr;
