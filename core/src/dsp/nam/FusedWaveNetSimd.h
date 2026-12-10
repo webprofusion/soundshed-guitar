@@ -47,9 +47,18 @@ struct V8
 };
 
 // Register tile: 4 outputs x 3 vectors of 8 frames. Measured 1-9% faster than 4 x 2 on every
-// model shape, and it fills AVX2's 16 registers exactly. Every tile gives the same bits.
+// model shape under MSVC, and it fills AVX2's 16 registers exactly: 12 accumulators, 3 inputs and
+// 1 weight. clang loads the next weight before the last one is spent, which takes a 17th register,
+// so it spills an accumulator inside the loop and ran 8-channel models 1.5x slower (clang 22). It
+// gets 4 x 2. GCC 15 keeps 4 x 3 in registers. Every tile gives the same bits.
 constexpr int kTileOutputs = 4;
+    #if defined(__clang__)
+constexpr int kTileVectors = 2;
+    #else
 constexpr int kTileVectors = 3;
+    #endif
+// A product of fewer than kTileOutputs outputs: 3 x 3 is 9 accumulators, 13 registers in all.
+constexpr int kNarrowVectors = 3;
 
 GUITARFX_FWN_INLINE V8 Load(const float* p)
 {
@@ -109,6 +118,7 @@ struct V8
 // Each vector is two registers here, so a 4 x 2 tile already holds 16 accumulators.
 constexpr int kTileOutputs = 4;
 constexpr int kTileVectors = 2;
+constexpr int kNarrowVectors = 2;
 
 GUITARFX_FWN_INLINE V8 Load(const float* p)
 {
@@ -175,6 +185,7 @@ struct V8
 // latency on 4 pipes (16 needed).
 constexpr int kTileOutputs = 4;
 constexpr int kTileVectors = 3;
+constexpr int kNarrowVectors = 3;
 
 GUITARFX_FWN_INLINE V8 Load(const float* p)
 {
@@ -245,6 +256,7 @@ struct V8
 
 constexpr int kTileOutputs = 4;
 constexpr int kTileVectors = 2;
+constexpr int kNarrowVectors = 2;
 
 inline V8 Load(const float* p)
 {

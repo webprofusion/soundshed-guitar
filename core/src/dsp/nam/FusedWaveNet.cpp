@@ -83,12 +83,13 @@ int NextPow2(int v)
 // out[o][f] (+)= bias[o] + sum_i W[i][o] * in[i][f], for one tile of OT outputs x FT 8-frame
 // vectors. W is input-major: the nout weights for input i are contiguous. Each output sums its
 // inputs in the same order whatever the tile, so every tile gives the same bits.
-#if defined(GUITARFX_FWN_NEON)
-// The NEON tile names its accumulators, one row of up to three vectors per output. Held in an
-// array, as below, MSVC's ARM64 back end keeps them in registers but also stores every one back to
-// the stack on every input (12 stores per 24 multiply-adds); clang, and MSVC on x64, do not. A
-// 4-output tile takes its four weights in one register (FmaLane). The arithmetic and its order are
-// the array version's, so the bits are the same.
+//
+// The tile names its accumulators, one row of up to three vectors per output. Held in an array
+// under loops, they stay in registers only where the compiler unrolls the loops and promotes the
+// array. MSVC 19.5x on x64 does. MSVC 19.4x on x64 keeps the output loop, and loads and stores each
+// accumulator around every multiply-add (2.5x slower). MSVC's ARM64 back end keeps them in
+// registers but also stores every one back to the stack on every input (12 stores per 24
+// multiply-adds). The arithmetic and its order are the array version's, so the bits are the same.
 template <int FT>
 GUITARFX_FWN_INLINE void RowInit(V8& a0, V8& a1, V8& a2, const float* bias, int o, const float* outRow, bool accumulate)
 {
@@ -106,7 +107,9 @@ GUITARFX_FWN_INLINE void RowInit(V8& a0, V8& a1, V8& a2, const float* bias, int 
     }
 }
 
-// One output's row += its weight, lane L of w, times the inputs.
+#if defined(GUITARFX_FWN_NEON)
+// One output's row += its weight, lane L of w, times the inputs. A 4-output tile takes its four
+// weights in one register this way (FmaLane).
 template <int FT, int L> GUITARFX_FWN_INLINE void RowFma(V8& a0, V8& a1, V8& a2, float32x4_t w, V8 x0, V8 x1, V8 x2)
 {
     a0 = FmaLane<L>(w, x0, a0);
@@ -121,6 +124,24 @@ template <int FT, int L> GUITARFX_FWN_INLINE void RowFma(V8& a0, V8& a1, V8& a2,
         a2 = FmaLane<L>(w, x2, a2);
     }
 }
+#else
+// One output's row += its weight, broadcast from *w, times the inputs.
+template <int FT> GUITARFX_FWN_INLINE void RowFma(V8& a0, V8& a1, V8& a2, const float* w, V8 x0, V8 x1, V8 x2)
+{
+    const V8 wv = Broadcast(w);
+    a0 = Fma(wv, x0, a0);
+
+    if constexpr (FT > 1)
+    {
+        a1 = Fma(wv, x1, a1);
+    }
+
+    if constexpr (FT > 2)
+    {
+        a2 = Fma(wv, x2, a2);
+    }
+}
+#endif
 
 template <int FT> GUITARFX_FWN_INLINE void RowStore(float* outRow, V8 a0, V8 a1, V8 a2)
 {
@@ -142,7 +163,7 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
                                   int taps, int channels, std::ptrdiff_t channelStride, float* out, int outStride,
                                   int o0, int f0, bool accumulate)
 {
-    static_assert((OT == 1 || OT == 2 || OT == 4) && FT >= 1 && FT <= 3, "the named rows cover 4 x 3");
+    static_assert(OT >= 1 && OT <= 4 && FT >= 1 && FT <= 3, "the named rows cover 4 x 3");
     float* const tile = out + o0 * outStride + f0;
     V8 a00, a01, a02, a10, a11, a12, a20, a21, a22, a30, a31, a32;
 
@@ -156,6 +177,10 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
     if constexpr (OT > 2)
     {
         RowInit<FT>(a20, a21, a22, bias, o0 + 2, tile + 2 * outStride, accumulate);
+    }
+
+    if constexpr (OT > 3)
+    {
         RowInit<FT>(a30, a31, a32, bias, o0 + 3, tile + 3 * outStride, accumulate);
     }
 
@@ -186,6 +211,8 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
                 x2 = Load(x + 16);
             }
 
+#if defined(GUITARFX_FWN_NEON)
+
             if constexpr (OT == 4)
             {
                 const float32x4_t w4 = vld1q_f32(w);
@@ -202,7 +229,32 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
                 {
                     RowFma<FT, 0>(a10, a11, a12, vld1q_dup_f32(w + 1), x0, x1, x2);
                 }
+
+                if constexpr (OT > 2)
+                {
+                    RowFma<FT, 0>(a20, a21, a22, vld1q_dup_f32(w + 2), x0, x1, x2);
+                }
             }
+
+#else
+            RowFma<FT>(a00, a01, a02, w, x0, x1, x2);
+
+            if constexpr (OT > 1)
+            {
+                RowFma<FT>(a10, a11, a12, w + 1, x0, x1, x2);
+            }
+
+            if constexpr (OT > 2)
+            {
+                RowFma<FT>(a20, a21, a22, w + 2, x0, x1, x2);
+            }
+
+            if constexpr (OT > 3)
+            {
+                RowFma<FT>(a30, a31, a32, w + 3, x0, x1, x2);
+            }
+
+#endif
         }
     }
 
@@ -216,68 +268,13 @@ GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* b
     if constexpr (OT > 2)
     {
         RowStore<FT>(tile + 2 * outStride, a20, a21, a22);
+    }
+
+    if constexpr (OT > 3)
+    {
         RowStore<FT>(tile + 3 * outStride, a30, a31, a32);
     }
 }
-#else
-template <int OT, int FT, bool Flat>
-GUITARFX_FWN_INLINE void GemmTile(const float* weights, int nout, const float* bias, const float* const* tapBase,
-                                  int taps, int channels, std::ptrdiff_t channelStride, float* out, int outStride,
-                                  int o0, int f0, bool accumulate)
-{
-    V8 acc[OT][FT];
-
-    for (int oo = 0; oo < OT; ++oo)
-    {
-        const V8 b = bias != nullptr ? Set1(bias[o0 + oo]) : Set1(0.0f);
-
-        for (int ft = 0; ft < FT; ++ft)
-        {
-            acc[oo][ft] = accumulate ? Add(Load(out + (o0 + oo) * outStride + f0 + 8 * ft), b) : b;
-        }
-    }
-
-    const float* w = weights + o0;
-
-    if constexpr (Flat)
-    {
-        channels = 1;
-    }
-
-    for (int t = 0; t < taps; ++t)
-    {
-        const float* x = tapBase[t] + f0;
-
-        for (int c = 0; c < channels; ++c, x += channelStride, w += nout)
-        {
-            V8 xv[FT];
-
-            for (int ft = 0; ft < FT; ++ft)
-            {
-                xv[ft] = Load(x + 8 * ft);
-            }
-
-            for (int oo = 0; oo < OT; ++oo)
-            {
-                const V8 wv = Broadcast(w + oo);
-
-                for (int ft = 0; ft < FT; ++ft)
-                {
-                    acc[oo][ft] = Fma(wv, xv[ft], acc[oo][ft]);
-                }
-            }
-        }
-    }
-
-    for (int oo = 0; oo < OT; ++oo)
-    {
-        for (int ft = 0; ft < FT; ++ft)
-        {
-            Store(out + (o0 + oo) * outStride + f0 + 8 * ft, acc[oo][ft]);
-        }
-    }
-}
-#endif
 
 template <int FT, bool Flat>
 GUITARFX_FWN_INLINE void GemmFrames(const float* weights, int nout, const float* bias, const float* const* tapBase,
@@ -290,6 +287,15 @@ GUITARFX_FWN_INLINE void GemmFrames(const float* weights, int nout, const float*
     {
         GemmTile<kTileOutputs, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride,
                                          o0, f0, accumulate);
+    }
+
+    // Three outputs left go as one tile: as 2 + 1 they read every input twice, and the 1-output
+    // tile's three accumulators cover less than half of the multiply-add latency.
+    if (nout - o0 == 3)
+    {
+        GemmTile<3, FT, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, o0, f0,
+                              accumulate);
+        return;
     }
 
     for (; o0 + 2 <= nout; o0 += 2)
@@ -305,27 +311,27 @@ GUITARFX_FWN_INLINE void GemmFrames(const float* weights, int nout, const float*
     }
 }
 
-template <bool Flat>
+template <int FTW, bool Flat>
 void GemmOver(const float* weights, int nout, const float* bias, const float* const* tapBase, int taps, int channels,
               std::ptrdiff_t channelStride, float* out, int outStride, int padded, bool accumulate)
 {
     int f0 = 0;
-    int wide = padded / (8 * kTileVectors);
+    int wide = padded / (8 * FTW);
 
     // Never end on a lone 8-frame vector: its tile has too few independent accumulators to cover
     // the multiply-add latency, and ran at about half speed. 24 + 8 becomes 16 + 16.
-    if (kTileVectors > 2 && wide > 0 && padded - wide * 8 * kTileVectors == 8)
+    if (FTW > 2 && wide > 0 && padded - wide * 8 * FTW == 8)
     {
         --wide;
     }
 
-    for (; f0 < wide * 8 * kTileVectors; f0 += 8 * kTileVectors)
+    for (; f0 < wide * 8 * FTW; f0 += 8 * FTW)
     {
-        GemmFrames<kTileVectors, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, f0,
-                                       accumulate);
+        GemmFrames<FTW, Flat>(weights, nout, bias, tapBase, taps, channels, channelStride, out, outStride, f0,
+                              accumulate);
     }
 
-    if constexpr (kTileVectors > 2)
+    if constexpr (FTW > 2)
     {
         for (; f0 + 16 <= padded; f0 += 16)
         {
@@ -359,14 +365,259 @@ void Gemm(const float* weights, int nout, const float* bias, Rows in, float* out
         in = ListedRows(in.tapBase, 1, in.channels, in.channelStride);
     }
 
+    // Fewer outputs than a full tile leave registers free for kNarrowVectors frame vectors.
     if (in.channels == 1)
     {
-        GemmOver<true>(weights, nout, bias, in.tapBase, in.taps, 1, 0, out, outStride, padded, accumulate);
+        if (nout < kTileOutputs)
+        {
+            GemmOver<kNarrowVectors, true>(weights, nout, bias, in.tapBase, in.taps, 1, 0, out, outStride, padded,
+                                           accumulate);
+        }
+        else
+        {
+            GemmOver<kTileVectors, true>(weights, nout, bias, in.tapBase, in.taps, 1, 0, out, outStride, padded,
+                                         accumulate);
+        }
+    }
+    else if (nout < kTileOutputs)
+    {
+        GemmOver<kNarrowVectors, false>(weights, nout, bias, in.tapBase, in.taps, in.channels, in.channelStride, out,
+                                        outStride, padded, accumulate);
     }
     else
     {
-        GemmOver<false>(weights, nout, bias, in.tapBase, in.taps, in.channels, in.channelStride, out, outStride, padded,
-                        accumulate);
+        GemmOver<kTileVectors, false>(weights, nout, bias, in.tapBase, in.taps, in.channels, in.channelStride, out,
+                                      outStride, padded, accumulate);
+    }
+}
+
+// ---------------------------------------------------------------- narrow layers
+// A layer of an array with fewer channels than a full tile has outputs, taken whole: every
+// channel's activation stays in a register from the dilated conv through the mixin, the activation
+// and the head sum to the layer1x1 residual. As separate products over buffers, such a layer spent
+// about half its time outside the conv. Each value is computed by the same operations in the same
+// order as the products compute it, so the bits are the same.
+//
+// The conv takes a tap's C rows written out, one tap per pass, on clang and GCC. MSVC 19.5x then
+// loads all C rows' inputs and weights before the first multiply-add, which takes 27 registers,
+// and keeps every accumulator on the stack; it gets one row per pass from a list of every row.
+#if defined(_MSC_VER) && !defined(__clang__)
+    #define GUITARFX_FWN_NARROW_LISTED 1
+#endif
+
+// One input row of a conv into every output's accumulators: w holds the row's C output weights.
+template <int FT> GUITARFX_FWN_INLINE void RowFmaAt(V8& a0, V8& a1, V8& a2, const float* w, V8 x0, V8 x1, V8 x2)
+{
+#if defined(GUITARFX_FWN_NEON)
+    RowFma<FT, 0>(a0, a1, a2, vld1q_dup_f32(w), x0, x1, x2);
+#else
+    RowFma<FT>(a0, a1, a2, w, x0, x1, x2);
+#endif
+}
+
+template <int C, int FT>
+GUITARFX_FWN_INLINE void NarrowConvRow(V8& a00, V8& a01, V8& a02, V8& a10, V8& a11, V8& a12, V8& a20, V8& a21, V8& a22,
+                                       const float* w, const float* x)
+{
+    const V8 x0 = Load(x);
+    V8 x1 = x0;
+    V8 x2 = x0;
+
+    if constexpr (FT > 1)
+    {
+        x1 = Load(x + 8);
+    }
+
+    if constexpr (FT > 2)
+    {
+        x2 = Load(x + 16);
+    }
+
+    RowFmaAt<FT>(a00, a01, a02, w, x0, x1, x2);
+
+    if constexpr (C > 1)
+    {
+        RowFmaAt<FT>(a10, a11, a12, w + 1, x0, x1, x2);
+    }
+
+    if constexpr (C > 2)
+    {
+        RowFmaAt<FT>(a20, a21, a22, w + 2, x0, x1, x2);
+    }
+}
+
+// One channel's row: mixin, LeakyReLU, and the sum into the head's row.
+template <int FT>
+GUITARFX_FWN_INLINE void NarrowActivate(V8& a0, V8& a1, V8& a2, float mixin, V8 slope, V8 c0, V8 c1, V8 c2, float* head)
+{
+    const V8 mix = Set1(mixin);
+    a0 = LeakyRelu(Fma(mix, c0, a0), slope);
+    Store(head, Add(Load(head), a0));
+
+    if constexpr (FT > 1)
+    {
+        a1 = LeakyRelu(Fma(mix, c1, a1), slope);
+        Store(head + 8, Add(Load(head + 8), a1));
+    }
+
+    if constexpr (FT > 2)
+    {
+        a2 = LeakyRelu(Fma(mix, c2, a2), slope);
+        Store(head + 16, Add(Load(head + 16), a2));
+    }
+}
+
+// One channel of the residual stream += its layer1x1 bias and its weight for each activation.
+template <int C, int FT>
+GUITARFX_FWN_INLINE void NarrowResidual(const float* w, const float* bias, int o, float* row, const V8& a00,
+                                        const V8& a01, const V8& a02, const V8& a10, const V8& a11, const V8& a12,
+                                        const V8& a20, const V8& a21, const V8& a22)
+{
+    V8 r0, r1, r2;
+    RowInit<FT>(r0, r1, r2, bias, o, row, true);
+    RowFmaAt<FT>(r0, r1, r2, w + o, a00, FT > 1 ? a01 : a00, FT > 2 ? a02 : a00);
+
+    if constexpr (C > 1)
+    {
+        RowFmaAt<FT>(r0, r1, r2, w + C + o, a10, FT > 1 ? a11 : a10, FT > 2 ? a12 : a10);
+    }
+
+    if constexpr (C > 2)
+    {
+        RowFmaAt<FT>(r0, r1, r2, w + 2 * C + o, a20, FT > 1 ? a21 : a20, FT > 2 ? a22 : a20);
+    }
+
+    RowStore<FT>(row, r0, r1, r2);
+}
+
+// The accumulators are left uninitialised and go to NarrowResidual by reference: zeroed and passed
+// by value, MSVC 19.5x stored every one to the stack after every multiply-add of the conv.
+template <int C, int FT>
+GUITARFX_FWN_INLINE void NarrowLayerTile(const Layer& layer, const float* const* tap, std::ptrdiff_t ringStride,
+                                         const float* condition, V8 slope, float* headSum, float* current, int stride,
+                                         int f0)
+{
+    static_assert(C >= 1 && C <= 3 && FT >= 1 && FT <= 3, "the named rows cover 3 x 3");
+    V8 a00, a01, a02, a10, a11, a12, a20, a21, a22;
+    const float* const bias = layer.convBias.data();
+    RowInit<FT>(a00, a01, a02, bias, 0, nullptr, false);
+
+    if constexpr (C > 1)
+    {
+        RowInit<FT>(a10, a11, a12, bias, 1, nullptr, false);
+    }
+
+    if constexpr (C > 2)
+    {
+        RowInit<FT>(a20, a21, a22, bias, 2, nullptr, false);
+    }
+
+    const float* w = layer.conv.data();
+    const int taps = layer.kernelSize;
+
+#if defined(GUITARFX_FWN_NARROW_LISTED)
+    // One row per pass, from a list of every tap's every channel.
+    (void)ringStride;
+    const int rows = taps * C;
+
+    for (int r = 0; r < rows; ++r, w += C)
+    {
+        NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w, tap[r] + f0);
+    }
+
+#else
+
+    for (int t = 0; t < taps; ++t, w += C * C)
+    {
+        const float* x = tap[t] + f0;
+        NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w, x);
+
+        if constexpr (C > 1)
+        {
+            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + C, x + ringStride);
+        }
+
+        if constexpr (C > 2)
+        {
+            NarrowConvRow<C, FT>(a00, a01, a02, a10, a11, a12, a20, a21, a22, w + 2 * C, x + 2 * ringStride);
+        }
+    }
+
+#endif
+
+    const V8 c0 = Load(condition + f0);
+    V8 c1 = c0;
+    V8 c2 = c0;
+
+    if constexpr (FT > 1)
+    {
+        c1 = Load(condition + f0 + 8);
+    }
+
+    if constexpr (FT > 2)
+    {
+        c2 = Load(condition + f0 + 16);
+    }
+
+    const float* const mixin = layer.mixin.data();
+    NarrowActivate<FT>(a00, a01, a02, mixin[0], slope, c0, c1, c2, headSum + f0);
+
+    if constexpr (C > 1)
+    {
+        NarrowActivate<FT>(a10, a11, a12, mixin[1], slope, c0, c1, c2, headSum + stride + f0);
+    }
+
+    if constexpr (C > 2)
+    {
+        NarrowActivate<FT>(a20, a21, a22, mixin[2], slope, c0, c1, c2, headSum + 2 * stride + f0);
+    }
+
+    const float* const w1 = layer.layer1x1.data();
+    const float* const b1 = layer.layer1x1Bias.data();
+    NarrowResidual<C, FT>(w1, b1, 0, current + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+
+    if constexpr (C > 1)
+    {
+        NarrowResidual<C, FT>(w1, b1, 1, current + stride + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+    }
+
+    if constexpr (C > 2)
+    {
+        NarrowResidual<C, FT>(w1, b1, 2, current + 2 * stride + f0, a00, a01, a02, a10, a11, a12, a20, a21, a22);
+    }
+}
+
+// tap: each tap's first row in the layer's ring (Ring::TapBases with one channel).
+template <int C>
+void NarrowLayer(const Layer& layer, const float* const* tap, std::ptrdiff_t ringStride, const float* condition,
+                 float* headSum, float* current, int stride, int padded)
+{
+    const V8 slope = Set1(layer.slope);
+    int f0 = 0;
+    int wide = padded / (8 * kNarrowVectors);
+
+    // As GemmOver: never end on a lone 8-frame vector.
+    if (kNarrowVectors > 2 && wide > 0 && padded - wide * 8 * kNarrowVectors == 8)
+    {
+        --wide;
+    }
+
+    for (; f0 < wide * 8 * kNarrowVectors; f0 += 8 * kNarrowVectors)
+    {
+        NarrowLayerTile<C, kNarrowVectors>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
+    }
+
+    if constexpr (kNarrowVectors > 2)
+    {
+        for (; f0 + 16 <= padded; f0 += 16)
+        {
+            NarrowLayerTile<C, 2>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
+        }
+    }
+
+    for (; f0 < padded; f0 += 8)
+    {
+        NarrowLayerTile<C, 1>(layer, tap, ringStride, condition, slope, headSum, current, stride, f0);
     }
 }
 } // namespace
@@ -664,6 +915,20 @@ void FusedWaveNet::ProcessChunk(const NAM_SAMPLE* input, NAM_SAMPLE* output, con
             }
 
             layerState.ring.Write(state.current.data(), stride, channels, frames, stride);
+
+            if (channels == 3 && layer.activation == Activation::LeakyRelu)
+            {
+#if defined(GUITARFX_FWN_NARROW_LISTED)
+                layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, channels);
+#else
+                layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, 1);
+#endif
+                NarrowLayer<3>(layer, rows, layerState.ring.rowStride, condition, state.headSum.data(),
+                               state.current.data(), stride, padded);
+                layerState.ring.Advance(frames);
+                continue;
+            }
+
             layerState.ring.TapBases(rows, layer.kernelSize, layerState.dilation, ListedChannels(channels));
             float* conv = state.conv.data();
             Gemm(layer.conv.data(), channels, layer.convBias.data(),
