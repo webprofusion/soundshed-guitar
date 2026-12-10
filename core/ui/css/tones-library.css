@@ -134,3 +134,90 @@
   outline-offset: -1px;
   background: var(--bg-browser-hover);
 }
+
+/* ── Saved filters ──
+   A row of named filters over the tag chips; it only takes room once there is one to show
+   or a filter on screen that could be saved. */
+.tones-saved-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tones-saved-filters[hidden] {
+  display: none;
+}
+
+.tones-saved-filters-label {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tones-saved-filter {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-pill);
+  background: var(--bg-browser-input);
+}
+
+.tones-saved-filter.is-active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 18%, var(--bg-browser-input));
+}
+
+.tones-saved-filter button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.tones-saved-filter-apply {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 4px 3px 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tones-saved-filter.is-active .tones-saved-filter-apply,
+.tones-saved-filter button:hover,
+.tones-saved-filter button:focus-visible {
+  color: var(--text-primary);
+  outline: none;
+}
+
+.tones-saved-filter-delete {
+  padding: 3px 8px 3px 4px;
+  opacity: 0.45;
+}
+
+.tones-saved-filter-delete:hover,
+.tones-saved-filter-delete:focus-visible {
+  opacity: 1;
+}
+
+.tones-saved-filter-add {
+  padding: 3px 10px;
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 55%, var(--border-medium));
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.tones-saved-filter-add:hover,
+.tones-saved-filter-add:focus-visible {
+  border-style: solid;
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--text-primary);
+  outline: none;
+}

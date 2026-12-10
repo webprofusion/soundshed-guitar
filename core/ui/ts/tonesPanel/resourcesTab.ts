@@ -46,6 +46,7 @@ import {
   renderLibraryPackFooterDetails,
   renderLibraryResourceRow,
 } from "./resourcesTabRender.js";
+import { EMPTY_LIBRARY_FILTER, bindSavedFilterBar, setSelectValue, type LibraryFilterState } from "./savedFilters.js";
 
 const WINDOW_STEP = 120;
 
@@ -85,6 +86,8 @@ const selectedKeys = new Set<string>();
 let renderedLimit = WINDOW_STEP;
 let lastFiltered: TypedResource[] = [];
 const packItemsByKey = new Map<string, { title: string; items: TypedResource[] }>();
+
+let refreshSavedFilters = (): void => {};
 
 const packGrouping = new LibraryPackGrouping(() => render(), "tones-library-group");
 
@@ -149,23 +152,40 @@ function hasAnyActiveFilter(): boolean {
   );
 }
 
-function resetAllFilters(): void {
-  if (searchInput) searchInput.value = "";
-  if (typeSelect) typeSelect.value = "all";
-  if (categorySelect) categorySelect.value = "all";
-  if (archSelect) archSelect.value = "all";
-  if (creatorSelect) creatorSelect.value = "all";
-  if (sourceSelect) sourceSelect.value = "all";
-  if (usageSelect) usageSelect.value = "all";
-  creatorFilterState = "all";
-  favoritesOnly = false;
+function syncFavButtons(): void {
+  favAllBtn?.classList.toggle("active", !favoritesOnly);
+  favAllBtn?.setAttribute("aria-pressed", favoritesOnly ? "false" : "true");
+  favOnlyBtn?.classList.toggle("active", favoritesOnly);
+  favOnlyBtn?.setAttribute("aria-pressed", favoritesOnly ? "true" : "false");
+}
+
+function readFilterState(): LibraryFilterState {
+  return {
+    query: (searchInput?.value ?? "").trim(), type: typeSelect?.value ?? "all", category: categorySelect?.value ?? "all",
+    architecture: archSelect?.value ?? "all", creator: creatorSelect?.value ?? "all", source: sourceSelect?.value ?? "all",
+    usage: usageSelect?.value ?? "all", sort: sortSelect?.value ?? "name", favoritesOnly, tags: Array.from(activeTagFilters),
+  };
+}
+
+function applyFilterState(next: LibraryFilterState): void {
+  if (searchInput) searchInput.value = next.query;
+  setSelectValue(typeSelect, next.type);
+  setSelectValue(categorySelect, next.category);
+  setSelectValue(archSelect, next.architecture);
+  setSelectValue(sourceSelect, next.source);
+  setSelectValue(usageSelect, next.usage);
+  setSelectValue(sortSelect, next.sort);
+  creatorFilterState = next.creator;
+  favoritesOnly = next.favoritesOnly;
   activeTagFilters.clear();
-  favAllBtn?.classList.add("active");
-  favAllBtn?.setAttribute("aria-pressed", "true");
-  favOnlyBtn?.classList.remove("active");
-  favOnlyBtn?.setAttribute("aria-pressed", "false");
+  next.tags.forEach((tag) => activeTagFilters.add(tag));
+  syncFavButtons();
   renderedLimit = WINDOW_STEP;
   render();
+}
+
+function resetAllFilters(): void {
+  applyFilterState({ ...EMPTY_LIBRARY_FILTER, sort: sortSelect?.value ?? "name" });
 }
 
 function toggleTagFilter(tag: string): void {
@@ -191,6 +211,7 @@ function updateHeaderControls(): void {
     resetFiltersBtn.hidden = !hasAnyActiveFilter();
   }
   renderStorageIndicator(storageEl, cleanupBtn, cleanupScopeSelect?.value ?? "all");
+  refreshSavedFilters();
 }
 
 function updateBulkBar(): void {
@@ -689,12 +710,7 @@ export function initTonesResourcesTab(): void {
       }
     });
 
-    const syncFavButtons = (): void => {
-      favAllBtn?.classList.toggle("active", !favoritesOnly);
-      favAllBtn?.setAttribute("aria-pressed", favoritesOnly ? "false" : "true");
-      favOnlyBtn?.classList.toggle("active", favoritesOnly);
-      favOnlyBtn?.setAttribute("aria-pressed", favoritesOnly ? "true" : "false");
-    };
+    refreshSavedFilters = bindSavedFilterBar(document.getElementById("tones-library-saved-filters"), readFilterState, applyFilterState);
     favAllBtn?.addEventListener("click", () => {
       favoritesOnly = false;
       syncFavButtons();
