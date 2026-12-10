@@ -23,6 +23,7 @@ import { copyLibraryResourcePath, renderLibraryItemDetailsPanel, renderLibraryPa
 import { getAllLibraryTagSuggestions, openResourceLibraryTagManager } from "./resourceBrowser/libraryTagActions.js";
 import { countTags, renderCompactTagBar } from "./resourceBrowser/tagBar.js";
 import { createTagPillInput, type TagPillController } from "./resourceBrowser/tagPillInput.js";
+import { showTagSuggestions, suggestTagsForEdit } from "./resourceBrowser/tagSuggestions.js";
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./resourceBrowser/libraryThumbnails.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
@@ -1752,6 +1753,8 @@ export class ResourceBrowserModal {
     if (this.editTagsPill) {
       this.editTagsPill.setSuggestions(getAllLibraryTagSuggestions(options.tags));
       this.editTagsPill.setTags(options.tags);
+      const tagsMount = document.getElementById("resource-browser-edit-tags-pills");
+      if (tagsMount) showTagSuggestions(this.editTagsPill, tagsMount, suggestTagsForEdit(options));
     }
     this.editPopover.hidden = false;
     this.editNameInput.focus();

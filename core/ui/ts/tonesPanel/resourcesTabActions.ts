@@ -12,6 +12,7 @@ import { showBulkCategoryModal, showBulkTagModal } from "../resourceBrowser/bulk
 import { formatBytes, getResourceTags } from "../resourceBrowser/helpers.js";
 import { getAllLibraryTagSuggestions } from "../resourceBrowser/libraryTagActions.js";
 import { countTags } from "../resourceBrowser/tagBar.js";
+import { suggestTagsForResources } from "../resourceBrowser/tagSuggestions.js";
 import type { ResourceType } from "../resourceBrowser/types.js";
 import { getAppDataCleanupSummary } from "../settings/libraryCleanup.js";
 import { dispatchResourceItemQuickLoad, type ResourceItemDragPayload, type ResourceStepSource } from "../signalPath/resourceItemDragEvents.js";
@@ -46,6 +47,7 @@ export async function runBulkAddTags(targets: TypedResource[]): Promise<void> {
     confirmLabel: "Add Tags",
     placeholder: "Type or pick tags…",
     suggestions: getAllLibraryTagSuggestions(),
+    suggested: suggestTagsForResources(targets),
   });
   if (!tags || !tags.length) return;
 

@@ -5,6 +5,7 @@
 
 import { escapeHtml } from "../utils.js";
 import { createTagPillInput, type TagPillController } from "./tagPillInput.js";
+import { showTagSuggestions } from "./tagSuggestions.js";
 
 export interface BulkTagDialogOptions {
   title: string;
@@ -13,6 +14,8 @@ export interface BulkTagDialogOptions {
   placeholder?: string;
   suggestions: string[];
   restrictToSuggestions?: boolean;
+  /** Tags worked out from the selection itself, offered as one-click chips. */
+  suggested?: string[];
 }
 
 export function showBulkTagModal(options: BulkTagDialogOptions): Promise<string[] | null> {
@@ -45,6 +48,7 @@ export function showBulkTagModal(options: BulkTagDialogOptions): Promise<string[
       placeholder: options.placeholder ?? "Type or pick tags…",
       restrictToSuggestions: options.restrictToSuggestions,
     });
+    showTagSuggestions(pill, mount, options.suggested ?? []);
 
     const close = (result: string[] | null): void => {
       pill.destroy();

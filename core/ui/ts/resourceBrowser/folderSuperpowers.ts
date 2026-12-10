@@ -14,6 +14,7 @@ import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, t
 import { getAllLibraryTagSuggestions } from "./libraryTagActions.js";
 import { countTags, normalizeTagKey, type TagCountEntry } from "./tagBar.js";
 import { openTagManagerModal } from "./tagManagerModal.js";
+import { suggestTagsForMany } from "./tagSuggestions.js";
 import type { FolderListingFile } from "./types.js";
 
 export type FolderSortMode = "name" | "modified" | "size" | "library";
@@ -234,6 +235,14 @@ export async function runFolderBulkAddTags(
     confirmLabel: "Add Tags",
     placeholder: "Type or pick tags…",
     suggestions: getAllLibraryTagSuggestions(extraTagSuggestions),
+    suggested: suggestTagsForMany(
+      files.map((f) => ({
+        name: f.displayName?.trim() || f.name,
+        folder: f.path.split(/[\\/]/).slice(-2, -1)[0] ?? "",
+        tags: getFolderFileTags(f),
+      })),
+      getAllLibraryTagSuggestions(extraTagSuggestions),
+    ),
   });
   if (!tags || !tags.length) return;
 
