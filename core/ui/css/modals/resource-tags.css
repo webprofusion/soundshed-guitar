@@ -315,7 +315,7 @@
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-xl);
 }
 
 .tag-pill-suggestions[hidden] {
