@@ -1,63 +1,9 @@
           <div class="equipment-tab-panel" id="equipment-tab-library" hidden>
-            <div class="library-tabs tab-bar">
-              <!-- The Tone 3000 browser is under Tones (ui-components/panels/tones-tone3000.html). -->
-              <button class="library-tab-btn tab-btn active" data-library-tab="resources">Resource Library</button>
-              <button class="library-tab-btn tab-btn" data-library-tab="advanced">Advanced</button>
+            <div class="settings-library-redirect-banner">
+              <span>NAM models, IRs, tags, and storage cleanup live under <strong>Tones → Resource Library</strong>.</span>
+              <button type="button" class="btn btn-secondary" id="settings-open-tones-resources-btn">Open Resource Library →</button>
             </div>
-
-            <div class="library-tab-panel active" id="library-tab-resources">
-              <div class="settings-section">
-                <h3>Resource Library</h3>
-                <p>Manage imported NAM models and IRs used across presets and blends.</p>
-                <div class="equipment-library-filters equipment-library-filters-primary">
-                  <input type="text" id="equipment-library-search" placeholder="Search models and IRs…" />
-                  <select id="equipment-library-type">
-                    <option value="all">All Types</option>
-                    <option value="nam">Amp Models</option>
-                    <option value="ir">IRs</option>
-                  </select>
-                  <select id="equipment-library-creator">
-                    <option value="all">All Creators</option>
-                  </select>
-                </div>
-                <div class="equipment-library-tag-filter-bar preset-tag-filter-bar" id="equipment-library-tag-filters"></div>
-                <details class="settings-disclosure settings-disclosure-inline">
-                  <summary>More filters and cleanup</summary>
-                  <div class="settings-disclosure-body">
-                    <div class="equipment-library-filters equipment-library-filters-advanced">
-                      <select id="equipment-library-source">
-                        <option value="all">All Sources</option>
-                        <option value="built-in">Built-in</option>
-                        <option value="local">Local</option>
-                        <option value="tone3000">Tone3000</option>
-                        <option value="imported">Imported</option>
-                      </select>
-                      <select id="equipment-library-view">
-                        <option value="list">List View</option>
-                        <option value="grouped" selected>Group by Tone</option>
-                      </select>
-                      <select id="equipment-library-category">
-                        <option value="all">All Categories</option>
-                      </select>
-                    </div>
-                    <div class="settings-row" id="equipment-library-cleanup-row">
-                      <label for="equipment-library-cleanup-scope">Cleanup unused</label>
-                      <select id="equipment-library-cleanup-scope">
-                        <option value="all" selected>All types</option>
-                        <option value="nam">Amp models only</option>
-                        <option value="ir">IRs only</option>
-                      </select>
-                      <button id="equipment-library-cleanup-btn" type="button">Remove unused</button>
-                    </div>
-                  </div>
-                </details>
-                <div class="equipment-library-summary" id="equipment-library-summary"></div>
-                <div class="results equipment-library-results" id="equipment-library-results">
-                  <!-- Library results rendered by JS -->
-                </div>
-              </div>
-            </div>
-            <div class="library-tab-panel" id="library-tab-advanced">
+            <div class="library-tab-panel active" id="library-tab-advanced">
               <div class="advanced-panel">
                 <div class="advanced-sub-tabs tab-bar">
                   <button class="advanced-sub-tab-btn tab-btn active" data-advanced-tab="composites">Composite Effects</button>

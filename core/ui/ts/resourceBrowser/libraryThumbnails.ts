@@ -86,7 +86,8 @@ function imageMarkup(src: string): string {
 }
 
 /** The empty box a row's picture slot shows until (unless) a picture is known. */
-const PLACEHOLDER_MARKUP = `<span class="resource-browser-item-thumb is-placeholder" aria-hidden="true"></span>`;
+const placeholderMarkup = (resourceType: string): string =>
+  `<span class="resource-browser-item-thumb is-placeholder" data-kind="${resourceType === "ir" ? "IR" : "NAM"}" aria-hidden="true"></span>`;
 
 /**
  * A row's fixed picture slot, as the Tone3000 tab's rows have: the resource's tone picture when
@@ -97,7 +98,7 @@ const PLACEHOLDER_MARKUP = `<span class="resource-browser-item-thumb is-placehol
 export function libraryThumbnailSlot(resourceType: string, resource: LibraryResource | undefined | null, fallbackSrc?: string): string {
   const src = (resource && isThumbnailCandidate(resource) ? libraryThumbnailSrc(resourceType, resource.id) : null)
     ?? (fallbackSrc && /^https:\/\//.test(fallbackSrc.trim()) ? fallbackSrc.trim() : null);
-  return src ? imageMarkup(src) : PLACEHOLDER_MARKUP;
+  return src ? imageMarkup(src) : placeholderMarkup(resourceType);
 }
 
 /**

@@ -40,10 +40,10 @@ struct Filter
     std::string category = "all";
     std::string architecture = "all"; // "all", "A1", "A2" (models only)
     std::string usage = "all";        // "all", "used", "unused", "missing"
-    std::string sort = "name";        // "name", "recent", "creator", "used"
+    std::string sort = "name";        // "name", "recent", "creator", "used", "size"
     bool favoritesOnly = false;
     std::vector<std::string> tags; // the tag chips on: an entry needs every one (none: any entry)
-    bool grouped = true;           // Group by Tone (the web's default) or List View
+    bool grouped = true;           // Group packs (with standalone items inline) or flat list
 };
 
 /// One library entry and its type.
@@ -63,6 +63,8 @@ struct Item
 /// The tags among `items` (their tags and metadata.tags, ResourceTags), each once, sorted: the
 /// tag chips.
 [[nodiscard]] std::vector<std::string> Tags(const std::vector<Item>& items);
+/// Tag -> occurrence count among `items`, sorted by count descending then tag name ascending.
+[[nodiscard]] std::vector<std::pair<std::string, int>> TagCounts(const std::vector<Item>& items);
 /// What the filters keep: type, category, source, creator, the tags (compared trimmed, spaces
 /// single and lower case), then the search over name, id, category, description, path, creator
 /// and tags.
@@ -84,6 +86,25 @@ struct ToneGroup
 /// The groups among `items`, by title.
 [[nodiscard]] std::vector<ToneGroup> GroupByTone(const std::vector<Item>& items);
 
+/// Unified pack/row entry matching the web UI's `groupLibraryByPack`: multi-item packs
+/// (Tone3000 tones or factory archives) become collapsible groups, while singletons and
+/// local/standalone resources remain visible as plain rows in the same list.
+struct PackEntry
+{
+    bool isPack = false;
+    std::string packKey;
+    std::string title;
+    std::string creator;
+    std::string resourceType; // "nam" | "ir" | "mixed"
+    std::vector<Item> items;
+};
+[[nodiscard]] std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<Item>& items,
+                                                 const std::string& sortMode = "name");
+/// A title for a pack that carries none (the web's packTitleFromNames): what its members' names
+/// start with in common, cut back to a whole word ("JCM800 Clean", "JCM800 Crunch" -> "JCM800").
+/// With less than three characters in common, the first name and how many more there are.
+[[nodiscard]] std::string PackTitleFromNames(const std::vector<std::string>& names);
+
 /// The line under a row's name: type, category ("Uncategorized" for none), origin, "by" its
 /// creator, and its tags as #tags.
 [[nodiscard]] std::string RowMeta(const Item& item);
@@ -98,14 +119,21 @@ struct ToneGroup
 /// Whether a row has Edit: everything but a built-in entry.
 [[nodiscard]] bool CanEdit(const Item& item);
 
-/// What "Remove unused" offers to remove for a scope ("all", "nam", "ir"): the imported entries.
-/// The engine keeps any a preset or blend uses, so this is what it may remove, not what it will.
+/// What "Remove unused" offers to remove for a scope ("all", "nam", "ir"): every unused
+/// resource stored under Soundshed's app data (Tone3000 downloads, imported archives, etc.),
+/// never external local disk files or built-in assets.
 [[nodiscard]] std::vector<Item> CleanupCandidates(const ClientState& state, const std::string& scope);
+struct CleanupSummary
+{
+    std::size_t count = 0;
+    std::uint64_t bytes = 0;
+};
+[[nodiscard]] CleanupSummary CleanupStats(const ClientState& state, const std::string& scope);
 /// Removes `items` and their files (cleanupResourceLibrary); the engine skips ones in use.
 void RemoveUnused(UiCommands& commands, const std::string& scope, const std::vector<Item>& items);
 
 /// Truncates a tag label to `maxChars` UTF-8 code points + "..." ("…") when longer.
-inline constexpr std::size_t kResourceTagMaxChars = 10;
+inline constexpr std::size_t kResourceTagMaxChars = 24;
 [[nodiscard]] std::string TruncateTagLabel(const std::string& tag, std::size_t maxChars = kResourceTagMaxChars);
 
 /// Replaces `oldTag` (matched case-insensitively) with `newTag` in `tags`, or removes it when

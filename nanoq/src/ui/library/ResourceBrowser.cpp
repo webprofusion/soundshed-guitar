@@ -23,6 +23,7 @@
 #include "dsp/EffectGuids.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/FolderToneLookup.h"
+#include "uiclient/LibraryManager.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/ResourceThumbnails.h"
@@ -171,6 +172,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::map<std::string, bool> openPacks; // a pack the user opened or closed
         std::map<std::string, std::string> openPackSections; // "models" | "details" per open pack
         std::string filter;                    // Folder
+        std::string folderScope = "folder";    // "folder" | "subfolders" | "all"
+        std::string folderSort = "name";       // "name" | "modified" | "size" | "library"
+        std::uint64_t folderQuerySeq = 0;
         std::string rootId;
         // The files the Folder list shows after its filter: what "Look up details" looks up.
         std::vector<ResourceFolderListing::File> listedFiles;
@@ -787,14 +791,85 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             filtersWidth += 126.0f;
         }
 
-        // The tags as a bar of chips under the filters (.resource-browser-tag-filter-bar): All Tags,
-        // each tag on or off, and Clear while any is on.
+        // Category-scoped, frequency-sorted tag bar + Manage Tags... (shared with Tones -> Resource Library).
+        std::vector<guitarfx::uiclient::library_manager::Item> tagScopeItems;
+        for (const auto* r : all)
+        {
+            const std::string cat = r->category.empty() ? std::string("Uncategorized") : r->category;
+            if (b->category.empty() || cat == b->category)
+            {
+                tagScopeItems.push_back({r, b->resourceType});
+            }
+        }
+        const auto tagCounts = guitarfx::uiclient::library_manager::TagCounts(tagScopeItems);
+
+        const auto openPickerTagManager = [this, b, refillList] {
+            namespace lm = guitarfx::uiclient::library_manager;
+            TagManagerAdapter adapter;
+            adapter.title = "Manage Library Tags";
+            adapter.subtitle = "Rename, merge, or delete tags across your Resource Library.";
+            adapter.getTagCounts = [this, b] {
+                std::vector<lm::Item> scoped;
+                if (const auto it = mState.resources.find(b->resourceType); it != mState.resources.end())
+                {
+                    for (const auto* r : DeduplicateResources(it->second).deduped)
+                    {
+                        const std::string cat = r->category.empty() ? std::string("Uncategorized") : r->category;
+                        if (b->category.empty() || cat == b->category)
+                        {
+                            scoped.push_back({r, b->resourceType});
+                        }
+                    }
+                }
+                return lm::TagCounts(scoped);
+            };
+            adapter.isFilterActive = [b](const std::string& tag) {
+                return std::find(b->tags.begin(), b->tags.end(), tag) != b->tags.end();
+            };
+            adapter.isBuiltInTag = [this](const std::string& tag) { return lm::IsBuiltInTag(lm::AllItems(mState), tag); };
+            adapter.onToggleFilter = [b, refillList](const std::string& tag) {
+                if (std::find(b->tags.begin(), b->tags.end(), tag) != b->tags.end())
+                    std::erase(b->tags, tag);
+                else
+                    b->tags.push_back(tag);
+                if (b->fillControls) b->fillControls();
+                refillList();
+            };
+            adapter.onClearFilters = [b, refillList] {
+                b->tags.clear();
+                if (b->fillControls) b->fillControls();
+                refillList();
+            };
+            adapter.onRenameTag = [this, b, refillList](const std::string& oldTag, const std::string& newTag) {
+                mSession.Commands().BatchUpdateLibraryResources(
+                    {{"renameTag", {{"from", oldTag}, {"to", newTag}}}, {"syncLocalIndex", true}});
+                if (std::find(b->tags.begin(), b->tags.end(), oldTag) != b->tags.end())
+                {
+                    std::erase(b->tags, oldTag);
+                    if (std::find(b->tags.begin(), b->tags.end(), newTag) == b->tags.end())
+                        b->tags.push_back(newTag);
+                }
+                ShowToast("Tag updated", "Renamed \"" + oldTag + "\" \xE2\x86\x92 \"" + newTag + "\".", false);
+                if (b->fillControls) b->fillControls();
+                refillList();
+            };
+            adapter.onDeleteTag = [this, b, refillList](const std::string& tag) {
+                mSession.Commands().BatchUpdateLibraryResources({{"deleteTag", tag}, {"syncLocalIndex", true}});
+                std::erase(b->tags, tag);
+                ShowToast("Tag deleted", "Removed \"" + tag + "\" from library resources.", false);
+                if (b->fillControls) b->fillControls();
+                refillList();
+            };
+            OpenTagManagerDialog(std::move(adapter));
+        };
+
         Ptr tagBar;
-        b->tagBar = !facets.tags.empty();
+        b->tagBar = !tagCounts.empty() || !b->tags.empty();
 
         if (b->tagBar)
         {
-            const auto chip = [this, b, refillList](const std::string& label, bool on, std::function<void()> act) {
+            const auto chip = [this, b, refillList](const std::string& label, bool on, std::function<void()> act,
+                                                    const std::string& tooltip = {}) {
                 auto c = std::make_shared<Button>(
                     mTheme, label,
                     [b, refillList, act] {
@@ -804,24 +879,41 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                     },
                     Button::Style::Flat);
                 c->Selected(on).TextSize(11.0f);
+                if (!tooltip.empty()) c->Tooltip(tooltip);
                 return c;
             };
             std::vector<Ptr> chips{chip("All Tags", b->tags.empty(), [b] { b->tags.clear(); })};
+            constexpr std::size_t kMaxInline = 12;
+            std::size_t added = 0;
 
-            for (const auto& tag : facets.tags)
+            for (const auto& [tag, count] : tagCounts)
             {
                 const bool on = std::find(b->tags.begin(), b->tags.end(), tag) != b->tags.end();
+                if (added >= kMaxInline && !on)
+                {
+                    continue;
+                }
+                ++added;
+                const std::string label =
+                    guitarfx::uiclient::library_manager::TruncateTagLabel(tag) + " (" + std::to_string(count) + ")";
                 chips.push_back(HGap(2));
-                chips.push_back(chip(tag, on, [b, tag, on] {
-                    if (on)
-                    {
-                        std::erase(b->tags, tag);
-                    }
-                    else
-                    {
-                        b->tags.push_back(tag);
-                    }
-                }));
+                chips.push_back(chip(
+                    label, on,
+                    [b, tag, on] {
+                        if (on) std::erase(b->tags, tag);
+                        else b->tags.push_back(tag);
+                    },
+                    tag));
+            }
+
+            if (tagCounts.size() > kMaxInline)
+            {
+                chips.push_back(HGap(4));
+                auto moreBtn = std::make_shared<Button>(
+                    mTheme, "+" + std::to_string(tagCounts.size() - kMaxInline) + " more\xE2\x80\xA6",
+                    openPickerTagManager, Button::Style::Flat);
+                moreBtn->TextSize(11.0f);
+                chips.push_back(moreBtn);
             }
 
             if (!b->tags.empty())
@@ -829,6 +921,12 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 chips.push_back(HGap(2));
                 chips.push_back(chip("Clear", false, [b] { b->tags.clear(); }));
             }
+
+            chips.push_back(HGap(4));
+            auto manageBtn =
+                std::make_shared<Button>(mTheme, "Manage Tags\xE2\x80\xA6", openPickerTagManager, Button::Style::Flat);
+            manageBtn->TextSize(11.0f);
+            chips.push_back(manageBtn);
 
             tagBar = HScroll(Row(chips));
         }
@@ -1120,26 +1218,30 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         const std::string lastVisitedChild =
             lastVisitedIt != memory->lastVisitedChildByParent.end() ? lastVisitedIt->second : std::string();
 
-        for (const auto& dir : listing.dirs)
+        const bool indexedMode = b->folderScope != "folder";
+        if (!indexedMode)
         {
-            if (!filter.empty() && Lower(dir.name).find(filter) == std::string::npos)
+            for (const auto& dir : listing.dirs)
             {
-                continue;
-            }
+                if (!filter.empty() && Lower(dir.name).find(filter) == std::string::npos)
+                {
+                    continue;
+                }
 
-            const bool wasLastVisited = !lastVisitedChild.empty() && ComparablePath(dir.path) == lastVisitedChild;
-            rows.push_back(
-                {kFolderRowHeight,
-                 [this, openFolder, memory, parentNorm, name = dir.name, path = dir.path, wasLastVisited]() -> Ptr {
-                     auto row = std::make_shared<BrowserRow>(mTheme, mIcons, name, "");
-                     row->icon = "ui-folder";
-                     row->selected = wasLastVisited;
-                     row->onClick = [openFolder, memory, parentNorm, path] {
-                         memory->lastVisitedChildByParent[parentNorm] = ComparablePath(path);
-                         openFolder(path, false);
-                     };
-                     return row;
-                 }});
+                const bool wasLastVisited = !lastVisitedChild.empty() && ComparablePath(dir.path) == lastVisitedChild;
+                rows.push_back(
+                    {kFolderRowHeight,
+                     [this, openFolder, memory, parentNorm, name = dir.name, path = dir.path, wasLastVisited]() -> Ptr {
+                         auto row = std::make_shared<BrowserRow>(mTheme, mIcons, name, "");
+                         row->icon = "ui-folder";
+                         row->selected = wasLastVisited;
+                         row->onClick = [openFolder, memory, parentNorm, path] {
+                             memory->lastVisitedChildByParent[parentNorm] = ComparablePath(path);
+                             openFolder(path, false);
+                         };
+                         return row;
+                     }});
+            }
         }
 
         // Files known to come from the same tone (a lookup's, or their library entries') are one
@@ -1148,11 +1250,29 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::vector<const ResourceFolderListing::File*> shown;
         b->listedFiles.clear();
 
-        for (const auto& file : listing.files)
+        const auto& sourceFiles = indexedMode ? mState.localIndexResults.files : listing.files;
+        for (const auto& file : sourceFiles)
         {
-            if (!filter.empty() && Lower(file.name).find(filter) == std::string::npos)
+            if (indexedMode && file.resourceType != b->resourceType)
             {
                 continue;
+            }
+            if (!indexedMode && !filter.empty())
+            {
+                std::string hay = file.name + " " + file.displayName + " " + file.category;
+                for (const auto& t : FolderFileTags(file, entryFor(file))) hay += " " + t;
+                if (file.metadata.is_object())
+                {
+                    for (const char* k : {"namName", "gearMake", "gearModel", "toneType", "creatorName", "authorUsername"})
+                    {
+                        if (file.metadata.contains(k) && file.metadata[k].is_string())
+                            hay += " " + file.metadata[k].get<std::string>();
+                    }
+                }
+                if (Lower(hay).find(filter) == std::string::npos)
+                {
+                    continue;
+                }
             }
 
             shown.push_back(&file);
@@ -1162,6 +1282,27 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 b->listedFiles.push_back(file);
             }
         }
+
+        std::stable_sort(shown.begin(), shown.end(),
+                         [b, entryFor](const ResourceFolderListing::File* a, const ResourceFolderListing::File* c) {
+                             if (b->folderSort == "modified")
+                             {
+                                 if (a->mtimeNs != c->mtimeNs) return a->mtimeNs > c->mtimeNs;
+                             }
+                             else if (b->folderSort == "size")
+                             {
+                                 if (a->sizeBytes != c->sizeBytes) return a->sizeBytes > c->sizeBytes;
+                             }
+                             else if (b->folderSort == "library")
+                             {
+                                 const bool al = entryFor(*a) != nullptr || a->inLibrary;
+                                 const bool cl = entryFor(*c) != nullptr || c->inLibrary;
+                                 if (al != cl) return al;
+                             }
+                             const auto na = Lower(a->displayName.empty() ? a->name : a->displayName);
+                             const auto nc = Lower(c->displayName.empty() ? c->name : c->displayName);
+                             return na < nc;
+                         });
 
         const auto https = [](const std::string& url) { return url.rfind("https://", 0) == 0 ? url : std::string(); };
         const auto libraryIdOf = [b, entryFor](const ResourceFolderListing::File& file) {
@@ -1222,22 +1363,46 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 };
             }
 
-            // Edit: an entry's own; a file not in the library yet is saved with what is typed.
+            // Edit: an entry's own; a file not in the library yet saves directly into LocalResourceIndex (no forced import).
             row->actions.push_back(
-                {"ui-edit", [this, entryFor, saveFolderFile, folderImportCategory, file](el::rect at) {
+                {"ui-edit", [this, b, entryFor, folderImportCategory, refillList, file](el::rect at) {
                      if (const auto* entry = entryFor(file))
                      {
                          EditLibraryResource(file.resourceType, entry->id, at);
                          return;
                      }
 
-                     OpenResourceEditor(at, file.resourceType, FolderFileDisplayName(file), folderImportCategory(),
+                     OpenResourceEditor(at, file.resourceType,
+                                        file.displayName.empty() ? FolderFileDisplayName(file) : file.displayName,
+                                        file.category.empty() ? folderImportCategory() : file.category,
                                         FolderFileTags(file, nullptr),
-                                        [this, saveFolderFile, file](std::string name, std::string category,
-                                                                     std::vector<std::string> tags) {
-                                            saveFolderFile(file, name.empty() ? FolderFileDisplayName(file) : name,
-                                                           category, tags, false);
-                                            ShowToast("Resource saved", name, false);
+                                        [this, b, refillList, file](std::string name, std::string category,
+                                                                    std::vector<std::string> tags) {
+                                            mSession.Commands().UpdateLocalIndexEntry({
+                                                {"entryId", file.indexEntryId},
+                                                {"filePath", file.path},
+                                                {"resourceType", file.resourceType},
+                                                {"name", name.empty() ? FolderFileDisplayName(file) : name},
+                                                {"category", category},
+                                                {"tags", tags},
+                                            });
+                                            ShowToast("Local file updated", name.empty() ? file.name : name, false);
+                                            if (b->folderScope != "folder")
+                                            {
+                                                mSession.Commands().QueryLocalIndex({
+                                                    {"requestId", std::to_string(++b->folderQuerySeq)},
+                                                    {"scope", b->folderScope},
+                                                    {"folderPath", mState.resourceFolder.path},
+                                                    {"query", b->filter},
+                                                    {"resourceType", b->resourceType},
+                                                    {"limit", 400},
+                                                });
+                                            }
+                                            else if (!mState.resourceFolder.path.empty())
+                                            {
+                                                mSession.Commands().ListResourceFolder(mState.resourceFolder.path);
+                                            }
+                                            refillList();
                                         });
                  }});
             row->actions.push_back({"ui-info", [b, refillList, path = file.path](el::rect) {
@@ -1510,22 +1675,81 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         add->Size(100, 30).Label("Add Folder...", 11.0f);
         add->onClick = [this] { mSession.Commands().BrowseResourceFolder(); };
 
+        const auto runFolderIndexQuery = [this, b] {
+            if (b->folderScope == "folder")
+            {
+                return;
+            }
+            mSession.Commands().QueryLocalIndex({
+                {"requestId", std::to_string(++b->folderQuerySeq)},
+                {"scope", b->folderScope},
+                {"folderPath", mState.resourceFolder.path},
+                {"query", b->filter},
+                {"resourceType", b->resourceType},
+                {"limit", 400},
+            });
+        };
+
+        auto scopeBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        const std::string scopeLabel =
+            b->folderScope == "subfolders" ? "All subfolders" : (b->folderScope == "all" ? "All folders" : "This folder");
+        scopeBtn->Size(112, 30).Label(scopeLabel, 11.0f).Caret(true);
+        scopeBtn->onClick = [this, b, runFolderIndexQuery, refillList, s = scopeBtn.get()] {
+            std::vector<MenuItem> items;
+            for (const auto& [lbl, val] : {std::pair{"This folder", "folder"},
+                                           std::pair{"All subfolders", "subfolders"},
+                                           std::pair{"All folders", "all"}})
+            {
+                const std::string choice(val);
+                items.push_back({lbl, b->folderScope == choice, false, [b, runFolderIndexQuery, refillList, choice] {
+                                     b->folderScope = choice;
+                                     if (b->folderScope != "folder") runFolderIndexQuery();
+                                     if (b->fillControls) b->fillControls();
+                                     refillList();
+                                 }});
+            }
+            OpenDropdown(s->Bounds(), std::move(items), 150.0f);
+        };
+
+        auto sortBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
+        const std::string sortLabel = b->folderSort == "modified" ? "Sort: Modified"
+                                      : b->folderSort == "size"   ? "Sort: Size"
+                                      : b->folderSort == "library" ? "Sort: Library"
+                                                                  : "Sort: Name";
+        sortBtn->Size(106, 30).Label(sortLabel, 11.0f).Caret(true);
+        sortBtn->onClick = [this, b, refillList, s = sortBtn.get()] {
+            std::vector<MenuItem> items;
+            for (const auto& [lbl, val] : {std::pair{"Sort: Name", "name"},
+                                           std::pair{"Sort: Modified", "modified"},
+                                           std::pair{"Sort: Size", "size"},
+                                           std::pair{"Sort: In Library", "library"}})
+            {
+                const std::string choice(val);
+                items.push_back({lbl, b->folderSort == choice, false, [b, refillList, choice] {
+                                     b->folderSort = choice;
+                                     if (b->fillControls) b->fillControls();
+                                     refillList();
+                                 }});
+            }
+            OpenDropdown(s->Bounds(), std::move(items), 150.0f);
+        };
+
         if (!b->filterBox)
         {
-            auto [element, box] = el::input_box("Filter files...", Font(Weight::Regular), 1.0f);
+            auto [element, box] = el::input_box("Search files, gear, tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
             b->filterBox = box;
             b->filterElement = el::share(std::move(element));
-            b->filterBox->on_text = [b](std::string_view text) {
+            b->filterBox->on_text = [b, runFolderIndexQuery](std::string_view text) {
                 b->filter = std::string(text);
-
+                if (b->folderScope != "folder") runFolderIndexQuery();
                 if (b->fillList)
                 {
                     b->fillList();
                 }
             };
-            b->filterBox->on_enter = [b](std::string_view text) {
+            b->filterBox->on_enter = [b, runFolderIndexQuery](std::string_view text) {
                 b->filter = std::string(text);
-
+                if (b->folderScope != "folder") runFolderIndexQuery();
                 if (b->fillList)
                 {
                     b->fillList();
@@ -1690,7 +1914,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             second.push_back(lookUp);
         }
 
-        return Col({FixedHeight(30, Row({rootButton, HGap(6), remove, HGap(6), add, HGap(8), b->filterElement})),
+        return Col({FixedHeight(30, Row({rootButton, HGap(6), remove, HGap(6), add, HGap(6), scopeBtn, HGap(6),
+                                         sortBtn, HGap(8), b->filterElement})),
                     VGap(8), FixedHeight(30, Row(second))});
     };
     // The button's label and state: what it would do, or how far a lookup has got.

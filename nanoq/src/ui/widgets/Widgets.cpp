@@ -34,7 +34,15 @@ el::view_limits Text::limits(const el::basic_context& ctx) const
     auto size = el::measure_text(ctx.canvas, mText, font);
     size.x = mTracking > 0.0f ? TrackedWidth(ctx.canvas, mText, font, mTracking) : size.x;
     const float h = std::max(size.y, mSize * 1.3f);
-    return mFixed ? el::view_limits{{size.x, h}, {size.x, h}} : el::view_limits{{0.0f, h}, {el::full_extent, h}};
+
+    if (mFixed)
+    {
+        return el::view_limits{{size.x, h}, {size.x, h}};
+    }
+
+    // A pixel over its width, so a rounded-down share of the row does not cut its last letter.
+    return mHug ? el::view_limits{{0.0f, h}, {std::ceil(size.x) + 1.0f, h}}
+                : el::view_limits{{0.0f, h}, {el::full_extent, h}};
 }
 
 void Text::draw(const el::context& ctx)
@@ -234,6 +242,19 @@ Text& Text::Fixed(bool fixed)
 {
     mFixed = fixed;
     return *this;
+}
+
+Text& Text::Hug(bool hug)
+{
+    mHug = hug;
+    return *this;
+}
+
+el::view_stretch Text::stretch() const
+{
+    // A hugging label takes the room it reads at before a spacer beside it gets any: at an equal
+    // share, a name longer than half the row would be cut short with the row half empty.
+    return mHug ? el::view_stretch{100.0f, 1.0f} : el::element::stretch();
 }
 
 Text& Text::Tracking(float em)
@@ -1089,15 +1110,32 @@ void Toast::draw(const el::context& ctx)
     auto& cnv = ctx.canvas;
     const auto b = ctx.bounds;
 
+    // It lies over whatever page is up, and a list's rows are this same fill: a soft dark edge
+    // around it and a bar of the accent down its left say it is a message and not a row.
+    for (int ring = 3; ring >= 1; --ring)
+    {
+        const auto spread = static_cast<float>(ring) * 2.0f;
+        cnv.fill_style(el::rgba(0, 0, 0, static_cast<std::uint8_t>(16 + (3 - ring) * 14)));
+        cnv.fill_round_rect(b.inset(-spread, -spread).move(0.0f, 2.0f), 10.0f + spread);
+    }
+
     cnv.fill_style(mTheme.Elevated());
     cnv.fill_round_rect(b, 10.0f);
+    {
+        auto state = cnv.new_state();
+        cnv.begin_path();
+        cnv.add_round_rect(b, 10.0f);
+        cnv.clip();
+        cnv.fill_style(mError ? mTheme.Error() : mTheme.Accent());
+        cnv.fill_rect(el::rect{b.left, b.top, b.left + 4.0f, b.bottom});
+    }
     cnv.stroke_style(mError ? mTheme.Error() : mTheme.BorderStrong());
     cnv.line_width(mError ? 2.0f : 1.0f);
     cnv.stroke_round_rect(b.inset(0.5f, 0.5f), 10.0f);
 
     const auto titleFont = Font(Weight::SemiBold).size(metrics::kTextSize);
     const auto detailFont = Font(Weight::Regular).size(metrics::kSmallText);
-    auto inner = b.inset(16.0f, 0.0f);
+    auto inner = b.inset(18.0f, 0.0f);
 
     if (mDetail.empty())
     {

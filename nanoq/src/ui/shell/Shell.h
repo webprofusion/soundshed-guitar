@@ -1284,6 +1284,21 @@ class Shell
     void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel = false);
     /// Asks before deleting a library entry; one in use is refused, saying where.
     void ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
+    /// Shared Manage Tags dialog (used by Tones -> Resource Library, Local Folders, and Effect Picker).
+    struct TagManagerAdapter
+    {
+        std::string title = "Manage Tags";
+        std::string subtitle;
+        std::function<std::vector<std::pair<std::string, int>>()> getTagCounts;
+        std::function<bool(const std::string&)> isFilterActive;
+        std::function<bool(const std::string&)> isBuiltInTag;
+        std::function<void(const std::string&)> onToggleFilter;
+        std::function<void()> onClearFilters;
+        std::function<void(const std::string& oldTag, const std::string& newTag)> onRenameTag;
+        std::function<void(const std::string& tag)> onDeleteTag;
+    };
+    void OpenTagManagerDialog(TagManagerAdapter adapter);
+
     /// A one-line prompt on the drop-down layer, so it stacks over a dialog.
     void OpenInlinePrompt(el::rect anchor, const std::string& title, const std::string& initial,
                           std::function<void(const std::string&)> onSubmit);
@@ -1301,8 +1316,7 @@ class Shell
     SettingsSection mSettingsSection = SettingsSection::General; // the section Settings shows
     int mDspSettingsTab = 0;     // DSP Performance: Diagnostics, Processing, Levels & Switching
     int mUiSettingsTab = 0;      // UI: Interface, Features
-    int mLibrarySettingsTab = 0; // Library: Resource Library, Advanced
-    int mLibraryAdvancedTab = 0; // Advanced: Composite Effects, Blends, Effect Layouts
+    int mLibraryAdvancedTab = 0; // Settings > Library: Composite Effects, Blends, Effect Layouts
     Ptr BuildSettingsPage();
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);
@@ -1314,6 +1328,8 @@ class Shell
         std::shared_ptr<el::basic_input_box> searchBox; // kept, with its focus, across rebuilds
         Ptr searchElement;
         SlotPtr results; // refilled alone by the search and the library's changes
+        SlotPtr summary; // the row over them (select all, the count, Filters & cleanup), filled with them
+        std::weak_ptr<ScrollAnchor> scroll; // the list in its scroller: a rebuilt page stays where it was
         std::string advancedQuery;
         std::shared_ptr<el::basic_input_box> advancedSearchBox;
         Ptr advancedSearchElement;
@@ -1324,8 +1340,20 @@ class Shell
         std::size_t shownRows = 60;
         bool refillPosted = false;
         std::set<std::string> expandedGroups;
+        std::map<std::string, int> packTabs; // packKey -> 0 (Models) | 1 (Details)
         std::string expandedDetailsKey;
         std::set<std::string> selectedKeys;
+
+        /// A filter, the search or the view changed: the first page of rows again, from the top.
+        void ResetView(std::size_t rows)
+        {
+            shownRows = rows;
+
+            if (const auto anchor = scroll.lock())
+            {
+                anchor->StartAt(0.0f);
+            }
+        }
     };
 
     LibraryManagerUi mLibraryManager;
@@ -1339,12 +1367,17 @@ class Shell
     void OpenCompositeLayoutDesigner();
     [[nodiscard]] Ptr BuildMainEffectView();
     [[nodiscard]] Ptr BuildCompositeEditorView(float textWidth);
-    [[nodiscard]] Ptr BuildLibrarySection(float textWidth);
+    /// With `ownScroll` the filters stay put and the list scrolls under them; without, the
+    /// caller scrolls the whole section (a window too short for both).
+    [[nodiscard]] Ptr BuildLibrarySection(float textWidth, bool ownScroll);
     [[nodiscard]] Ptr BuildLibraryResults(float textWidth);
     [[nodiscard]] Ptr BuildLibraryAdvancedSection(float textWidth);
     [[nodiscard]] Ptr BuildLibraryAdvancedResults(float textWidth);
     /// The library or what uses it changed: the results again, once per burst.
     void RefreshLibraryResults();
+    /// "Show more": more rows under the ones shown, which stay where they are.
+    void ShowMoreLibraryRows(std::size_t more);
+    std::size_t mFavouritesStamp = 0; // the starred resources last drawn (Subscribe)
     bool mSettingsLibraryShown = false; // whether the Settings page was built with Library listed
 
     // DspPerformance.cpp: Settings → DSP Performance's live figures (the web UI's views.ts and

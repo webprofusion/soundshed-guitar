@@ -8,10 +8,12 @@
  */
 
 import { uiState } from "../state.js";
+import { getActiveChainResources } from "../settings/resourceUsage.js";
 import { escapeHtml, findResourceById } from "../utils.js";
 import { getPlaySvg } from "../iconAssets.js";
-import { DOUBLE_CLICK_SELECTS_ATTR, formatBytes, formatGearDescription, getResourceTags, normalizeNamArchitectureBadge, renderResourceMetaParts, splitTagValues } from "./helpers.js";
+import { DOUBLE_CLICK_SELECTS_ATTR, formatBytes, formatGearDescription, formatMetadataLabel, getResourceTags, normalizeNamArchitectureBadge, renderResourceMetaParts, splitTagValues } from "./helpers.js";
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./libraryThumbnails.js";
+import { renderCompactTagBar, type TagCountEntry } from "./tagBar.js";
 import { renderTone3000Card } from "./tone3000Card.js";
 import type { FolderListingFile, ResourceType } from "./types.js";
 import type { LibraryResource } from "../types.js";
@@ -20,6 +22,14 @@ import type { LibraryResource } from "../types.js";
 export interface FolderRowState {
   /** The type the modal was opened for; only a matching file gets a select button. */
   wantedResourceType: ResourceType | null;
+  /** True when rendered in standalone Tones → Local Folders (never tied to a modal slot). */
+  isStandalone?: boolean;
+  /** True when listing recursive/health results from LocalResourceIndex across subfolders. */
+  isIndexedSearch?: boolean;
+  /** Current base folder path (for showing compact relative paths on recursive results). */
+  basePath?: string;
+  /** Selected paths when multi-select bulk mode is enabled (Tones → Local Folders). */
+  selectedPaths?: Set<string>;
   previewPath: string | null;
   selectedPath: string;
   expandedPath: string | null;
@@ -73,29 +83,18 @@ export function getFolderFileTags(file: FolderListingFile): string[] {
   return Array.from(tags);
 }
 
-export function renderFolderTagFilters(bar: HTMLElement | null, availableTags: string[], activeTags: Set<string>): void {
-  if (!bar) {
-    return;
-  }
-
-  if (!availableTags.length) {
-    bar.innerHTML = "";
-    bar.classList.remove("is-active");
-    return;
-  }
-
-  const selectedTags = Array.from(activeTags);
-  const clearChip = selectedTags.length
-    ? `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">Clear tags</button>`
-    : "";
-
-  const chips = availableTags.map((tag) => {
-    const active = activeTags.has(tag);
-    return `<button class="preset-tag-filter-chip${active ? " active" : ""}" type="button" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
-  }).join("");
-
-  bar.innerHTML = clearChip + chips;
-  bar.classList.add("is-active");
+export function renderFolderTagFilters(
+  bar: HTMLElement | null,
+  availableTagCounts: TagCountEntry[],
+  activeTags: Set<string>,
+  showManageButton = true,
+): void {
+  renderCompactTagBar(bar, {
+    tagCounts: availableTagCounts,
+    activeTags,
+    maxInline: 12,
+    showManageButton,
+  });
 }
 
 /**
@@ -125,18 +124,32 @@ export function renderFolderFileDetails(file: FolderListingFile, state?: FolderR
          Match on Tone3000
        </button>`
     : "";
-  rows.push(`<tr><td class="resource-browser-details-label">File Path</td><td class="resource-browser-details-value resource-browser-details-mono">${escapeHtml(file.path)}</td></tr>`);
+  const openToneAction = tone3000?.toneId && state?.isStandalone
+    ? `<button class="resource-browser-details-tone3000-btn" type="button" data-path="${escapeHtml(file.path)}" title="Open this tone in the Tone 3000 tab">Open "${escapeHtml(tone3000.toneTitle || tone3000.groupName || `Tone #${tone3000.toneId}`)}" in Tone3000</button>`
+    : "";
+  rows.push(`<tr><td class="resource-browser-details-label">File Path</td><td class="resource-browser-details-value"><span class="resource-browser-details-path-group"><button class="resource-browser-action-icon-btn resource-browser-local-path-copy-btn" type="button" data-path="${escapeHtml(file.path)}" title="Copy file path" aria-label="Copy file path"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button class="resource-browser-action-icon-btn resource-browser-reveal-path-btn" type="button" data-path="${escapeHtml(file.path)}" title="Show in Explorer / Finder" aria-label="Show in folder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button><span class="resource-browser-details-mono">${escapeHtml(file.path)}</span></span></td></tr>`);
   if (typeof file.sizeBytes === "number" && file.sizeBytes > 0) {
     rows.push(`<tr><td class="resource-browser-details-label">Size</td><td class="resource-browser-details-value">${escapeHtml(formatBytes(file.sizeBytes))}</td></tr>`);
   }
+  if (file.otherLocations && file.otherLocations.length > 0) {
+    const locsHtml = file.otherLocations
+      .map((loc) => `<div class="resource-browser-details-path-group"><button class="resource-browser-action-icon-btn resource-browser-reveal-path-btn" type="button" data-path="${escapeHtml(loc)}" title="Show copy in Explorer / Finder">📁</button><span class="resource-browser-details-mono">${escapeHtml(loc)}</span></div>`)
+      .join("");
+    rows.push(`<tr><td class="resource-browser-details-label">Other Copies</td><td class="resource-browser-details-value">${locsHtml}</td></tr>`);
+  }
+  const tags = getFolderFileTags(file);
+  if (tags.length > 0) {
+    rows.push(`<tr><td class="resource-browser-details-label">Tags</td><td class="resource-browser-details-value">${tags.map((t) => `<button type="button" class="resource-browser-tag-pill resource-browser-tag-pill--clickable" data-filter-tag="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join(" ")}</td></tr>`);
+  }
   for (const [key, value] of Object.entries(metadata)) {
     if (!value) continue;
-    const label = key.replace(/_/g, " ").replace(/([A-Z])/g, " $1").trim();
+    const label = formatMetadataLabel(key);
     rows.push(`<tr><td class="resource-browser-details-label">${escapeHtml(label)}</td><td class="resource-browser-details-value">${escapeHtml(value)}</td></tr>`);
   }
   return `
       <div class="resource-browser-item-details-panel">
         ${renderTone3000Card(tone3000)}
+        ${openToneAction}
         ${lookup}
         <table class="resource-browser-details-table"><tbody>${rows.join("")}</tbody></table>
       </div>
@@ -176,9 +189,16 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
     metaParts = `<span class="resource-browser-meta-pending" title="Reading metadata…">…</span>`;
   }
 
+  const activeChain = getActiveChainResources();
+  const isActiveInChain = activeChain.paths.has(file.path.replace(/\\/g, "/").toLowerCase())
+    || (Boolean(match.id) && activeChain.keys.has(`${file.resourceType}:${match.id}`));
+
   const indexStatus = file.indexStatus ?? "present";
   const isUnavailable = indexStatus === "missing" || indexStatus === "offline";
   const statusBadges: string[] = [];
+  if (isActiveInChain) {
+    statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--live" title="Currently loaded in the active signal chain">ACTIVE</span>`);
+  }
   if (indexStatus === "offline") {
     statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--warn" title="Drive or folder is currently offline">Offline</span>`);
   } else if (indexStatus === "missing") {
@@ -192,9 +212,11 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
   }
   if (match.inLibrary) {
     const libTitle = file.libraryCrossRef
-      ? "Matched in Resource Library by content hash"
-      : "Imported in Resource Library";
-    statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--accent" title="${libTitle}">In Library</span>`);
+      ? "Matched in Resource Library by content hash (click to view in Resource Library)"
+      : "In Resource Library (click to view in Resource Library)";
+    statusBadges.push(state.isStandalone
+      ? `<button type="button" class="resource-browser-badge resource-browser-badge--accent resource-browser-badge--clickable" data-jump-library-name="${escapeHtml(file.displayName || file.name)}" title="${libTitle}">In Library</button>`
+      : `<span class="resource-browser-badge resource-browser-badge--accent" title="${libTitle}">In Library</span>`);
   }
   const badgeHtml = statusBadges.length ? `<span class="resource-browser-item-badges">${statusBadges.join("")}</span>` : "";
 
@@ -203,14 +225,36 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
     ? ""
     : `<button class="resource-browser-action-icon-btn resource-browser-item-fav-toggle${isFav ? " is-active" : ""}" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="${isFav ? "Remove from favourites" : "Add to favourites"}" aria-pressed="${isFav ? "true" : "false"}" aria-label="Toggle favourite">${isFav ? "★" : "☆"}</button>`;
 
-  const typeMatches = state.wantedResourceType === file.resourceType;
+  const typeMatches = !state.isStandalone && state.wantedResourceType === file.resourceType;
   const isPreviewing = state.previewPath === file.path;
   const isSelected = state.selectedPath === file.path;
-  const selectPreviewBtn = typeMatches && !isUnavailable
-    ? `<button class="resource-browser-action-icon-btn resource-browser-folder-select-preview${isSelected ? " is-active" : ""}" type="button" ${DOUBLE_CLICK_SELECTS_ATTR} data-path="${escapeHtml(file.path)}" title="Select in effect (does not close modal)" aria-label="Select in effect" aria-pressed="${isSelected ? "true" : "false"}">${getPlaySvg()}</button>`
-    : (state.wantedResourceType === null && !isUnavailable
-      ? `<button class="resource-browser-action-icon-btn resource-browser-folder-quick-load" type="button" data-path="${escapeHtml(file.path)}" title="Load into first compatible signal chain node" aria-label="Load into signal chain">${getPlaySvg()}</button>`
+  const selectPreviewBtn = state.isStandalone
+    ? (!isUnavailable
+      ? `<button class="resource-browser-action-icon-btn resource-browser-folder-quick-load" type="button" data-path="${escapeHtml(file.path)}" title="Load into selected or first compatible signal chain node" aria-label="Load into signal chain">${getPlaySvg()}</button>`
+      : `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`)
+    : (typeMatches && !isUnavailable
+      ? `<button class="resource-browser-action-icon-btn resource-browser-folder-select-preview${isSelected ? " is-active" : ""}" type="button" ${DOUBLE_CLICK_SELECTS_ATTR} data-path="${escapeHtml(file.path)}" title="Select in effect (does not close modal)" aria-label="Select in effect" aria-pressed="${isSelected ? "true" : "false"}">${getPlaySvg()}</button>`
       : `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`);
+
+  const checkboxHtml = state.selectedPaths
+    ? `<input type="checkbox" class="tones-library-row-check tones-folder-row-check" data-path="${escapeHtml(file.path)}" aria-label="Select ${escapeHtml(file.displayName || file.name)}"${state.selectedPaths.has(file.path) ? " checked" : ""} />`
+    : "";
+
+  const displayTitle = file.displayName && file.displayName.trim() ? file.displayName.trim() : file.name;
+  let relFolderHtml = "";
+  if (state.isIndexedSearch) {
+    const slash = Math.max(file.path.lastIndexOf("/"), file.path.lastIndexOf("\\"));
+    const parent = slash > 0 ? file.path.slice(0, slash) : "";
+    if (parent) {
+      let shortParent = parent;
+      if (state.basePath) {
+        const nb = state.basePath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+        const np = parent.replace(/\\/g, "/");
+        if (np.toLowerCase().startsWith(`${nb}/`)) shortParent = np.slice(nb.length + 1);
+      }
+      relFolderHtml = ` <span class="resource-browser-folder-relpath" title="${escapeHtml(parent)}">· ${escapeHtml(shortParent)} <button type="button" class="resource-browser-folder-jump-btn" data-jump-folder="${escapeHtml(parent)}" title="Open this file's folder">Open folder</button></span>`;
+    }
+  }
 
   // A file in the library shows its entry's tone picture, as the Library tab does; one that is not
   // shows the picture of the Tone3000 tone a lookup matched it to (or its own metadata names).
@@ -225,17 +269,17 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
     : `<button class="resource-browser-action-icon-btn resource-browser-item-edit-btn" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="Edit name, category and tags" aria-label="Edit resource"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
 
   return `
-      <div class="resource-browser-folder-entry${groupMember ? " is-group-member" : ""}${isExpanded ? " is-details-expanded" : ""}${isPreviewing ? " is-previewing" : ""}${isUnavailable ? " is-unavailable" : ""}" data-kind="file" data-path="${escapeHtml(file.path)}"${isUnavailable ? ` data-unavailable="true"` : ""}>
-        <div class="results-item resource-browser-item resource-browser-folder-file-row"${libraryThumbnailAttr(file.resourceType, libraryEntry)}>${libraryThumbnailSlot(file.resourceType, libraryEntry, tone3000Picture)}
+      <div class="resource-browser-folder-entry${groupMember ? " is-group-member" : ""}${isExpanded ? " is-details-expanded" : ""}${isPreviewing ? " is-previewing" : ""}${isUnavailable ? " is-unavailable" : ""}${isActiveInChain ? " is-active-in-chain" : ""}" data-kind="file" data-path="${escapeHtml(file.path)}"${isUnavailable ? ` data-unavailable="true"` : ""}>
+        <div class="results-item resource-browser-item resource-browser-folder-file-row"${libraryThumbnailAttr(file.resourceType, libraryEntry)}>${checkboxHtml}${libraryThumbnailSlot(file.resourceType, libraryEntry, tone3000Picture)}
           <div class="results-item-main resource-browser-item-info">
-            <div class="results-item-title resource-browser-item-title">${escapeHtml(file.name)}${badgeHtml}</div>
+            <div class="results-item-title resource-browser-item-title">${escapeHtml(displayTitle)}${badgeHtml}${relFolderHtml}</div>
             <div class="results-item-meta resource-browser-item-meta">${metaParts}</div>
           </div>
           <div class="resource-browser-item-actions">
+            ${selectPreviewBtn}
             ${favBtn}
             ${editBtn}
             ${detailsBtn}
-            ${selectPreviewBtn}
           </div>
         </div>
         ${isExpanded ? renderFolderFileDetails(file, state) : ""}

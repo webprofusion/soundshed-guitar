@@ -288,7 +288,20 @@ std::vector<std::string> ResourceTags(const LibraryResource& resource)
 
 std::string ResourceCreator(const LibraryResource& resource)
 {
-    return Trim(FirstMeta(resource, {"creatorName", "authorUsername", "modeledBy", "creator", "provider"}));
+    auto creator = Trim(FirstMeta(resource, {"creatorName", "authorUsername", "modeledBy", "creator"}));
+    if (!creator.empty())
+    {
+        return creator;
+    }
+
+    // A provider stands in for a creator only when it is somebody: "local" and "built-in" say
+    // where the file is kept, which the row's origin already shows.
+    creator = Trim(FirstMeta(resource, {"provider"}));
+    std::string lower = creator;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const bool isStorage = lower == "local" || lower == "built-in" || lower == "builtin" || lower == "factory";
+    return isStorage ? std::string{} : creator;
 }
 
 std::string FormatGearDescription(const std::string& make, const std::string& model)

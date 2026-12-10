@@ -99,8 +99,19 @@ std::string Origin(const LibraryResource& resource)
         return "Tone3000";
     }
 
+    if (provider == "built-in" || provider == "builtin" || provider == "factory")
+    {
+        return "Built-in";
+    }
+
+    if (provider == "local" || Lower(Trim(Meta(resource, "origin"))) == "folder-browser")
+    {
+        return "Local";
+    }
+
     static const std::set<std::string> imported{"presetarchive", "blendarchive", "factory-archives", "remote",
-                                                "generatedpack", "zipimport",    "tonesharingapi",   "imported"};
+                                                "generatedpack", "zipimport",    "tonesharingapi",   "imported",
+                                                "manual"};
 
     if (!provider.empty() && imported.contains(provider))
     {
@@ -127,12 +138,17 @@ std::string Origin(const LibraryResource& resource)
         return "Imported";
     }
 
-    if (has("/settings/") || has("/appdata/") || has("/documents/"))
+    if (resource.inAppData)
     {
-        return "Local";
+        return "Imported";
     }
 
-    return "Built-in";
+    if (has("/assets/") || has("/factory/") || has("/bundled/"))
+    {
+        return "Built-in";
+    }
+
+    return "Local";
 }
 
 std::string TypeLabel(const std::string& type)
@@ -214,6 +230,44 @@ std::vector<std::string> Categories(const std::vector<Item>& items)
 
     std::vector<std::string> out;
     AddSorted(out, std::move(values));
+    return out;
+}
+
+std::vector<std::pair<std::string, int>> TagCounts(const std::vector<Item>& items)
+{
+    std::map<std::string, std::pair<std::string, int>> counts;
+    for (const auto& item : items)
+    {
+        std::set<std::string> seenInItem;
+        for (const auto& tag : ResourceTags(*item.resource))
+        {
+            const std::string norm = Normalised(tag);
+            if (norm.empty() || !seenInItem.insert(norm).second)
+            {
+                continue;
+            }
+            auto& slot = counts[norm];
+            if (slot.first.empty())
+            {
+                slot.first = Trim(tag);
+            }
+            ++slot.second;
+        }
+    }
+
+    std::vector<std::pair<std::string, int>> out;
+    out.reserve(counts.size());
+    for (auto& [norm, pair] : counts)
+    {
+        out.emplace_back(std::move(pair.first), pair.second);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+        if (a.second != b.second)
+        {
+            return a.second > b.second;
+        }
+        return Lower(a.first) < Lower(b.first);
+    });
     return out;
 }
 
@@ -303,7 +357,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         else if (filter.usage == "used" || filter.usage == "unused")
         {
             const auto usageIt = state.resourceUsage.find(item.type + ":" + r.id);
-            const bool used = usageIt != state.resourceUsage.end() && usageIt->second.inUse;
+            const bool used = r.inUse || (usageIt != state.resourceUsage.end() && usageIt->second.inUse);
             if ((filter.usage == "used" && !used) || (filter.usage == "unused" && used))
             {
                 continue;
@@ -390,7 +444,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
     {
         const auto isUsed = [&state](const Item& it) {
             const auto u = state.resourceUsage.find(it.type + ":" + it.resource->id);
-            return u != state.resourceUsage.end() && u->second.inUse;
+            return it.resource->inUse || (u != state.resourceUsage.end() && u->second.inUse);
         };
         std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
             const bool ua = isUsed(a);
@@ -402,9 +456,25 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
             return nameLower(a) < nameLower(b);
         });
     }
+    else if (filter.sort == "size")
+    {
+        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            if (a.resource->fileSizeBytes != b.resource->fileSizeBytes)
+            {
+                return a.resource->fileSizeBytes > b.resource->fileSizeBytes;
+            }
+            return nameLower(a) < nameLower(b);
+        });
+    }
     else
     {
         std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            const bool aFav = IsResourceFavorite(state, a.resource->id);
+            const bool bFav = IsResourceFavorite(state, b.resource->id);
+            if (aFav != bFav)
+            {
+                return aFav;
+            }
             return nameLower(a) < nameLower(b);
         });
     }
@@ -477,6 +547,187 @@ std::vector<ToneGroup> GroupByTone(const std::vector<Item>& items)
     return out;
 }
 
+std::string PackTitleFromNames(const std::vector<std::string>& names)
+{
+    if (names.empty())
+    {
+        return {};
+    }
+
+    const auto isSeparator = [](char c) {
+        return c == ' ' || c == '-' || c == '_' || c == '|' || c == ':' || c == ',' || c == '(' || c == '[';
+    };
+
+    std::size_t common = names.front().size();
+    for (const auto& name : names)
+    {
+        std::size_t i = 0;
+        while (i < common && i < name.size() &&
+               std::tolower(static_cast<unsigned char>(name[i])) ==
+                   std::tolower(static_cast<unsigned char>(names.front()[i])))
+        {
+            ++i;
+        }
+        common = i;
+    }
+
+    // Back to a whole word, unless every name is that prefix or continues it at a separator.
+    const bool wholeWord = std::all_of(names.begin(), names.end(), [&](const std::string& name) {
+        return name.size() == common || isSeparator(name[common]);
+    });
+    if (!wholeWord)
+    {
+        while (common > 0 && !isSeparator(names.front()[common - 1]))
+        {
+            --common;
+        }
+    }
+    while (common > 0 && isSeparator(names.front()[common - 1]))
+    {
+        --common;
+    }
+
+    if (common >= 3)
+    {
+        return names.front().substr(0, common);
+    }
+
+    // Nothing shared: a name like "Boost Pack - SD1 - 57" leads with what it belongs to.
+    const auto& first = names.front();
+    const auto cut = std::min(first.find(" - "), first.find(" | "));
+    if (cut != std::string::npos)
+    {
+        const std::string head = Trim(first.substr(0, cut));
+        if (head.size() >= 3)
+        {
+            return head;
+        }
+    }
+    return names.size() > 1 ? names.front() + " + " + std::to_string(names.size() - 1) + " more" : names.front();
+}
+
+std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<Item>& items,
+                                   const std::string& sortMode)
+{
+    std::map<std::string, std::size_t> packIndex;
+    std::set<std::string> untitledPacks;
+    std::vector<PackEntry> entries;
+
+    for (const auto& item : items)
+    {
+        const auto& r = *item.resource;
+        std::string key;
+        std::string title;
+
+        std::string toneId = Trim(Meta(r, "toneId"));
+        if (toneId.empty())
+        {
+            toneId = Trim(Meta(r, "groupId"));
+        }
+        if (!toneId.empty())
+        {
+            key = "tone:" + toneId;
+            title = Trim(Meta(r, "toneTitle"));
+            if (title.empty())
+            {
+                title = Trim(Meta(r, "groupName"));
+            }
+            if (title.empty())
+            {
+                untitledPacks.insert(key); // named from its members once they are all known
+            }
+        }
+        else if (const std::string archive = Trim(Meta(r, "factoryArchiveKey")); !archive.empty())
+        {
+            key = "archive:" + archive;
+            title = archive;
+            std::replace(title.begin(), title.end(), '-', ' ');
+            std::replace(title.begin(), title.end(), '_', ' ');
+        }
+
+        if (!key.empty())
+        {
+            if (const auto it = packIndex.find(key); it != packIndex.end())
+            {
+                auto& entry = entries[it->second];
+                entry.items.push_back(item);
+                if (entry.resourceType != item.type)
+                {
+                    entry.resourceType = "mixed";
+                }
+                continue;
+            }
+            packIndex[key] = entries.size();
+        }
+
+        PackEntry entry;
+        entry.isPack = !key.empty();
+        entry.packKey = std::move(key);
+        entry.title = entry.isPack ? std::move(title) : (r.name.empty() ? r.id : r.name);
+        entry.resourceType = item.type;
+        entry.items.push_back(item);
+        entries.push_back(std::move(entry));
+    }
+
+    for (auto& entry : entries)
+    {
+        if (entry.items.size() < 2)
+        {
+            entry.isPack = false;
+            entry.packKey.clear();
+            const auto& r = *entry.items.front().resource;
+            entry.title = r.name.empty() ? r.id : r.name;
+        }
+        else
+        {
+            if (untitledPacks.count(entry.packKey) > 0)
+            {
+                std::vector<std::string> names;
+                for (const auto& item : entry.items)
+                {
+                    names.push_back(item.resource->name.empty() ? item.resource->id : item.resource->name);
+                }
+                entry.title = PackTitleFromNames(names);
+            }
+
+            std::string firstCreator;
+            bool sameCreator = true;
+            for (const auto& item : entry.items)
+            {
+                const std::string c = ResourceCreator(*item.resource);
+                if (c.empty())
+                    continue;
+                if (firstCreator.empty())
+                    firstCreator = c;
+                else if (Lower(c) != Lower(firstCreator))
+                    sameCreator = false;
+            }
+            entry.creator = sameCreator ? firstCreator : std::string();
+        }
+    }
+
+    // Preserve the incoming sort order when sortMode is not default alphabetical name;
+    // for default "name", float favourites first then sort alphabetically by title.
+    if (sortMode == "name" || sortMode.empty())
+    {
+        std::stable_sort(entries.begin(), entries.end(), [&](const PackEntry& a, const PackEntry& b) {
+            const auto hasFav = [&state](const PackEntry& e) {
+                return std::any_of(e.items.begin(), e.items.end(),
+                                   [&state](const Item& it) { return IsResourceFavorite(state, it.resource->id); });
+            };
+            const bool aFav = hasFav(a);
+            const bool bFav = hasFav(b);
+            if (aFav != bFav)
+            {
+                return aFav;
+            }
+            return Lower(a.title) < Lower(b.title);
+        });
+    }
+
+    return entries;
+}
+
 std::string RowMeta(const Item& item)
 {
     const auto& r = *item.resource;
@@ -535,13 +786,36 @@ std::vector<Item> CleanupCandidates(const ClientState& state, const std::string&
 
     for (const auto& item : OfType(AllItems(state), scope))
     {
-        if (Origin(*item.resource) == "Imported")
+        if (item.type != "nam" && item.type != "ir")
+        {
+            continue;
+        }
+        const auto& r = *item.resource;
+        const auto usageIt = state.resourceUsage.find(item.type + ":" + r.id);
+        const bool used = r.inUse || (usageIt != state.resourceUsage.end() && usageIt->second.inUse);
+        if (used)
+        {
+            continue;
+        }
+        const auto origin = Origin(r);
+        if (r.inAppData || origin == "Tone3000" || origin == "Imported")
         {
             out.push_back(item);
         }
     }
 
     return out;
+}
+
+CleanupSummary CleanupStats(const ClientState& state, const std::string& scope)
+{
+    CleanupSummary summary;
+    for (const auto& item : CleanupCandidates(state, scope))
+    {
+        ++summary.count;
+        summary.bytes += item.resource->fileSizeBytes;
+    }
+    return summary;
 }
 
 void RemoveUnused(UiCommands& commands, const std::string& scope, const std::vector<Item>& items)

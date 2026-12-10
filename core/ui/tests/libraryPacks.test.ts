@@ -8,6 +8,7 @@ import {
   isPackGroupingEnabled,
   libraryPackOf,
   nameWithinPack,
+  packTitleFromNames,
 } from "../ts/resourceBrowser/libraryPacks.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "../ts/resourceBrowser/settings.js";
 import { uiState } from "../ts/state.js";
@@ -40,7 +41,7 @@ describe("library pack grouping", () => {
     expect(libraryPackOf(library[5])).toEqual({ key: "archive:Factory-Preset-Pack", title: "Factory Preset Pack" });
     // One folder often holds every capture the user owns, so a folder is not a pack.
     expect(libraryPackOf(library[1])).toBeNull();
-    expect(libraryPackOf(model("t", "Untitled", { toneId: "9" }))?.title).toBe("Tone3000 pack 9");
+    expect(libraryPackOf(model("t", "Untitled", { toneId: "9" }))).toEqual({ key: "tone:9", title: "Untitled pack", untitled: true });
   });
 
   it("keeps a pack's models together in the order given, and draws a pack of one as a lone model", () => {
@@ -52,8 +53,20 @@ describe("library pack grouping", () => {
     expect(entries[2].pack).toBeNull();
   });
 
-  it("puts entries holding a favourite first", () => {
-    const entries = groupLibraryByPack(library, (id) => id === "j8");
+  it("names a pack that has no title from what its models share, never from its id", () => {
+    expect(packTitleFromNames(["JCM800 Clean", "JCM800 Crunch", "JCM800 Lead"])).toBe("JCM800");
+    expect(packTitleFromNames(["Recto - Red", "Recto - Raw"])).toBe("Recto");
+    expect(packTitleFromNames(["5150 III", "5150 III Blue"])).toBe("5150 III");
+    expect(packTitleFromNames(["Clean", "Dirty", "Lead"])).toBe("Clean + 2 more");
+    expect(packTitleFromNames(["Boost Pack - SD1 - 57", "Other - TS9"])).toBe("Boost Pack");
+    const entries = groupLibraryByPack(
+      [model("r1", "Dual Recto Red", { toneId: "32550" }), model("r2", "Dual Recto Raw", { toneId: "32550" })],
+      noFavourites,
+    );
+    expect(entries[0].pack).toEqual({ key: "tone:32550", title: "Dual Recto" });
+  });
+
+  it("puts entries holding a favourite first", () => {    const entries = groupLibraryByPack(library, (id) => id === "j8");
     expect(entries[0].pack?.title).toBe("Marshall JCM 800 2203");
   });
 

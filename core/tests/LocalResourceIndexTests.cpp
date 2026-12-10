@@ -396,6 +396,101 @@ int main(int argc, char** argv)
     {
         ++failures;
     }
+
+    std::cout << "[4] TestSearchTagsAndRemoveMissing...\n" << std::flush;
+    {
+        TempDir tmp;
+        const fs::path dbPath = tmp.path / "local-index.db";
+        const fs::path rootDir = tmp.path / "rig";
+        const fs::path f1 = rootDir / "Amps" / "JCM800.wav";
+        const fs::path f2 = rootDir / "Cabs" / "V30.wav";
+        const fs::path f2Dup = rootDir / "Backup" / "V30_copy.wav";
+        WriteMinimalWav(f1, 1111);
+        WriteMinimalWav(f2, 2222);
+        WriteMinimalWav(f2Dup, 2222);
+
+        storage::LocalResourceIndex index;
+        std::string err;
+        if (!Expect(index.Open(dbPath, err), "Open for search test failed: " + err))
+        {
+            ++failures;
+        }
+        else
+        {
+            LocalFolderIndexer indexer({}, index, true);
+            indexer.IndexRootsSynchronously({{"r1", rootDir}});
+
+            const auto e1 = index.FindByPath(util::PathToUtf8(f1));
+            const auto e2 = index.FindByPath(util::PathToUtf8(f2));
+            if (!Expect(e1.has_value() && e2.has_value(), "Expected both indexed entries"))
+            {
+                ++failures;
+            }
+            else
+            {
+                index.UpdateEntryTags(e1->id, {"British", "Crunch"});
+                index.UpdateEntryTags(e2->id, {"British", "Cab"});
+
+                const auto tagCounts = index.GetTagCounts({}, {});
+                if (!Expect(!tagCounts.empty() && tagCounts.front().first == "British" && tagCounts.front().second == 2,
+                            "Expected British (2) as top tag"))
+                {
+                    ++failures;
+                }
+
+                const auto byTag = index.SearchEntries({}, {}, {}, {}, false, {"Crunch"}, 100);
+                if (!Expect(byTag.size() == 1 && byTag.front().id == e1->id, "SearchEntries tag filter failed"))
+                {
+                    ++failures;
+                }
+
+                const auto byPrefix = index.SearchEntries(util::PathToUtf8(rootDir / "Cabs"), {}, {}, {}, false, {}, 100);
+                if (!Expect(byPrefix.size() == 1 && byPrefix.front().id == e2->id, "SearchEntries prefix filter failed"))
+                {
+                    ++failures;
+                }
+
+                const auto dups = index.SearchEntries({}, {}, {}, {}, true, {}, 100);
+                if (!Expect(dups.size() == 1 && dups.front().id == e2->id, "SearchEntries duplicates filter failed"))
+                {
+                    ++failures;
+                }
+
+                // Rename tag "British" -> "UK", then delete "Crunch".
+                index.RenameOrDeleteTag("British", "UK");
+                index.RenameOrDeleteTag("Crunch", "");
+                const auto afterRename = index.GetTagCounts({}, {});
+                if (!Expect(!afterRename.empty() && afterRename.front().first == "UK" && afterRename.front().second == 2,
+                            "RenameOrDeleteTag rename failed"))
+                {
+                    ++failures;
+                }
+                const auto afterDelete = index.SearchEntries({}, {}, {}, {}, false, {"Crunch"}, 100);
+                if (!Expect(afterDelete.empty(), "RenameOrDeleteTag delete failed"))
+                {
+                    ++failures;
+                }
+
+                // Delete f1 on disk, reindex to mark missing, then prune with RemoveMissingLocations().
+                std::error_code ec;
+                fs::remove(f1, ec);
+                indexer.IndexRootsSynchronously({{"r1", rootDir}});
+                const auto missingBefore = index.SearchEntries({}, {}, {}, "missing", false, {}, 100);
+                if (!Expect(missingBefore.size() == 1, "Expected 1 missing entry before prune"))
+                {
+                    ++failures;
+                }
+                const int pruned = index.RemoveMissingLocations();
+                const auto missingAfter = index.SearchEntries({}, {}, {}, "missing", false, {}, 100);
+                if (!Expect(pruned == 1 && missingAfter.empty(), "RemoveMissingLocations failed"))
+                {
+                    ++failures;
+                }
+            }
+            index.Close();
+        }
+    }
+
     if (failures == 0)
     {
         std::cout << "LocalResourceIndexTests: ALL PASSED\n" << std::flush;

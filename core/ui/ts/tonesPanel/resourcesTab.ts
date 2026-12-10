@@ -1,58 +1,51 @@
 /**
- * Tones → Resource Library tab: an expanded full-page view of the effect
- * Resource Selector's Library tab (reusing LibraryPackGrouping,
- * renderLibraryItemDetailsPanel, renderResourceMetaParts, thumbnails,
- * Tone3000 content-hash lookup, and the shared Edit popover) plus large-scale
- * management tools (All/NAM/IR type filter, source filter, unused cleanup,
- * tag rename/replace/delete, OS file drop import, and drag-to-chain).
+ * Tones → Resource Library tab: full-page library view sharing LibraryPackGrouping,
+ * renderLibraryItemDetailsPanel, renderResourceMetaParts, thumbnails, compact tag bar,
+ * Manage Tags modal, Tone3000 content-hash lookup, and the pill-enabled Edit popover,
+ * plus bulk tagging/categorising/blending/deletion, App Data storage visibility,
+ * keyboard auditioning, OS file drop / Import Files…, and drag-to-chain.
  */
 
-import { BLEND_EDITOR_OPEN_EVENT, findBlendForToneGroup, type BlendEditorOpenDetail } from "../blendUtils.js";
+import { updateAppSetting } from "../appSettingsStore.js";
 import { postMessage } from "../bridge.js";
 import { createDeferredView } from "../deferredView.js";
-import { showConfirm, showPrompt } from "../dialogs.js";
+import { showConfirm } from "../dialogs.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
-import { getPlaySvg } from "../iconAssets.js";
 import { showNotification } from "../notifications.js";
-import { deduplicateResourcesByHashAndPath } from "../resourceDedup.js";
-import {
-  formatGearDescription,
-  getResourceCreator,
-  getResourceTags,
-  normalizeArchitectureBadge,
-  normalizeFilterValue,
-  renderResourceMetaParts,
-} from "../resourceBrowser/helpers.js";
-import {
-  renderLibraryItemDetailsPanel,
-  renderLibraryPackDetailsPanel,
-} from "../resourceBrowser/libraryDetails.js";
-import { LibraryPackGrouping } from "../resourceBrowser/libraryPacks.js";
-import { libraryThumbnailAttr, libraryThumbnailSlot } from "../resourceBrowser/libraryThumbnails.js";
+import { getResourceTags } from "../resourceBrowser/helpers.js";
+import { groupLibraryByPack, isPackGroupingEnabled, LibraryPackGrouping } from "../resourceBrowser/libraryPacks.js";
+import { openResourceLibraryTagManager } from "../resourceBrowser/libraryTagActions.js";
 import { RESOURCE_FAVORITES_SETTING } from "../resourceBrowser/settings.js";
+import { countTags, normalizeTagKey, renderCompactTagBar } from "../resourceBrowser/tagBar.js";
 import type { ResourceType } from "../resourceBrowser/types.js";
 import { importDroppedLibraryFiles, inferDroppedLocalResourceType } from "../settings/libraryActions.js";
 import { initLibraryCleanup, updateResourceCleanupVisibility } from "../settings/libraryCleanup.js";
-import {
-  getLibraryItems,
-  getLibraryItemTags,
-  inferResourceOrigin,
-  isBuiltInTag,
-  normalizeLibraryFilterValue,
-  replaceTagInList,
-  truncateTagLabel,
-  type LibraryItem,
-} from "../settings/libraryData.js";
+import { inferResourceOrigin } from "../settings/libraryData.js";
 import { registerLibraryRefreshListener } from "../settings/libraryView.js";
-import { buildUsedResourceSet } from "../settings/resourceUsage.js";
+import { buildUsedResourceSet, getActiveChainResources } from "../settings/resourceUsage.js";
 import { dispatchResourceItemDragStart, dispatchResourceItemQuickLoad } from "../signalPath/resourceItemDragEvents.js";
 import { uiState } from "../state.js";
-import { canLookUpOnTone3000, lookUpOnTone3000 } from "../tone3000ContentHash.js";
+import { lookUpOnTone3000 } from "../tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "../tone3000Shared.js";
-import type { BlendDefinition, LibraryResource } from "../types.js";
+import type { LibraryResource } from "../types.js";
 import { copyTextToClipboard, escapeHtml } from "../utils.js";
+import {
+  openBlendForResources,
+  renderStorageIndicator,
+  runBulkAddTags,
+  runBulkDelete,
+  runBulkRemoveTags,
+  runBulkSetCategory,
+  type TypedResource,
+} from "./resourcesTabActions.js";
+import {
+  filterAndSortLibraryResources,
+  getAllTypedLibraryResources,
+  populateLibraryFilterSelects,
+  renderLibraryPackFooterDetails,
+  renderLibraryResourceRow,
+} from "./resourcesTabRender.js";
 
-type TypedResource = LibraryResource & { _resourceType: ResourceType };
 const WINDOW_STEP = 120;
 
 let initialized = false;
@@ -66,15 +59,26 @@ let usageSelect: HTMLSelectElement | null = null;
 let sortSelect: HTMLSelectElement | null = null;
 let favAllBtn: HTMLButtonElement | null = null;
 let favOnlyBtn: HTMLButtonElement | null = null;
+let filtersToggleBtn: HTMLButtonElement | null = null;
+let secondaryFiltersRow: HTMLElement | null = null;
+let resetFiltersBtn: HTMLButtonElement | null = null;
+let cleanupScopeSelect: HTMLSelectElement | null = null;
+let cleanupBtn: HTMLButtonElement | null = null;
+let storageEl: HTMLElement | null = null;
+let selectAllCheck: HTMLInputElement | null = null;
 let tagFilterBar: HTMLElement | null = null;
 let bulkBar: HTMLElement | null = null;
 let bulkCountEl: HTMLElement | null = null;
+let bulkBlendBtn: HTMLButtonElement | null = null;
 let summaryEl: HTMLElement | null = null;
 let resultsEl: HTMLElement | null = null;
 
 let favoritesOnly = false;
+let secondaryFiltersOpen = false;
 let creatorFilterState = "all";
 let expandedItemId: string | null = null;
+let focusedRowIndex = -1;
+let lastCheckedKey: string | null = null;
 const activeTagFilters = new Set<string>();
 const selectedKeys = new Set<string>();
 let renderedLimit = WINDOW_STEP;
@@ -106,253 +110,131 @@ function isResourceFavorite(id: string): boolean {
 
 function setResourceFavorite(id: string, fav: boolean): void {
   const next = getFavoriteIds();
-  if (fav) {
-    next.add(id);
-  } else {
-    next.delete(id);
-  }
-  const list = Array.from(next);
-  uiState.appSettings = { ...uiState.appSettings, [RESOURCE_FAVORITES_SETTING]: list };
-  postMessage({
-    type: "updateAppSettings",
-    settings: { [RESOURCE_FAVORITES_SETTING]: list },
-  });
+  if (fav) next.add(id);
+  else next.delete(id);
+  updateAppSetting(RESOURCE_FAVORITES_SETTING, Array.from(next));
 }
 
-function getAllTypedResources(): TypedResource[] {
-  const out: TypedResource[] = [];
-  for (const resourceType of ["nam", "ir"] as const) {
-    const raw = uiState.resourceLibrary[resourceType] ?? [];
-    const deduped = deduplicateResourcesByHashAndPath(raw).deduped;
-    for (const res of deduped) {
-      out.push(Object.assign({}, res, { _resourceType: resourceType }));
-    }
+function setResourcesFavoriteBulk(ids: string[], fav: boolean): void {
+  const next = getFavoriteIds();
+  for (const id of ids) {
+    if (fav) next.add(id);
+    else next.delete(id);
   }
-  return out;
-}
-
-function getArchitecture(res: LibraryResource): string {
-  const md = res.metadata ?? {};
-  return normalizeArchitectureBadge(md.architectureVersion || md.architecture_version || md.architecture || "");
+  updateAppSetting(RESOURCE_FAVORITES_SETTING, Array.from(next));
 }
 
 function isBuiltInResource(res: LibraryResource): boolean {
-  const origin = inferResourceOrigin(res.filePath ?? "", res.metadata);
-  return origin === "Built-in";
+  return inferResourceOrigin(res.filePath ?? "", res.metadata, res.inAppData) === "Built-in";
 }
 
-function sendResourceTagUpdate(res: TypedResource, nextTags: string[]): void {
-  const metadata: Record<string, string> = { ...(res.metadata ?? {}) };
-  if (typeof metadata.tags === "string") {
-    if (nextTags.length > 0) {
-      metadata.tags = nextTags.join(", ");
-    } else {
-      delete metadata.tags;
-    }
-  }
-  postMessage({
-    type: "updateLibraryResource",
-    resourceType: res._resourceType,
-    resourceId: res.id,
-    name: (res.name ?? "").trim() || res.id,
-    category: (res.category ?? "").trim() || "Uncategorized",
-    description: res.description ?? "",
-    tags: nextTags,
-    metadata,
-  });
+function countActiveSecondaryFilters(): number {
+  let count = 0;
+  if ((categorySelect?.value ?? "all") !== "all") count += 1;
+  if ((archSelect?.value ?? "all") !== "all") count += 1;
+  if ((creatorSelect?.value ?? "all") !== "all") count += 1;
+  if ((sourceSelect?.value ?? "all") !== "all") count += 1;
+  if ((usageSelect?.value ?? "all") !== "all") count += 1;
+  return count;
 }
 
-async function replaceActiveTag(): Promise<void> {
-  const oldTag = Array.from(activeTagFilters)[0];
-  if (!oldTag) return;
-  const editable = lastFiltered.filter((res) => !isBuiltInResource(res));
-  if (!editable.length) {
-    showNotification("Replace tag", "No editable resources in the current results can be updated.");
-    return;
-  }
-  const input = await showPrompt(
-    `Replace tag "${oldTag}" across ${editable.length} matching resource${editable.length === 1 ? "" : "s"} with:`,
-    oldTag,
-    { title: "Replace Tag" },
+function hasAnyActiveFilter(): boolean {
+  return Boolean(
+    (searchInput?.value ?? "").trim()
+    || (typeSelect?.value ?? "all") !== "all"
+    || favoritesOnly
+    || activeTagFilters.size > 0
+    || countActiveSecondaryFilters() > 0,
   );
-  if (input === null) return;
-  const replacement = input.trim();
-  if (!replacement) {
-    showNotification("Replace tag", "Enter a replacement tag name.");
-    return;
-  }
-  let updated = 0;
-  for (const res of editable) {
-    const result = replaceTagInList(getResourceTags(res), oldTag, replacement);
-    if (result.changed) {
-      sendResourceTagUpdate(res, result.tags);
-      updated += 1;
-    }
-  }
-  activeTagFilters.delete(oldTag);
-  activeTagFilters.add(replacement);
+}
+
+function resetAllFilters(): void {
+  if (searchInput) searchInput.value = "";
+  if (typeSelect) typeSelect.value = "all";
+  if (categorySelect) categorySelect.value = "all";
+  if (archSelect) archSelect.value = "all";
+  if (creatorSelect) creatorSelect.value = "all";
+  if (sourceSelect) sourceSelect.value = "all";
+  if (usageSelect) usageSelect.value = "all";
+  creatorFilterState = "all";
+  favoritesOnly = false;
+  activeTagFilters.clear();
+  favAllBtn?.classList.add("active");
+  favAllBtn?.setAttribute("aria-pressed", "true");
+  favOnlyBtn?.classList.remove("active");
+  favOnlyBtn?.setAttribute("aria-pressed", "false");
+  renderedLimit = WINDOW_STEP;
   render();
-  showNotification("Tag replaced", `Replaced "${oldTag}" with "${replacement}" on ${updated} resource${updated === 1 ? "" : "s"}.`);
 }
 
-async function renameActiveTag(): Promise<void> {
-  const oldTag = Array.from(activeTagFilters)[0];
-  if (!oldTag) return;
-  const allLibItems = getLibraryItems();
-  if (isBuiltInTag(allLibItems, oldTag)) {
-    showNotification("Rename unavailable", `Built-in tag "${oldTag}" cannot be renamed.`);
-    return;
-  }
-  const targetNorm = normalizeLibraryFilterValue(oldTag);
-  const allTyped = getAllTypedResources();
-  const editable = allTyped.filter(
-    (res) => !isBuiltInResource(res) && getResourceTags(res).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
-  );
-  if (!editable.length) return;
-  const input = await showPrompt(
-    `Rename tag "${oldTag}" across all ${editable.length} resource${editable.length === 1 ? "" : "s"} in your library to:`,
-    oldTag,
-    { title: "Rename Tag" },
-  );
-  if (input === null) return;
-  const nextName = input.trim();
-  if (!nextName || nextName === oldTag) return;
-  let updated = 0;
-  for (const res of editable) {
-    const result = replaceTagInList(getResourceTags(res), oldTag, nextName);
-    if (result.changed) {
-      sendResourceTagUpdate(res, result.tags);
-      updated += 1;
-    }
-  }
-  activeTagFilters.delete(oldTag);
-  activeTagFilters.add(nextName);
+function toggleTagFilter(tag: string): void {
+  const norm = normalizeTagKey(tag);
+  const existing = Array.from(activeTagFilters).find((t) => normalizeTagKey(t) === norm);
+  if (existing) activeTagFilters.delete(existing);
+  else activeTagFilters.add(tag);
+  renderedLimit = WINDOW_STEP;
   render();
-  showNotification("Tag renamed", `Renamed "${oldTag}" to "${nextName}" on ${updated} resource${updated === 1 ? "" : "s"}.`);
 }
 
-async function deleteActiveTagWithNoResults(): Promise<void> {
-  const targetTag = Array.from(activeTagFilters)[0];
-  if (!targetTag) return;
-  const targetNorm = normalizeLibraryFilterValue(targetTag);
-  const allTyped = getAllTypedResources();
-  const editable = allTyped.filter(
-    (res) => !isBuiltInResource(res) && getResourceTags(res).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
-  );
-  if (editable.length > 0) {
-    const confirmed = await showConfirm(
-      `Remove tag "${targetTag}" from ${editable.length} resource${editable.length === 1 ? "" : "s"} in your library?`,
-      "Delete Tag",
-    );
-    if (!confirmed) return;
-    for (const res of editable) {
-      const result = replaceTagInList(getResourceTags(res), targetTag, null);
-      if (result.changed) {
-        sendResourceTagUpdate(res, result.tags);
-      }
-    }
+function updateHeaderControls(): void {
+  const secCount = countActiveSecondaryFilters();
+  if (filtersToggleBtn) {
+    filtersToggleBtn.textContent = secCount > 0 ? `Filters (${secCount})` : "Filters";
+    filtersToggleBtn.classList.toggle("has-filters", secCount > 0);
+    filtersToggleBtn.setAttribute("aria-expanded", secondaryFiltersOpen ? "true" : "false");
   }
-  activeTagFilters.delete(targetTag);
-  render();
-  showNotification(
-    "Tag deleted",
-    editable.length > 0
-      ? `Removed "${targetTag}" from ${editable.length} resource${editable.length === 1 ? "" : "s"}.`
-      : `Removed unused tag "${targetTag}".`,
-  );
+  if (secondaryFiltersRow) {
+    secondaryFiltersRow.hidden = !secondaryFiltersOpen;
+  }
+  if (resetFiltersBtn) {
+    resetFiltersBtn.hidden = !hasAnyActiveFilter();
+  }
+  renderStorageIndicator(storageEl, cleanupBtn, cleanupScopeSelect?.value ?? "all");
 }
 
-function updateFilterOptions(typeFiltered: TypedResource[]): void {
-  if (categorySelect) {
-    const categories = Array.from(
-      new Set(typeFiltered.map((res) => (res.category ?? "").trim() || "Uncategorized")),
-    ).sort((a, b) => a.localeCompare(b));
-    const prev = categorySelect.value;
-    categorySelect.innerHTML = [
-      `<option value="all">All Categories</option>`,
-      ...categories.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`),
-    ].join("");
-    categorySelect.value = prev !== "all" && categories.includes(prev) ? prev : "all";
+function updateBulkBar(): void {
+  if (!bulkBar || !bulkCountEl) return;
+  const targets = getSelectedResources();
+  const count = targets.length;
+  bulkBar.hidden = count === 0;
+  bulkCountEl.textContent = `${count} selected`;
+  if (bulkBlendBtn) {
+    const namCount = targets.filter((r) => r._resourceType === "nam").length;
+    bulkBlendBtn.hidden = !(namCount >= 2 && isFeatureEnabled(Features.BlendTools));
   }
-
-  if (creatorSelect) {
-    const creators = Array.from(
-      new Set(typeFiltered.map((res) => getResourceCreator(res)).filter(Boolean)),
-    ).sort((a, b) => a.localeCompare(b));
-    const current = creatorFilterState || "all";
-    creatorSelect.innerHTML = [
-      `<option value="all">All Creators</option>`,
-      ...creators.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`),
-    ].join("");
-    creatorSelect.value = creators.includes(current) ? current : "all";
-    creatorFilterState = creatorSelect.value;
-  }
-
-  if (archSelect) {
-    const showArch = (typeSelect?.value ?? "all") !== "ir";
-    archSelect.hidden = !showArch;
-    if (!showArch) {
-      archSelect.value = "all";
-    }
+  if (selectAllCheck) {
+    const selectable = lastFiltered.filter((r) => !isBuiltInResource(r));
+    const allChecked = selectable.length > 0 && selectable.every((r) => selectedKeys.has(`${r._resourceType}:${r.id}`));
+    const someChecked = selectable.some((r) => selectedKeys.has(`${r._resourceType}:${r.id}`));
+    selectAllCheck.checked = allChecked;
+    selectAllCheck.indeterminate = !allChecked && someChecked;
+    selectAllCheck.disabled = selectable.length === 0;
   }
 }
 
-function renderTagBar(typeFiltered: TypedResource[], allLibItems: LibraryItem[], filteredCount: number): void {
-  if (!tagFilterBar) return;
-  const tagSet = new Set<string>();
-  for (const res of typeFiltered) {
-    for (const tag of getResourceTags(res)) {
-      tagSet.add(tag);
-    }
-  }
-  for (const active of activeTagFilters) {
-    tagSet.add(active);
-  }
-  const mergedTags = Array.from(tagSet).sort((a, b) => a.localeCompare(b));
-  if (!mergedTags.length) {
-    tagFilterBar.innerHTML = `<span class="results-empty">No tags available for these resources.</span>`;
-    return;
-  }
-
-  const activeFirst = Array.from(activeTagFilters)[0] ?? "";
-  const activeFirstShort = activeFirst ? truncateTagLabel(activeFirst) : "";
-  const canRename = Boolean(
-    activeFirst
-    && !isBuiltInTag(allLibItems, activeFirst)
-    && allLibItems.some(
-      (item) =>
-        inferResourceOrigin(item.filePath, item.metadata) !== "Built-in"
-        && getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === normalizeLibraryFilterValue(activeFirst)),
-    ),
-  );
-  const renameBtn = canRename
-    ? `<button class="preset-tag-filter-chip" type="button" data-tag="__rename__" title="Rename &quot;${escapeHtml(activeFirst)}&quot; across the entire library">Rename &quot;${escapeHtml(activeFirstShort)}&quot;…</button>`
-    : "";
-  const activeAction = activeTagFilters.size > 0
-    ? (filteredCount > 0
-      ? `<button class="preset-tag-filter-chip" type="button" data-tag="__replace__" title="Replace &quot;${escapeHtml(activeFirst)}&quot; across the current results">Replace &quot;${escapeHtml(activeFirstShort)}&quot;…</button>`
-      : `<button class="preset-tag-filter-chip danger" type="button" data-tag="__delete__" title="Delete &quot;${escapeHtml(activeFirst)}&quot; (no results)">Delete &quot;${escapeHtml(activeFirstShort)}&quot;</button>`)
-    : "";
-
-  tagFilterBar.innerHTML = [
-    `<button class="preset-tag-filter-chip${activeTagFilters.size === 0 ? " active" : ""}" type="button" data-tag="">All Tags</button>`,
-    ...mergedTags.map((tag) => `<button class="preset-tag-filter-chip${activeTagFilters.has(tag) ? " active" : ""}" type="button" data-tag="${escapeHtml(tag)}" title="${escapeHtml(tag)}">${escapeHtml(truncateTagLabel(tag))}</button>`),
-    renameBtn,
-    activeAction,
-    activeTagFilters.size > 0 ? `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">Clear</button>` : "",
-  ].join("");
+function getSelectedResources(): TypedResource[] {
+  const all = getAllTypedLibraryResources();
+  return all.filter((r) => selectedKeys.has(`${r._resourceType}:${r.id}`) && !isBuiltInResource(r));
 }
 
 function render(): void {
   if (!resultsEl) return;
 
-  const allTyped = getAllTypedResources();
+  const allTyped = getAllTypedLibraryResources();
   const typeFilter = typeSelect?.value ?? "all";
   const typeFiltered = typeFilter === "all"
     ? allTyped
     : allTyped.filter((res) => res._resourceType === typeFilter);
 
-  updateFilterOptions(typeFiltered);
+  creatorFilterState = populateLibraryFilterSelects(
+    typeFiltered,
+    categorySelect,
+    creatorSelect,
+    archSelect,
+    typeFilter,
+    creatorFilterState,
+  );
+  updateHeaderControls();
 
   const query = (searchInput?.value ?? "").trim().toLowerCase();
   const category = categorySelect?.value ?? "all";
@@ -361,76 +243,26 @@ function render(): void {
   const sourceFilter = sourceSelect?.value ?? "all";
   const usageFilter = usageSelect?.value ?? "all";
   const usedResources = buildUsedResourceSet();
+  const activeChain = getActiveChainResources();
   const activeTags = Array.from(activeTagFilters);
 
-  let filtered = typeFiltered;
-  if (category !== "all") {
-    filtered = filtered.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === category);
-  }
-  if (architecture !== "all") {
-    filtered = filtered.filter((res) => res._resourceType === "nam" && getArchitecture(res) === architecture);
-  }
-  if (creator !== "all") {
-    const normCreator = normalizeFilterValue(creator);
-    filtered = filtered.filter((res) => normalizeFilterValue(getResourceCreator(res)) === normCreator);
-  }
-  if (sourceFilter !== "all") {
-    filtered = filtered.filter((res) => inferResourceOrigin(res.filePath ?? "", res.metadata).toLowerCase() === sourceFilter);
-  }
-  if (usageFilter === "used") {
-    filtered = filtered.filter((res) => usedResources.has(`${res._resourceType}:${res.id}`));
-  } else if (usageFilter === "unused") {
-    filtered = filtered.filter((res) => !usedResources.has(`${res._resourceType}:${res.id}`));
-  } else if (usageFilter === "missing") {
-    filtered = filtered.filter((res) => Boolean(res.fileMissing));
-  }
-  if (activeTags.length > 0) {
-    filtered = filtered.filter((res) => {
-      const resourceTags = getResourceTags(res).map(normalizeFilterValue);
-      return activeTags.every((tag) => resourceTags.includes(normalizeFilterValue(tag)));
-    });
-  }
-  if (favoritesOnly) {
-    filtered = filtered.filter((res) => isResourceFavorite(res.id));
-  }
-  if (query) {
-    filtered = filtered.filter((res) => {
-      const haystack = [
-        res.name,
-        res.id,
-        res.category,
-        res.description,
-        res.filePath,
-        getResourceCreator(res),
-        ...getResourceTags(res),
-      ].join(" ").toLowerCase();
-      return haystack.includes(query);
-    });
-  }
+  // Scope tag bar to active type + category (prevents cab pack tags showing when filtering reverb IRs).
+  const categoryScoped = category === "all"
+    ? typeFiltered
+    : typeFiltered.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === category);
 
   const sortMode = sortSelect?.value ?? "name";
-  filtered.sort((a, b) => {
-    if (sortMode === "recent") {
-      const ta = String(a.metadata?.importedAt ?? a.metadata?.createdAt ?? "");
-      const tb = String(b.metadata?.importedAt ?? b.metadata?.createdAt ?? "");
-      if (ta !== tb) return tb.localeCompare(ta);
-    } else if (sortMode === "creator") {
-      const ca = getResourceCreator(a).toLowerCase();
-      const cb = getResourceCreator(b).toLowerCase();
-      if ((ca.length > 0) !== (cb.length > 0)) return ca.length > 0 ? -1 : 1;
-      if (ca !== cb) return ca.localeCompare(cb);
-    } else if (sortMode === "used") {
-      const ua = usedResources.has(`${a._resourceType}:${a.id}`);
-      const ub = usedResources.has(`${b._resourceType}:${b.id}`);
-      if (ua !== ub) return ua ? -1 : 1;
-    } else {
-      const aFav = isResourceFavorite(a.id);
-      const bFav = isResourceFavorite(b.id);
-      if (aFav !== bFav) return aFav ? -1 : 1;
-    }
-    const byName = (a.name || a.id).localeCompare(b.name || b.id);
-    if (byName !== 0) return byName;
-    return (a.filePath ?? "").localeCompare(b.filePath ?? "");
+  const filtered = filterAndSortLibraryResources(categoryScoped, {
+    query,
+    architecture,
+    creator,
+    sourceFilter,
+    usageFilter,
+    sortMode,
+    favoritesOnly,
+    activeTags,
+    usedResources,
+    isFavorite: isResourceFavorite,
   });
 
   lastFiltered = filtered;
@@ -439,135 +271,66 @@ function render(): void {
     if (!visibleKeys.has(key)) selectedKeys.delete(key);
   }
   updateBulkBar();
-  renderTagBar(typeFiltered, getLibraryItems(), filtered.length);
+
+  renderCompactTagBar(tagFilterBar, {
+    tagCounts: countTags(categoryScoped.map((res) => getResourceTags(res))),
+    activeTags: activeTagFilters,
+    maxInline: 14,
+    showManageButton: true,
+    emptyMessage: "",
+  });
 
   if (summaryEl) {
     summaryEl.textContent = `Showing ${filtered.length} of ${allTyped.length} resources`;
   }
 
   if (!filtered.length) {
-    const activeFirst = activeTags[0];
-    resultsEl.innerHTML = activeFirst
-      ? `<div class="results-empty resource-browser-empty"><span>No resources match the current filters.</span><button type="button" class="equipment-library-delete-empty-tag" data-tag="${escapeHtml(activeFirst)}">Delete tag "${escapeHtml(truncateTagLabel(activeFirst))}"</button></div>`
-      : `<div class="results-empty resource-browser-empty">No resources match the current filters.</div>`;
+    resultsEl.innerHTML = `<div class="results-empty resource-browser-empty">No resources match the current filters.${hasAnyActiveFilter() ? ` <button type="button" class="btn btn-secondary tones-empty-reset-btn">Reset filters</button>` : ""}</div>`;
     return;
   }
 
-  const packOptions = {
-    selectedId: "",
-    openAll: Boolean(query) || favoritesOnly,
-    isFavorite: isResourceFavorite,
-    resourceType: (typeFilter === "ir" ? "ir" : "nam") as ResourceType,
-  };
+  const preserveOrder = sortMode !== "name";
+  const groupingOn = isPackGroupingEnabled();
+  const totalTopLevel = groupingOn
+    ? groupLibraryByPack(filtered, isResourceFavorite, preserveOrder).length
+    : filtered.length;
+  const remaining = Math.max(0, totalTopLevel - renderedLimit);
 
   packItemsByKey.clear();
-  const windowed = filtered.slice(0, renderedLimit);
-  const remaining = Math.max(0, filtered.length - windowed.length);
 
   const listHtml = packGrouping.render(
     resultsEl,
-    windowed,
-    packOptions,
-    (rawRes, titleInPack) => {
-      const res = rawRes as TypedResource;
-      const resourceType = res._resourceType;
-      const title = titleInPack ?? (res.name?.trim() || res.id);
-      const categoryLabel = (res.category ?? "").trim() || "Uncategorized";
-      const metadata = res.metadata ?? {};
-      const arch = resourceType === "nam" ? getArchitecture(res) : "";
-      const originLabel = inferResourceOrigin(res.filePath ?? "", metadata);
-      const metaParts = renderResourceMetaParts({
-        category: category === "all" ? categoryLabel : "",
-        creator: getResourceCreator(res),
-        architecture: arch,
-        gear: formatGearDescription(metadata.gearMake, metadata.gearModel),
-        toneType: metadata.toneType,
-        extra: [
-          typeFilter === "all" ? (resourceType === "ir" ? "IR" : "NAM") : "",
-          originLabel,
-          res.fileMissing ? "Missing File" : "",
-        ].filter(Boolean),
-        tags: getResourceTags(res),
-      });
-
-      const isFav = isResourceFavorite(res.id);
-      const safeId = escapeHtml(res.id);
-      const safeType = escapeHtml(resourceType);
-      const safeName = escapeHtml(res.name?.trim() || res.id);
-      const builtIn = isBuiltInResource(res);
-      const rowKey = `${resourceType}:${res.id}`;
-      const isChecked = selectedKeys.has(rowKey);
-      const isInUse = usedResources.has(rowKey);
-      const isDetailsExpanded = expandedItemId === rowKey;
-      const inPack = titleInPack !== undefined;
-      const thumbAttr = inPack ? "" : libraryThumbnailAttr(resourceType, res);
-      const thumbSlot = inPack ? "" : libraryThumbnailSlot(resourceType, res);
-
-      const checkboxHtml = builtIn
-        ? ""
-        : `<input type="checkbox" class="tones-library-row-check" data-key="${escapeHtml(rowKey)}" aria-label="Select ${safeName}"${isChecked ? " checked" : ""} />`;
-      const loadAction = `<button class="resource-browser-action-icon-btn tones-library-quick-load" type="button" data-resource-id="${safeId}" data-resource-type="${safeType}" data-resource-name="${safeName}" title="Load into first compatible signal chain node" aria-label="Load into signal chain">${getPlaySvg()}</button>`;
-      const favoriteAction = `<button class="resource-browser-action-icon-btn resource-browser-item-fav-toggle${isFav ? " is-active" : ""}" type="button" data-resource-id="${safeId}" data-resource-type="${safeType}" title="${isFav ? "Remove from favourites" : "Add to favourites"}" aria-label="Toggle favourite">${isFav ? "★" : "☆"}</button>`;
-      const editAction = builtIn
-        ? `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`
-        : `<button class="resource-browser-action-icon-btn resource-browser-item-edit-btn" type="button" data-resource-id="${safeId}" data-resource-type="${safeType}" title="Edit name, category and tags" aria-label="Edit name, category and tags"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
-      const deleteAction = builtIn
-        ? `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`
-        : `<button class="resource-browser-action-icon-btn resource-browser-item-delete-btn"${isInUse ? " disabled" : ""} type="button" data-resource-id="${safeId}" data-resource-type="${safeType}" title="${isInUse ? "In use by a preset or blend" : "Delete from resource library"}" aria-label="Delete from resource library"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>`;
-
-      const detailsHtml = isDetailsExpanded
-        ? renderLibraryItemDetailsPanel(res, {
-            tone3000Title: isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(res)?.title : undefined,
-            tone3000Lookup: isFeatureEnabled(Features.Tone3000) && canLookUpOnTone3000(res),
-          })
-        : "";
-
-      const inUseBadge = isInUse
-        ? `<span class="resource-browser-tag-pill" title="Used by a preset or blend">IN USE</span>`
-        : "";
-
-      return [
-        `<div class="resource-browser-library-entry${isDetailsExpanded ? " is-details-expanded" : ""}" data-source="library">`,
-        `  <div class="results-item resource-browser-item resource-browser-item-row" data-resource-drag-item="true" data-resource-id="${safeId}" data-resource-type="${safeType}" data-resource-name="${safeName}"${thumbAttr}>${checkboxHtml}${thumbSlot}`,
-        `    <div class="results-item-main resource-browser-item-info">`,
-        `      <div class="results-item-title resource-browser-item-title">${escapeHtml(title)}${inUseBadge ? ` ${inUseBadge}` : ""}</div>`,
-        `      <div class="results-item-meta resource-browser-item-meta">${metaParts}</div>`,
-        `    </div>`,
-        `    <div class="resource-browser-item-actions">`,
-        `      ${loadAction}`,
-        `      ${favoriteAction}`,
-        `      ${editAction}`,
-        `      <button class="resource-browser-action-icon-btn resource-browser-item-details-btn" type="button" data-resource-id="${safeId}" data-resource-type="${safeType}" title="${isDetailsExpanded ? "Hide details" : "Show details"}" aria-expanded="${isDetailsExpanded ? "true" : "false"}" aria-label="Resource details">ℹ</button>`,
-        `      ${deleteAction}`,
-        `    </div>`,
-        `  </div>`,
-        `  ${detailsHtml}`,
-        `</div>`,
-      ].join("\n");
+    filtered,
+    {
+      selectedId: "",
+      openAll: Boolean(query) || favoritesOnly,
+      isFavorite: isResourceFavorite,
+      getResourceType: (raw) => (raw as TypedResource)._resourceType,
+      preserveOrder,
+      maxEntries: renderedLimit,
+      renderPackPrefix: (pack, items) => {
+        const typed = items as TypedResource[];
+        packItemsByKey.set(pack.key, { title: pack.title, items: typed });
+        const editable = typed.filter((r) => !isBuiltInResource(r));
+        if (!editable.length) return "";
+        const allSel = editable.every((r) => selectedKeys.has(`${r._resourceType}:${r.id}`));
+        return `<input type="checkbox" class="tones-pack-check" data-pack-key="${escapeHtml(pack.key)}" title="Select all editable items in &quot;${escapeHtml(pack.title)}&quot;" aria-label="Select pack ${escapeHtml(pack.title)}"${allSel ? " checked" : ""} />`;
+      },
     },
+    (rawRes, titleInPack) => renderLibraryResourceRow(rawRes as TypedResource, titleInPack, {
+      categoryFilter: category,
+      typeFilter,
+      selectedKeys,
+      usedResources,
+      activeChain,
+      expandedItemId,
+      isFavorite: isResourceFavorite,
+      isBuiltIn: isBuiltInResource,
+    }),
     (pack, items) => {
       const typedItems = items as TypedResource[];
       packItemsByKey.set(pack.key, { title: pack.title, items: typedItems });
-      const firstType = typedItems[0]?._resourceType ?? "nam";
-      const toneItem = isFeatureEnabled(Features.Tone3000) ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
-      const baseHtml = renderLibraryPackDetailsPanel(items, {
-        tone3000Title: toneItem ? tone3000ToneFromResource(toneItem)?.title : undefined,
-        representativeId: toneItem?.id,
-        resourceType: firstType,
-      });
-      const namCount = typedItems.filter((r) => r._resourceType === "nam").length;
-      const deletableCount = typedItems.filter(
-        (r) => !isBuiltInResource(r) && !usedResources.has(`${r._resourceType}:${r.id}`),
-      ).length;
-      const packBtns: string[] = [];
-      if (namCount >= 2 && isFeatureEnabled(Features.BlendTools)) {
-        packBtns.push(`<button class="btn btn-secondary tones-pack-blend-btn" type="button" data-pack-key="${escapeHtml(pack.key)}">Create Blend</button>`);
-      }
-      if (deletableCount > 0) {
-        packBtns.push(`<button class="btn btn-secondary danger tones-pack-delete-btn" type="button" data-pack-key="${escapeHtml(pack.key)}">Delete Unused (${deletableCount})</button>`);
-      }
-      const actionsHtml = packBtns.length ? `<div class="tones-pack-actions">${packBtns.join("")}</div>` : "";
-      return baseHtml + actionsHtml;
+      return renderLibraryPackFooterDetails(pack.key, typedItems, usedResources, isBuiltInResource);
     },
   );
 
@@ -577,81 +340,12 @@ function render(): void {
   resultsEl.innerHTML = listHtml + showMoreHtml;
 }
 
-function updateBulkBar(): void {
-  if (!bulkBar || !bulkCountEl) return;
-  const count = selectedKeys.size;
-  bulkBar.hidden = count === 0;
-  bulkCountEl.textContent = `${count} selected`;
-}
-
-function getSelectedResources(): TypedResource[] {
-  const all = getAllTypedResources();
-  return all.filter((r) => selectedKeys.has(`${r._resourceType}:${r.id}`) && !isBuiltInResource(r));
-}
-
-async function bulkAddTag(): Promise<void> {
-  const targets = getSelectedResources();
-  if (!targets.length) return;
-  const raw = await showPrompt(`Add tag to ${targets.length} selected resource${targets.length === 1 ? "" : "s"}:`, "", { title: "Bulk Add Tag" });
-  const tag = (raw ?? "").trim();
-  if (!tag) return;
-  const norm = normalizeLibraryFilterValue(tag);
-  for (const res of targets) {
-    const existing = getResourceTags(res);
-    if (!existing.some((t) => normalizeLibraryFilterValue(t) === norm)) {
-      sendResourceTagUpdate(res, [...existing, tag]);
-    }
-  }
-  showNotification("Tag added", `Added "${tag}" to ${targets.length} resource${targets.length === 1 ? "" : "s"}.`);
-}
-
-async function bulkSetCategory(): Promise<void> {
-  const targets = getSelectedResources();
-  if (!targets.length) return;
-  const raw = await showPrompt(`Set category for ${targets.length} selected resource${targets.length === 1 ? "" : "s"}:`, "", { title: "Bulk Set Category" });
-  const nextCategory = (raw ?? "").trim();
-  if (!nextCategory) return;
-  for (const res of targets) {
-    postMessage({
-      type: "updateLibraryResource",
-      resourceType: res._resourceType,
-      resourceId: res.id,
-      category: nextCategory,
-    });
-  }
-  showNotification("Category updated", `Moved ${targets.length} resource${targets.length === 1 ? "" : "s"} to "${nextCategory}".`);
-}
-
-async function bulkDeleteSelected(): Promise<void> {
-  const targets = getSelectedResources();
-  if (!targets.length) return;
-  const used = buildUsedResourceSet();
-  const deletable = targets.filter((r) => !used.has(`${r._resourceType}:${r.id}`));
-  const skippedUsed = targets.length - deletable.length;
-  if (!deletable.length) {
-    showNotification("Delete selected", "All selected resources are currently in use by presets or blends.");
-    return;
-  }
-  const note = skippedUsed > 0 ? ` (${skippedUsed} in-use item${skippedUsed === 1 ? "" : "s"} will be kept.)` : "";
-  const ok = await showConfirm(`Delete ${deletable.length} selected resource${deletable.length === 1 ? "" : "s"}?${note}`, "Delete Selected Resources");
-  if (!ok) return;
-  for (const res of deletable) {
-    postMessage({
-      type: "deleteLibraryResource",
-      resourceType: res._resourceType,
-      resourceId: res.id,
-    });
-    selectedKeys.delete(`${res._resourceType}:${res.id}`);
-  }
-  updateBulkBar();
-}
-
 function handleResultsClick(event: Event): void {
   const target = event.target as HTMLElement | null;
   if (!target) return;
 
-  if (target.closest(".equipment-library-delete-empty-tag")) {
-    void deleteActiveTagWithNoResults();
+  if (target.closest(".tones-empty-reset-btn")) {
+    resetAllFilters();
     return;
   }
 
@@ -661,21 +355,60 @@ function handleResultsClick(event: Event): void {
     return;
   }
 
-  const checkEl = target.closest(".tones-library-row-check") as HTMLInputElement | null;
+  const tagPill = target.closest<HTMLElement>("[data-filter-tag]");
+  if (tagPill) {
+    const tag = tagPill.dataset.filterTag ?? "";
+    if (tag) toggleTagFilter(tag);
+    return;
+  }
+
+  const packCheck = target.closest<HTMLInputElement>(".tones-pack-check");
+  if (packCheck) {
+    const packKey = packCheck.dataset.packKey ?? "";
+    const pack = packItemsByKey.get(packKey);
+    if (pack) {
+      for (const r of pack.items) {
+        if (isBuiltInResource(r)) continue;
+        const key = `${r._resourceType}:${r.id}`;
+        if (packCheck.checked) selectedKeys.add(key);
+        else selectedKeys.delete(key);
+      }
+      updateBulkBar();
+      render();
+    }
+    return;
+  }
+
+  const checkEl = target.closest<HTMLInputElement>(".tones-library-row-check");
   if (checkEl) {
     const key = checkEl.dataset.key ?? "";
     if (key) {
-      if (checkEl.checked) {
-        selectedKeys.add(key);
-      } else {
-        selectedKeys.delete(key);
+      const mouseEvent = event as MouseEvent;
+      if (mouseEvent.shiftKey && lastCheckedKey) {
+        const keys = lastFiltered.filter((r) => !isBuiltInResource(r)).map((r) => `${r._resourceType}:${r.id}`);
+        const a = keys.indexOf(lastCheckedKey);
+        const b = keys.indexOf(key);
+        if (a >= 0 && b >= 0) {
+          const [start, end] = a < b ? [a, b] : [b, a];
+          for (let i = start; i <= end; i += 1) {
+            if (checkEl.checked) selectedKeys.add(keys[i]);
+            else selectedKeys.delete(keys[i]);
+          }
+          lastCheckedKey = key;
+          updateBulkBar();
+          render();
+          return;
+        }
       }
+      if (checkEl.checked) selectedKeys.add(key);
+      else selectedKeys.delete(key);
+      lastCheckedKey = key;
       updateBulkBar();
     }
     return;
   }
 
-  const quickLoadBtn = target.closest(".tones-library-quick-load") as HTMLButtonElement | null;
+  const quickLoadBtn = target.closest<HTMLButtonElement>(".tones-library-quick-load");
   if (quickLoadBtn) {
     const id = quickLoadBtn.dataset.resourceId ?? "";
     const type = quickLoadBtn.dataset.resourceType;
@@ -686,49 +419,37 @@ function handleResultsClick(event: Event): void {
     return;
   }
 
-  const packBlendBtn = target.closest(".tones-pack-blend-btn") as HTMLButtonElement | null;
+  const packBlendBtn = target.closest<HTMLButtonElement>(".tones-pack-blend-btn");
   if (packBlendBtn) {
-    const packKey = packBlendBtn.dataset.packKey ?? "";
-    const pack = packItemsByKey.get(packKey);
+    const pack = packItemsByKey.get(packBlendBtn.dataset.packKey ?? "");
     if (pack) {
       const modelIds = pack.items.filter((r) => r._resourceType === "nam").map((r) => r.id);
-      if (modelIds.length >= 2) {
-        const existing = findBlendForToneGroup(uiState.blendLibrary ?? [], packKey, modelIds);
-        const blend: BlendDefinition = existing ?? {
-          id: typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-          name: pack.title,
-          category: "amp",
-          models: modelIds,
-          modelMappings: [],
-          blendMode: "interpolate",
-        };
-        document.dispatchEvent(new CustomEvent<BlendEditorOpenDetail>(BLEND_EDITOR_OPEN_EVENT, { detail: { blend } }));
-      }
+      openBlendForResources(pack.title, packBlendBtn.dataset.packKey ?? "", modelIds);
     }
     return;
   }
 
-  const packDeleteBtn = target.closest(".tones-pack-delete-btn") as HTMLButtonElement | null;
+  const packDeleteBtn = target.closest<HTMLButtonElement>(".tones-pack-delete-btn");
   if (packDeleteBtn) {
-    const packKey = packDeleteBtn.dataset.packKey ?? "";
-    const pack = packItemsByKey.get(packKey);
+    const pack = packItemsByKey.get(packDeleteBtn.dataset.packKey ?? "");
     if (pack) {
       const used = buildUsedResourceSet();
       const deletable = pack.items.filter((r) => !isBuiltInResource(r) && !used.has(`${r._resourceType}:${r.id}`));
       if (!deletable.length) return;
       void showConfirm(`Delete ${deletable.length} unused resource${deletable.length === 1 ? "" : "s"} from "${pack.title}"?`, "Delete Pack Resources").then((ok) => {
         if (!ok) return;
-        for (const r of deletable) {
-          postMessage({ type: "deleteLibraryResource", resourceType: r._resourceType, resourceId: r.id });
-        }
+        postMessage({
+          type: "cleanupResourceLibrary",
+          scope: "all",
+          removeFiles: true,
+          resources: deletable.map((r) => ({ type: r._resourceType, id: r.id })),
+        });
       });
     }
     return;
   }
 
-  const favBtn = target.closest(".resource-browser-item-fav-toggle") as HTMLButtonElement | null;
+  const favBtn = target.closest<HTMLButtonElement>(".resource-browser-item-fav-toggle");
   if (favBtn) {
     const id = favBtn.dataset.resourceId ?? "";
     if (id) {
@@ -738,7 +459,7 @@ function handleResultsClick(event: Event): void {
     return;
   }
 
-  const editBtn = target.closest(".resource-browser-item-edit-btn") as HTMLButtonElement | null;
+  const editBtn = target.closest<HTMLButtonElement>(".resource-browser-item-edit-btn");
   if (editBtn) {
     const id = editBtn.dataset.resourceId ?? "";
     const type = (editBtn.dataset.resourceType ?? "nam") as ResourceType;
@@ -750,7 +471,7 @@ function handleResultsClick(event: Event): void {
     return;
   }
 
-  const detailsBtn = target.closest(".resource-browser-item-details-btn") as HTMLButtonElement | null;
+  const detailsBtn = target.closest<HTMLButtonElement>(".resource-browser-item-details-btn");
   if (detailsBtn) {
     const id = detailsBtn.dataset.resourceId ?? "";
     const type = detailsBtn.dataset.resourceType ?? "nam";
@@ -762,50 +483,62 @@ function handleResultsClick(event: Event): void {
     return;
   }
 
-  const copyBtn = target.closest(".resource-browser-local-path-copy-btn") as HTMLButtonElement | null;
-  if (copyBtn) {
-    const id = copyBtn.dataset.resourceId ?? "";
+  const revealBtn = target.closest<HTMLButtonElement>(".resource-browser-reveal-path-btn");
+  if (revealBtn) {
+    const path = revealBtn.dataset.path ?? "";
+    if (path) postMessage({ type: "revealFileInFolder", path });
+    return;
+  }
+
+  const changePathBtn = target.closest<HTMLButtonElement>(".resource-browser-change-path-btn");
+  if (changePathBtn) {
+    const id = changePathBtn.dataset.resourceId ?? "";
     const match = lastFiltered.find((res) => res.id === id);
-    if (match?.filePath) {
-      void copyTextToClipboard(match.filePath).then(() => {
-        showNotification("Path copied", match.filePath ?? "");
-      });
+    if (match) {
+      postMessage({ type: "browseLibraryResourcePath", resourceType: match._resourceType, resourceId: match.id });
     }
     return;
   }
 
-  const lookupBtn = target.closest(".resource-browser-details-tone3000-lookup-btn") as HTMLButtonElement | null;
+  const copyBtn = target.closest<HTMLButtonElement>(".resource-browser-local-path-copy-btn");
+  if (copyBtn) {
+    const id = copyBtn.dataset.resourceId ?? "";
+    const match = lastFiltered.find((res) => res.id === id);
+    if (match?.filePath) {
+      void copyTextToClipboard(match.filePath).then(() => showNotification("Path copied", match.filePath ?? ""));
+    }
+    return;
+  }
+
+  const lookupBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-lookup-btn");
   if (lookupBtn) {
     const entry = lookupBtn.closest(".resource-browser-library-entry");
     const row = entry?.querySelector<HTMLElement>(".resource-browser-item-row");
     const type = (row?.dataset.resourceType ?? "nam") as ResourceType;
     void lookUpOnTone3000(lookupBtn, type, (matched) => {
-      if (matched) {
-        packGrouping.revealPack(`tone:${matched.toneId}`);
-      }
+      if (matched) packGrouping.revealPack(`tone:${matched.toneId}`);
       render();
     });
     return;
   }
 
-  const openToneBtn = target.closest(".resource-browser-details-tone3000-btn") as HTMLButtonElement | null;
+  const openToneBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-btn");
   if (openToneBtn) {
     const id = openToneBtn.dataset.resourceId ?? "";
     const match = lastFiltered.find((res) => res.id === id);
     const tone = match ? tone3000ToneFromResource(match) : null;
     if (tone) {
-      void Promise.all([
-        import("../tonesPanelLink.js"),
-        import("../tone3000TonePage.js"),
-      ]).then(([{ requestTonesTab }, { openTone3000TonePage }]) => {
-        requestTonesTab("tone3000");
-        openTone3000TonePage(tone);
-      });
+      void Promise.all([import("../tonesPanelLink.js"), import("../tone3000TonePage.js")]).then(
+        ([{ requestTonesTab }, { openTone3000TonePage }]) => {
+          requestTonesTab("tone3000");
+          openTone3000TonePage(tone);
+        },
+      );
     }
     return;
   }
 
-  const deleteBtn = target.closest(".resource-browser-item-delete-btn") as HTMLButtonElement | null;
+  const deleteBtn = target.closest<HTMLButtonElement>(".resource-browser-item-delete-btn");
   if (deleteBtn && !deleteBtn.disabled) {
     const id = deleteBtn.dataset.resourceId ?? "";
     const type = (deleteBtn.dataset.resourceType ?? "nam") as ResourceType;
@@ -813,12 +546,31 @@ function handleResultsClick(event: Event): void {
     if (!match) return;
     void showConfirm(`Delete "${match.name || match.id}" from your resource library?`, "Delete Resource").then((ok) => {
       if (!ok) return;
-      postMessage({
-        type: "deleteLibraryResource",
-        resourceType: type,
-        resourceId: id,
-      });
+      postMessage({ type: "deleteLibraryResource", resourceType: type, resourceId: id });
     });
+  }
+}
+
+function handleResultsKeyDown(event: KeyboardEvent): void {
+  if (!resultsEl) return;
+  const rows = Array.from(resultsEl.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]"));
+  if (!rows.length) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    focusedRowIndex = event.key === "ArrowDown"
+      ? Math.min(rows.length - 1, focusedRowIndex + 1)
+      : Math.max(0, focusedRowIndex <= 0 ? 0 : focusedRowIndex - 1);
+    rows.forEach((r, idx) => r.classList.toggle("is-kbd-focused", idx === focusedRowIndex));
+    rows[focusedRowIndex]?.scrollIntoView({ block: "nearest" });
+  } else if (event.key === "Enter" && focusedRowIndex >= 0 && rows[focusedRowIndex]) {
+    event.preventDefault();
+    const row = rows[focusedRowIndex];
+    const id = row.dataset.resourceId ?? "";
+    const type = row.dataset.resourceType;
+    const name = row.dataset.resourceName ?? id;
+    if (id && (type === "nam" || type === "ir")) {
+      dispatchResourceItemQuickLoad({ kind: "library", resourceType: type, resourceId: id, name });
+    }
   }
 }
 
@@ -838,21 +590,28 @@ export function initTonesResourcesTab(): void {
     sortSelect = document.getElementById("tones-library-sort") as HTMLSelectElement | null;
     favAllBtn = document.getElementById("tones-library-favorites-all") as HTMLButtonElement | null;
     favOnlyBtn = document.getElementById("tones-library-favorites-only") as HTMLButtonElement | null;
+    filtersToggleBtn = document.getElementById("tones-library-filters-toggle") as HTMLButtonElement | null;
+    secondaryFiltersRow = document.getElementById("tones-library-secondary-filters");
+    resetFiltersBtn = document.getElementById("tones-library-reset-filters") as HTMLButtonElement | null;
+    cleanupScopeSelect = document.getElementById("tones-library-cleanup-scope") as HTMLSelectElement | null;
+    cleanupBtn = document.getElementById("tones-library-cleanup-btn") as HTMLButtonElement | null;
+    storageEl = document.getElementById("tones-library-storage");
+    selectAllCheck = document.getElementById("tones-library-select-all") as HTMLInputElement | null;
     tagFilterBar = document.getElementById("tones-library-tag-filters");
     bulkBar = document.getElementById("tones-library-bulk-bar");
     bulkCountEl = document.getElementById("tones-library-bulk-count");
+    bulkBlendBtn = document.getElementById("tones-library-bulk-blend") as HTMLButtonElement | null;
     summaryEl = document.getElementById("tones-library-summary");
 
     const resetAndRender = (): void => {
       renderedLimit = WINDOW_STEP;
+      focusedRowIndex = -1;
       render();
     };
 
     let searchTimer: number | null = null;
     searchInput?.addEventListener("input", () => {
-      if (searchTimer !== null) {
-        window.clearTimeout(searchTimer);
-      }
+      if (searchTimer !== null) window.clearTimeout(searchTimer);
       searchTimer = window.setTimeout(() => {
         searchTimer = null;
         resetAndRender();
@@ -864,14 +623,64 @@ export function initTonesResourcesTab(): void {
     sourceSelect?.addEventListener("change", resetAndRender);
     usageSelect?.addEventListener("change", resetAndRender);
     sortSelect?.addEventListener("change", resetAndRender);
+    cleanupScopeSelect?.addEventListener("change", () => {
+      renderStorageIndicator(storageEl, cleanupBtn, cleanupScopeSelect?.value ?? "all");
+    });
     creatorSelect?.addEventListener("change", () => {
       creatorFilterState = creatorSelect?.value ?? "all";
       resetAndRender();
     });
 
-    document.getElementById("tones-library-bulk-tag")?.addEventListener("click", () => void bulkAddTag());
-    document.getElementById("tones-library-bulk-category")?.addEventListener("click", () => void bulkSetCategory());
-    document.getElementById("tones-library-bulk-delete")?.addEventListener("click", () => void bulkDeleteSelected());
+    filtersToggleBtn?.addEventListener("click", () => {
+      secondaryFiltersOpen = !secondaryFiltersOpen;
+      updateHeaderControls();
+    });
+    resetFiltersBtn?.addEventListener("click", resetAllFilters);
+
+    const importBtn = document.getElementById("tones-library-import-btn");
+    const importInput = document.getElementById("tones-library-import-input") as HTMLInputElement | null;
+    importBtn?.addEventListener("click", () => importInput?.click());
+    importInput?.addEventListener("change", () => {
+      const files = Array.from(importInput.files ?? []).filter((f) => inferDroppedLocalResourceType(f.name) !== null);
+      importInput.value = "";
+      if (files.length) void importDroppedLibraryFiles(files);
+    });
+
+    selectAllCheck?.addEventListener("change", () => {
+      const selectable = lastFiltered.filter((r) => !isBuiltInResource(r));
+      for (const r of selectable) {
+        const key = `${r._resourceType}:${r.id}`;
+        if (selectAllCheck?.checked) selectedKeys.add(key);
+        else selectedKeys.delete(key);
+      }
+      updateBulkBar();
+      render();
+    });
+
+    document.getElementById("tones-library-bulk-tag")?.addEventListener("click", () => void runBulkAddTags(getSelectedResources()));
+    document.getElementById("tones-library-bulk-untag")?.addEventListener("click", () => void runBulkRemoveTags(getSelectedResources()));
+    document.getElementById("tones-library-bulk-category")?.addEventListener("click", () => {
+      const cats = Array.from(new Set(getAllTypedLibraryResources().map((r) => (r.category ?? "").trim()).filter(Boolean))).sort();
+      void runBulkSetCategory(getSelectedResources(), cats);
+    });
+    document.getElementById("tones-library-bulk-fav")?.addEventListener("click", () => {
+      const targets = getSelectedResources();
+      if (!targets.length) return;
+      const allFav = targets.every((r) => isResourceFavorite(r.id));
+      setResourcesFavoriteBulk(targets.map((r) => r.id), !allFav);
+      showNotification(allFav ? "Removed from favourites" : "Added to favourites", `${targets.length} resource${targets.length === 1 ? "" : "s"} updated.`);
+      render();
+    });
+    bulkBlendBtn?.addEventListener("click", () => {
+      const nams = getSelectedResources().filter((r) => r._resourceType === "nam");
+      openBlendForResources("Custom Blend", "", nams.map((r) => r.id));
+    });
+    document.getElementById("tones-library-bulk-delete")?.addEventListener("click", () => {
+      void runBulkDelete(getSelectedResources(), (deleted) => {
+        deleted.forEach((k) => selectedKeys.delete(k));
+        updateBulkBar();
+      });
+    });
     document.getElementById("tones-library-bulk-clear")?.addEventListener("click", () => {
       selectedKeys.clear();
       updateBulkBar();
@@ -879,7 +688,11 @@ export function initTonesResourcesTab(): void {
     });
 
     resultsEl.addEventListener("scroll", () => {
-      if (!resultsEl || renderedLimit >= lastFiltered.length) return;
+      if (!resultsEl) return;
+      const total = isPackGroupingEnabled()
+        ? groupLibraryByPack(lastFiltered, isResourceFavorite, (sortSelect?.value ?? "name") !== "name").length
+        : lastFiltered.length;
+      if (renderedLimit >= total) return;
       if (resultsEl.scrollTop + resultsEl.clientHeight >= resultsEl.scrollHeight - 240) {
         renderedLimit += WINDOW_STEP;
         render();
@@ -895,46 +708,44 @@ export function initTonesResourcesTab(): void {
     favAllBtn?.addEventListener("click", () => {
       favoritesOnly = false;
       syncFavButtons();
-      render();
+      resetAndRender();
     });
     favOnlyBtn?.addEventListener("click", () => {
       favoritesOnly = true;
       syncFavButtons();
-      render();
+      resetAndRender();
     });
 
     tagFilterBar?.addEventListener("click", (event) => {
-      const chip = (event.target as HTMLElement | null)?.closest(".preset-tag-filter-chip") as HTMLButtonElement | null;
+      const chip = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(".preset-tag-filter-chip");
       if (!chip) return;
       const tag = chip.dataset.tag ?? "";
-      if (tag === "__rename__") {
-        void renameActiveTag();
-        return;
-      }
-      if (tag === "__replace__") {
-        void replaceActiveTag();
-        return;
-      }
-      if (tag === "__delete__") {
-        void deleteActiveTagWithNoResults();
+      if (tag === "__manage__") {
+        openResourceLibraryTagManager({
+          getScopedResources: () => {
+            const typeFilter = typeSelect?.value ?? "all";
+            const cat = categorySelect?.value ?? "all";
+            return getAllTypedLibraryResources().filter((r) =>
+              (typeFilter === "all" || r._resourceType === typeFilter)
+              && (cat === "all" || ((r.category ?? "").trim() || "Uncategorized") === cat),
+            );
+          },
+          activeTags: activeTagFilters,
+          onFiltersChanged: resetAndRender,
+        });
         return;
       }
       if (!tag || tag === "__clear__") {
         activeTagFilters.clear();
-        render();
+        resetAndRender();
         return;
       }
-      if (activeTagFilters.has(tag)) {
-        activeTagFilters.delete(tag);
-      } else {
-        activeTagFilters.add(tag);
-      }
-      render();
+      toggleTagFilter(tag);
     });
 
     resultsEl.addEventListener("click", handleResultsClick);
+    resultsEl.addEventListener("keydown", handleResultsKeyDown);
 
-    // Drag individual resource rows onto compatible signal chain nodes.
     resultsEl.addEventListener("pointerdown", (event: PointerEvent) => {
       if (event.button !== 0) return;
       const target = event.target as Element | null;
@@ -952,7 +763,6 @@ export function initTonesResourcesTab(): void {
       });
     });
 
-    // OS file drop to import .nam / .wav / .ir files directly into the library.
     const extractFiles = (event: DragEvent): File[] =>
       Array.from(event.dataTransfer?.files ?? []).filter((f) => inferDroppedLocalResourceType(f.name) !== null);
     resultsEl.addEventListener("dragover", (event) => {
@@ -972,10 +782,8 @@ export function initTonesResourcesTab(): void {
       void importDroppedLibraryFiles(files);
     });
 
-    const cleanupBtn = document.getElementById("tones-library-cleanup-btn") as HTMLButtonElement | null;
-    const cleanupSelect = document.getElementById("tones-library-cleanup-scope") as HTMLSelectElement | null;
     const cleanupRow = document.getElementById("tones-library-cleanup-row");
-    initLibraryCleanup(cleanupBtn, cleanupSelect, cleanupRow);
+    initLibraryCleanup(cleanupBtn, cleanupScopeSelect, cleanupRow);
     updateResourceCleanupVisibility(isFeatureEnabled(Features.ResourceCleanup));
 
     registerLibraryRefreshListener(() => deferredView.request());

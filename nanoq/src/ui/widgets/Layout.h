@@ -15,7 +15,9 @@
 
 #include <elements.hpp>
 
+#include <algorithm>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <functional>
 #include <vector>
@@ -431,6 +433,101 @@ class Faded final : public el::proxy_base
     scroller->valign(old ? old->valign() : 0.0);
     keep = scroller;
     return Expand(scroller);
+}
+
+/// What a vertical scroller holds, remembering how far down it is scrolled in pixels. A scroller
+/// keeps a fraction of its travel, so content that grows or shrinks (a row's details opening,
+/// more rows shown) would slide under the window; this puts it back at the same pixels.
+class ScrollAnchor final : public el::proxy_base
+{
+  public:
+    explicit ScrollAnchor(Ptr subject) : mSubject(std::move(subject))
+    {
+    }
+
+    el::element& subject() override
+    {
+        return *mSubject;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mSubject;
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        el::proxy_base::draw(ctx);
+
+        if (!mStartAt)
+        {
+            mScrolled = std::max(0.0f, el::get_port_bounds(ctx).top - ctx.bounds.top);
+        }
+    }
+
+    void layout(const el::context& ctx) override
+    {
+        el::proxy_base::layout(ctx);
+
+        if (!mStartAt)
+        {
+            return;
+        }
+
+        const auto* portCtx = el::find_parent_context<el::port_base*>(ctx);
+        auto* port = el::find_parent<el::port_base*>(ctx);
+        const float available = portCtx != nullptr ? portCtx->bounds.height() : 0.0f;
+
+        if (port == nullptr || available <= 0.0f)
+        {
+            return;
+        }
+
+        const float travel = ctx.bounds.height() - available;
+        port->valign(travel > 0.0f ? std::clamp(static_cast<double>(*mStartAt / travel), 0.0, 1.0) : 0.0);
+        mStartAt.reset();
+    }
+
+    /// How far down it was scrolled when last drawn, in pixels.
+    [[nodiscard]] float Scrolled() const
+    {
+        return mScrolled;
+    }
+
+    /// Scrolls to `scrolled` pixels down at its next layout.
+    void StartAt(float scrolled)
+    {
+        mStartAt = scrolled;
+        mScrolled = scrolled;
+    }
+
+    /// What it holds is about to change height: at its next layout it is where it is now.
+    void Hold()
+    {
+        mStartAt = mScrolled;
+    }
+
+  private:
+    Ptr mSubject;
+    float mScrolled = 0.0f;
+    std::optional<float> mStartAt;
+};
+
+/// A VScroll that stays at the same pixels when its page is rebuilt, whatever the content's new
+/// height: `keep` holds the anchor, and the next one starts where it was. StartAt(0) on the kept
+/// anchor starts the next at the top.
+[[nodiscard]] inline Ptr AnchoredVScroll(Ptr content, std::weak_ptr<ScrollAnchor>& keep)
+{
+    const auto old = keep.lock();
+    auto anchor = std::make_shared<ScrollAnchor>(std::move(content));
+
+    if (old)
+    {
+        anchor->StartAt(old->Scrolled());
+    }
+
+    keep = anchor;
+    return VScroll(anchor);
 }
 
 [[nodiscard]] inline Ptr HScroll(Ptr content)

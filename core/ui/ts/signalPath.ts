@@ -35,6 +35,7 @@ import {
   type ResourceItemDragPayload,
   type ResourceItemDragStartDetail,
 } from "./signalPath/resourceItemDrag.js";
+import { setResourceDropStripHint, showResourceDropStrip } from "./signalPath/resourceDropStrip.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragGesture } from "./pointerDrag.js";
 import { resolveNodeDropAction, type NodeDropTarget } from "./signalPathDropTargets.js";
 import { layoutDesigner } from "./layoutDesigner.js";
@@ -301,8 +302,10 @@ document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
       const compatible = Boolean(node && !isProtectedSignalPathNode(node) && resolveNodeResourceDropSlot(node, resourceType));
       nodeEl.classList.toggle("resource-item-drop-compatible", compatible);
     });
+    if (active) setResourceDropStripHint(resourceType, signalPathNodesElement?.querySelectorAll(".resource-item-drop-compatible").length ?? 0);
   };
 
+  let hideDropStrip = (): void => {};
   beginPointerDrag<ResourceItemNodeTarget>(detail.pointerEvent, {
     source: detail.source,
     sourceSelector: "[data-resource-drag-item]",
@@ -321,7 +324,10 @@ document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
       ghost.append(badge, label);
       return ghost;
     },
-    onStart: () => setCompatibleHighlights(true),
+    onStart: () => {
+      hideDropStrip = showResourceDropStrip(scheduleSignalPathLayoutAdapt);
+      setCompatibleHighlights(true);
+    },
     resolveTarget: (pointerEvent) => {
       const { nodeElement } = resolveSignalPathDropElements(pointerEvent);
       if (!nodeElement) return null;
@@ -336,7 +342,10 @@ document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
     setTargetHighlight: (target, highlighted) => {
       target.element.classList.toggle("drag-over", highlighted);
     },
-    onEnd: () => setCompatibleHighlights(false),
+    onEnd: () => {
+      setCompatibleHighlights(false);
+      hideDropStrip();
+    },
     onDrop: (target) => {
       if (!target) return;
       // Defer past pointer release so synchronous list re-renders cannot leave

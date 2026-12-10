@@ -208,6 +208,8 @@ class UiCommands
     /// Renames, recategorises or retags a library resource (updateLibraryResource).
     void UpdateLibraryResource(const std::string& resourceType, const std::string& resourceId, const std::string& name,
                                const std::string& category, const std::vector<std::string>& tags);
+    /// Applies an atomic batch of library updates or a library-wide tag rename/delete (batchUpdateLibraryResources).
+    void BatchUpdateLibraryResources(const nlohmann::json& payload);
     /// Deletes one; the engine refuses one in use (resourceDeleteFailed), else resourceRemoved.
     void DeleteLibraryResource(const std::string& resourceType, const std::string& resourceId);
     /// Takes one out of the library and leaves its file where it is (cleanupResourceLibrary with
@@ -242,6 +244,16 @@ class UiCommands
     void SaveLocalIndexExternalMetadata(const std::string& contentHash, const nlohmann::json& metadata);
     /// Manually removes a missing/offline entry from local-index.db.
     void RemoveLocalIndexEntry(const std::string& entryId);
+    /// Recursive/health query against local-index.db ("queryLocalIndex" -> "localIndexResults").
+    void QueryLocalIndex(const nlohmann::json& payload);
+    /// Updates display name, category and tags directly on a local-index.db entry (syncing Resource Library if present).
+    void UpdateLocalIndexEntry(const nlohmann::json& payload);
+    /// Batch tag updates (add/remove/rename/delete) across local-index.db entries (syncing Resource Library if present).
+    void BatchUpdateLocalIndexEntries(const nlohmann::json& payload);
+    /// Removes all missing locations/entries from local-index.db.
+    void RemoveMissingLocalIndexEntries();
+    /// Reveals a local file or folder in the OS file manager (Explorer/Finder).
+    void RevealFileInFolder(const std::string& path);
     /// A factory preset is sent as parameter changes; a saved one is applied by the engine,
     /// which restores its resources and config as well.
     void ApplyEffectPreset(const std::string& nodeId, const EffectPresetInfo& preset);

@@ -18,6 +18,11 @@ export type LibraryItem = {
   tags?: string[];
   metadata?: Record<string, string>;
   fileMissing?: boolean;
+  fileSizeBytes?: number;
+  inAppData?: boolean;
+  inUse?: boolean;
+  usedBy?: string[];
+  usedByCount?: number;
 };
 
 export function normalizeLibraryFilterValue(value: string): string {
@@ -31,7 +36,7 @@ export function splitLibraryTags(raw: string): string[] {
     .filter((tag) => Boolean(tag));
 }
 
-export const RESOURCE_TAG_MAX_CHARS = 10;
+export const RESOURCE_TAG_MAX_CHARS = 24;
 
 export function truncateTagLabel(tag: string, maxChars = RESOURCE_TAG_MAX_CHARS): string {
   const chars = Array.from(tag);
@@ -196,6 +201,11 @@ export function getLibraryItems(): LibraryItem[] {
         tags: entry.tags ?? undefined,
         metadata: entry.metadata ?? { source: "imported" },
         fileMissing: entry.fileMissing ?? entryFilePath.length === 0,
+        fileSizeBytes: entry.fileSizeBytes,
+        inAppData: entry.inAppData,
+        inUse: entry.inUse,
+        usedBy: entry.usedBy,
+        usedByCount: entry.usedByCount,
       });
     });
   });
@@ -257,10 +267,16 @@ export function groupLibraryItemsByTone(items: LibraryItem[]): ToneGroup[] {
   return Array.from(groups.values()).sort((a, b) => a.title.localeCompare(b.title));
 }
 
-export function inferResourceOrigin(filePath: string, metadata?: Record<string, string>): string {
+export function inferResourceOrigin(filePath: string, metadata?: Record<string, string>, inAppData?: boolean): string {
   const provider = (metadata?.provider ?? metadata?.archiveProvider ?? metadata?.source ?? "").trim().toLowerCase();
   if (provider === "tone3000") {
     return "Tone3000";
+  }
+  if (provider === "built-in" || provider === "builtin" || provider === "factory") {
+    return "Built-in";
+  }
+  if (provider === "local" || (metadata?.origin ?? "").trim().toLowerCase() === "folder-browser") {
+    return "Local";
   }
 
   const importedProviders = new Set([
@@ -272,6 +288,7 @@ export function inferResourceOrigin(filePath: string, metadata?: Record<string, 
     "zipimport",
     "tonesharingapi",
     "imported",
+    "manual",
   ]);
   if (provider && importedProviders.has(provider)) {
     return "Imported";
@@ -291,10 +308,13 @@ export function inferResourceOrigin(filePath: string, metadata?: Record<string, 
     || normalized.includes("/imports/")) {
     return "Imported";
   }
-  if (normalized.includes("/settings/") || normalized.includes("/appdata/") || normalized.includes("/documents/")) {
-    return "Local";
+  if (inAppData) {
+    return "Imported";
   }
-  return "Built-in";
+  if (normalized.includes("/assets/") || normalized.includes("/factory/") || normalized.includes("/bundled/")) {
+    return "Built-in";
+  }
+  return "Local";
 }
 
 export function buildMetadataBadges(metadata?: Record<string, string>): string {

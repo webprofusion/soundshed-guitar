@@ -63,7 +63,18 @@
                 <span class="resource-browser-icon" style="--icon-url: url('/images/icons/trash.svg')" aria-hidden="true"></span>
               </button>
               <button class="btn btn-secondary" id="resource-browser-folder-add" type="button" title="Add a folder">Add Folder…</button>
-              <input type="text" id="resource-browser-folder-search" placeholder="Filter files…" />
+              <select id="resource-browser-folder-scope" aria-label="Search scope">
+                <option value="folder" selected>This folder</option>
+                <option value="subfolders">All subfolders</option>
+                <option value="all">All folders</option>
+              </select>
+              <input type="text" id="resource-browser-folder-search" placeholder="Search files, gear, tags…" />
+              <select id="resource-browser-folder-sort" aria-label="Sort folder files">
+                <option value="name" selected>Sort: Name</option>
+                <option value="modified">Sort: Modified</option>
+                <option value="size">Sort: Size</option>
+                <option value="library">Sort: In Library</option>
+              </select>
             </div>
             <div class="resource-browser-folder-breadcrumb">
               <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-up" type="button" title="Up one level" aria-label="Up one level">
@@ -81,7 +92,7 @@
                       title="Find out who made the files listed here and which tone they belong to, ten files at a time">Look up details</button>
             </div>
             <div class="resource-browser-tag-filter-bar preset-tag-filter-bar" id="resource-browser-folder-tag-filters"></div>
-            <div id="resource-browser-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list"></div>
+            <div id="resource-browser-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list" tabindex="0"></div>
           </div>
           
           <!-- Tone3000 Tab Panel -->
@@ -154,7 +165,8 @@
           <input id="resource-browser-edit-category" type="text" placeholder="Category" />
           <datalist id="resource-browser-ir-categories"><option value="cab"></option><option value="reverb"></option></datalist>
           <label for="resource-browser-edit-tags">Tags</label>
-          <input id="resource-browser-edit-tags" type="text" placeholder="Comma-separated tags" />
+          <div id="resource-browser-edit-tags-pills"></div>
+          <input id="resource-browser-edit-tags" type="text" placeholder="Comma-separated tags" hidden />
         </div>
         <div class="resource-browser-edit-popover-actions">
           <button class="btn btn-secondary" id="resource-browser-edit-cancel" type="button">Cancel</button>

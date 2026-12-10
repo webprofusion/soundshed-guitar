@@ -14,7 +14,28 @@
                     <option value="nam">NAM Models</option>
                     <option value="ir">IRs (.wav / .ir)</option>
                   </select>
-                  <input type="text" id="tones-folder-search" placeholder="Filter this folder…" />
+                  <select id="tones-folder-scope" aria-label="Search scope" title="Where to search">
+                    <option value="folder" selected>This folder</option>
+                    <option value="subfolders">All subfolders</option>
+                    <option value="all">All folders</option>
+                  </select>
+                  <select id="tones-folder-status-filter" aria-label="Filter by status" title="Filter by index or library status">
+                    <option value="all" selected>All status</option>
+                    <option value="in-library">In Library</option>
+                    <option value="not-in-library">Not in Library</option>
+                    <option value="favorites">★ Favourites</option>
+                    <option value="matched">Tone3000 Matched</option>
+                    <option value="duplicates">Duplicates</option>
+                    <option value="missing">Missing</option>
+                    <option value="offline">Offline</option>
+                  </select>
+                  <select id="tones-folder-sort" aria-label="Sort files">
+                    <option value="name" selected>Sort: Name</option>
+                    <option value="modified">Sort: Modified</option>
+                    <option value="size">Sort: Size</option>
+                    <option value="library">Sort: In Library</option>
+                  </select>
+                  <input type="text" id="tones-folder-search" placeholder="Filter name, tags, gear, creator…" />
                 </div>
                 <div class="resource-browser-folder-breadcrumb">
                   <button class="resource-browser-toolbar-icon-btn" id="tones-folder-up" type="button" title="Up one level" aria-label="Up one level">
@@ -32,13 +53,28 @@
                           title="Find out who made the files listed here and which tone they belong to, ten files at a time">Look up details</button>
                 </div>
                 <div class="resource-browser-tag-filter-bar preset-tag-filter-bar" id="tones-folder-tag-filters"></div>
+                <div class="tones-library-bulk-bar" id="tones-folder-bulk-bar" hidden>
+                  <span id="tones-folder-bulk-count" class="tones-library-bulk-count">0 selected</span>
+                  <button class="btn btn-secondary" id="tones-folder-bulk-add-tags" type="button">Add Tags…</button>
+                  <button class="btn btn-secondary" id="tones-folder-bulk-remove-tags" type="button">Remove Tags…</button>
+                  <button class="btn btn-secondary" id="tones-folder-bulk-import" type="button">Import to Library</button>
+                  <button class="btn btn-secondary" id="tones-folder-bulk-blend" type="button" hidden>Create Blend</button>
+                  <button class="btn btn-secondary" id="tones-folder-bulk-clear" type="button">Clear</button>
+                </div>
                 <div class="tones-resources-status-row">
-                  <span class="tones-drag-hint">Drag any .nam or IR file onto a compatible node in the signal chain.</span>
+                  <label class="tones-library-select-all-label" title="Select all visible files">
+                    <input type="checkbox" id="tones-folder-select-all" />
+                    <span>Select all</span>
+                  </label>
+                  <span class="tones-drag-hint">Drag any .nam or IR onto a compatible chain node, or use ▶ to load.</span>
+                  <div id="tones-folder-index-chips" class="tones-index-chips"></div>
                   <span id="tones-folder-index-status" class="tones-index-status"></span>
+                  <button class="btn btn-secondary danger" id="tones-folder-remove-missing" type="button" hidden
+                          title="Prune all missing file entries from the local index (files on disk are untouched)">Remove Missing</button>
                   <button class="btn btn-secondary" id="tones-folder-reindex" type="button" hidden
                           title="Scan saved Local Folders to update content hashes, moved files, and duplicate counts">Reindex</button>
                 </div>
               </div>
-              <div id="tones-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list tones-folders-list scrollbar-thin"></div>
+              <div id="tones-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list tones-folders-list scrollbar-thin" tabindex="0"></div>
             </div>
           </div>

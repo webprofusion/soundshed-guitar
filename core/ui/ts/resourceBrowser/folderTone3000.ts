@@ -172,6 +172,9 @@ export function needsFolderLookup(file: FolderListingFile): boolean {
   if (!canLookUpFolderFile(file) || lookedUpPaths.has(pathKey(file.path)) || matchesByPath.has(pathKey(file.path))) {
     return false;
   }
+  if (file.externalMetadata?.toneId) {
+    return false;
+  }
   const libraryMatch = folderFileLibraryMatch(file);
   const row = libraryMatch.id ? findResourceById(uiState.resourceLibrary[file.resourceType] ?? [], libraryMatch.id) : undefined;
   return !row?.metadata?.toneId;

@@ -107,6 +107,10 @@ export function onResourceFolderListing(payload: IncomingPayload): void {
   document.dispatchEvent(new CustomEvent("resource-browser:folder-listing", { detail: payload }));
 }
 
+export function onLocalIndexResults(payload: IncomingPayload): void {
+  document.dispatchEvent(new CustomEvent("resource-browser:local-index-results", { detail: payload }));
+}
+
 export function onResourceFolderMetadata(payload: IncomingPayload): void {
   document.dispatchEvent(new CustomEvent("resource-browser:folder-metadata", { detail: payload }));
 }

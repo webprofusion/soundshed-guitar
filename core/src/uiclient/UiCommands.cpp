@@ -820,6 +820,31 @@ void UiCommands::RemoveLocalIndexEntry(const std::string& entryId)
     mClient.Send("removeLocalIndexEntry", {{"entryId", entryId}});
 }
 
+void UiCommands::QueryLocalIndex(const nlohmann::json& payload)
+{
+    mClient.Send("queryLocalIndex", payload);
+}
+
+void UiCommands::UpdateLocalIndexEntry(const nlohmann::json& payload)
+{
+    mClient.Send("updateLocalIndexEntry", payload);
+}
+
+void UiCommands::BatchUpdateLocalIndexEntries(const nlohmann::json& payload)
+{
+    mClient.Send("batchUpdateLocalIndexEntries", payload);
+}
+
+void UiCommands::RemoveMissingLocalIndexEntries()
+{
+    mClient.Send("removeMissingLocalIndexEntries", nlohmann::json::object());
+}
+
+void UiCommands::RevealFileInFolder(const std::string& path)
+{
+    mClient.Send("revealFileInFolder", {{"path", path}});
+}
+
 void UiCommands::BrowseNodeResource(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
                                     const std::string& category)
 {
@@ -1231,6 +1256,11 @@ void UiCommands::UpdateLibraryResource(const std::string& resourceType, const st
                                            {"name", name},
                                            {"category", category},
                                            {"tags", tags}});
+}
+
+void UiCommands::BatchUpdateLibraryResources(const nlohmann::json& payload)
+{
+    mClient.Send("batchUpdateLibraryResources", payload);
 }
 
 void UiCommands::DeleteLibraryResource(const std::string& resourceType, const std::string& resourceId)

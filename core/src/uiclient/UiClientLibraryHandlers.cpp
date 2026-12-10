@@ -128,7 +128,10 @@ void UiClient::RegisterLibraryHandlers()
             file.name = f.value("name", "");
             file.path = f.value("path", "");
             file.resourceType = f.value("resourceType", "");
+            file.displayName = f.value("displayName", "");
+            file.category = f.value("category", "");
             file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
+            file.mtimeNs = f.value("mtimeNs", std::int64_t{0});
             file.inLibrary = f.value("alreadyInLibrary", false);
             file.libraryId = f.value("libraryId", "");
             file.libraryCrossRef = f.value("libraryCrossRef", false);
@@ -137,6 +140,16 @@ void UiClient::RegisterLibraryHandlers()
             file.indexStatus = f.value("indexStatus", "");
             file.duplicateCount = f.value("duplicateCount", 0);
             file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
+            if (const auto othersIt = f.find("otherLocations"); othersIt != f.end() && othersIt->is_array())
+            {
+                for (const auto& o : *othersIt)
+                {
+                    if (o.is_string() && !o.get<std::string>().empty())
+                    {
+                        file.otherLocations.push_back(o.get<std::string>());
+                    }
+                }
+            }
 
             if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
             {
@@ -228,6 +241,82 @@ void UiClient::RegisterLibraryHandlers()
             st.duplicateEntries = stats->value("duplicateEntries", std::int64_t{0});
         }
         mState.localIndex = st;
+        Notify(Topic::ResourceFolders);
+    });
+
+    On("localIndexResults", [this](const nlohmann::json& m) {
+        LocalIndexResults res;
+        res.requestId = m.value("requestId", "");
+        res.scope = m.value("scope", "all");
+        res.folderPath = m.value("folderPath", "");
+        res.status = m.value("status", "");
+        res.duplicatesOnly = m.value("duplicatesOnly", false);
+
+        for (const auto& f : m.value("files", nlohmann::json::array()))
+        {
+            if (!f.is_object())
+            {
+                continue;
+            }
+            ResourceFolderListing::File file;
+            file.name = f.value("name", "");
+            file.path = f.value("path", "");
+            file.resourceType = f.value("resourceType", "");
+            file.displayName = f.value("displayName", "");
+            file.category = f.value("category", "");
+            file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
+            file.mtimeNs = f.value("mtimeNs", std::int64_t{0});
+            file.inLibrary = f.value("alreadyInLibrary", false);
+            file.libraryId = f.value("libraryId", "");
+            file.libraryCrossRef = f.value("libraryCrossRef", false);
+            file.indexEntryId = f.value("indexEntryId", "");
+            file.contentHash = f.value("contentHash", "");
+            file.indexStatus = f.value("indexStatus", "");
+            file.duplicateCount = f.value("duplicateCount", 0);
+            file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
+            if (const auto othersIt = f.find("otherLocations"); othersIt != f.end() && othersIt->is_array())
+            {
+                for (const auto& o : *othersIt)
+                {
+                    if (o.is_string() && !o.get<std::string>().empty())
+                    {
+                        file.otherLocations.push_back(o.get<std::string>());
+                    }
+                }
+            }
+            if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
+            {
+                file.externalMetadata = *ext;
+            }
+            if (const auto tagsIt = f.find("tags"); tagsIt != f.end() && tagsIt->is_array())
+            {
+                for (const auto& t : *tagsIt)
+                {
+                    if (t.is_string() && !t.get<std::string>().empty())
+                    {
+                        file.tags.push_back(t.get<std::string>());
+                    }
+                }
+            }
+            if (const auto meta = f.find("metadata"); meta != f.end() && meta->is_object())
+            {
+                file.metadata = *meta;
+            }
+            res.files.push_back(std::move(file));
+        }
+
+        if (const auto tc = m.find("tagCounts"); tc != m.end() && tc->is_array())
+        {
+            for (const auto& pair : *tc)
+            {
+                if (pair.is_array() && pair.size() == 2 && pair[0].is_string() && pair[1].is_number_integer())
+                {
+                    res.tagCounts.emplace_back(pair[0].get<std::string>(), pair[1].get<int>());
+                }
+            }
+        }
+
+        mState.localIndexResults = std::move(res);
         Notify(Topic::ResourceFolders);
     });
 

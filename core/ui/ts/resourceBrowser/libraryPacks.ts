@@ -19,6 +19,48 @@ import { LIBRARY_GROUP_PACKS_SETTING } from "./settings.js";
 export interface LibraryPack {
   key: string;
   title: string;
+  /** The pack carries no title, so `title` is a stand-in until its models name it. */
+  untitled?: boolean;
+}
+
+const PACK_NAME_SEPARATOR = /[\s\-_|:,([]/;
+
+/**
+ * A title for a pack that carries none (the native PackTitleFromNames): what its models' names
+ * start with in common, cut back to a whole word ("JCM800 Clean", "JCM800 Crunch" → "JCM800").
+ * With less than three characters in common, the first name and how many more there are.
+ */
+export function packTitleFromNames(names: string[]): string {
+  if (!names.length) {
+    return "";
+  }
+  const first = names[0];
+  let common = first.length;
+  for (const name of names) {
+    let i = 0;
+    while (i < common && i < name.length && name[i].toLowerCase() === first[i].toLowerCase()) {
+      i += 1;
+    }
+    common = i;
+  }
+  const wholeWord = names.every((name) => name.length === common || PACK_NAME_SEPARATOR.test(name[common]));
+  if (!wholeWord) {
+    while (common > 0 && !PACK_NAME_SEPARATOR.test(first[common - 1])) {
+      common -= 1;
+    }
+  }
+  while (common > 0 && PACK_NAME_SEPARATOR.test(first[common - 1])) {
+    common -= 1;
+  }
+  if (common >= 3) {
+    return first.slice(0, common);
+  }
+  // Nothing shared: a name like "Boost Pack - SD1 - 57" leads with what it belongs to.
+  const head = first.split(/ [-|] /)[0].trim();
+  if (head.length >= 3 && head.length < first.length) {
+    return head;
+  }
+  return names.length > 1 ? `${first} + ${names.length - 1} more` : first;
 }
 
 /**
@@ -30,8 +72,9 @@ export function libraryPackOf(resource: LibraryResource): LibraryPack | null {
   const metadata = resource.metadata ?? {};
   const toneId = (metadata.toneId || metadata.groupId || "").trim();
   if (toneId) {
+    // With no title of its own, a pack is named from its models once they are grouped.
     const title = (metadata.toneTitle || metadata.groupName || "").trim();
-    return { key: `tone:${toneId}`, title: title || `Tone3000 pack ${toneId}` };
+    return title ? { key: `tone:${toneId}`, title } : { key: `tone:${toneId}`, title: "Untitled pack", untitled: true };
   }
   const archive = (metadata.factoryArchiveKey || "").trim();
   if (archive) {
@@ -64,6 +107,7 @@ export interface LibraryEntry {
 export function groupLibraryByPack(
   resources: LibraryResource[],
   isFavorite: (resourceId: string) => boolean,
+  preserveOrder = false,
 ): LibraryEntry[] {
   const byKey = new Map<string, LibraryEntry>();
   const entries: LibraryEntry[] = [];
@@ -85,8 +129,14 @@ export function groupLibraryByPack(
   entries.forEach((entry) => {
     if (entry.items.length < 2) {
       entry.pack = null;
+    } else if (entry.pack?.untitled) {
+      entry.pack = { key: entry.pack.key, title: packTitleFromNames(entry.items.map((item) => item.name || item.id)) };
     }
   });
+
+  if (preserveOrder) {
+    return entries;
+  }
 
   const label = (entry: LibraryEntry): string => entry.pack?.title ?? (entry.items[0].name || entry.items[0].id);
   return entries.sort((a, b) => {
@@ -142,7 +192,7 @@ export class LibraryPackGrouping {
       }
       const header = target?.closest<HTMLElement>(".resource-browser-pack-header");
       const key = header?.dataset.packKey;
-      if (header && key) {
+      if (header && key && !target?.closest("input, button.tones-pack-select-btn")) {
         const nextOpen = header.getAttribute("aria-expanded") !== "true";
         this.toggled.set(key, nextOpen);
         if (!nextOpen) {
@@ -186,7 +236,16 @@ export class LibraryPackGrouping {
   render(
     list: HTMLElement,
     resources: LibraryResource[],
-    options: { selectedId: string; openAll: boolean; isFavorite: (resourceId: string) => boolean; resourceType?: string },
+    options: {
+      selectedId: string;
+      openAll: boolean;
+      isFavorite: (resourceId: string) => boolean;
+      resourceType?: string;
+      getResourceType?: (resource: LibraryResource) => string;
+      preserveOrder?: boolean;
+      maxEntries?: number;
+      renderPackPrefix?: (pack: LibraryPack, items: LibraryResource[]) => string;
+    },
     renderRow: (resource: LibraryResource, titleInPack?: string) => string,
     renderDetails?: (pack: LibraryPack, items: LibraryResource[]) => string,
   ): string {
@@ -194,10 +253,14 @@ export class LibraryPackGrouping {
     const enabled = isPackGroupingEnabled();
     this.syncButton(enabled);
     if (!enabled) {
-      return resources.map((resource) => renderRow(resource)).join("");
+      const slice = options.maxEntries ? resources.slice(0, options.maxEntries) : resources;
+      return slice.map((resource) => renderRow(resource)).join("");
     }
 
-    return groupLibraryByPack(resources, options.isFavorite)
+    const grouped = groupLibraryByPack(resources, options.isFavorite, Boolean(options.preserveOrder));
+    const visibleEntries = options.maxEntries ? grouped.slice(0, options.maxEntries) : grouped;
+
+    return visibleEntries
       .map((entry) => {
         const pack = entry.pack;
         if (!pack) {
@@ -206,9 +269,12 @@ export class LibraryPackGrouping {
         const holdsSelected = entry.items.some((item) => item.id === options.selectedId);
         const open = this.toggled.get(pack.key) ?? (holdsSelected || options.openAll);
         const activeSection = renderDetails ? (this.sectionByPack.get(pack.key) ?? "models") : "models";
+        const entryType = options.getResourceType
+          ? options.getResourceType(entry.items[0])
+          : (options.resourceType ?? "");
         // A Tone3000 tone's group shows the tone's picture, as its models do (libraryThumbnails.ts).
-        const pictured = options.resourceType ? entry.items.find((item) => isThumbnailCandidate(item)) : undefined;
-        const thumbAttr = pictured ? libraryThumbnailAttr(options.resourceType!, pictured) : "";
+        const pictured = entryType ? entry.items.find((item) => isThumbnailCandidate(item)) : undefined;
+        const thumbAttr = pictured ? libraryThumbnailAttr(entryType, pictured) : "";
         // Drawn as the Tone3000 tab draws a tone: picture, title over "by … · N models", and the
         // chevron on the right, so the pictures line up with the rows outside any group.
         const header = renderGroupHeader({
@@ -219,12 +285,16 @@ export class LibraryPackGrouping {
               const creator = sharedCreator(entry.items.map((item) => getResourceCreator(item)));
               return creator ? `by ${creator}` : "";
             })(),
-            groupCountLabel(entry.items.length, options.resourceType),
+            groupCountLabel(entry.items.length, entryType),
           ],
           open,
           thumbAttr,
-          thumbSlot: libraryThumbnailSlot(options.resourceType ?? "", pictured),
+          thumbSlot: libraryThumbnailSlot(entryType, pictured),
         });
+        const prefixHtml = options.renderPackPrefix ? options.renderPackPrefix(pack, entry.items) : "";
+        const headerWrapped = prefixHtml
+          ? `<div class="resource-browser-pack-header-wrap">${prefixHtml}${header}</div>`
+          : header;
         let body = "";
         if (open) {
           const panelContent = activeSection === "details" && renderDetails
@@ -236,7 +306,7 @@ export class LibraryPackGrouping {
         }
         return `
           <div class="resource-browser-pack${open ? " is-open" : ""}${holdsSelected ? " holds-selected" : ""}">
-            ${header}
+            ${headerWrapped}
             ${body}
           </div>`;
       })

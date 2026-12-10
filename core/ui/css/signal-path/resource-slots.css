@@ -661,3 +661,70 @@
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
+
+/* ── Drop strip ──
+   The Tones pages hide the chain. While a model or IR is dragged from one of them the
+   chain floats in over the top of the page so there is something to drop on
+   (signalPath/resourceDropStrip.ts). Out of flow, so the list under the pointer stays put. */
+.signal-path-bar.resource-drop-strip {
+  display: grid !important;
+  grid-template-rows: 1fr;
+  transition: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  border-bottom: 2px solid var(--color-accent);
+  box-shadow: var(--shadow-xl, var(--shadow-md));
+  animation: resource-drop-strip-in 0.14s ease-out;
+}
+
+.signal-path-bar.resource-drop-strip::before {
+  content: attr(data-drop-hint);
+  position: absolute;
+  top: 4px;
+  left: 12px;
+  z-index: 2;
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.signal-path-bar.resource-drop-strip :is(
+  .signal-path-collapse-btn,
+  .signal-path-wrap-btn,
+  .signal-path-add-menu,
+  .signal-path-resize-handle,
+  .signal-path-scene-badges,
+  .composite-edit-banner
+) {
+  display: none !important;
+}
+
+.signal-path-bar.resource-drop-strip.has-no-drop-target {
+  border-bottom-color: var(--color-warning, #e0a030);
+}
+
+.signal-path-bar.resource-drop-strip.has-no-drop-target::before {
+  color: var(--color-warning, #e0a030);
+}
+
+/* Everything that cannot take the dragged file steps back. */
+.signal-path-bar.resource-drop-strip .signal-node:not(.resource-item-drop-compatible) {
+  opacity: 0.4;
+}
+
+@keyframes resource-drop-strip-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signal-path-bar.resource-drop-strip {
+    animation: none;
+  }
+}

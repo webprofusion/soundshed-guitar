@@ -21,17 +21,14 @@ let equipmentTabsInitialized = false;
 
 let libraryTabsInitialized = false;
 
-/** The Tone 3000 browser used to be the first of these; it is a Tones tab now (tonesPanel/tabs.ts). */
-const LIBRARY_TAB_IDS = ["resources", "advanced"];
+/** Resource Library moved to Tones → Resource Library; Settings → Library retains admin tools (Composites, Blends, Layouts). */
+const LIBRARY_TAB_IDS = ["advanced"];
 
 export function isLibraryTabEnabled(tabId: string): boolean {
   switch (tabId) {
-    case "resources":
-      return isFeatureEnabled(Features.ResourceLibrary);
     case "advanced":
       return areAdvancedLibraryFeaturesEnabled();
     default:
-      // Not a tab here, e.g. "tone3000" in a view saved before it moved.
       return false;
   }
 }
@@ -47,7 +44,7 @@ export function resolveLibraryTabId(preferredTabId: string): string | null {
 export function isEquipmentTabEnabled(tabId: string): boolean {
   switch (tabId) {
     case "library":
-      return isFeatureEnabled(Features.ResourceLibrary) || areAdvancedLibraryFeaturesEnabled();
+      return areAdvancedLibraryFeaturesEnabled();
     default:
       return true;
   }
@@ -193,12 +190,18 @@ export function initLibraryTabs(): void {
 
   libraryTabButtons.forEach((button) => {
     button.addEventListener("click", () => {
-      const tabId = (button as HTMLElement).dataset.libraryTab ?? "resources";
+      const tabId = (button as HTMLElement).dataset.libraryTab ?? "advanced";
       activateLibraryTab(tabId);
     });
   });
 
-  activateLibraryTab("resources");
+  document.getElementById("settings-open-tones-resources-btn")?.addEventListener("click", () => {
+    void import("../tonesPanelLink.js").then(({ requestTonesTab }) => {
+      requestTonesTab("resources");
+    });
+  });
+
+  activateLibraryTab("advanced");
 }
 
 export function activateLibraryTab(tabId: string): void {

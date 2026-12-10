@@ -704,6 +704,309 @@ std::vector<LocalIndexEntry> LocalResourceIndex::ListEntries(const std::string& 
     return out;
 }
 
+namespace
+{
+std::string LowerAsciiStr(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+std::string NormalizeTagStr(const std::string& raw)
+{
+    std::string out;
+    bool inSpace = false;
+    for (const char c : raw)
+    {
+        if (std::isspace(static_cast<unsigned char>(c)))
+        {
+            inSpace = true;
+            continue;
+        }
+        if (inSpace && !out.empty())
+        {
+            out += ' ';
+        }
+        inSpace = false;
+        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+std::string TrimStr(const std::string& raw)
+{
+    const auto first = raw.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+    {
+        return {};
+    }
+    return raw.substr(first, raw.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+bool LocationMatchesPrefix(const std::string& normLocPath, const std::string& normPrefix)
+{
+    if (normPrefix.empty())
+    {
+        return true;
+    }
+    return normLocPath == normPrefix ||
+           (normLocPath.size() > normPrefix.size() && normLocPath.rfind(normPrefix, 0) == 0 &&
+            normLocPath[normPrefix.size()] == '/');
+}
+
+void AppendJsonStrings(const nlohmann::json& obj, std::string& out)
+{
+    if (!obj.is_object())
+    {
+        return;
+    }
+    for (const auto& [key, val] : obj.items())
+    {
+        if (val.is_string())
+        {
+            out += ' ';
+            out += val.get<std::string>();
+        }
+    }
+}
+} // namespace
+
+std::vector<LocalIndexEntry> LocalResourceIndex::SearchEntries(const std::string& folderPrefix,
+                                                               const std::string& query,
+                                                               const std::string& resourceType,
+                                                               const std::string& statusFilter,
+                                                               bool duplicatesOnly,
+                                                               const std::vector<std::string>& requiredTags,
+                                                               int limit) const
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    std::vector<LocalIndexEntry> out;
+    if (mDb == nullptr)
+    {
+        return out;
+    }
+
+    const std::string normPrefix = folderPrefix.empty() ? std::string() : NormalizeIndexPath(folderPrefix);
+    const std::string qLower = LowerAsciiStr(TrimStr(query));
+    std::vector<std::string> wantedTags;
+    for (const auto& t : requiredTags)
+    {
+        const auto nt = NormalizeTagStr(t);
+        if (!nt.empty())
+        {
+            wantedTags.push_back(nt);
+        }
+    }
+
+    sqlite3_stmt* stmt = nullptr;
+    std::string sql = "SELECT id FROM index_entries";
+    if (!resourceType.empty() && resourceType != "all")
+    {
+        sql += " WHERE resource_type = ?1";
+    }
+    sql += " ORDER BY display_name COLLATE NOCASE ASC;";
+    if (sqlite3_prepare_v2(mDb, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return out;
+    }
+    if (!resourceType.empty() && resourceType != "all")
+    {
+        sqlite3_bind_text(stmt, 1, resourceType.c_str(), static_cast<int>(resourceType.size()), SQLITE_TRANSIENT);
+    }
+
+    std::vector<std::string> ids;
+    while (sqlite3_step(stmt) == SQLITE_ROW)
+    {
+        ids.push_back(ColumnText(stmt, 0));
+    }
+    sqlite3_finalize(stmt);
+
+    for (const auto& id : ids)
+    {
+        if (limit > 0 && static_cast<int>(out.size()) >= limit)
+        {
+            break;
+        }
+        auto entry = LoadEntryLocked(id);
+        if (!entry)
+        {
+            continue;
+        }
+
+        int present = 0;
+        int offline = 0;
+        int missing = 0;
+        bool inPrefix = normPrefix.empty();
+        for (const auto& loc : entry->locations)
+        {
+            if (loc.status == "present")
+                ++present;
+            else if (loc.status == "offline")
+                ++offline;
+            else
+                ++missing;
+
+            if (!inPrefix && LocationMatchesPrefix(loc.normalizedPath, normPrefix))
+            {
+                inPrefix = true;
+            }
+        }
+        if (!inPrefix)
+        {
+            continue;
+        }
+        if (duplicatesOnly && present < 2)
+        {
+            continue;
+        }
+        if (statusFilter == "present" && present == 0)
+        {
+            continue;
+        }
+        if (statusFilter == "offline" && offline == 0)
+        {
+            continue;
+        }
+        if (statusFilter == "missing" && missing == 0)
+        {
+            continue;
+        }
+
+        if (!wantedTags.empty())
+        {
+            std::vector<std::string> entryTags;
+            for (const auto& t : entry->tags)
+            {
+                entryTags.push_back(NormalizeTagStr(t));
+            }
+            bool allMatch = true;
+            for (const auto& wanted : wantedTags)
+            {
+                if (std::find(entryTags.begin(), entryTags.end(), wanted) == entryTags.end())
+                {
+                    allMatch = false;
+                    break;
+                }
+            }
+            if (!allMatch)
+            {
+                continue;
+            }
+        }
+
+        if (!qLower.empty())
+        {
+            std::string hay = entry->displayName + " " + entry->category;
+            for (const auto& t : entry->tags)
+            {
+                hay += ' ';
+                hay += t;
+            }
+            for (const auto& loc : entry->locations)
+            {
+                hay += ' ';
+                hay += loc.fileName;
+                hay += ' ';
+                hay += loc.displayPath;
+            }
+            AppendJsonStrings(entry->fileMetadata, hay);
+            AppendJsonStrings(entry->externalMetadata, hay);
+            if (LowerAsciiStr(hay).find(qLower) == std::string::npos)
+            {
+                continue;
+            }
+        }
+
+        out.push_back(std::move(*entry));
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, int>> LocalResourceIndex::GetTagCounts(const std::string& folderPrefix,
+                                                                          const std::string& resourceType) const
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    std::vector<std::pair<std::string, int>> out;
+    if (mDb == nullptr)
+    {
+        return out;
+    }
+
+    const std::string normPrefix = folderPrefix.empty() ? std::string() : NormalizeIndexPath(folderPrefix);
+    sqlite3_stmt* stmt = nullptr;
+    std::string sql = "SELECT DISTINCT e.id, e.tags_json FROM index_entries e";
+    if (!normPrefix.empty())
+    {
+        sql += " JOIN index_locations l ON l.entry_id = e.id WHERE l.normalized_path LIKE ?1";
+        if (!resourceType.empty() && resourceType != "all")
+        {
+            sql += " AND e.resource_type = ?2";
+        }
+    }
+    else if (!resourceType.empty() && resourceType != "all")
+    {
+        sql += " WHERE e.resource_type = ?1";
+    }
+    sql += ";";
+
+    if (sqlite3_prepare_v2(mDb, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return out;
+    }
+    std::string prefixPattern;
+    if (!normPrefix.empty())
+    {
+        prefixPattern = normPrefix + "/%";
+        sqlite3_bind_text(stmt, 1, prefixPattern.c_str(), static_cast<int>(prefixPattern.size()), SQLITE_TRANSIENT);
+        if (!resourceType.empty() && resourceType != "all")
+        {
+            sqlite3_bind_text(stmt, 2, resourceType.c_str(), static_cast<int>(resourceType.size()), SQLITE_TRANSIENT);
+        }
+    }
+    else if (!resourceType.empty() && resourceType != "all")
+    {
+        sqlite3_bind_text(stmt, 1, resourceType.c_str(), static_cast<int>(resourceType.size()), SQLITE_TRANSIENT);
+    }
+
+    std::map<std::string, std::pair<std::string, int>> counts;
+    while (sqlite3_step(stmt) == SQLITE_ROW)
+    {
+        const auto tags = ParseStringArray(ColumnText(stmt, 1));
+        std::set<std::string> seenNorm;
+        for (const auto& t : tags)
+        {
+            const std::string trimmed = TrimStr(t);
+            const std::string norm = NormalizeTagStr(trimmed);
+            if (norm.empty() || !seenNorm.insert(norm).second)
+            {
+                continue;
+            }
+            auto& slot = counts[norm];
+            if (slot.first.empty())
+            {
+                slot.first = trimmed;
+            }
+            ++slot.second;
+        }
+    }
+    sqlite3_finalize(stmt);
+
+    out.reserve(counts.size());
+    for (auto& [norm, pair] : counts)
+    {
+        out.emplace_back(std::move(pair.first), pair.second);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+        if (a.second != b.second)
+        {
+            return a.second > b.second;
+        }
+        return LowerAsciiStr(a.first) < LowerAsciiStr(b.first);
+    });
+    return out;
+}
+
 std::map<std::string, ContentHashCrossRef> LocalResourceIndex::GetContentHashCrossRefs() const
 {
     std::lock_guard<std::mutex> lock(mMutex);
@@ -844,6 +1147,120 @@ bool LocalResourceIndex::UpdateUserMetadata(const std::string& entryId, const st
     return ok;
 }
 
+bool LocalResourceIndex::UpdateEntryTags(const std::string& entryId, const std::vector<std::string>& tags)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (mDb == nullptr || entryId.empty())
+    {
+        return false;
+    }
+
+    const std::string tagsStr = SafeDump(nlohmann::json(tags));
+    const std::int64_t now = NowEpochSeconds();
+    sqlite3_stmt* stmt = nullptr;
+    static constexpr const char* kSql = "UPDATE index_entries SET tags_json = ?1, updated_at = ?2 WHERE id = ?3;";
+    if (sqlite3_prepare_v2(mDb, kSql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return false;
+    }
+    sqlite3_bind_text(stmt, 1, tagsStr.c_str(), static_cast<int>(tagsStr.size()), SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, now);
+    sqlite3_bind_text(stmt, 3, entryId.c_str(), static_cast<int>(entryId.size()), SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+int LocalResourceIndex::RenameOrDeleteTag(const std::string& oldTag, const std::string& newTag)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (mDb == nullptr)
+    {
+        return 0;
+    }
+
+    const std::string targetNorm = NormalizeTagStr(oldTag);
+    if (targetNorm.empty())
+    {
+        return 0;
+    }
+    const std::string replacement = TrimStr(newTag);
+    const std::string repNorm = NormalizeTagStr(replacement);
+
+    sqlite3_stmt* sel = nullptr;
+    static constexpr const char* kSel = "SELECT id, tags_json FROM index_entries WHERE tags_json != '[]';";
+    if (sqlite3_prepare_v2(mDb, kSel, -1, &sel, nullptr) != SQLITE_OK)
+    {
+        return 0;
+    }
+
+    std::vector<std::pair<std::string, std::string>> updates;
+    while (sqlite3_step(sel) == SQLITE_ROW)
+    {
+        const std::string id = ColumnText(sel, 0);
+        const auto current = ParseStringArray(ColumnText(sel, 1));
+        std::vector<std::string> next;
+        std::set<std::string> seen;
+        bool changed = false;
+        for (const auto& raw : current)
+        {
+            const std::string trimmed = TrimStr(raw);
+            if (trimmed.empty())
+            {
+                continue;
+            }
+            const std::string norm = NormalizeTagStr(trimmed);
+            if (norm == targetNorm)
+            {
+                changed = true;
+                if (!replacement.empty() && seen.insert(repNorm).second)
+                {
+                    next.push_back(replacement);
+                }
+                continue;
+            }
+            if (seen.insert(norm).second)
+            {
+                next.push_back(trimmed);
+            }
+        }
+        if (changed)
+        {
+            updates.emplace_back(id, SafeDump(nlohmann::json(next)));
+        }
+    }
+    sqlite3_finalize(sel);
+
+    if (updates.empty())
+    {
+        return 0;
+    }
+
+    const std::int64_t now = NowEpochSeconds();
+    sqlite3_exec(mDb, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+    sqlite3_stmt* upd = nullptr;
+    static constexpr const char* kUpd = "UPDATE index_entries SET tags_json = ?1, updated_at = ?2 WHERE id = ?3;";
+    int count = 0;
+    if (sqlite3_prepare_v2(mDb, kUpd, -1, &upd, nullptr) == SQLITE_OK)
+    {
+        for (const auto& [id, tagsStr] : updates)
+        {
+            sqlite3_reset(upd);
+            sqlite3_clear_bindings(upd);
+            sqlite3_bind_text(upd, 1, tagsStr.c_str(), static_cast<int>(tagsStr.size()), SQLITE_TRANSIENT);
+            sqlite3_bind_int64(upd, 2, now);
+            sqlite3_bind_text(upd, 3, id.c_str(), static_cast<int>(id.size()), SQLITE_TRANSIENT);
+            if (sqlite3_step(upd) == SQLITE_DONE)
+            {
+                ++count;
+            }
+        }
+        sqlite3_finalize(upd);
+    }
+    sqlite3_exec(mDb, "COMMIT;", nullptr, nullptr, nullptr);
+    return count;
+}
+
 bool LocalResourceIndex::RemoveEntry(const std::string& entryId)
 {
     std::lock_guard<std::mutex> lock(mMutex);
@@ -880,5 +1297,33 @@ bool LocalResourceIndex::RemoveLocation(const std::string& normalizedPath)
     const bool ok = sqlite3_step(stmt) == SQLITE_DONE;
     sqlite3_finalize(stmt);
     return ok;
+}
+
+int LocalResourceIndex::RemoveMissingLocations()
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    if (mDb == nullptr)
+    {
+        return 0;
+    }
+    sqlite3_exec(mDb, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+    int removed = 0;
+    {
+        sqlite3_stmt* delLoc = nullptr;
+        if (sqlite3_prepare_v2(mDb, "DELETE FROM index_locations WHERE status = 'missing';", -1, &delLoc, nullptr) ==
+            SQLITE_OK)
+        {
+            if (sqlite3_step(delLoc) == SQLITE_DONE)
+            {
+                removed = sqlite3_changes(mDb);
+            }
+            sqlite3_finalize(delLoc);
+        }
+    }
+    sqlite3_exec(
+        mDb, "DELETE FROM index_entries WHERE id NOT IN (SELECT DISTINCT entry_id FROM index_locations);", nullptr,
+        nullptr, nullptr);
+    sqlite3_exec(mDb, "COMMIT;", nullptr, nullptr, nullptr);
+    return removed;
 }
 } // namespace guitarfx::storage

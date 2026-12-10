@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -417,6 +418,10 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         std::error_code sec;
         const auto sizeBytes = std::filesystem::file_size(entryPath, sec);
         file["sizeBytes"] = sec ? 0 : static_cast<std::uint64_t>(sizeBytes);
+        std::error_code mec;
+        const auto ftime = std::filesystem::last_write_time(entryPath, mec);
+        file["mtimeNs"] = mec ? std::int64_t{0}
+                              : std::chrono::duration_cast<std::chrono::nanoseconds>(ftime.time_since_epoch()).count();
 
         const std::string normEntryPath = normalizePath(entryPath);
         const std::string indexNormPath = storage::NormalizeIndexPath(entryPath);
@@ -443,9 +448,29 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
             file["indexEntryId"] = entry->id;
             file["contentHash"] = entry->contentHash;
             file["indexStatus"] = "present";
+            if (!entry->displayName.empty())
+            {
+                file["displayName"] = entry->displayName;
+            }
+            if (!entry->category.empty())
+            {
+                file["category"] = entry->category;
+            }
             if (idxIt->second.presentCount > 1)
             {
                 file["duplicateCount"] = idxIt->second.presentCount;
+                nlohmann::json others = nlohmann::json::array();
+                for (const auto& ol : entry->locations)
+                {
+                    if (ol.status == "present" && ol.normalizedPath != indexNormPath)
+                    {
+                        others.push_back(ol.displayPath);
+                    }
+                }
+                if (!others.empty())
+                {
+                    file["otherLocations"] = std::move(others);
+                }
             }
             if (entry->externalMetadata.is_object() && !entry->externalMetadata.empty())
             {
@@ -508,6 +533,15 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         ghost["path"] = loc->displayPath;
         ghost["resourceType"] = entry->resourceType;
         ghost["sizeBytes"] = static_cast<std::uint64_t>(std::max<std::int64_t>(0, loc->sizeBytes));
+        ghost["mtimeNs"] = loc->mtimeNs;
+        if (!entry->displayName.empty())
+        {
+            ghost["displayName"] = entry->displayName;
+        }
+        if (!entry->category.empty())
+        {
+            ghost["category"] = entry->category;
+        }
         ghost["alreadyInLibrary"] = false;
         if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash); hashLibIt != libraryIdByHash.end())
         {

@@ -183,8 +183,24 @@ struct LibraryResource
     std::string filePath;
     std::string hash;
     bool fileMissing = false;
+    std::uint64_t fileSizeBytes = 0;
+    bool inAppData = false;
+    bool inUse = false;
+    std::vector<std::string> usedBy;
+    int usedByCount = 0;
     std::vector<std::string> tags;
     nlohmann::json metadata = nlohmann::json::object();
+};
+
+struct ResourceStorageStats
+{
+    std::uint64_t appDataTotalBytes = 0;
+    std::uint64_t appDataNamBytes = 0;
+    std::uint64_t appDataIrBytes = 0;
+    std::uint64_t appDataUnusedBytes = 0;
+    std::uint64_t appDataUnusedNamBytes = 0;
+    std::uint64_t appDataUnusedIrBytes = 0;
+    int appDataUnusedCount = 0;
 };
 
 /// One level tuple from the signal diagnostics feed ("sld").
@@ -898,7 +914,9 @@ struct ResourceFolderListing
     struct File
     {
         std::string name, path, resourceType;
+        std::string displayName, category;
         std::int64_t sizeBytes = 0;
+        std::int64_t mtimeNs = 0;
         bool inLibrary = false;
         std::string libraryId;
         bool libraryCrossRef = false;
@@ -907,6 +925,7 @@ struct ResourceFolderListing
         std::string indexStatus; // "present" | "offline" | "missing" | ""
         int duplicateCount = 0;
         bool movedOrHasOtherCopy = false;
+        std::vector<std::string> otherLocations;
         nlohmann::json externalMetadata = nlohmann::json::object();
         std::vector<std::string> tags;
         nlohmann::json metadata = nlohmann::json::object(); // filled in by resourceFolderMetadata
@@ -917,6 +936,18 @@ struct ResourceFolderListing
     std::vector<File> files;
     bool truncated = false;
     std::string error; // resourceFolderListingFailed
+};
+
+/// Result of a content-aware recursive query against local-index.db ("localIndexResults").
+struct LocalIndexResults
+{
+    std::string requestId;
+    std::string scope; // "subfolders" | "all"
+    std::string folderPath;
+    std::string status; // "" | "present" | "missing" | "offline"
+    bool duplicatesOnly = false;
+    std::vector<ResourceFolderListing::File> files;
+    std::vector<std::pair<std::string, int>> tagCounts;
 };
 
 /// What the engine's input and output can carry ("inputModeChanged"), for the input mode control
@@ -1009,6 +1040,7 @@ struct ClientState
     std::map<std::string, std::vector<LibraryResource>> resources; // by resource type
     /// The engine has sent the library at least once (an empty one has no types in `resources`).
     bool resourcesKnown = false;
+    ResourceStorageStats resourceStorage;
     std::vector<BlendSummary> blends;
     std::vector<CompositeSummary> composites;
     std::vector<CustomEffectEntry> customEffects; // the saved Custom Effects (Topic::Catalog)
@@ -1044,6 +1076,7 @@ struct ClientState
     std::map<std::string, ResourceImport> resourceImports; // by request id (Topic::Resources)
     ResourceFolderListing resourceFolder;                  // the folder last listed (Topic::ResourceFolders)
     LocalIndexStatus localIndex;                           // local-index.db status (Topic::ResourceFolders)
+    LocalIndexResults localIndexResults;                   // last recursive/health index query (Topic::ResourceFolders)
     std::string pickedResourceFolder;                      // a folder the user just picked to add, until taken
     /// Folder files' content hashes the engine worked out (resourceFileContentHash), by
     /// FolderPathKey; "" when the file could not be read (Topic::ResourceFolders).

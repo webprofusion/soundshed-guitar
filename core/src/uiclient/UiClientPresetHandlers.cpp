@@ -1012,8 +1012,42 @@ void UiClient::RegisterPresetHandlers()
     On("resourceLibrary", [this](const nlohmann::json& m) {
         if (m.contains("resourceLibrary") && m["resourceLibrary"].is_object())
         {
-            mState.resources = parse::ResourceLibrary(m["resourceLibrary"]);
+            const auto& lib = m["resourceLibrary"];
+            mState.resources = parse::ResourceLibrary(lib);
             mState.resourcesKnown = true;
+
+            ResourceStorageStats storage;
+            if (const auto st = lib.find("storage"); st != lib.end() && st->is_object())
+            {
+                storage.appDataTotalBytes = st->value("appDataTotalBytes", std::uint64_t{0});
+                storage.appDataNamBytes = st->value("appDataNamBytes", std::uint64_t{0});
+                storage.appDataIrBytes = st->value("appDataIrBytes", std::uint64_t{0});
+                storage.appDataUnusedBytes = st->value("appDataUnusedBytes", std::uint64_t{0});
+                storage.appDataUnusedNamBytes = st->value("appDataUnusedNamBytes", std::uint64_t{0});
+                storage.appDataUnusedIrBytes = st->value("appDataUnusedIrBytes", std::uint64_t{0});
+                storage.appDataUnusedCount = st->value("appDataUnusedCount", 0);
+            }
+            mState.resourceStorage = storage;
+
+            // Mirror scene-aware usage into resourceUsage so filters & delete checks have instant truth.
+            mState.resourceUsage.clear();
+            for (const auto& [type, list] : mState.resources)
+            {
+                for (const auto& r : list)
+                {
+                    ClientState::ResourceUsage u;
+                    u.inUse = r.inUse;
+                    if (!r.usedBy.empty())
+                    {
+                        u.detail = "Used by " + r.usedBy.front();
+                        if (r.usedByCount > 1)
+                        {
+                            u.detail += " (+" + std::to_string(r.usedByCount - 1) + " more)";
+                        }
+                    }
+                    mState.resourceUsage[type + ":" + r.id] = std::move(u);
+                }
+            }
             Notify(Topic::Resources);
         }
     });

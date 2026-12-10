@@ -9,6 +9,7 @@
 // the other filters rebuild the page.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/library/ResourceBrowserParts.h"
 #include "ui/presets/PresetDrag.h"
 #include "ui/shell/Shell.h"
 
@@ -18,6 +19,8 @@
 #include "uiclient/LibraryManager.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ResourceIndex.h"
+#include "uiclient/Tone3000.h"
+#include "util/PathEncoding.h"
 
 #include <algorithm>
 #include <cctype>
@@ -34,8 +37,9 @@ namespace
 constexpr std::size_t kRowsPerPage = 120;
 } // namespace
 
-Ptr Shell::BuildLibrarySection(float textWidth)
+Ptr Shell::BuildLibrarySection(float textWidth, bool ownScroll)
 {
+    // The Tones tab names it, so it has no title of its own: the room goes to the list.
     auto& ui = mLibraryManager;
     std::vector<Ptr> column;
     const auto text = [this](const std::string& value, float size, el::color colour, Weight weight = Weight::Regular) {
@@ -43,14 +47,6 @@ Ptr Shell::BuildLibrarySection(float textWidth)
         t->Colour(colour);
         return t;
     };
-    const auto title = text("Resource Library", 13.0f, mTheme.Text(), Weight::SemiBold);
-    column.push_back(FixedHeight(24, Middle(title)));
-    auto lead = std::make_shared<Paragraph>(
-        mTheme, "Resources are the NAM model and IR files you have previously imported or used in presets and blends.",
-        textWidth, 11.5f);
-    lead->Colour(mTheme.TextSecondary());
-    column.push_back(Row({el::share(el::hold_any(lead)), Stretch()}));
-    column.push_back(VGap(10));
 
     // A drop-down button: its choice sets `target` and rebuilds the page.
     const auto chooser = [this](const std::string& label, float width,
@@ -75,7 +71,7 @@ Ptr Shell::BuildLibrarySection(float textWidth)
             {
                 items.push_back({name, *target == value, false, [this, target, value] {
                                      *target = value;
-                                     mLibraryManager.shownRows = kRowsPerPage;
+                                     mLibraryManager.ResetView(kRowsPerPage);
                                      Mark(kPage);
                                  }});
             }
@@ -102,7 +98,7 @@ Ptr Shell::BuildLibrarySection(float textWidth)
         ui.searchElement = el::share(std::move(element));
         ui.searchBox->on_text = [this](std::string_view typed) {
             mLibraryManager.filter.query = std::string(typed);
-            mLibraryManager.shownRows = kRowsPerPage;
+            mLibraryManager.ResetView(kRowsPerPage);
 
             if (mLibraryManager.results)
             {
@@ -123,7 +119,7 @@ Ptr Shell::BuildLibrarySection(float textWidth)
         mTheme, ui.filter.favoritesOnly ? "\xE2\x98\x85 Favourites" : "\xE2\x98\x86 Favourites",
         [this] {
             mLibraryManager.filter.favoritesOnly = !mLibraryManager.filter.favoritesOnly;
-            mLibraryManager.shownRows = kRowsPerPage;
+            mLibraryManager.ResetView(kRowsPerPage);
             Mark(kPage);
         },
         Button::Style::Flat);
@@ -142,150 +138,95 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                      HGap(6), Middle(favToggle)})));
     }
 
-    // The tags of what the type filter keeps, as chips (.equipment-library-tag-filter-bar): All
-    // Tags, each tag on or off (truncated to 10 chars with ellipsis), Replace tag / Delete tag
-    // when a tag is applied, and Clear while any is on.
-    column.push_back(VGap(8));
+    // Compact, frequency-sorted, category-scoped tag bar + Manage Tags... dialog.
+    column.push_back(VGap(6));
 
-    const auto currentFiltered = lm::Filtered(mState, ui.filter);
-    const auto& chosen = ui.filter.tags;
-    auto availableTags = lm::Tags(ofType);
-    for (const auto& activeTag : chosen)
+    std::vector<lm::Item> categoryScoped;
+    for (const auto& item : ofType)
     {
-        if (std::find(availableTags.begin(), availableTags.end(), activeTag) == availableTags.end())
+        if (ui.filter.category == "all")
         {
-            availableTags.push_back(activeTag);
-        }
-    }
-
-    const auto replaceActiveTag = [this] {
-        if (mLibraryManager.filter.tags.empty())
-        {
-            return;
-        }
-        const std::string oldTag = mLibraryManager.filter.tags.front();
-        const auto matches = lm::Filtered(mState, mLibraryManager.filter);
-        std::vector<lm::Item> editable;
-        for (const auto& item : matches)
-        {
-            if (lm::CanEdit(item))
-            {
-                editable.push_back(item);
-            }
-        }
-        if (editable.empty())
-        {
-            ShowToast("Replace tag", "No editable resources in the current results can be updated.", false);
-            return;
-        }
-
-        PromptOptions opts;
-        opts.placeholder = "Replacement tag";
-        PostPrompt("Replace tag \"" + oldTag + "\" across " + std::to_string(editable.size()) + " resource" +
-                       (editable.size() == 1 ? "" : "s"),
-                   oldTag, "Replace", opts, [this, oldTag, editable](const std::string& entered) {
-                       std::string replacement = entered;
-                       while (!replacement.empty() && std::isspace(static_cast<unsigned char>(replacement.front())))
-                       {
-                           replacement.erase(replacement.begin());
-                       }
-                       while (!replacement.empty() && std::isspace(static_cast<unsigned char>(replacement.back())))
-                       {
-                           replacement.pop_back();
-                       }
-                       if (replacement.empty())
-                       {
-                           return;
-                       }
-                       std::size_t updated = 0;
-                       for (const auto& item : editable)
-                       {
-                           const auto res = lm::ReplaceTagInList(guitarfx::uiclient::ResourceTags(*item.resource),
-                                                                 oldTag, replacement);
-                           if (res.changed)
-                           {
-                               mSession.Commands().UpdateLibraryResource(
-                                   item.type, item.resource->id,
-                                   item.resource->name.empty() ? item.resource->id : item.resource->name,
-                                   item.resource->category, res.tags);
-                               ++updated;
-                           }
-                       }
-                       std::erase(mLibraryManager.filter.tags, oldTag);
-                       if (std::find(mLibraryManager.filter.tags.begin(), mLibraryManager.filter.tags.end(),
-                                     replacement) == mLibraryManager.filter.tags.end())
-                       {
-                           mLibraryManager.filter.tags.push_back(replacement);
-                       }
-                       Mark(kPage);
-                       ShowToast("Tag replaced",
-                                 "Replaced \"" + oldTag + "\" with \"" + replacement + "\" on " +
-                                     std::to_string(updated) + " resource" + (updated == 1 ? "" : "s") + ".",
-                                 false);
-                   });
-    };
-
-    const auto deleteEmptyTag = [this] {
-        if (mLibraryManager.filter.tags.empty())
-        {
-            return;
-        }
-        const std::string targetTag = mLibraryManager.filter.tags.front();
-        const auto allItems = lm::AllItems(mState);
-        std::vector<lm::Item> editableWithTag;
-        for (const auto& item : allItems)
-        {
-            if (!lm::CanEdit(item))
-            {
-                continue;
-            }
-            const auto res = lm::ReplaceTagInList(guitarfx::uiclient::ResourceTags(*item.resource), targetTag, {});
-            if (res.changed)
-            {
-                editableWithTag.push_back(item);
-            }
-        }
-        const auto finish = [this, targetTag, editableWithTag] {
-            for (const auto& item : editableWithTag)
-            {
-                const auto res = lm::ReplaceTagInList(guitarfx::uiclient::ResourceTags(*item.resource), targetTag, {});
-                if (res.changed)
-                {
-                    mSession.Commands().UpdateLibraryResource(
-                        item.type, item.resource->id,
-                        item.resource->name.empty() ? item.resource->id : item.resource->name, item.resource->category,
-                        res.tags);
-                }
-            }
-            std::erase(mLibraryManager.filter.tags, targetTag);
-            Mark(kPage);
-            ShowToast("Tag deleted",
-                      editableWithTag.empty()
-                          ? ("Removed unused tag \"" + targetTag + "\".")
-                          : ("Removed \"" + targetTag + "\" from " + std::to_string(editableWithTag.size()) +
-                             " resource" + (editableWithTag.size() == 1 ? "" : "s") + "."),
-                      false);
-        };
-        if (editableWithTag.empty())
-        {
-            finish();
+            categoryScoped.push_back(item);
         }
         else
         {
-            OpenConfirm("Delete Tag",
-                        "Remove tag \"" + targetTag + "\" from " + std::to_string(editableWithTag.size()) +
-                            " resource" + (editableWithTag.size() == 1 ? "" : "s") + " in your library?",
-                        "Delete", finish);
+            const std::string cat = item.resource->category.empty() ? std::string("Uncategorized") : item.resource->category;
+            if (cat == ui.filter.category)
+            {
+                categoryScoped.push_back(item);
+            }
         }
+    }
+
+    const auto& chosen = ui.filter.tags;
+    const auto tagCounts = lm::TagCounts(categoryScoped);
+
+    const auto openTagManager = [this] {
+        TagManagerAdapter adapter;
+        adapter.title = "Manage Library Tags";
+        adapter.subtitle = "Rename, merge, or delete tags across your Resource Library (synced with Local Folders).";
+        adapter.getTagCounts = [this] {
+            const auto allItems = lm::AllItems(mState);
+            const auto scopedType = lm::OfType(allItems, mLibraryManager.filter.type);
+            std::vector<lm::Item> scoped;
+            for (const auto& item : scopedType)
+            {
+                const std::string cat =
+                    item.resource->category.empty() ? std::string("Uncategorized") : item.resource->category;
+                if (mLibraryManager.filter.category == "all" || cat == mLibraryManager.filter.category)
+                {
+                    scoped.push_back(item);
+                }
+            }
+            return lm::TagCounts(scoped);
+        };
+        adapter.isFilterActive = [this](const std::string& tag) {
+            return std::find(mLibraryManager.filter.tags.begin(), mLibraryManager.filter.tags.end(), tag) !=
+                   mLibraryManager.filter.tags.end();
+        };
+        adapter.isBuiltInTag = [this](const std::string& tag) { return lm::IsBuiltInTag(lm::AllItems(mState), tag); };
+        adapter.onToggleFilter = [this](const std::string& tag) {
+            auto& active = mLibraryManager.filter.tags;
+            if (std::find(active.begin(), active.end(), tag) != active.end())
+            {
+                std::erase(active, tag);
+            }
+            else
+            {
+                active.push_back(tag);
+            }
+            mLibraryManager.ResetView(kRowsPerPage);
+            Mark(kPage);
+        };
+        adapter.onClearFilters = [this] {
+            mLibraryManager.filter.tags.clear();
+            mLibraryManager.ResetView(kRowsPerPage);
+            Mark(kPage);
+        };
+        adapter.onRenameTag = [this](const std::string& oldTag, const std::string& newTag) {
+            mSession.Commands().BatchUpdateLibraryResources(
+                {{"renameTag", {{"from", oldTag}, {"to", newTag}}}, {"syncLocalIndex", true}});
+            auto& active = mLibraryManager.filter.tags;
+            if (std::find(active.begin(), active.end(), oldTag) != active.end())
+            {
+                std::erase(active, oldTag);
+                if (std::find(active.begin(), active.end(), newTag) == active.end())
+                {
+                    active.push_back(newTag);
+                }
+            }
+            ShowToast("Tag updated", "Renamed \"" + oldTag + "\" \xE2\x86\x92 \"" + newTag + "\".", false);
+            Mark(kPage);
+        };
+        adapter.onDeleteTag = [this](const std::string& tag) {
+            mSession.Commands().BatchUpdateLibraryResources({{"deleteTag", tag}, {"syncLocalIndex", true}});
+            std::erase(mLibraryManager.filter.tags, tag);
+            ShowToast("Tag deleted", "Removed \"" + tag + "\" from library resources.", false);
+            Mark(kPage);
+        };
+        OpenTagManagerDialog(std::move(adapter));
     };
 
-    if (availableTags.empty())
-    {
-        column.push_back(FixedHeight(
-            24,
-            Row({Middle(text("No tags available for these resources.", 11.0f, mTheme.TextSecondary())), Stretch()})));
-    }
-    else
     {
         const auto chip = [this](const std::string& label, bool on, std::function<void()> act,
                                  const std::string& tooltip = {}) {
@@ -293,7 +234,7 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                 mTheme, label,
                 [this, act] {
                     act();
-                    mLibraryManager.shownRows = kRowsPerPage;
+                    mLibraryManager.ResetView(kRowsPerPage);
                     Mark(kPage);
                 },
                 Button::Style::Flat);
@@ -304,17 +245,47 @@ Ptr Shell::BuildLibrarySection(float textWidth)
             }
             return c;
         };
-        std::vector<Ptr> chips{chip("All Tags", chosen.empty(), [this] { mLibraryManager.filter.tags.clear(); })};
 
-        for (const auto& tag : availableTags)
+        std::vector<Ptr> chips{chip("All Tags", chosen.empty(), [this] { mLibraryManager.filter.tags.clear(); })};
+        constexpr std::size_t kMaxInlineTags = 12;
+        std::vector<std::pair<std::string, int>> inlineTags;
+        for (const auto& entry : tagCounts)
+        {
+            if (inlineTags.size() < kMaxInlineTags)
+            {
+                inlineTags.push_back(entry);
+            }
+        }
+        // Always include active tags even if outside top-12.
+        for (const auto& activeTag : chosen)
+        {
+            const bool already = std::any_of(inlineTags.begin(), inlineTags.end(),
+                                             [&activeTag](const auto& e) { return e.first == activeTag; });
+            if (!already)
+            {
+                int cnt = 0;
+                for (const auto& e : tagCounts)
+                {
+                    if (e.first == activeTag)
+                    {
+                        cnt = e.second;
+                        break;
+                    }
+                }
+                inlineTags.emplace_back(activeTag, cnt);
+            }
+        }
+
+        for (const auto& [tag, count] : inlineTags)
         {
             const bool on = std::find(chosen.begin(), chosen.end(), tag) != chosen.end();
+            const std::string label =
+                lm::TruncateTagLabel(tag) + (count > 0 ? (" (" + std::to_string(count) + ")") : std::string());
             chips.push_back(HGap(2));
             chips.push_back(chip(
-                lm::TruncateTagLabel(tag), on,
+                label, on,
                 [this, tag, on] {
                     auto& now = mLibraryManager.filter.tags;
-
                     if (on)
                     {
                         std::erase(now, tag);
@@ -327,124 +298,34 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                 tag));
         }
 
+        if (tagCounts.size() > kMaxInlineTags)
+        {
+            chips.push_back(HGap(4));
+            chips.push_back(chip("+" + std::to_string(tagCounts.size() - kMaxInlineTags) + " more\xE2\x80\xA6", false,
+                                 openTagManager, "Browse, rename, merge, or delete all tags"));
+        }
+
         if (!chosen.empty())
         {
-            const std::string activeFirst = chosen.front();
-            const std::string activeShort = lm::TruncateTagLabel(activeFirst);
-            const bool canRename = !lm::IsBuiltInTag(all, activeFirst) &&
-                                   std::any_of(all.begin(), all.end(), [&activeFirst](const lm::Item& item) {
-                                       return lm::CanEdit(item) &&
-                                              lm::ReplaceTagInList(guitarfx::uiclient::ResourceTags(*item.resource),
-                                                                   activeFirst, {})
-                                                  .changed;
-                                   });
-            if (canRename)
-            {
-                chips.push_back(HGap(4));
-                chips.push_back(chip(
-                    "Rename \"" + activeShort + "\"\xE2\x80\xA6", false,
-                    [this, activeFirst] {
-                        const auto allItems = lm::AllItems(mState);
-                        if (lm::IsBuiltInTag(allItems, activeFirst))
-                        {
-                            ShowToast("Rename unavailable", "Built-in tag \"" + activeFirst + "\" cannot be renamed.",
-                                      false);
-                            return;
-                        }
-                        std::vector<lm::Item> editable;
-                        for (const auto& item : allItems)
-                        {
-                            if (lm::CanEdit(item) &&
-                                lm::ReplaceTagInList(guitarfx::uiclient::ResourceTags(*item.resource), activeFirst, {})
-                                    .changed)
-                            {
-                                editable.push_back(item);
-                            }
-                        }
-                        if (editable.empty())
-                        {
-                            return;
-                        }
-                        PromptOptions opts;
-                        opts.placeholder = "New tag name";
-                        PostPrompt("Rename tag \"" + activeFirst + "\" across all " + std::to_string(editable.size()) +
-                                       " resource" + (editable.size() == 1 ? "" : "s"),
-                                   activeFirst, "Rename", opts, [this, activeFirst, editable](const std::string& entered) {
-                                       std::string nextName = entered;
-                                       while (!nextName.empty() &&
-                                              std::isspace(static_cast<unsigned char>(nextName.front())))
-                                       {
-                                           nextName.erase(nextName.begin());
-                                       }
-                                       while (!nextName.empty() &&
-                                              std::isspace(static_cast<unsigned char>(nextName.back())))
-                                       {
-                                           nextName.pop_back();
-                                       }
-                                       if (nextName.empty() || nextName == activeFirst)
-                                       {
-                                           return;
-                                       }
-                                       std::size_t updated = 0;
-                                       for (const auto& item : editable)
-                                       {
-                                           const auto res = lm::ReplaceTagInList(
-                                               guitarfx::uiclient::ResourceTags(*item.resource), activeFirst, nextName);
-                                           if (res.changed)
-                                           {
-                                               mSession.Commands().UpdateLibraryResource(
-                                                   item.type, item.resource->id,
-                                                   item.resource->name.empty() ? item.resource->id : item.resource->name,
-                                                   item.resource->category, res.tags);
-                                               ++updated;
-                                           }
-                                       }
-                                       std::erase(mLibraryManager.filter.tags, activeFirst);
-                                       if (std::find(mLibraryManager.filter.tags.begin(),
-                                                     mLibraryManager.filter.tags.end(),
-                                                     nextName) == mLibraryManager.filter.tags.end())
-                                       {
-                                           mLibraryManager.filter.tags.push_back(nextName);
-                                       }
-                                       Mark(kPage);
-                                       ShowToast("Tag renamed",
-                                                 "Renamed \"" + activeFirst + "\" to \"" + nextName + "\" on " +
-                                                     std::to_string(updated) + " resource" +
-                                                     (updated == 1 ? "" : "s") + ".",
-                                                 false);
-                                   });
-                    },
-                    "Rename this tag across the entire library"));
-            }
-            chips.push_back(HGap(4));
-            if (!currentFiltered.empty())
-            {
-                chips.push_back(chip("Replace \"" + activeShort + "\"\xE2\x80\xA6", false, replaceActiveTag,
-                                     "Replace \"" + activeFirst + "\" across the current results"));
-            }
-            else
-            {
-                chips.push_back(chip("Delete \"" + activeShort + "\"", false, deleteEmptyTag,
-                                     "Delete \"" + activeFirst + "\" (no results)"));
-            }
             chips.push_back(HGap(2));
             chips.push_back(chip("Clear", false, [this] { mLibraryManager.filter.tags.clear(); }));
+        }
+
+        if (!tagCounts.empty())
+        {
+            chips.push_back(HGap(6));
+            auto manageBtn = std::make_shared<Button>(mTheme, "Manage Tags\xE2\x80\xA6", openTagManager, Button::Style::Flat);
+            manageBtn->TextSize(11.0f);
+            manageBtn->Tooltip("Search, rename, merge, or delete tags across your library");
+            chips.push_back(manageBtn);
         }
 
         column.push_back(FixedHeight(28, HScroll(Row(chips))));
     }
 
-    column.push_back(VGap(8));
-
-    // More filters and cleanup (a disclosure, as the web's <details>).
-    auto more = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
-    more->Size(190, 24).Label(
-        std::string(ui.moreFilters ? "\xE2\x96\xBE" : "\xE2\x96\xB8") + " More filters and cleanup", 11.0f);
-    more->onClick = [this] {
-        mLibraryManager.moreFilters = !mLibraryManager.moreFilters;
-        Mark(kPage);
-    };
-    column.push_back(FixedHeight(24, Row({more, Stretch()})));
+    // The Filters & cleanup switch and the storage figure sit on the results' summary row
+    // (BuildLibraryResults), so the list starts a row higher.
+    const auto cleanupStats = lm::CleanupStats(mState, ui.cleanupScope);
 
     if (ui.moreFilters)
     {
@@ -467,7 +348,7 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                 items.push_back({grouped ? "Group by Tone" : "List View", mLibraryManager.filter.grouped == grouped,
                                  false, [this, grouped] {
                                      mLibraryManager.filter.grouped = grouped;
-                                     mLibraryManager.shownRows = kRowsPerPage;
+                                     mLibraryManager.ResetView(kRowsPerPage);
                                      Mark(kPage);
                                  }});
             }
@@ -494,40 +375,49 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                                                       {{"Sort: Name", "name"},
                                                        {"Sort: Recent", "recent"},
                                                        {"Sort: Creator", "creator"},
-                                                       {"Sort: In Use", "used"}},
+                                                       {"Sort: In Use", "used"},
+                                                       {"Sort: Size", "size"}},
                                                       &ui.filter.sort),
                                               HGap(6), viewButton, HGap(6),
                                               chooser("Category", 145, categories, &ui.filter.category), Stretch()})));
 
-        // Cleanup unused: imported entries no preset or blend uses (Resource Cleanup Tools).
+        // Cleanup unused: all unused app-data NAM/IR resources (Tone3000 + Imported).
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceCleanup))
         {
-            auto label = text("CLEANUP UNUSED", 11.0f, mTheme.TextSecondary(), Weight::SemiBold);
+            auto label = text("CLEANUP APP DATA", 11.0f, mTheme.TextSecondary(), Weight::SemiBold);
+            const std::string removeLabel =
+                cleanupStats.count > 0
+                    ? ("Remove unused (" + std::to_string(cleanupStats.count) + " \xC2\xB7 " +
+                       resource_browser::FormatBytes(cleanupStats.bytes) + ")")
+                    : "Remove unused";
             auto remove = std::make_shared<Button>(
-                mTheme, "Remove unused",
+                mTheme, removeLabel,
                 [this] {
                     const auto scope = mLibraryManager.cleanupScope;
                     const auto candidates = lm::CleanupCandidates(mState, scope);
+                    const auto stats = lm::CleanupStats(mState, scope);
 
                     if (candidates.empty())
                     {
-                        ShowToast("Cleanup", "No unused imported resources found.", false);
+                        ShowToast("Cleanup", "No unused App Data resources found.", false);
                         return;
                     }
 
                     const std::string what = scope == "all"   ? "unused resources"
                                              : scope == "nam" ? "unused amp models"
                                                               : "unused IRs";
-                    OpenConfirm("Cleanup",
-                                "Remove the " + what + " among " + std::to_string(candidates.size()) +
-                                    " imported? Any a preset or blend uses are kept, and built-in and local ones "
-                                    "are never removed.",
+                    OpenConfirm("Clean Up App Data",
+                                "Remove " + std::to_string(candidates.size()) + " " + what + " (" +
+                                    resource_browser::FormatBytes(stats.bytes) +
+                                    ") stored under Soundshed's App Data (including Tone3000 downloads and imported "
+                                    "copies)? Any resource used by a preset or blend is kept, and built-in or external "
+                                    "local disk files are never deleted.",
                                 "Remove", [this, scope] {
                                     lm::RemoveUnused(mSession.Commands(), scope, lm::CleanupCandidates(mState, scope));
                                 });
                 },
                 Button::Style::Plain);
-            remove->TextSize(metrics::kSmallText);
+            remove->TextSize(metrics::kSmallText).Enabled(cleanupStats.count > 0);
             column.push_back(VGap(8));
             column.push_back(FixedHeight(
                 30, Row({FixedWidth(130, Middle(label)),
@@ -556,54 +446,115 @@ Ptr Shell::BuildLibrarySection(float textWidth)
                 mTheme, "Add Tag\xE2\x80\xA6",
                 [this, selectedItems] {
                     PromptOptions opts;
-                    opts.placeholder = "Tag name";
+                    opts.placeholder = "Tag name(s), comma-separated";
                     PostPrompt("Add tag to " + std::to_string(selectedItems.size()) + " selected resources", "", "Add",
                                opts, [this, selectedItems](const std::string& entered) {
-                                   std::string tag = entered;
-                                   while (!tag.empty() && std::isspace(static_cast<unsigned char>(tag.front()))) tag.erase(tag.begin());
-                                   while (!tag.empty() && std::isspace(static_cast<unsigned char>(tag.back()))) tag.pop_back();
-                                   if (tag.empty()) return;
+                                   nlohmann::json addTags = nlohmann::json::array();
+                                   std::size_t at = 0;
+                                   while (at <= entered.size())
+                                   {
+                                       const auto end = std::min(entered.find(',', at), entered.size());
+                                       auto t = entered.substr(at, end - at);
+                                       while (!t.empty() && std::isspace(static_cast<unsigned char>(t.front()))) t.erase(t.begin());
+                                       while (!t.empty() && std::isspace(static_cast<unsigned char>(t.back()))) t.pop_back();
+                                       if (!t.empty()) addTags.push_back(t);
+                                       at = end + 1;
+                                   }
+                                   if (addTags.empty()) return;
+                                   nlohmann::json updates = nlohmann::json::array();
                                    for (const auto& item : selectedItems)
                                    {
-                                       auto tags = guitarfx::uiclient::ResourceTags(*item.resource);
-                                       if (std::find(tags.begin(), tags.end(), tag) == tags.end())
-                                       {
-                                           tags.push_back(tag);
-                                           mSession.Commands().UpdateLibraryResource(
-                                               item.type, item.resource->id,
-                                               item.resource->name.empty() ? item.resource->id : item.resource->name,
-                                               item.resource->category, tags);
-                                       }
+                                       updates.push_back({{"resourceType", item.type},
+                                                          {"resourceId", item.resource->id},
+                                                          {"addTags", addTags}});
                                    }
-                                   ShowToast("Tag added", "Added \"" + tag + "\" to " + std::to_string(selectedItems.size()) + " resources.", false);
+                                   mSession.Commands().BatchUpdateLibraryResources(
+                                       {{"updates", std::move(updates)}, {"syncLocalIndex", true}});
+                                   ShowToast("Tags added",
+                                             "Updated " + std::to_string(selectedItems.size()) + " resources.", false);
                                });
                 },
                 Button::Style::Flat);
             bulkTagBtn->TextSize(10.5f);
 
+            auto bulkUntagBtn = std::make_shared<Button>(
+                mTheme, "Remove Tag\xE2\x80\xA6",
+                [this, selectedItems] {
+                    PromptOptions opts;
+                    opts.placeholder = "Tag name(s) to remove";
+                    PostPrompt("Remove tag from " + std::to_string(selectedItems.size()) + " selected resources", "",
+                               "Remove", opts, [this, selectedItems](const std::string& entered) {
+                                   nlohmann::json removeTags = nlohmann::json::array();
+                                   std::size_t at = 0;
+                                   while (at <= entered.size())
+                                   {
+                                       const auto end = std::min(entered.find(',', at), entered.size());
+                                       auto t = entered.substr(at, end - at);
+                                       while (!t.empty() && std::isspace(static_cast<unsigned char>(t.front()))) t.erase(t.begin());
+                                       while (!t.empty() && std::isspace(static_cast<unsigned char>(t.back()))) t.pop_back();
+                                       if (!t.empty()) removeTags.push_back(t);
+                                       at = end + 1;
+                                   }
+                                   if (removeTags.empty()) return;
+                                   nlohmann::json updates = nlohmann::json::array();
+                                   for (const auto& item : selectedItems)
+                                   {
+                                       updates.push_back({{"resourceType", item.type},
+                                                          {"resourceId", item.resource->id},
+                                                          {"removeTags", removeTags}});
+                                   }
+                                   mSession.Commands().BatchUpdateLibraryResources(
+                                       {{"updates", std::move(updates)}, {"syncLocalIndex", true}});
+                                   ShowToast("Tags removed",
+                                             "Updated " + std::to_string(selectedItems.size()) + " resources.", false);
+                               });
+                },
+                Button::Style::Flat);
+            bulkUntagBtn->TextSize(10.5f);
+
             auto bulkCatBtn = std::make_shared<Button>(
                 mTheme, "Set Category\xE2\x80\xA6",
                 [this, selectedItems] {
+                    const bool anyIr = std::any_of(selectedItems.begin(), selectedItems.end(),
+                                                   [](const lm::Item& it) { return it.type == "ir"; });
                     PromptOptions opts;
-                    opts.placeholder = "Category";
+                    opts.placeholder = anyIr ? "cab or reverb (for IRs)" : "Category";
                     PostPrompt("Set category for " + std::to_string(selectedItems.size()) + " selected resources", "",
                                "Apply", opts, [this, selectedItems](const std::string& entered) {
                                    std::string cat = entered;
                                    while (!cat.empty() && std::isspace(static_cast<unsigned char>(cat.front()))) cat.erase(cat.begin());
                                    while (!cat.empty() && std::isspace(static_cast<unsigned char>(cat.back()))) cat.pop_back();
                                    if (cat.empty()) return;
+                                   nlohmann::json updates = nlohmann::json::array();
                                    for (const auto& item : selectedItems)
                                    {
-                                       mSession.Commands().UpdateLibraryResource(
-                                           item.type, item.resource->id,
-                                           item.resource->name.empty() ? item.resource->id : item.resource->name, cat,
-                                           guitarfx::uiclient::ResourceTags(*item.resource));
+                                       updates.push_back({{"resourceType", item.type},
+                                                          {"resourceId", item.resource->id},
+                                                          {"category", cat}});
                                    }
-                                   ShowToast("Category updated", "Updated " + std::to_string(selectedItems.size()) + " resources.", false);
+                                   mSession.Commands().BatchUpdateLibraryResources(
+                                       {{"updates", std::move(updates)}, {"syncLocalIndex", true}});
+                                   ShowToast("Category updated",
+                                             "Updated " + std::to_string(selectedItems.size()) + " resources.", false);
                                });
                 },
                 Button::Style::Flat);
             bulkCatBtn->TextSize(10.5f);
+
+            auto bulkFavBtn = std::make_shared<Button>(
+                mTheme, "\xE2\x98\x85 Favourite",
+                [this, selectedItems] {
+                    const bool allFav = std::all_of(selectedItems.begin(), selectedItems.end(), [this](const lm::Item& it) {
+                        return guitarfx::uiclient::IsResourceFavorite(mState, it.resource->id);
+                    });
+                    for (const auto& item : selectedItems)
+                    {
+                        mSession.Commands().SetResourceFavorite(item.resource->id, !allFav);
+                    }
+                    Mark(kPage);
+                },
+                Button::Style::Flat);
+            bulkFavBtn->TextSize(10.5f);
 
             auto bulkDelBtn = std::make_shared<Button>(
                 mTheme, "Delete Selected",
@@ -633,20 +584,35 @@ Ptr Shell::BuildLibrarySection(float textWidth)
             column.push_back(Rounded(
                 mTheme.Elevated(), 6.0f,
                 Pad(10, 4, 10, 4,
-                    FixedHeight(28, Row({Middle(countLbl), Stretch(), Middle(bulkTagBtn), HGap(6), Middle(bulkCatBtn),
-                                         HGap(6), Middle(bulkDelBtn), HGap(6), Middle(bulkClearBtn)})))));
+                    FixedHeight(28, Row({Middle(countLbl), Stretch(), Middle(bulkTagBtn), HGap(4), Middle(bulkUntagBtn),
+                                         HGap(4), Middle(bulkCatBtn), HGap(4), Middle(bulkFavBtn), HGap(4),
+                                         Middle(bulkDelBtn), HGap(4), Middle(bulkClearBtn)})))));
         }
     }
 
-    column.push_back(VGap(10));
+    column.push_back(VGap(6));
 
-    // ── The results: their own slot, so the search refills them alone ──
-    ui.textWidth = textWidth;
+    // ── The results: their own slot, so the search refills them alone. The summary row over
+    // them has one too (BuildLibraryResults fills it), and stays put while the list scrolls. ──
+    // The list is narrower than the header: the card's padding and the scroll bar's lane come off,
+    // or a row's details (laid out to this width) would push the card past the window's edge.
+    ui.textWidth = std::max(260.0f, textWidth - 24.0f);
+    ui.summary = MakeSlot();
     ui.results = MakeSlot();
-    Fill(*ui.results, BuildLibraryResults(textWidth));
-    column.push_back(ui.results);
+    Fill(*ui.results, BuildLibraryResults(ui.textWidth));
+    column.push_back(ui.summary);
 
-    return Rounded(mTheme.Card(), 8.0f, Pad(16, 14, 16, 14, Col(column)));
+    if (ownScroll)
+    {
+        // The filters stay where they are and the list scrolls under them, where it was.
+        column.push_back(AnchoredVScroll(Pad(0, 0, 10, 8, ui.results), ui.scroll));
+    }
+    else
+    {
+        column.push_back(ui.results);
+    }
+
+    return Rounded(mTheme.Card(), 8.0f, Pad(14, 10, 14, 10, Col(column)));
 }
 
 Ptr Shell::BuildLibraryResults(float textWidth)
@@ -667,20 +633,118 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         return b;
     };
     const auto rule = [this] { return FixedHeight(1, Fill(mTheme.Border(), std::make_shared<el::element>())); };
-    // Whether a preset or blend uses it: the engine's index, asked once per entry shown.
-    const auto inUse = [this](const std::string& type, const std::string& id) {
-        const auto it = mState.resourceUsage.find(type + ":" + id);
 
-        if (it == mState.resourceUsage.end())
+    // The row over the list: select all and the count at the left; the storage figure and the
+    // Filters & cleanup switch at the right. It goes to its own slot above the scrolling list.
+    const auto putSummary = [&](Ptr selectAll, const std::string& summaryText) {
+        int secondaryCount = 0;
+        secondaryCount += ui.filter.source != "all" ? 1 : 0;
+        secondaryCount += ui.filter.usage != "all" ? 1 : 0;
+        secondaryCount += ui.filter.category != "all" ? 1 : 0;
+        secondaryCount += ui.filter.sort != "name" ? 1 : 0;
+
+        auto more = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Ghost);
+        more->Size(150, 24).Label(
+            std::string(ui.moreFilters ? "\xE2\x96\xBE" : "\xE2\x96\xB8") + " Filters & cleanup" +
+                (secondaryCount > 0 ? (" (" + std::to_string(secondaryCount) + ")") : std::string()),
+            11.0f);
+        more->AccessName("Filters and cleanup");
+        more->onClick = [this] {
+            mLibraryManager.moreFilters = !mLibraryManager.moreFilters;
+            Mark(kPage);
+        };
+
+        const auto& storage = mState.resourceStorage;
+        const auto unused = lm::CleanupStats(mState, ui.cleanupScope);
+        std::string storageLine;
+
+        if (storage.appDataTotalBytes > 0 || unused.count > 0)
         {
-            mSession.Commands().QueryResourceUsage(type, id);
-            return false;
+            storageLine = "App Data: " + resource_browser::FormatBytes(storage.appDataTotalBytes);
+
+            if (ui.textWidth >= 900.0f && (storage.appDataNamBytes > 0 || storage.appDataIrBytes > 0))
+            {
+                storageLine += " (NAM " + resource_browser::FormatBytes(storage.appDataNamBytes) + " \xC2\xB7 IR " +
+                               resource_browser::FormatBytes(storage.appDataIrBytes) + ")";
+            }
+
+            if (unused.count > 0)
+            {
+                storageLine += " \xC2\xB7 " + std::to_string(unused.count) + " unused (" +
+                               resource_browser::FormatBytes(unused.bytes) + ")";
+            }
         }
 
-        return it->second.inUse;
+        auto summary = text(summaryText, 11.0f, mTheme.TextSecondary());
+        summary->Hug(true);
+        std::vector<Ptr> cells{Middle(std::move(selectAll)), HGap(10), Middle(summary), Stretch()};
+
+        if (!storageLine.empty() && ui.textWidth >= 620.0f)
+        {
+            auto line = text(storageLine, 10.5f, mTheme.TextSecondary());
+            line->Hug(true);
+            cells.push_back(Middle(line));
+            cells.push_back(HGap(8));
+        }
+
+        cells.push_back(Middle(more));
+        Ptr row = FixedHeight(26, Row(cells));
+
+        if (ui.summary)
+        {
+            Fill(*ui.summary, row);
+            return;
+        }
+
+        rows.push_back(row);
     };
-    const auto titleRow = [&](const std::string& name, bool used, const std::string& usedTitle) {
-        std::vector<Ptr> cells{text(name, 12.5f, mTheme.Text(), Weight::SemiBold)};
+
+    // Collect resources currently active in the loaded preset's signal chain for the ACTIVE badge.
+    std::set<std::string> activeChainKeys;
+    std::set<std::string> activeChainPaths;
+    if (mState.activePreset)
+    {
+        const auto scanGraph = [&](const guitarfx::SignalGraph& graph) {
+            for (const auto& node : graph.nodes)
+            {
+                for (const auto& ref : node.resources)
+                {
+                    if (!ref.resourceId.empty())
+                    {
+                        activeChainKeys.insert(ref.resourceType + ":" + ref.resourceId);
+                    }
+                    if (!ref.filePath.empty())
+                    {
+                        activeChainPaths.insert(resource_browser::ComparablePath(guitarfx::util::PathToUtf8(ref.filePath)));
+                    }
+                }
+            }
+        };
+        scanGraph(mState.activePreset->graph);
+    }
+
+    // Engine sends inUse on every LibraryResource in resourceLibrary; fall back to cached resourceUsage.
+    const auto inUse = [this](const lm::Item& item) {
+        if (item.resource->inUse)
+        {
+            return true;
+        }
+        const auto it = mState.resourceUsage.find(item.type + ":" + item.resource->id);
+        return it != mState.resourceUsage.end() && it->second.inUse;
+    };
+    const auto titleRow = [&](const std::string& name, bool activeInChain, bool used, const std::string& usedTitle) {
+        // The name is as wide as it reads, so its badges follow it and do not float mid-row.
+        auto label = text(name, 12.5f, mTheme.Text(), Weight::SemiBold);
+        label->Hug(true);
+        std::vector<Ptr> cells{label};
+
+        if (activeInChain)
+        {
+            auto live = text("ACTIVE", 9.0f, mTheme.Success(), Weight::SemiBold);
+            live->Fixed(true);
+            cells.push_back(HGap(8));
+            cells.push_back(live);
+        }
 
         if (used)
         {
@@ -701,6 +765,9 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         const std::string itemKey = type + ":" + id;
         const bool isFav = guitarfx::uiclient::IsResourceFavorite(mState, id);
         const bool detailsOpen = ui.expandedDetailsKey == itemKey;
+        const bool isActiveInChain =
+            activeChainKeys.count(itemKey) > 0 ||
+            (!r.filePath.empty() && activeChainPaths.count(resource_browser::ComparablePath(r.filePath)) > 0);
 
         auto favBtn = std::make_shared<Button>(
             mTheme, isFav ? "\xE2\x98\x85" : "\xE2\x98\x86",
@@ -741,11 +808,27 @@ Ptr Shell::BuildLibraryResults(float textWidth)
 
         constexpr float actionsWidth = 26.0f + 4.0f + 28.0f + 4.0f + 26.0f + 6.0f + 52.0f + 6.0f + 96.0f + 6.0f + 60.0f;
         std::vector<Ptr> actions{Stretch()};
-        if (type == "nam" || type == "ir")
+
+        // The one action only some rows have comes first, so the others sit in the same columns
+        // on every row; a row without play or Edit leaves that column empty.
+        if (const auto label = lm::PathActionLabel(item); !label.empty())
+        {
+            actions.push_back(action(
+                label, [this, type, id](el::rect) { mSession.Commands().BrowseLibraryResourcePath(type, id); }, 96.0f));
+            actions.push_back(HGap(6));
+        }
+
+        if ((type == "nam" || type == "ir") && !r.fileMissing)
         {
             actions.push_back(FixedWidth(26, Middle(loadBtn)));
-            actions.push_back(HGap(4));
         }
+        else
+        {
+            // Nothing to load where the file has gone: Set Path first.
+            actions.push_back(HGap(26));
+        }
+
+        actions.push_back(HGap(4));
         actions.push_back(FixedWidth(28, Middle(favBtn)));
         actions.push_back(HGap(4));
         actions.push_back(FixedWidth(26, Middle(infoBtn)));
@@ -755,15 +838,13 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         {
             actions.push_back(
                 action("Edit", [this, type, id](el::rect at) { EditLibraryResource(type, id, at); }, 52.0f));
-            actions.push_back(HGap(6));
+        }
+        else
+        {
+            actions.push_back(HGap(52));
         }
 
-        if (const auto label = lm::PathActionLabel(item); !label.empty())
-        {
-            actions.push_back(action(
-                label, [this, type, id](el::rect) { mSession.Commands().BrowseLibraryResourcePath(type, id); }, 96.0f));
-            actions.push_back(HGap(6));
-        }
+        actions.push_back(HGap(6));
 
         actions.push_back(action(
             "More\xE2\x80\xA6", [this, type, id](el::rect at) { OpenLibraryResourceMenu(type, id, at); }, 60.0f));
@@ -779,7 +860,7 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         }
 
         rows.push_back(rule());
-        rows.push_back(VGap(6));
+        rows.push_back(VGap(5));
         std::vector<Ptr> rowCells;
         if (indented)
         {
@@ -806,24 +887,30 @@ Ptr Shell::BuildLibraryResults(float textWidth)
             rowCells.push_back(FixedWidth(24, Middle(checkBtn)));
             rowCells.push_back(HGap(4));
         }
-        rowCells.push_back(Stretch(
-            Col({titleRow(displayName, inUse(type, id), "Used by preset"), VGap(2), FixedHeight(16, Row(meta)),
-                 FixedHeight(15,
-                             text(r.filePath.empty() ? std::string("(no file path)") : r.filePath, 10.0f, mTheme.TextMuted()))}),
-            1.0));
+        // Two lines a row, so more of them show; the path is in the details (i), and on the row
+        // only where the file is missing, as that is what Set Path is about.
+        std::vector<Ptr> lines{titleRow(displayName, isActiveInChain, inUse(item), "Used by preset"), VGap(2),
+                               FixedHeight(16, Row(meta))};
+
+        if (r.fileMissing && !r.filePath.empty())
+        {
+            lines.push_back(FixedHeight(15, text(r.filePath, 10.0f, mTheme.TextMuted())));
+        }
+
+        rowCells.push_back(Stretch(Col(lines), 1.0));
         rowCells.push_back(HGap(8));
         rowCells.push_back(FixedWidth(actionsWidth, Middle(Row(actions))));
         auto itemRow = Row(rowCells);
         if (type == "nam" || type == "ir")
         {
-            const std::string displayName = r.name.empty() ? r.id : r.name;
+            const std::string dragName = r.name.empty() ? r.id : r.name;
             auto drag = std::make_shared<DragSource>(itemRow);
-            drag->onDrag = [this, type, id, displayName](el::point to, bool done) {
+            drag->onDrag = [this, type, id, dragName](el::point to, bool done) {
                 ResourceChainDrag payload;
                 payload.kind = ResourceChainDrag::Kind::Library;
                 payload.resourceType = type;
                 payload.resourceId = id;
-                payload.name = displayName;
+                payload.name = dragName;
                 DragResourceToChain(payload, to, done);
             };
             rows.push_back(drag);
@@ -835,73 +922,118 @@ Ptr Shell::BuildLibraryResults(float textWidth)
 
         if (detailsOpen)
         {
-            std::vector<Ptr> detailLines;
-            detailLines.push_back(FixedHeight(16, text("ID: " + r.id, 10.5f, mTheme.TextSecondary())));
-            if (!r.filePath.empty())
+            std::function<void()> onOpenTone;
+            if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
             {
-                auto copyBtn = std::make_shared<Button>(
-                    mTheme, "Copy Path",
-                    [this, path = r.filePath] {
-                        el::clipboard(path);
-                        ShowToast("Path copied", path, false);
-                    },
-                    Button::Style::Flat);
-                copyBtn->TextSize(10.0f);
-                detailLines.push_back(FixedHeight(
-                    22, Row({Stretch(Middle(text("Path: " + r.filePath, 10.5f, mTheme.TextSecondary())), 1.0),
-                             HGap(8), FixedWidth(72, Middle(copyBtn))})));
-            }
-            const auto tags = guitarfx::uiclient::ResourceTags(r);
-            if (!tags.empty())
-            {
-                std::string tagLine = "Tags: ";
-                for (std::size_t ti = 0; ti < tags.size(); ++ti)
+                if (const auto tone = guitarfx::uiclient::tone3000::SourceToneOf(r))
                 {
-                    if (ti > 0) tagLine += ", ";
-                    tagLine += tags[ti];
+                    onOpenTone = [this, tone = *tone] {
+                        mTonesSection = TonesSection::Tone3000;
+                        ShowPage(Page::Tones);
+                        OpenTone3000TonePage(tone);
+                    };
                 }
-                detailLines.push_back(FixedHeight(16, text(tagLine, 10.5f, mTheme.TextSecondary())));
             }
+            auto detailsPanel = LibraryDetailsPanel(
+                type, id, std::max(260.0f, textWidth - (indented ? 28.0f : 8.0f)), std::move(onOpenTone),
+                [this] { RefreshLibraryResults(); },
+                [this](const std::string&, const std::string& toneId) {
+                    mLibraryManager.expandedGroups.insert("tone:" + toneId);
+                    Mark(kPage);
+                });
             rows.push_back(VGap(4));
-            rows.push_back(Pad(indented ? 28.0f : 10.0f, 6.0f, 10.0f, 6.0f,
-                               Rounded(mTheme.Input(), 6.0f, Pad(10, 6, 10, 6, Col(detailLines)))));
+            rows.push_back(Pad(indented ? 24.0f : 4.0f, 0.0f, 4.0f, 4.0f, std::move(detailsPanel)));
         }
 
-        rows.push_back(VGap(6));
+        rows.push_back(VGap(5));
     };
+
+    // Select all toggle beside summary.
+    std::vector<std::string> editableFilteredKeys;
+    for (const auto& item : filtered)
+    {
+        if (lm::CanEdit(item))
+        {
+            editableFilteredKeys.push_back(item.type + ":" + item.resource->id);
+        }
+    }
+    const bool allFilteredSelected =
+        !editableFilteredKeys.empty() &&
+        std::all_of(editableFilteredKeys.begin(), editableFilteredKeys.end(),
+                    [&ui](const std::string& k) { return ui.selectedKeys.count(k) > 0; });
+    auto selectAllBtn = std::make_shared<Button>(
+        mTheme, allFilteredSelected ? "\xE2\x98\x91 Deselect all" : "\xE2\x98\x90 Select all",
+        [this, editableFilteredKeys, allFilteredSelected] {
+            if (allFilteredSelected)
+            {
+                for (const auto& k : editableFilteredKeys)
+                {
+                    mLibraryManager.selectedKeys.erase(k);
+                }
+            }
+            else
+            {
+                for (const auto& k : editableFilteredKeys)
+                {
+                    mLibraryManager.selectedKeys.insert(k);
+                }
+            }
+            Mark(kPage);
+        },
+        Button::Style::Flat);
+    selectAllBtn->TextSize(10.5f).Enabled(!editableFilteredKeys.empty());
 
     if (ui.filter.grouped)
     {
-        const auto groups = lm::GroupByTone(filtered);
-        auto summary = text(lm::Summary(groups.size(), all.size(), true), 11.0f, mTheme.TextSecondary());
-        rows.push_back(FixedHeight(20, summary));
+        const auto entries = lm::GroupByPack(mState, filtered, ui.filter.sort);
+        putSummary(selectAllBtn, lm::Summary(filtered.size(), all.size(), false));
 
-        if (groups.empty())
+        if (entries.empty())
         {
             rows.push_back(FixedHeight(
-                40, Middle(text("No grouped resources match the current filters.", 11.5f, mTheme.TextMuted()))));
+                40, Middle(text("No resources match the current filters.", 11.5f, mTheme.TextMuted()))));
         }
 
         std::size_t shown = 0;
 
-        for (const auto& group : groups)
+        for (const auto& entry : entries)
         {
             if (shown++ >= ui.shownRows)
             {
                 break;
             }
 
-            std::size_t used = 0;
-
-            for (const auto& item : group.items)
+            if (!entry.isPack)
             {
-                used += inUse(item.type, item.resource->id) ? 1 : 0;
+                if (!entry.items.empty())
+                {
+                    appendItemRow(entry.items.front(), false);
+                }
+                continue;
             }
 
-            const bool expanded = ui.expandedGroups.count(group.groupId) > 0;
+            std::size_t used = 0;
+            std::vector<std::string> editablePackKeys;
+            std::vector<std::string> memberIds;
+            for (const auto& item : entry.items)
+            {
+                used += inUse(item) ? 1 : 0;
+                memberIds.push_back(item.resource->id);
+                if (lm::CanEdit(item))
+                {
+                    editablePackKeys.push_back(item.type + ":" + item.resource->id);
+                }
+            }
+
+            const bool expanded = ui.expandedGroups.count(entry.packKey) > 0 || !ui.filter.query.empty();
+            const bool packAllChecked =
+                !editablePackKeys.empty() &&
+                std::all_of(editablePackKeys.begin(), editablePackKeys.end(),
+                            [&ui](const std::string& k) { return ui.selectedKeys.count(k) > 0; });
+
             auto toggleBtn = std::make_shared<Button>(
                 mTheme, expanded ? "\xE2\x96\xBE" : "\xE2\x96\xB8",
-                [this, gid = group.groupId, expanded] {
+                [this, gid = entry.packKey, expanded] {
                     if (expanded)
                     {
                         mLibraryManager.expandedGroups.erase(gid);
@@ -915,47 +1047,121 @@ Ptr Shell::BuildLibraryResults(float textWidth)
                 Button::Style::Flat);
             toggleBtn->TextSize(12.0f);
 
-            // Delete Group: the group's entries a preset or blend does not use, and their files.
-            std::vector<lm::Item> items = group.items;
-            const std::string groupTitle = group.title;
+            const std::string unit = entry.resourceType == "ir"    ? (entry.items.size() == 1 ? "IR" : "IRs")
+                                     : entry.resourceType == "nam" ? (entry.items.size() == 1 ? "model" : "models")
+                                                                   : "resources";
+            std::string packMeta = std::to_string(entry.items.size()) + " " + unit;
+            if (!entry.creator.empty())
+            {
+                packMeta += " \xC2\xB7 by " + entry.creator;
+            }
+
+            std::vector<lm::Item> items = entry.items;
+            const std::string groupTitle = entry.title;
             auto remove = action(
-                "Delete Group",
+                "Delete Unused",
                 [this, items, groupTitle](el::rect) {
-                    OpenConfirm("Delete Group",
-                                "Delete " + groupTitle + "'s " + std::to_string(items.size()) +
-                                    " resources from the library, and their files? Any a preset or blend uses are "
-                                    "kept.",
+                    OpenConfirm("Delete Pack Unused",
+                                "Delete unused resources from \"" + groupTitle +
+                                    "\"? Any used by a preset or blend are kept.",
                                 "Delete", [this, items] { lm::RemoveUnused(mSession.Commands(), "all", items); });
                 },
-                100.0f);
+                104.0f);
+
+            std::vector<Ptr> headCells;
+            if (!editablePackKeys.empty())
+            {
+                auto packCheck = std::make_shared<Button>(
+                    mTheme, packAllChecked ? "\xE2\x98\x91" : "\xE2\x98\x90",
+                    [this, editablePackKeys, packAllChecked] {
+                        for (const auto& k : editablePackKeys)
+                        {
+                            if (packAllChecked)
+                                mLibraryManager.selectedKeys.erase(k);
+                            else
+                                mLibraryManager.selectedKeys.insert(k);
+                        }
+                        Mark(kPage);
+                    },
+                    Button::Style::Flat);
+                packCheck->Selected(packAllChecked).TextSize(12.0f);
+                packCheck->Tooltip("Select all editable items in this pack");
+                headCells.push_back(FixedWidth(24, Middle(packCheck)));
+                headCells.push_back(HGap(2));
+            }
+            headCells.push_back(FixedWidth(24, Middle(toggleBtn)));
+            headCells.push_back(HGap(4));
+            headCells.push_back(
+                Stretch(Col({titleRow(entry.title, false, used > 0, std::to_string(used) + " used"), VGap(2),
+                             FixedHeight(16, text(packMeta, 10.5f, mTheme.TextSecondary()))}),
+                        1.0));
+            headCells.push_back(HGap(8));
+            headCells.push_back(FixedWidth(104, Middle(remove)));
+
             rows.push_back(rule());
-            rows.push_back(VGap(8));
-            rows.push_back(
-                Row({FixedWidth(24, Middle(toggleBtn)), HGap(4),
-                     Stretch(Col({titleRow(group.title, used > 0, std::to_string(used) + " used by presets or blends"),
-                                  VGap(2), FixedHeight(16, text(lm::GroupMeta(group), 10.5f, mTheme.TextSecondary())),
-                                  FixedHeight(15, text(group.groupId, 10.0f, mTheme.TextMuted()))}),
-                             1.0),
-                     HGap(8), FixedWidth(100, Middle(remove))}));
-            rows.push_back(VGap(8));
+            rows.push_back(VGap(6));
+            rows.push_back(Row(std::move(headCells)));
+            rows.push_back(VGap(5));
 
             if (expanded)
             {
-                for (const auto& member : group.items)
+                const int activeTab = ui.packTabs.count(entry.packKey) ? ui.packTabs[entry.packKey] : 0;
+                auto modelsTab = std::make_shared<Button>(
+                    mTheme, "Models (" + std::to_string(entry.items.size()) + ")",
+                    [this, gid = entry.packKey] {
+                        mLibraryManager.packTabs[gid] = 0;
+                        Mark(kPage);
+                    },
+                    Button::Style::Flat);
+                modelsTab->Selected(activeTab == 0).TextSize(10.5f);
+                auto detailsTab = std::make_shared<Button>(
+                    mTheme, "Details",
+                    [this, gid = entry.packKey] {
+                        mLibraryManager.packTabs[gid] = 1;
+                        Mark(kPage);
+                    },
+                    Button::Style::Flat);
+                detailsTab->Selected(activeTab == 1).TextSize(10.5f);
+                rows.push_back(
+                    Pad(24, 0, 0, 4, FixedHeight(24, Row({Middle(modelsTab), HGap(4), Middle(detailsTab), Stretch()}))));
+
+                if (activeTab == 1)
                 {
-                    appendItemRow(member, true);
+                    const std::string firstType = entry.items.empty() ? "nam" : entry.items.front().type;
+                    std::function<void()> onOpenTone;
+                    if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::Tone3000))
+                    {
+                        for (const auto& m : entry.items)
+                        {
+                            if (const auto tone = guitarfx::uiclient::tone3000::SourceToneOf(*m.resource))
+                            {
+                                onOpenTone = [this, tone = *tone] {
+                                    mTonesSection = TonesSection::Tone3000;
+                                    ShowPage(Page::Tones);
+                                    OpenTone3000TonePage(tone);
+                                };
+                                break;
+                            }
+                        }
+                    }
+                    rows.push_back(LibraryPackDetailsPanel(firstType, memberIds, std::max(260.0f, textWidth - 24.0f),
+                                                           std::move(onOpenTone)));
+                }
+                else
+                {
+                    for (const auto& member : entry.items)
+                    {
+                        appendItemRow(member, true);
+                    }
                 }
             }
         }
 
-        if (groups.size() > ui.shownRows)
+        if (entries.size() > ui.shownRows)
         {
             rows.push_back(FixedHeight(30, Row({action(
                                                     "Show more",
-                                                    [this](el::rect) {
-                                                        mLibraryManager.shownRows += kRowsPerPage;
-                                                        Mark(kPage);
-                                                    },
+                                                    [this](el::rect) { ShowMoreLibraryRows(kRowsPerPage); },
                                                     100.0f),
                                                 Stretch()})));
         }
@@ -963,8 +1169,7 @@ Ptr Shell::BuildLibraryResults(float textWidth)
         return Col(rows);
     }
 
-    auto summary = text(lm::Summary(filtered.size(), all.size(), false), 11.0f, mTheme.TextSecondary());
-    rows.push_back(FixedHeight(20, summary));
+    putSummary(selectAllBtn, lm::Summary(filtered.size(), all.size(), false));
 
     if (filtered.empty())
     {
@@ -988,16 +1193,35 @@ Ptr Shell::BuildLibraryResults(float textWidth)
     {
         rows.push_back(FixedHeight(30, Row({action(
                                                 "Show more",
-                                                [this](el::rect) {
-                                                    mLibraryManager.shownRows += kRowsPerPage;
-                                                    Mark(kPage);
-                                                },
+                                                [this](el::rect) { ShowMoreLibraryRows(kRowsPerPage); },
                                                 100.0f),
                                             Stretch()})));
     }
 
     (void)textWidth;
     return Col(rows);
+}
+
+void Shell::ShowMoreLibraryRows(std::size_t more)
+{
+    auto& ui = mLibraryManager;
+    ui.shownRows += more;
+
+    // The list is about to be longer: the rows in view stay where they are.
+    if (const auto anchor = ui.scroll.lock())
+    {
+        anchor->Hold();
+    }
+
+    if (ui.results)
+    {
+        Fill(*ui.results, BuildLibraryResults(ui.textWidth));
+        mSession.View().layout();
+        mSession.View().refresh();
+        return;
+    }
+
+    Mark(kPage);
 }
 
 void Shell::RefreshLibraryResults()
@@ -1016,8 +1240,16 @@ void Shell::RefreshLibraryResults()
 
         mLibraryManager.refillPosted = false;
 
-        if (mPage == Page::Settings && mSettingsSection == SettingsSection::Library && mLibraryManager.results)
+        if (((mPage == Page::Tones && mTonesSection == TonesSection::Resources) ||
+             (mPage == Page::Settings && mSettingsSection == SettingsSection::Library)) &&
+            mLibraryManager.results)
         {
+            // Rows may have come or gone (an import, a delete): the ones in view stay put.
+            if (const auto anchor = mLibraryManager.scroll.lock())
+            {
+                anchor->Hold();
+            }
+
             Fill(*mLibraryManager.results, BuildLibraryResults(mLibraryManager.textWidth));
             mSession.View().layout();
             mSession.View().refresh();

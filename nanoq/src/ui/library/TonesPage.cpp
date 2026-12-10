@@ -72,10 +72,15 @@ std::string Shell::TonesPageSignature() const
         std::string s = head + mLibraryManager.filter.type + "|" + mLibraryManager.filter.creator + "|" +
                         mLibraryManager.filter.source + "|" + mLibraryManager.filter.category + "|" +
                         mLibraryManager.filter.architecture + "|" + mLibraryManager.filter.usage + "|" +
+                        mLibraryManager.filter.sort + "|" +
                         (mLibraryManager.filter.favoritesOnly ? "f" : "") +
                         "|" + (mLibraryManager.filter.grouped ? "g" : "l") + "|" +
                         (mLibraryManager.moreFilters ? "m" : "") + "|" +
                         std::to_string(mLibraryManager.expandedGroups.size()) + "|" +
+                        std::to_string(mLibraryManager.selectedKeys.size()) + "|" +
+                        std::to_string(mLibraryManager.packTabs.size()) + "|" +
+                        std::to_string(mState.resourceStorage.appDataTotalBytes) + ":" +
+                        std::to_string(mState.resourceStorage.appDataUnusedBytes) + "|" +
                         mLibraryManager.expandedDetailsKey + "|" + std::to_string(static_cast<int>(StageWidth())) + "|";
         for (const auto& tag : mLibraryManager.filter.tags)
         {
@@ -1253,7 +1258,15 @@ Ptr Shell::BuildTonesResources()
 {
     const float padX = mWide ? 24.0f : 10.0f;
     const float textWidth = std::max(280.0f, StageWidth() - padX * 2.0f - 16.0f);
-    auto section = BuildLibrarySection(textWidth);
-    return Pad(padX, 12.0f, padX, 12.0f, VScroll(Pad(0, 0, 12, 16, section)));
+
+    // The filters stay put and the list scrolls under them, unless the window is too short to
+    // leave the list any room under them: then the whole section scrolls, as it used to.
+    if (ViewSize().y >= 560.0f)
+    {
+        return Pad(padX, 8.0f, padX, 8.0f, BuildLibrarySection(textWidth, true));
+    }
+
+    return Pad(padX, 8.0f, padX, 8.0f,
+               AnchoredVScroll(Pad(0, 0, 12, 16, BuildLibrarySection(textWidth, false)), mLibraryManager.scroll));
 }
 } // namespace nanoq::ui

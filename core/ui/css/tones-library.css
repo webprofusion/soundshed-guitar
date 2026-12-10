@@ -1,0 +1,136 @@
+/* Tones → Resource Library and Local Folders: what the two pages do differently from the
+   model browser's lists they are built from (css/modals/resource-browser.css). */
+
+/* The browser's modal caps its lists at 400px; a page gives them all the height it has. */
+.tones-resources-results,
+.tones-folders-list {
+  max-height: none;
+  min-height: 0;
+}
+
+/* ── Bulk bar ──
+   Ticking a row must not move the rows: the bar floats over the foot of the list, and
+   the list keeps room under its last row for it. */
+.tones-resources-shell,
+.tones-folders-shell {
+  position: relative;
+}
+
+.tones-resources-shell .tones-bulk-bar,
+.tones-folders-shell .tones-library-bulk-bar {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  left: 14px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, var(--border-browser));
+  border-radius: var(--radius-lg, var(--radius-md));
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-secondary));
+  box-shadow: var(--shadow-xl, var(--shadow-md));
+  animation: tones-bulk-bar-in 0.14s ease-out;
+}
+
+.tones-resources-shell .tones-bulk-bar[hidden],
+.tones-folders-shell .tones-library-bulk-bar[hidden] {
+  display: none;
+}
+
+.tones-library-bulk-count {
+  margin-right: auto;
+  color: var(--modal-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tones-resources-shell:has(.tones-bulk-bar:not([hidden])) .tones-resources-results,
+.tones-folders-shell:has(.tones-library-bulk-bar:not([hidden])) .tones-folders-list {
+  padding-bottom: 64px;
+}
+
+@keyframes tones-bulk-bar-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tones-resources-shell .tones-bulk-bar,
+  .tones-folders-shell .tones-library-bulk-bar {
+    animation: none;
+  }
+}
+
+/* ── Status row ── */
+.tones-resources-status-row {
+  min-height: 24px;
+}
+
+.tones-select-all-label,
+.tones-library-select-all-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tones-resources-status-row .equipment-library-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ── Rows ──
+   In the browser a row's actions wait for a hover. On a page that leaves every row looking
+   inert, so they are always drawn, quietly, and come up to full strength on the row in use. */
+@media (hover: hover) {
+  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn {
+    opacity: 0.5;
+  }
+
+  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item:hover .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item:focus-within .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  :is(.tones-resources-results, .tones-folders-list) .is-details-expanded .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  :is(.tones-resources-results, .tones-folders-list) .is-kbd-focused .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn.is-active {
+    opacity: 1;
+  }
+
+  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn:disabled {
+    opacity: 0.2;
+  }
+}
+
+/* A row with no tone picture says what it is, in place of an empty box. */
+:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-browser);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--bg-browser-input));
+  color: color-mix(in srgb, var(--color-primary) 80%, var(--modal-text-secondary));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder::after {
+  content: attr(data-kind);
+}
+
+:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder[data-kind="IR"] {
+  background: color-mix(in srgb, var(--color-info, #4a90d9) 10%, var(--bg-browser-input));
+  color: color-mix(in srgb, var(--color-info, #4a90d9) 80%, var(--modal-text-secondary));
+}
+
+/* The keyboard's row, and the row whose file is in the chain now. */
+.tones-resources-results .resource-browser-item-row.is-kbd-focused {
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+  background: var(--bg-browser-hover);
+}

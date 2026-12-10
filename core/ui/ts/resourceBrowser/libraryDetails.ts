@@ -10,7 +10,7 @@ import type { LibraryResource } from "../types.js";
 import { showNotification } from "../notifications.js";
 import { showPrompt } from "../dialogs.js";
 import { copyTextToClipboard, escapeHtml, findResourceById } from "../utils.js";
-import { getResourceCreator, getResourceTags } from "./helpers.js";
+import { formatBytes, getResourceCreator, getResourceTags } from "./helpers.js";
 import { hasTone3000Card, renderTone3000Card, TONE3000_CARD_KEYS } from "./tone3000Card.js";
 
 const METADATA_LABELS: Record<string, string> = {
@@ -62,15 +62,43 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
 
   const filePath = (res.filePath ?? "").trim();
   if (filePath) {
+    const isLocalFile = res.inAppData === false;
+    const changePathBtn = isLocalFile
+      ? `<button class="btn btn-secondary resource-browser-change-path-btn" type="button" data-resource-id="${escapeHtml(res.id)}" data-resource-path="${escapeHtml(filePath)}" title="${res.fileMissing ? "Locate missing local file" : "Point this entry to a different file on disk"}">${res.fileMissing ? "Locate File…" : "Change Path…"}</button>`
+      : "";
     rows.push(`
       <tr>
         <td class="resource-browser-details-label">File Path</td>
         <td class="resource-browser-details-value">
           <span class="resource-browser-details-path-group">
             <button class="resource-browser-action-icon-btn resource-browser-local-path-copy-btn" type="button" data-resource-id="${escapeHtml(res.id)}" title="Copy local file path" aria-label="Copy local file path"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+            <button class="resource-browser-action-icon-btn resource-browser-reveal-path-btn" type="button" data-path="${escapeHtml(filePath)}" title="Show in Explorer / Finder" aria-label="Show in folder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
             <span class="resource-browser-details-mono">${escapeHtml(filePath)}</span>
+            ${changePathBtn}
           </span>
         </td>
+      </tr>
+    `);
+  }
+
+  if (typeof res.fileSizeBytes === "number" && res.fileSizeBytes > 0) {
+    const storageNote = res.inAppData ? " (App Data)" : " (Local Disk)";
+    rows.push(`
+      <tr>
+        <td class="resource-browser-details-label">File Size</td>
+        <td class="resource-browser-details-value">${escapeHtml(formatBytes(res.fileSizeBytes))}${escapeHtml(storageNote)}</td>
+      </tr>
+    `);
+  }
+
+  if (res.inUse && Array.isArray(res.usedBy) && res.usedBy.length > 0) {
+    const extra = (res.usedByCount ?? res.usedBy.length) - res.usedBy.length;
+    const pills = res.usedBy.map((name) => `<span class="resource-browser-tag-pill">${escapeHtml(name)}</span>`).join(" ");
+    const more = extra > 0 ? ` <span class="resource-browser-details-more">+${extra} more</span>` : "";
+    rows.push(`
+      <tr>
+        <td class="resource-browser-details-label">Used By</td>
+        <td class="resource-browser-details-value">${pills}${more}</td>
       </tr>
     `);
   }
@@ -80,7 +108,7 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
     rows.push(`
       <tr>
         <td class="resource-browser-details-label">Tags</td>
-        <td class="resource-browser-details-value">${tags.map((tag) => `<span class="resource-browser-tag-pill">${escapeHtml(tag)}</span>`).join(" ")}</td>
+        <td class="resource-browser-details-value">${tags.map((tag) => `<button type="button" class="resource-browser-tag-pill resource-browser-tag-pill--clickable" data-filter-tag="${escapeHtml(tag)}" title="Filter by &quot;${escapeHtml(tag)}&quot;">${escapeHtml(tag)}</button>`).join(" ")}</td>
       </tr>
     `);
   }

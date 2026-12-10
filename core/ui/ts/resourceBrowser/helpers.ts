@@ -79,14 +79,26 @@ export function getResourceTags(resource: Pick<LibraryResource, "tags" | "metada
 
 export function getResourceCreator(resource: Pick<LibraryResource, "metadata">): string {
   const metadata = resource.metadata ?? {};
-  return (
-    metadata.creatorName
-    ?? metadata.authorUsername
-    ?? metadata.modeledBy
-    ?? metadata.creator
-    ?? metadata.provider
-    ?? ""
-  ).trim();
+  const named = (metadata.creatorName ?? metadata.authorUsername ?? metadata.modeledBy ?? metadata.creator ?? "").trim();
+  if (named) {
+    return named;
+  }
+  // A provider stands in for a creator only when it is somebody: "local" and "built-in" say
+  // where the file is kept, which the row's origin already shows.
+  const provider = (metadata.provider ?? "").trim();
+  return /^(local|built-?in|factory)$/i.test(provider) ? "" : provider;
+}
+
+/** "bitsPerSample" and "sample_rate" as a details label: "Bits Per Sample", "Sample Rate". */
+export function formatMetadataLabel(key: string): string {
+  return key
+    .replace(/_/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .trim()
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+    .replace(/\bSec\b/, "(s)")
+    .replace(/\bUrl\b/, "URL")
+    .replace(/\bId\b/, "ID");
 }
 
 export function getResourceLibraryFacets(resources: LibraryResource[]): { tags: string[]; creators: string[] } {
@@ -229,7 +241,7 @@ export function renderResourceMetaParts(parts: ResourceMetaParts): string {
   (parts.extra ?? []).forEach((value) => plain(value));
   if (parts.tags?.length) {
     const pills = parts.tags
-      .map((tag) => `<span class="resource-browser-tag-pill" title="${escapeHtml(tag)}">${escapeHtml(truncateTagLabel(tag))}</span>`)
+      .map((tag) => `<button type="button" class="resource-browser-tag-pill resource-browser-tag-pill--clickable" data-filter-tag="${escapeHtml(tag)}" title="Filter by &quot;${escapeHtml(tag)}&quot;">${escapeHtml(truncateTagLabel(tag))}</button>`)
       .join("");
     spans.push(`<span class="resource-browser-tag-list" title="Tags">${pills}</span>`);
   }

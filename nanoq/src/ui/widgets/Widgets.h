@@ -38,6 +38,7 @@ class Text : public el::element, public Drawn, public AccessStatic
     Text(const Theme& theme, std::string text, float size = metrics::kTextSize, Weight weight = Weight::Regular);
 
     el::view_limits limits(const el::basic_context& ctx) const override;
+    el::view_stretch stretch() const override;
     void draw(const el::context& ctx) override;
 
     Text& Set(std::string text);
@@ -47,6 +48,9 @@ class Text : public el::element, public Drawn, public AccessStatic
     /// With true, the text asks for its full width and the row shrinks nothing around it;
     /// with false (the default) it takes what is left and truncates.
     Text& Fixed(bool fixed);
+    /// With true, the text is as wide as it reads and no wider, and truncates where the row is
+    /// narrower: a name with a badge straight after it, the rest of the row left to a spacer.
+    Text& Hug(bool hug);
     /// Letter-spacing in em, as CSS letter-spacing: the web UI's small capitals.
     Text& Tracking(float em);
 
@@ -74,6 +78,7 @@ class Text : public el::element, public Drawn, public AccessStatic
     el::color mColour;
     Align mAlign = Align::Left;
     bool mFixed = false;
+    bool mHug = false;
     float mTracking = 0.0f;
 };
 

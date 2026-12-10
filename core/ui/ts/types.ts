@@ -313,7 +313,14 @@ export interface LibraryResource {
   tags?: string[];
   metadata?: Record<string, string>;
   fileMissing?: boolean;
+  fileSizeBytes?: number;
+  inAppData?: boolean;
+  inUse?: boolean;
+  usedBy?: string[];
+  usedByCount?: number;
 }
+
+export type { ResourceStorageStats } from "./resourceBrowser/types.js";
 
 export interface ResourceLibrary {
   nam?: LibraryResource[];

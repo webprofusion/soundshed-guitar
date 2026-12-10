@@ -147,6 +147,21 @@ class LocalResourceIndex
     [[nodiscard]] std::vector<LocalIndexEntry> ListEntries(const std::string& resourceType = {},
                                                            const std::string& statusFilter = {},
                                                            bool duplicatesOnly = false) const;
+    /// Recursive content-aware search across indexed locations.
+    /// `folderPrefix` limits results to locations under that path (empty = all saved roots).
+    /// `query` matches display name, file name, path, category, tags, and file/external metadata.
+    /// `statusFilter` may be "", "present", "offline", "missing".
+    [[nodiscard]] std::vector<LocalIndexEntry> SearchEntries(const std::string& folderPrefix = {},
+                                                             const std::string& query = {},
+                                                             const std::string& resourceType = {},
+                                                             const std::string& statusFilter = {},
+                                                             bool duplicatesOnly = false,
+                                                             const std::vector<std::string>& requiredTags = {},
+                                                             int limit = 500) const;
+    /// Returns tag -> count pairs across indexed entries under `folderPrefix` (empty = all),
+    /// sorted by count descending then tag name ascending.
+    [[nodiscard]] std::vector<std::pair<std::string, int>> GetTagCounts(const std::string& folderPrefix = {},
+                                                                        const std::string& resourceType = {}) const;
     /// Map of contentHash -> cross-reference summary (present/offline/missing counts & Tone3000 metadata).
     [[nodiscard]] std::map<std::string, ContentHashCrossRef> GetContentHashCrossRefs() const;
     [[nodiscard]] LocalIndexStats GetStats() const;
@@ -155,10 +170,18 @@ class LocalResourceIndex
     bool UpdateExternalMetadata(const std::string& contentHash, const nlohmann::json& externalMetadata);
     bool UpdateUserMetadata(const std::string& entryId, const std::string& displayName, const std::string& category,
                             const std::vector<std::string>& tags, const nlohmann::json& userMetadata);
+    /// Updates only the tags of an entry (keeping displayName/category/userMetadata intact).
+    bool UpdateEntryTags(const std::string& entryId, const std::vector<std::string>& tags);
+    /// Renames `oldTag` to `newTag` (case-insensitive match, deduplicated) across all indexed
+    /// entries, or deletes `oldTag` when `newTag` is empty. Returns updated entry count.
+    int RenameOrDeleteTag(const std::string& oldTag, const std::string& newTag);
 
     // Explicit manual removal only
     bool RemoveEntry(const std::string& entryId);
     bool RemoveLocation(const std::string& normalizedPath);
+    /// Removes all locations marked `missing` and deletes entries left with zero locations.
+    /// Returns the number of missing locations removed.
+    int RemoveMissingLocations();
 
   private:
     bool InitSchema(std::string& error);

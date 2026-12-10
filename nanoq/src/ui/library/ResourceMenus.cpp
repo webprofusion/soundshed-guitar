@@ -122,6 +122,7 @@ void Shell::OpenLibraryResourceMenu(const std::string& resourceType, const std::
 
     if (!path.empty())
     {
+        items.push_back({"Show in Folder", false, false, [this, path] { mSession.Commands().RevealFileInFolder(path); }});
         items.push_back({"Copy the file's path", false, false, [path] { el::set_clipboard({{"text/plain", path}}); }});
     }
 
@@ -141,6 +142,16 @@ void Shell::OpenLibraryResourceMenu(const std::string& resourceType, const std::
 namespace
 {
 std::string SpacedLabel(const std::string& key);
+
+/// Whether `tags` has `tag` already, whatever its capitals: "Clean" and "clean" are one tag, and
+/// the spelling it had first stays.
+bool HasTag(const std::vector<std::string>& tags, const std::string& tag)
+{
+    const auto same = [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); };
+    return std::any_of(tags.begin(), tags.end(), [&](const std::string& have) {
+        return std::equal(have.begin(), have.end(), tag.begin(), tag.end(), same);
+    });
+}
 
 /// The details table's labels for metadata keys (libraryDetails.ts' METADATA_LABELS); any other
 /// key is spaced out from its camel case.
@@ -388,7 +399,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::v
 
         for (const auto& t : ResourceTags(*r))
         {
-            if (std::find(tags.begin(), tags.end(), t) == tags.end())
+            if (!HasTag(tags, t))
             {
                 tags.push_back(t);
             }
@@ -574,8 +585,36 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
             },
             Button::Style::Flat);
         copy->TextSize(10.5f).FaceHeight(18.0f);
-        row("File Path", Row({el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, copy))))), HGap(6),
-                              valueText(path, 60.0f)}));
+        auto reveal = std::make_shared<Button>(
+            mTheme, "Folder",
+            [this, path] { mSession.Commands().RevealFileInFolder(path); },
+            Button::Style::Flat);
+        reveal->TextSize(10.5f).FaceHeight(18.0f);
+        reveal->Tooltip("Show in Explorer / Finder");
+        row("File Path",
+            Row({el::share(el::align_top(el::hold_any(FixedWidth(50, FixedHeight(20, copy))))), HGap(4),
+                 el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, reveal))))), HGap(6),
+                 valueText(path, 114.0f)}));
+    }
+
+    if (r->fileSizeBytes > 0)
+    {
+        const std::string storageNote = r->inAppData ? " (App Data)" : " (Local Disk)";
+        row("File Size", valueText(FormatBytes(r->fileSizeBytes) + storageNote));
+    }
+
+    if (!r->usedBy.empty())
+    {
+        std::string usedLine;
+        for (const auto& u : r->usedBy)
+        {
+            usedLine += (usedLine.empty() ? "" : ", ") + u;
+        }
+        if (r->usedByCount > static_cast<int>(r->usedBy.size()))
+        {
+            usedLine += " (+" + std::to_string(r->usedByCount - static_cast<int>(r->usedBy.size())) + " more)";
+        }
+        row("Used By", valueText(usedLine));
     }
 
     if (const auto tags = ResourceTags(*r); !tags.empty())
@@ -637,12 +676,45 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
         },
         Button::Style::Flat);
     copy->TextSize(10.5f).FaceHeight(18.0f);
-    table.Add("File Path", Row({el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, copy))))), HGap(6),
-                                table.Value(file.path, 60.0f)}));
+    auto reveal = std::make_shared<Button>(
+        mTheme, "Folder",
+        [this, path = file.path] { mSession.Commands().RevealFileInFolder(path); },
+        Button::Style::Flat);
+    reveal->TextSize(10.5f).FaceHeight(18.0f);
+    reveal->Tooltip("Show in Explorer / Finder");
+    table.Add("File Path",
+              Row({el::share(el::align_top(el::hold_any(FixedWidth(50, FixedHeight(20, copy))))), HGap(4),
+                   el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, reveal))))), HGap(6),
+                   table.Value(file.path, 114.0f)}));
 
     if (file.sizeBytes > 0)
     {
         table.Add("Size", table.Value(FormatBytes(file.sizeBytes)));
+    }
+
+    if (!file.otherLocations.empty())
+    {
+        std::vector<Ptr> copies;
+        for (const auto& loc : file.otherLocations)
+        {
+            auto showCopy = std::make_shared<Button>(
+                mTheme, "Folder", [this, loc] { mSession.Commands().RevealFileInFolder(loc); }, Button::Style::Flat);
+            showCopy->TextSize(10.0f).FaceHeight(18.0f);
+            copies.push_back(Row({el::share(el::align_top(el::hold_any(FixedWidth(52, FixedHeight(20, showCopy))))),
+                                  HGap(6), table.Value(loc, 58.0f)}));
+            copies.push_back(VGap(2));
+        }
+        table.Add("Other Copies", Col(std::move(copies)));
+    }
+
+    if (!file.tags.empty())
+    {
+        std::string joined;
+        for (const auto& t : file.tags)
+        {
+            joined += (joined.empty() ? "" : ", ") + t;
+        }
+        table.Add("Tags", table.Value(joined));
     }
 
     if (file.metadata.is_object())
@@ -777,7 +849,7 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
                 const auto end = std::min(text.find(',', at), text.size());
                 const auto tag = TrimmedText(text.substr(at, end - at));
 
-                if (!tag.empty() && std::find(tags.begin(), tags.end(), tag) == tags.end())
+                if (!tag.empty() && !HasTag(tags, tag))
                 {
                     tags.push_back(tag);
                 }
@@ -831,5 +903,254 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     mDropdown = KeyLayer(PlacePanel(panel, el::rect{anchor.right - 360.0f, anchor.top, anchor.right, anchor.bottom},
                                     360.0f, height, false, [this] { CloseDropdown(); }));
     mSession.View().add(mDropdown);
+}
+
+void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
+{
+    struct State
+    {
+        TagManagerAdapter adapter;
+        std::string query;
+        std::shared_ptr<el::basic_input_box> searchBox;
+        Ptr searchElement;
+        SlotPtr listSlot;
+    };
+
+    auto st = std::make_shared<State>();
+    st->adapter = std::move(adapter);
+
+    const auto looseKey = [](const std::string& raw) {
+        std::string out;
+        for (unsigned char c : raw)
+        {
+            if (std::isalnum(c))
+            {
+                out.push_back(static_cast<char>(std::tolower(c)));
+            }
+        }
+        return out;
+    };
+
+    const auto refill = std::make_shared<std::function<void()>>();
+    *refill = [this, st, refill, looseKey] {
+        if (!st->listSlot)
+        {
+            return;
+        }
+        const auto allCounts = st->adapter.getTagCounts ? st->adapter.getTagCounts()
+                                                        : std::vector<std::pair<std::string, int>>{};
+        const std::string qLower = Lower(st->query);
+
+        std::vector<Ptr> rows;
+
+        // Detect near-duplicate tag groups (e.g. "hi-gain" / "high gain" / "HiGain") for 1-click merge.
+        if (qLower.empty())
+        {
+            std::map<std::string, std::vector<std::pair<std::string, int>>> buckets;
+            for (const auto& entry : allCounts)
+            {
+                const auto k = looseKey(entry.first);
+                if (!k.empty())
+                {
+                    buckets[k].push_back(entry);
+                }
+            }
+            int shownGroups = 0;
+            for (const auto& [k, grp] : buckets)
+            {
+                if (grp.size() < 2 || shownGroups >= 3)
+                {
+                    continue;
+                }
+                const auto& canonical = grp.front();
+                std::vector<std::string> others;
+                std::string summary = "\"" + canonical.first + "\" (" + std::to_string(canonical.second) + ")";
+                for (std::size_t i = 1; i < grp.size(); ++i)
+                {
+                    summary += " \xC2\xB7 \"" + grp[i].first + "\" (" + std::to_string(grp[i].second) + ")";
+                    if (!st->adapter.isBuiltInTag || !st->adapter.isBuiltInTag(grp[i].first))
+                    {
+                        others.push_back(grp[i].first);
+                    }
+                }
+                if (others.empty())
+                {
+                    continue;
+                }
+                ++shownGroups;
+                auto lbl = std::make_shared<Text>(mTheme, "Similar: " + summary, 10.5f);
+                lbl->Colour(mTheme.TextSecondary());
+                auto mergeBtn = std::make_shared<Button>(
+                    mTheme, "Merge into \"" + canonical.first + "\"",
+                    [this, st, refill, target = canonical.first, others] {
+                        for (const auto& src : others)
+                        {
+                            if (st->adapter.onRenameTag)
+                            {
+                                st->adapter.onRenameTag(src, target);
+                            }
+                        }
+                        (*refill)();
+                    },
+                    Button::Style::Flat);
+                mergeBtn->TextSize(10.5f);
+                rows.push_back(Rounded(
+                    mTheme.Elevated(), 6.0f,
+                    Pad(8, 4, 8, 4, FixedHeight(26, Row({Stretch(Middle(lbl), 1.0), HGap(8), Middle(mergeBtn)})))));
+                rows.push_back(VGap(4));
+            }
+            if (shownGroups > 0)
+            {
+                rows.push_back(VGap(4));
+            }
+        }
+
+        int shown = 0;
+        for (const auto& [tag, count] : allCounts)
+        {
+            if (!qLower.empty() && Lower(tag).find(qLower) == std::string::npos)
+            {
+                continue;
+            }
+            ++shown;
+            const bool active = st->adapter.isFilterActive && st->adapter.isFilterActive(tag);
+            const bool builtIn = st->adapter.isBuiltInTag && st->adapter.isBuiltInTag(tag);
+
+            auto nameLbl = std::make_shared<Text>(mTheme, tag, 12.0f, Weight::Medium);
+            nameLbl->Colour(active ? mTheme.Accent() : mTheme.Text());
+            auto countLbl = std::make_shared<Text>(
+                mTheme, std::to_string(count) + (count == 1 ? " item" : " items"), 10.5f);
+            countLbl->Colour(mTheme.TextMuted());
+
+            auto filterBtn = std::make_shared<Button>(
+                mTheme, active ? "Filtered" : "Filter",
+                [st, refill, tag] {
+                    if (st->adapter.onToggleFilter)
+                    {
+                        st->adapter.onToggleFilter(tag);
+                    }
+                    (*refill)();
+                },
+                Button::Style::Flat);
+            filterBtn->Selected(active).TextSize(10.5f);
+
+            std::vector<Ptr> actions{Middle(filterBtn)};
+            if (builtIn)
+            {
+                auto lockLbl = std::make_shared<Text>(mTheme, "Built-in", 10.5f);
+                lockLbl->Colour(mTheme.TextMuted());
+                actions.push_back(HGap(8));
+                actions.push_back(Middle(lockLbl));
+            }
+            else
+            {
+                auto renameBtn = std::make_shared<Button>(
+                    mTheme, "Rename\xE2\x80\xA6",
+                    [this, st, refill, tag, count] {
+                        PromptOptions opts;
+                        opts.placeholder = "New tag name (enter an existing tag to merge)";
+                        PostPrompt("Rename / Merge \"" + tag + "\" (" + std::to_string(count) + ")", tag, "Apply",
+                                   opts, [st, refill, tag](const std::string& entered) {
+                                       const auto next = TrimmedText(entered);
+                                       if (next.empty() || next == tag)
+                                       {
+                                           return;
+                                       }
+                                       if (st->adapter.onRenameTag)
+                                       {
+                                           st->adapter.onRenameTag(tag, next);
+                                       }
+                                       (*refill)();
+                                   });
+                    },
+                    Button::Style::Flat);
+                renameBtn->TextSize(10.5f);
+
+                auto delBtn = std::make_shared<Button>(
+                    mTheme, "Delete",
+                    [this, st, refill, tag, count] {
+                        OpenConfirm("Delete Tag",
+                                    "Remove tag \"" + tag + "\" from " + std::to_string(count) +
+                                        (count == 1 ? " item?" : " items?"),
+                                    "Delete", [st, refill, tag] {
+                                        if (st->adapter.onDeleteTag)
+                                        {
+                                            st->adapter.onDeleteTag(tag);
+                                        }
+                                        (*refill)();
+                                    });
+                    },
+                    Button::Style::Flat);
+                delBtn->TextSize(10.5f);
+
+                actions.push_back(HGap(6));
+                actions.push_back(Middle(renameBtn));
+                actions.push_back(HGap(4));
+                actions.push_back(Middle(delBtn));
+            }
+
+            rows.push_back(Rounded(
+                mTheme.Card(), 6.0f,
+                Pad(10, 4, 10, 4,
+                    FixedHeight(30, Row({Middle(nameLbl), HGap(8), Middle(countLbl), Stretch(), Tight(actions)})))));
+            rows.push_back(VGap(4));
+        }
+
+        if (shown == 0)
+        {
+            auto empty = std::make_shared<Text>(
+                mTheme, allCounts.empty() ? "No tags in this view yet." : "No tags match your search.", 11.5f);
+            empty->Colour(mTheme.TextMuted());
+            rows.push_back(FixedHeight(40, Middle(empty)));
+        }
+
+        Fill(*st->listSlot, Col(std::move(rows)));
+        mSession.View().layout();
+        mSession.View().refresh();
+    };
+
+    auto [searchEl, searchBox] = el::input_box("Search tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    st->searchBox = searchBox;
+    st->searchElement = el::share(std::move(searchEl));
+    st->searchBox->on_text = [st, refill](std::string_view typed) {
+        st->query = std::string(typed);
+        (*refill)();
+    };
+
+    st->listSlot = MakeSlot();
+    std::vector<Ptr> bodyCols;
+    if (!st->adapter.subtitle.empty())
+    {
+        auto sub = std::make_shared<Paragraph>(mTheme, st->adapter.subtitle, 520.0f, 11.0f);
+        sub->Colour(mTheme.TextSecondary());
+        bodyCols.push_back(Row({el::share(el::hold_any(sub)), Stretch()}));
+        bodyCols.push_back(VGap(8));
+    }
+    bodyCols.push_back(FixedHeight(
+        32, Over(PadXY(10, 0, Middle(st->searchElement)), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)))));
+    bodyCols.push_back(VGap(8));
+    bodyCols.push_back(FixedHeight(320, VScroll(st->listSlot)));
+
+    auto clearBtn = DialogButton(
+        "Clear Filters",
+        [st, refill] {
+            if (st->adapter.onClearFilters)
+            {
+                st->adapter.onClearFilters();
+            }
+            (*refill)();
+        },
+        false);
+    auto closeBtn = DialogButton("Close", [this] { CloseOverlay(); }, true);
+
+    DialogParts parts;
+    parts.title = st->adapter.title;
+    parts.width = 560.0f;
+    parts.height = 480.0f;
+    parts.body = Col(std::move(bodyCols));
+    parts.footerLeft = clearBtn;
+    parts.actions = {closeBtn};
+    ShowDialog(std::move(parts));
+    (*refill)();
 }
 } // namespace nanoq::ui

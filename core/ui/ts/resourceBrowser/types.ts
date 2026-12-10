@@ -72,7 +72,10 @@ export interface FolderListingFile {
   name: string;
   path: string;
   resourceType: ResourceType;
+  displayName?: string;
+  category?: string;
   sizeBytes?: number;
+  mtimeNs?: number;
   alreadyInLibrary?: boolean;
   libraryId?: string;
   libraryCrossRef?: boolean;
@@ -81,6 +84,7 @@ export interface FolderListingFile {
   indexStatus?: "present" | "offline" | "missing";
   duplicateCount?: number;
   movedOrHasOtherCopy?: boolean;
+  otherLocations?: string[];
   externalMetadata?: Record<string, string>;
   tags?: string[];
   metadata?: Record<string, string>;
@@ -93,6 +97,7 @@ export interface LocalIndexStatusPayload {
   scanned?: number;
   hashed?: number;
   skipped?: number;
+  removedMissing?: number;
   stats?: {
     totalEntries?: number;
     presentLocations?: number;
@@ -100,6 +105,26 @@ export interface LocalIndexStatusPayload {
     missingLocations?: number;
     duplicateEntries?: number;
   };
+}
+
+export interface ResourceStorageStats {
+  appDataTotalBytes: number;
+  appDataNamBytes: number;
+  appDataIrBytes: number;
+  appDataUnusedBytes: number;
+  appDataUnusedNamBytes: number;
+  appDataUnusedIrBytes: number;
+  appDataUnusedCount: number;
+}
+
+export interface LocalIndexResultsPayload {
+  requestId?: string;
+  scope?: string;
+  folderPath?: string;
+  status?: string;
+  duplicatesOnly?: boolean;
+  files?: FolderListingFile[];
+  tagCounts?: Array<[string, number]>;
 }
 
 export interface FolderListing {

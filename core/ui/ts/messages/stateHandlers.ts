@@ -31,7 +31,9 @@ import { normalizePresetScenes } from "../presetScenes.js";
 import { migratePresetNodeTypes } from "../presetV2.js";
 import { applyRiffLibraryState } from "../riffLibrary.js";
 import { refreshSettingsView } from "../settings.js";
+import { setResourceStorageStats } from "../settings/libraryCleanup.js";
 import { refreshLibraryView } from "../settings/libraryView.js";
+import { refreshTagManagerModal } from "../resourceBrowser/tagManagerModal.js";
 import { applyMonoOutputUnityInstance } from "../settings/monoOutputUnity.js";
 import { applyEnginePresetDirty, clonePreset, setActivePresetDraft, setActivePresetIsNew, setActivePresetSnapshot, uiState } from "../state.js";
 import { normalizePresetInputSource, replaceMixerState } from "../mixerStore.js";
@@ -256,10 +258,24 @@ export function onResourceLibrary(payload: IncomingPayload): void {
   if (!library || typeof library !== "object") {
     return;
   }
+  const rawStorage = (library as { storage?: unknown }).storage;
+  if (rawStorage && typeof rawStorage === "object") {
+    const s = rawStorage as Record<string, unknown>;
+    setResourceStorageStats({
+      appDataTotalBytes: Number(s.appDataTotalBytes ?? 0),
+      appDataNamBytes: Number(s.appDataNamBytes ?? 0),
+      appDataIrBytes: Number(s.appDataIrBytes ?? 0),
+      appDataUnusedBytes: Number(s.appDataUnusedBytes ?? 0),
+      appDataUnusedNamBytes: Number(s.appDataUnusedNamBytes ?? 0),
+      appDataUnusedIrBytes: Number(s.appDataUnusedIrBytes ?? 0),
+      appDataUnusedCount: Number(s.appDataUnusedCount ?? 0),
+    });
+  }
   uiState.resourceLibrary = library as ResourceLibrary;
   const revision = (payload as { revision?: unknown }).revision;
   appendLog(`resource library ← revision ${typeof revision === "number" ? revision : "?"}`);
   refreshLibraryView();
+  refreshTagManagerModal();
 }
 
 export function onError(payload: IncomingPayload): void {

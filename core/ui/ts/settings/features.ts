@@ -157,7 +157,6 @@ export function syncFeatureVisibility(): void {
   const resourceCleanupEnabled = isFeatureEnabled(Features.ResourceCleanup);
   const factoryPresetArchivesEnabled = isFeatureEnabled(Features.FactoryPresetArchives);
   const debugStateCaptureEnabled = isFeatureEnabled(Features.DebugStateCapture);
-  const libraryEnabled = isFeatureEnabled(Features.BlendTools);
   const advancedLibraryEnabled = areAdvancedLibraryFeaturesEnabled();
   const footerDebugCaptureButton = document.getElementById("footer-capture-debug-state-btn") as HTMLElement | null;
 
@@ -176,7 +175,7 @@ export function syncFeatureVisibility(): void {
   setElementVisibility(layoutsTabButton, isFeatureEnabled(Features.EffectLayout));
   setElementVisibility(layoutsTabPanel, isFeatureEnabled(Features.EffectLayout));
 
-  setElementVisibility(equipmentLibraryTabButton, libraryEnabled);
+  setElementVisibility(equipmentLibraryTabButton, advancedLibraryEnabled);
   // Tones stays whatever is switched off: its Community Presets and Tone 3000 tabs follow
   // their features (tonesPanel/tabs.ts), and Your Presets needs none.
   setElementVisibility(jamPanelButton, jamExperienceEnabled);

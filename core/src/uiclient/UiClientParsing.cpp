@@ -51,6 +51,11 @@ LibraryResource Resource(const nlohmann::json& entry, const std::string& type)
     resource.filePath = entry.value("filePath", "");
     resource.hash = entry.value("hash", "");
     resource.fileMissing = entry.value("fileMissing", false);
+    resource.fileSizeBytes = entry.value("fileSizeBytes", std::uint64_t{0});
+    resource.inAppData = entry.value("inAppData", false);
+    resource.inUse = entry.value("inUse", false);
+    resource.usedBy = StringArray(entry, "usedBy");
+    resource.usedByCount = entry.value("usedByCount", static_cast<int>(resource.usedBy.size()));
     resource.tags = StringArray(entry, "tags");
 
     if (entry.contains("metadata") && entry["metadata"].is_object())

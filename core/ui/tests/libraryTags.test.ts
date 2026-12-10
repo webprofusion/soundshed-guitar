@@ -1,15 +1,101 @@
 import { describe, expect, it } from "vitest";
-import { isBuiltInTag, replaceTagInList, truncateTagLabel, type LibraryItem } from "../ts/settings/libraryData.js";
+import { inferResourceOrigin, isBuiltInTag, replaceTagInList, truncateTagLabel, type LibraryItem } from "../ts/settings/libraryData.js";
+import { countTags } from "../ts/resourceBrowser/tagBar.js";
+import { matchesFolderSearch, relativeFolderLabel, sortFolderFiles } from "../ts/resourceBrowser/folderSuperpowers.js";
+import type { FolderListingFile } from "../ts/resourceBrowser/types.js";
+import type { FolderRowState } from "../ts/resourceBrowser/folderRows.js";
 
 describe("truncateTagLabel", () => {
-  it("leaves tags of 10 or fewer characters untouched", () => {
+  it("leaves tags of 24 or fewer characters untouched", () => {
     expect(truncateTagLabel("metal")).toBe("metal");
-    expect(truncateTagLabel("0123456789")).toBe("0123456789");
+    expect(truncateTagLabel("high-gain-lead")).toBe("high-gain-lead");
+    expect(truncateTagLabel("012345678901234567890123")).toBe("012345678901234567890123");
   });
 
-  it("truncates tags longer than 10 characters with an ellipsis", () => {
-    expect(truncateTagLabel("0123456789a")).toBe("0123456789…");
-    expect(truncateTagLabel("high-gain-lead")).toBe("high-gain-…");
+  it("truncates tags longer than 24 characters with an ellipsis", () => {
+    expect(truncateTagLabel("0123456789012345678901234")).toBe("012345678901234567890123…");
+  });
+});
+
+describe("inferResourceOrigin", () => {
+  it("classifies external local disk paths as Local, never Built-in", () => {
+    expect(inferResourceOrigin("D:/NAM/Marshall/JCM800.nam", {}, false)).toBe("Local");
+    expect(inferResourceOrigin("C:\\Audio\\IRs\\V30.wav", { provider: "local" }, false)).toBe("Local");
+    expect(inferResourceOrigin("D:/NAM/file.nam", { origin: "folder-browser" }, false)).toBe("Local");
+  });
+
+  it("classifies Tone3000, Imported (app data), and Built-in accurately", () => {
+    expect(inferResourceOrigin("/appdata/resources/content/a.nam", { provider: "tone3000" }, true)).toBe("Tone3000");
+    expect(inferResourceOrigin("/appdata/resources/content/b.nam", {}, true)).toBe("Imported");
+    expect(inferResourceOrigin("/install/resources/builtin.nam", { provider: "built-in" }, false)).toBe("Built-in");
+  });
+});
+
+describe("countTags", () => {
+  it("sorts tags by frequency descending then alphabetically and deduplicates case-insensitively per item", () => {
+    const counts = countTags([
+      ["High Gain", "high gain", "Metal"],
+      ["Metal", "Lead"],
+      ["Clean"],
+      ["Metal"],
+    ]);
+    expect(counts).toEqual([
+      { tag: "Metal", count: 3 },
+      { tag: "Clean", count: 1 },
+      { tag: "High Gain", count: 1 },
+      { tag: "Lead", count: 1 },
+    ]);
+  });
+});
+
+describe("folderSuperpowers", () => {
+  const rowState: FolderRowState = {
+    wantedResourceType: null,
+    previewPath: null,
+    selectedPath: "",
+    expandedPath: null,
+    isResourceFavorite: () => false,
+  };
+
+  const files: FolderListingFile[] = [
+    {
+      name: "amp_z.nam",
+      displayName: "Zeta Crunch",
+      path: "D:/NAM/Amps/amp_z.nam",
+      resourceType: "nam",
+      sizeBytes: 500,
+      mtimeNs: 100,
+      tags: ["crunch", "vintage"],
+      metadata: { gearMake: "Marshall", gearModel: "JCM800" },
+    },
+    {
+      name: "amp_a.nam",
+      path: "D:/NAM/Amps/Sub/amp_a.nam",
+      resourceType: "nam",
+      sizeBytes: 2000,
+      mtimeNs: 300,
+      tags: ["metal"],
+      alreadyInLibrary: true,
+    },
+  ];
+
+  it("matches search across tags, gear metadata, and displayName", () => {
+    expect(matchesFolderSearch(files[0], "jcm800", rowState)).toBe(true);
+    expect(matchesFolderSearch(files[0], "vintage", rowState)).toBe(true);
+    expect(matchesFolderSearch(files[0], "zeta", rowState)).toBe(true);
+    expect(matchesFolderSearch(files[0], "mesa", rowState)).toBe(false);
+  });
+
+  it("sorts by name, size, modified, and library status", () => {
+    expect(sortFolderFiles(files, "name").map((f) => f.name)).toEqual(["amp_a.nam", "amp_z.nam"]);
+    expect(sortFolderFiles(files, "size").map((f) => f.name)).toEqual(["amp_a.nam", "amp_z.nam"]);
+    expect(sortFolderFiles(files, "modified").map((f) => f.name)).toEqual(["amp_a.nam", "amp_z.nam"]);
+    expect(sortFolderFiles(files, "library").map((f) => f.name)).toEqual(["amp_a.nam", "amp_z.nam"]);
+  });
+
+  it("computes compact relative folder labels", () => {
+    expect(relativeFolderLabel("D:/NAM/Amps/Sub/amp_a.nam", "D:/NAM/Amps")).toBe("Sub");
+    expect(relativeFolderLabel("D:/NAM/Amps/amp_z.nam", "D:/NAM/Amps")).toBe(".");
   });
 });
 

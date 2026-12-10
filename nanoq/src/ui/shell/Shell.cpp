@@ -147,6 +147,33 @@ void Shell::Subscribe()
             Mark(kPage);
         }
     }));
+    // A resource's star is a setting (resources.favorites), which redraws no page of its own:
+    // the lists that draw stars follow it, and only when it is the stars that changed.
+    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
+        const auto it = mState.appSettings.find("resources.favorites");
+        const std::size_t stamp = it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump());
+
+        if (stamp == mFavouritesStamp)
+        {
+            return;
+        }
+
+        mFavouritesStamp = stamp;
+
+        if (mPage != Page::Tones)
+        {
+            return;
+        }
+
+        if (mTonesSection == TonesSection::Resources)
+        {
+            RefreshLibraryResults();
+        }
+        else if (mTonesSection == TonesSection::Folders)
+        {
+            Mark(kPage); // rebuilt as its signature follows the stars (TonesFoldersSignature)
+        }
+    }));
     mSubscriptions.push_back(client.Subscribe(Topic::ResourceFolders, [this] {
         if (mPage == Page::Tones && mTonesSection == TonesSection::Folders)
         {
@@ -215,8 +242,7 @@ void Shell::Subscribe()
         mLayoutImages->Clear();
         Mark(kChain); // a card's avatar is its layout's picture (ChainSignature)
 
-        if (PlayShown() ||
-            (mPage == Page::Settings && mSettingsSection == SettingsSection::Library && mLibrarySettingsTab == 1))
+        if (PlayShown() || (mPage == Page::Settings && mSettingsSection == SettingsSection::Library))
         {
             Mark(kPage);
         }
@@ -232,15 +258,13 @@ void Shell::Subscribe()
         else if (mPage == Page::Settings)
         {
             const bool libraryNow =
-                guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary) ||
                 guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
                 guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
                 guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::EffectLayouts);
 
             if (guitarfx::uiclient::visualizer_background::Url(mState.appSettings).value_or(std::string()) !=
                     mSettingsPanelBackground ||
-                libraryNow != mSettingsLibraryShown ||
-                (mSettingsSection == SettingsSection::Library && mLibrarySettingsTab == 1))
+                libraryNow != mSettingsLibraryShown || mSettingsSection == SettingsSection::Library)
             {
                 Mark(kPage);
             }

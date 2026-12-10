@@ -465,6 +465,12 @@ class PluginController
     void HandleDeleteLibraryResourceRequest(const nlohmann::json& payload);
     void HandleQueryResourceUsageRequest(const nlohmann::json& payload);
     void HandleUpdateLibraryResourceRequest(const nlohmann::json& payload);
+    void HandleBatchUpdateLibraryResourcesRequest(const nlohmann::json& payload);
+    void HandleQueryLocalIndexRequest(const nlohmann::json& payload);
+    void HandleUpdateLocalIndexEntryRequest(const nlohmann::json& payload);
+    void HandleBatchUpdateLocalIndexEntriesRequest(const nlohmann::json& payload);
+    void HandleRemoveMissingLocalIndexEntriesRequest();
+    void HandleRevealFileInFolderRequest(const nlohmann::json& payload);
     void HandleBrowseLibraryResourcePathRequest(const nlohmann::json& payload);
     void HandleBrowseResourceFolderRequest();
     void HandleDeleteImportedToneSharingPackRequest(const nlohmann::json& payload);

@@ -1,0 +1,541 @@
+/* Shared styles for Tag Manager modal, pill tag input + autocomplete, compact tag bars,
+ * clickable breadcrumbs, interactive index health chips, storage indicator, and Settings redirect.
+ */
+
+.tag-chip-count {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 10px;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-chip-remove {
+  display: inline-block;
+  margin-left: 4px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.tag-chip-manage,
+.tag-chip-more {
+  border-style: dashed;
+}
+
+.resource-browser-tag-pill--clickable {
+  border: 1px solid color-mix(in srgb, var(--border-browser) 70%, transparent);
+  background: color-mix(in srgb, var(--bg-browser-hover) 65%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.resource-browser-tag-pill--clickable:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--text-primary);
+}
+
+.resource-browser-badge--live {
+  background: color-mix(in srgb, var(--color-success, #38b778) 20%, transparent);
+  color: var(--color-success, #38b778);
+}
+
+.resource-browser-pack-header-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-browser-pack-header-wrap > .resource-browser-pack-header {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tones-pack-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.tones-resources-header .tones-secondary-filters[hidden] {
+  display: none;
+}
+
+.tones-storage-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.tones-storage-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-medium);
+  background: color-mix(in srgb, var(--bg-control) 65%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tones-select-all-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tones-select-all-label input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.tones-filter-toggle-btn.has-filters {
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.resource-browser-item-row.is-kbd-focused,
+.resource-browser-folder-entry.is-kbd-focused > .resource-browser-folder-file-row {
+  outline: 1.5px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.resource-browser-item-row.is-active-in-chain,
+.resource-browser-folder-entry.is-active-in-chain > .resource-browser-folder-file-row {
+  border-color: color-mix(in srgb, var(--color-success, #38b778) 55%, var(--border-browser));
+}
+
+/* Clickable folder breadcrumbs */
+.resource-browser-folder-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.resource-browser-folder-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.resource-browser-crumb-btn {
+  flex: none;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resource-browser-crumb-btn:hover {
+  background: var(--bg-browser-hover);
+  color: var(--text-primary);
+}
+
+.resource-browser-crumb-btn.is-current {
+  color: var(--text-primary);
+  font-weight: 600;
+  cursor: default;
+}
+
+.resource-browser-crumb-sep {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  user-select: none;
+}
+
+.resource-browser-crumb-note {
+  flex: none;
+  padding-left: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* Interactive Local Index health chips */
+.tones-index-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tones-index-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-medium);
+  background: color-mix(in srgb, var(--bg-control) 60%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.tones-index-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.tones-index-chip.is-active {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tones-index-chip--warn {
+  border-color: color-mix(in srgb, var(--color-warning, #e0a030) 45%, var(--border-medium));
+  color: var(--color-warning, #e0a030);
+}
+
+.resource-browser-folder-relpath {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.resource-browser-folder-jump-btn {
+  padding: 0 5px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.resource-browser-folder-jump-btn:hover {
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.resource-browser-badge--clickable {
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.resource-browser-badge--clickable:hover {
+  border-color: var(--color-primary);
+}
+
+/* Pill-based tag editor + autocomplete */
+.tag-pill-editor {
+  position: relative;
+}
+
+.tag-pill-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  cursor: text;
+}
+
+.tag-pill-box:focus-within {
+  border-color: var(--color-primary);
+}
+
+.tag-pill-list {
+  display: contents;
+}
+
+.tag-pill-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.tag-pill-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 1px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.tag-pill-remove:hover {
+  opacity: 1;
+}
+
+.tag-pill-input {
+  flex: 1 1 90px;
+  min-width: 70px;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  color: var(--text-primary);
+  font-size: 12px;
+  padding: 2px 0 !important;
+}
+
+.tag-pill-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.tag-pill-suggestions[hidden] {
+  display: none;
+}
+
+.tag-pill-suggestion {
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tag-pill-suggestion:hover,
+.tag-pill-suggestion.is-active {
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+/* Tag Manager & Bulk Modals */
+.tag-manager-modal {
+  z-index: 1250;
+}
+
+.tag-manager-modal-content {
+  width: 560px;
+  max-width: 94vw;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.tag-bulk-modal-content {
+  width: 440px;
+  max-width: 92vw;
+}
+
+.tag-manager-subtitle {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.tag-manager-body,
+.tag-bulk-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.tag-manager-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tag-manager-toolbar input,
+.tag-manager-toolbar select {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.tag-manager-toolbar input {
+  flex: 1 1 auto;
+}
+
+.tag-manager-toolbar input:focus-visible,
+.tag-manager-toolbar select:focus-visible {
+  border-color: var(--color-primary);
+  outline: none;
+}
+
+/* In the bulk dialogs the suggestions sit in the flow, so the dialog grows to hold them
+   and its buttons stay in reach (floated, the dialog's own edge cut them off). */
+.tag-bulk-modal-body .tag-pill-suggestions {
+  position: static;
+  max-height: 168px;
+  margin-top: 4px;
+  box-shadow: none;
+}
+
+.tag-manager-similar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--color-warning, #e0a030) 40%, var(--border-medium));
+  background: color-mix(in srgb, var(--color-warning, #e0a030) 10%, transparent);
+}
+
+.tag-manager-similar-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-warning, #e0a030);
+}
+
+.tag-manager-similar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.tag-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.tag-manager-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+
+.tag-manager-row:hover {
+  background: var(--bg-browser-hover);
+}
+
+.tag-manager-row.is-active {
+  border-color: color-mix(in srgb, var(--color-primary) 50%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+.tag-manager-filter-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tag-manager-check {
+  width: 14px;
+  text-align: center;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.tag-manager-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-manager-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-manager-row-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+
+.tag-manager-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tag-manager-stats {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tag-bulk-category-select,
+.tag-bulk-category-input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.tag-bulk-category-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--color-warning, #e0a030);
+}
+
+/* Settings -> Library redirect banner */
+.settings-library-redirect-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-control) 55%, transparent);
+  font-size: 12px;
+  color: var(--text-secondary);
+}

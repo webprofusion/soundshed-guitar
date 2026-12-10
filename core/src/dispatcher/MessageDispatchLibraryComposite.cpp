@@ -36,6 +36,42 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "batchUpdateLibraryResources")
+    {
+        c.HandleBatchUpdateLibraryResourcesRequest(msg);
+        return true;
+    }
+
+    if (type == "queryLocalIndex")
+    {
+        c.HandleQueryLocalIndexRequest(msg);
+        return true;
+    }
+
+    if (type == "updateLocalIndexEntry")
+    {
+        c.HandleUpdateLocalIndexEntryRequest(msg);
+        return true;
+    }
+
+    if (type == "batchUpdateLocalIndexEntries")
+    {
+        c.HandleBatchUpdateLocalIndexEntriesRequest(msg);
+        return true;
+    }
+
+    if (type == "removeMissingLocalIndexEntries")
+    {
+        c.HandleRemoveMissingLocalIndexEntriesRequest();
+        return true;
+    }
+
+    if (type == "revealFileInFolder")
+    {
+        c.HandleRevealFileInFolderRequest(msg);
+        return true;
+    }
+
     if (type == "browseLibraryResourcePath")
     {
         c.HandleBrowseLibraryResourcePathRequest(msg);

@@ -20,6 +20,9 @@ import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./reso
 import { LibraryPackGrouping } from "./resourceBrowser/libraryPacks.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
 import { copyLibraryResourcePath, renderLibraryItemDetailsPanel, renderLibraryPackDetailsPanel } from "./resourceBrowser/libraryDetails.js";
+import { getAllLibraryTagSuggestions, openResourceLibraryTagManager } from "./resourceBrowser/libraryTagActions.js";
+import { countTags, renderCompactTagBar } from "./resourceBrowser/tagBar.js";
+import { createTagPillInput, type TagPillController } from "./resourceBrowser/tagPillInput.js";
 import { libraryThumbnailAttr, libraryThumbnailSlot } from "./resourceBrowser/libraryThumbnails.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
@@ -125,6 +128,7 @@ export class ResourceBrowserModal {
   private editNameInput: HTMLInputElement | null = null;
   private editCategoryInput: HTMLInputElement | null = null;
   private editTagsInput: HTMLInputElement | null = null;
+  private editTagsPill: TagPillController | null = null;
   private editSaveBtn: HTMLButtonElement | null = null;
   private editCancelBtn: HTMLButtonElement | null = null;
   private editingResourceId = "";
@@ -362,6 +366,13 @@ export class ResourceBrowserModal {
     this.editNameInput = document.getElementById("resource-browser-edit-name") as HTMLInputElement | null;
     this.editCategoryInput = document.getElementById("resource-browser-edit-category") as HTMLInputElement | null;
     this.editTagsInput = document.getElementById("resource-browser-edit-tags") as HTMLInputElement | null;
+    const editTagsMount = document.getElementById("resource-browser-edit-tags-pills");
+    if (editTagsMount) {
+      this.editTagsPill = createTagPillInput({
+        container: editTagsMount,
+        placeholder: "Type or pick tags…",
+      });
+    }
     this.editSaveBtn = document.getElementById("resource-browser-edit-save") as HTMLButtonElement | null;
     this.editCancelBtn = document.getElementById("resource-browser-edit-cancel") as HTMLButtonElement | null;
     
@@ -453,19 +464,25 @@ export class ResourceBrowserModal {
         return;
       }
       const tag = chip.dataset.tag ?? "";
-      if (!tag) {
-        this.libraryTagFilters.clear();
-        this.renderLibraryList();
-        this.saveCurrentStateForResourceType();
+      if (tag === "__manage__") {
+        openResourceLibraryTagManager({
+          getScopedResources: () => {
+            const type = this.options?.resourceType ?? "nam";
+            const cat = this.libraryCategory?.value ?? "all";
+            const list = uiState.resourceLibrary[type] ?? [];
+            return cat === "all" ? list : list.filter((r) => (r.category || "Uncategorized") === cat);
+          },
+          activeTags: this.libraryTagFilters,
+          onFiltersChanged: () => {
+            this.renderLibraryList();
+            this.saveCurrentStateForResourceType();
+          },
+        });
         return;
       }
-      if (tag === "__clear__") {
+      if (!tag || tag === "__clear__") {
         this.libraryTagFilters.clear();
-        this.renderLibraryList();
-        this.saveCurrentStateForResourceType();
-        return;
-      }
-      if (this.libraryTagFilters.has(tag)) {
+      } else if (this.libraryTagFilters.has(tag)) {
         this.libraryTagFilters.delete(tag);
       } else {
         this.libraryTagFilters.add(tag);
@@ -1180,7 +1197,7 @@ export class ResourceBrowserModal {
   }
 
   private renderLibraryFilterFacets(resources: LibraryResource[]): void {
-    const { tags, creators } = getResourceLibraryFacets(resources);
+    const { creators } = getResourceLibraryFacets(resources);
 
     if (this.libraryCreator) {
       const currentValue = this.libraryCreatorFilter || "all";
@@ -1193,23 +1210,17 @@ export class ResourceBrowserModal {
     }
 
     if (this.libraryTagFilterBar) {
-      if (!tags.length) {
-        this.libraryTagFilterBar.innerHTML = "";
-        return;
-      }
-
-      const activeTags = this.libraryTagFilters;
-      const chips = tags.map((tag) => {
-        const active = activeTags.has(tag);
-        return `<button class="preset-tag-filter-chip${active ? " active" : ""}" type="button" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+      // Scope tag bar to the active category (so cab pack tags don't leak into reverb IR picker).
+      const category = this.libraryCategory?.value ?? "all";
+      const scoped = category === "all"
+        ? resources
+        : resources.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === category);
+      renderCompactTagBar(this.libraryTagFilterBar, {
+        tagCounts: countTags(scoped.map((res) => getResourceTags(res))),
+        activeTags: this.libraryTagFilters,
+        maxInline: 12,
+        showManageButton: true,
       });
-      this.libraryTagFilterBar.innerHTML = [
-        `<button class="preset-tag-filter-chip${activeTags.size === 0 ? " active" : ""}" type="button" data-tag="">All Tags</button>`,
-        ...chips,
-        activeTags.size > 0
-          ? `<button class="preset-tag-filter-chip" type="button" data-tag="__clear__">Clear</button>`
-          : "",
-      ].join("");
     }
   }
 
@@ -1498,6 +1509,34 @@ export class ResourceBrowserModal {
       return;
     }
 
+    const tagFilterBtn = target.closest("[data-filter-tag]") as HTMLElement | null;
+    if (tagFilterBtn) {
+      const tag = tagFilterBtn.dataset.filterTag ?? "";
+      if (tag) {
+        if (this.libraryTagFilters.has(tag)) this.libraryTagFilters.delete(tag);
+        else this.libraryTagFilters.add(tag);
+        this.renderLibraryList();
+        this.saveCurrentStateForResourceType();
+      }
+      return;
+    }
+
+    const revealBtn = target.closest(".resource-browser-reveal-path-btn") as HTMLButtonElement | null;
+    if (revealBtn) {
+      const path = revealBtn.dataset.path ?? "";
+      if (path) postMessage({ type: "revealFileInFolder", path });
+      return;
+    }
+
+    const changePathBtn = target.closest(".resource-browser-change-path-btn") as HTMLButtonElement | null;
+    if (changePathBtn) {
+      const resourceId = changePathBtn.dataset.resourceId ?? "";
+      if (resourceId && this.options?.resourceType) {
+        postMessage({ type: "browseLibraryResourcePath", resourceType: this.options.resourceType, resourceId });
+      }
+      return;
+    }
+
     const copyPathButton = target.closest(".resource-browser-local-path-copy-btn, .resource-browser-item-copy-path") as HTMLButtonElement | null;
     if (copyPathButton) {
       const resourceId = copyPathButton.dataset.resourceId ?? "";
@@ -1694,6 +1733,8 @@ export class ResourceBrowserModal {
       return;
     }
 
+    // The Tones tabs edit through this popover without ever opening the browser.
+    this.initialize();
     if (!this.editPopover || !this.editNameInput || !this.editCategoryInput || !this.editTagsInput) {
       return;
     }
@@ -1708,6 +1749,10 @@ export class ResourceBrowserModal {
     // An IR is filed under its slot; the engine keeps the old category for anything else.
     this.editCategoryInput.setAttribute("list", options.resourceType === "ir" ? "resource-browser-ir-categories" : "");
     this.editTagsInput.value = options.tags.join(", ");
+    if (this.editTagsPill) {
+      this.editTagsPill.setSuggestions(getAllLibraryTagSuggestions(options.tags));
+      this.editTagsPill.setTags(options.tags);
+    }
     this.editPopover.hidden = false;
     this.editNameInput.focus();
     this.editNameInput.select();
@@ -1731,8 +1776,9 @@ export class ResourceBrowserModal {
 
     const name = this.editNameInput.value.trim();
     const category = this.editCategoryInput.value.trim();
-    const tagsInput = this.editTagsInput.value.trim();
-    const tags = tagsInput ? Array.from(new Set(splitTagValues(tagsInput))) : [];
+    const tags = this.editTagsPill
+      ? this.editTagsPill.getTags()
+      : (this.editTagsInput.value.trim() ? Array.from(new Set(splitTagValues(this.editTagsInput.value.trim()))) : []);
 
     if (this.editingResourceId) {
       const resourceId = this.editingResourceId;
