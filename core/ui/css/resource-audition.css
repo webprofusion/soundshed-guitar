@@ -110,7 +110,30 @@ body:has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .
 .resource-audition-bar .resource-audition-keep {
   border-color: var(--color-primary);
   background: var(--color-primary);
-  color: var(--text-on-primary, var(--bg-primary));
+  color: var(--text-on-accent);
+}
+
+/* The row being listened to. */
+.resource-browser-item-row.is-auditioning,
+.resource-browser-folder-entry.is-auditioning > .resource-browser-folder-file-row {
+  border-color: color-mix(in srgb, var(--color-accent) 70%, var(--border-browser));
+  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* The bar lies over the foot of the lists: let their last rows scroll clear of it. */
+body:has(.resource-audition-bar) :is(.tones-resources-results, .tones-folders-list) {
+  padding-bottom: 68px;
+  scroll-padding-bottom: 68px;
+}
+
+/* Toasts share the foot of the window: lift them clear of the bar. */
+body:has(.resource-audition-bar) .notification-toast {
+  bottom: 118px;
+}
+
+body:has(.resource-audition-bar):has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .notification-toast {
+  bottom: 180px;
 }
 
 @keyframes resource-audition-in {

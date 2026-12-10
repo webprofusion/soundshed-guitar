@@ -32,6 +32,26 @@ interface AuditionSession {
 
 let session: AuditionSession | null = null;
 let bar: HTMLElement | null = null;
+let rowWatcher: MutationObserver | null = null;
+
+const LISTS = ".tones-resources-results, .tones-folders-list";
+const ROW_CLASS = "is-auditioning";
+
+/** Marks the row being listened to, in whichever Tones list shows it, and keeps it in view. */
+function markAuditionRow(reveal: boolean): void {
+  const current = session?.current;
+  let found: HTMLElement | null = null;
+  document.querySelectorAll<HTMLElement>(LISTS).forEach((list) => {
+    list.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id], .resource-browser-folder-entry[data-path]").forEach((row) => {
+      const isIt = current?.kind === "library"
+        ? row.dataset.resourceId === current.resourceId && row.dataset.resourceType === current.resourceType
+        : current?.kind === "folder" && row.dataset.path === current.filePath;
+      row.classList.toggle(ROW_CLASS, isIt);
+      if (isIt) found = row;
+    });
+  });
+  if (reveal) (found as HTMLElement | null)?.scrollIntoView({ block: "nearest" });
+}
 
 function activeNodes(): GraphNode[] {
   const preset = uiState.activePresetDraft;
@@ -56,6 +76,7 @@ function isUnimportedFile(payload: ResourceItemDragPayload): boolean {
 async function load(into: AuditionSession, payload: ResourceItemDragPayload): Promise<void> {
   into.current = payload;
   renderBar();
+  markAuditionRow(true);
   if (payload.kind === "folder" && !payload.libraryResourceId) {
     sendNodeResourceUpdate(
       into.nodeId, payload.resourceType, "", payload.filePath, into.slot.resourceIndex, undefined, into.slot.exposedResourceId,
@@ -110,6 +131,9 @@ function endAudition(): void {
   session = null;
   bar?.remove();
   bar = null;
+  rowWatcher?.disconnect();
+  rowWatcher = null;
+  markAuditionRow(false);
   document.removeEventListener("keydown", handleKeyDown, true);
   document.removeEventListener("presetDirtyChanged", liveSession);
 }
@@ -222,6 +246,9 @@ function createBar(): HTMLElement {
   document.body.appendChild(el);
   document.addEventListener("keydown", handleKeyDown, true);
   document.addEventListener("presetDirtyChanged", liveSession);
+  // The lists redraw themselves as the chain changes; the mark has to survive that.
+  rowWatcher = new MutationObserver(() => markAuditionRow(false));
+  document.querySelectorAll(LISTS).forEach((list) => rowWatcher?.observe(list, { childList: true, subtree: true }));
   return el;
 }
 
