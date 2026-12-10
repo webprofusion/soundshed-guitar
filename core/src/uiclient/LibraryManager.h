@@ -147,4 +147,71 @@ struct TagReplaceResult
                                                 const std::string& newTag);
 /// True when any built-in (non-editable) item in `allItems` carries `tag` (case-insensitively).
 [[nodiscard]] bool IsBuiltInTag(const std::vector<Item>& allItems, const std::string& tag);
+
+// ── Suggested tags (the web UI's resourceBrowser/tagSuggestions.ts) ─────────────────────────────
+/// What is known about a model or IR that tags can be suggested from.
+struct TagSuggestionSubject
+{
+    std::string name;
+    std::string gear;     // its gear's make and model, when its metadata names them
+    std::string toneType; // its metadata's tone type
+    std::string folder;   // the folder a file sits in, which often names the amp or the pack
+    std::vector<std::string> tags;
+};
+/// Tags `subject` could carry and does not, best first: the ones its pack-mates carry
+/// (`siblingTags`, most shared first), the library's own tags that its name, gear, tone type or
+/// folder spell out as whole words, its tone type and gear, a speaker layout in its name ("4x12")
+/// and a few voicing words ("clean", "high gain"). A tag is spelled as `knownTags` spells it.
+[[nodiscard]] std::vector<std::string> SuggestTags(const TagSuggestionSubject& subject,
+                                                   const std::vector<std::string>& knownTags,
+                                                   const std::vector<std::vector<std::string>>& siblingTags = {},
+                                                   std::size_t limit = 6);
+/// For several at once: what suits the most of them comes first.
+[[nodiscard]] std::vector<std::string> SuggestTagsForMany(const std::vector<TagSuggestionSubject>& subjects,
+                                                          const std::vector<std::string>& knownTags,
+                                                          std::size_t limit = 6);
+/// Every tag in the library, each once as it is first spelled: SuggestTags' `knownTags`.
+[[nodiscard]] std::vector<std::string> KnownTags(const ClientState& state);
+/// A library entry as a subject: its name (else id), its metadata's gearMake and gearModel, its
+/// toneType and its tags.
+[[nodiscard]] TagSuggestionSubject TagSubjectFor(const Item& item);
+/// The key of the pack an entry belongs to, as GroupByPack keys it ("tone:<id>",
+/// "archive:<key>"); empty for one that came on its own.
+[[nodiscard]] std::string PackKeyOf(const LibraryResource& resource);
+/// Suggestions for an entry being edited as `name` with `tags`, its pack-mates' tags first.
+[[nodiscard]] std::vector<std::string> SuggestTagsForItem(const ClientState& state, const Item& item,
+                                                          const std::string& name,
+                                                          const std::vector<std::string>& tags,
+                                                          std::size_t limit = 6);
+
+// ── Saved filters (the web UI's tonesPanel/savedFilters.ts) ──────────────────────────────────────
+/// The app setting both UIs keep them in: an array of flat objects, a Filter's fields and a name.
+inline constexpr const char* kSavedFiltersSetting = "resources.savedFilters";
+inline constexpr std::size_t kMaxSavedFilters = 24;
+inline constexpr std::size_t kMaxSavedFilterName = 40;
+
+/// A search, its selects, the favourites switch and the tag chips, kept under a name.
+struct SavedFilter
+{
+    std::string name;
+    Filter filter;
+};
+/// Reads the setting, dropping what is not a named filter (and a tag that is not text); the
+/// first kMaxSavedFilters.
+[[nodiscard]] std::vector<SavedFilter> ParseSavedFilters(const nlohmann::json& setting);
+/// A name as a filter is saved under: trimmed, at most kMaxSavedFilterName characters.
+[[nodiscard]] std::string SavedFilterName(const std::string& name);
+/// The setting's value for `filters`.
+[[nodiscard]] nlohmann::json SavedFiltersJson(const std::vector<SavedFilter>& filters);
+/// `filters` with `filter` saved as `name` (trimmed, at most kMaxSavedFilterName characters):
+/// in place of one of that name whatever its case, otherwise at the end.
+[[nodiscard]] std::vector<SavedFilter> WithSavedFilter(std::vector<SavedFilter> filters, const std::string& name,
+                                                       const Filter& filter);
+/// Whether anything is narrowing the list. The sort order and the grouping are not filters.
+[[nodiscard]] bool IsFilterActive(const Filter& filter);
+/// The same search (trimmed, whatever its case), selects, favourites switch and tags (as a set,
+/// compared as the tag chips are), whatever the sort order.
+[[nodiscard]] bool SameFilter(const Filter& a, const Filter& b);
+/// What a filter keeps, in a few words: `★ NAM A2 by sam Unused #gold "plexi"`, or "Everything".
+[[nodiscard]] std::string DescribeFilter(const Filter& filter);
 } // namespace guitarfx::uiclient::library_manager
