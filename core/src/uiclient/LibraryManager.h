@@ -38,6 +38,10 @@ struct Filter
     std::string creator = "all";
     std::string source = "all"; // "all", "built-in", "local", "tone3000", "imported"
     std::string category = "all";
+    std::string architecture = "all"; // "all", "A1", "A2" (models only)
+    std::string usage = "all";        // "all", "used", "unused", "missing"
+    std::string sort = "name";        // "name", "recent", "creator", "used"
+    bool favoritesOnly = false;
     std::vector<std::string> tags; // the tag chips on: an entry needs every one (none: any entry)
     bool grouped = true;           // Group by Tone (the web's default) or List View
 };
@@ -99,4 +103,20 @@ struct ToneGroup
 [[nodiscard]] std::vector<Item> CleanupCandidates(const ClientState& state, const std::string& scope);
 /// Removes `items` and their files (cleanupResourceLibrary); the engine skips ones in use.
 void RemoveUnused(UiCommands& commands, const std::string& scope, const std::vector<Item>& items);
+
+/// Truncates a tag label to `maxChars` UTF-8 code points + "..." ("…") when longer.
+inline constexpr std::size_t kResourceTagMaxChars = 10;
+[[nodiscard]] std::string TruncateTagLabel(const std::string& tag, std::size_t maxChars = kResourceTagMaxChars);
+
+/// Replaces `oldTag` (matched case-insensitively) with `newTag` in `tags`, or removes it when
+/// `newTag` is empty/whitespace. Returns {updatedTags, changed}.
+struct TagReplaceResult
+{
+    std::vector<std::string> tags;
+    bool changed = false;
+};
+[[nodiscard]] TagReplaceResult ReplaceTagInList(const std::vector<std::string>& tags, const std::string& oldTag,
+                                                const std::string& newTag);
+/// True when any built-in (non-editable) item in `allItems` carries `tag` (case-insensitively).
+[[nodiscard]] bool IsBuiltInTag(const std::vector<Item>& allItems, const std::string& tag);
 } // namespace guitarfx::uiclient::library_manager

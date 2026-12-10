@@ -24,6 +24,7 @@ import { onPresetLevelMeasureFailed, onPresetLevelMeasured } from "./messages/pr
 import { onEffectPresets, onPresetArchiveSessionEnded, onPresetArchiveSessionFailed, onPresetArchiveSessionStarted, onPresetData, onPresetDirtyChanged, onPresetExportFailed, onPresetExportSaved, onPresetFavorites, onPresetFolders, onPresetImported, onPresetList, onPresetLoaded, onPresetRatings, onPresetRecents, onPresetSaved, onSetlistCursorChanged, onSetlists } from "./messages/presetHandlers.js";
 import { onBlendExportFailed, onBlendExportSaved, onHostedPluginResourceLoadCompleted, onHostedPluginResourceLoadFailed, onIrLoaded, onLibraryExportFailed, onLibraryExportSaved, onModelLoaded, onNodeResourceBrowseCancelled, onResourceCleanupResult, onResourceData, onResourceDataFailed, onResourceDeleteFailed, onResourceFolderListing, onResourceFolderListingFailed, onResourceFolderMetadata, onResourceFolderPicked, onResourceImported, onResourceImportFailed, onResourceRemoved, onResourceUsageInfo, onToneSharingPackDeleteFailed } from "./messages/resourceHandlers.js";
 import { onResourceFileContentHash } from "./resourceBrowser/folderTone3000.js";
+import { onLocalIndexStatus } from "./tonesPanel/foldersTab.js";
 import { onResourceThumbnails } from "./resourceBrowser/libraryThumbnails.js";
 import { onUiBackgroundImageSelected } from "./visualizerBackground.js";
 import { onSharedSyncState, onSharedSyncUpdated } from "./messages/sharedSync.js";
@@ -96,6 +97,7 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "resourceFolderListing": onResourceFolderListing,
   "resourceFolderMetadata": onResourceFolderMetadata,
   "resourceFileContentHash": onResourceFileContentHash,
+  "localIndexStatus": onLocalIndexStatus,
   "resourceFolderListingFailed": onResourceFolderListingFailed,
   "resourceThumbnails": onResourceThumbnails,
   "hostedPluginResourceLoadFailed": onHostedPluginResourceLoadFailed,

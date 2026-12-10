@@ -13,6 +13,7 @@
 #include "controller/internal/NamResourceMetadata.h"
 #include "models/ContentHash.h"
 #include "resources/ResourceLibrary.h"
+#include "storage/LocalResourceIndex.h"
 #include "util/PathEncoding.h"
 #include "util/Wav.h"
 
@@ -39,8 +40,9 @@ std::string DumpForUi(const nlohmann::json& message)
 }
 } // namespace
 
-ResourceFolderScanner::ResourceFolderScanner(SendMessageFn sendMessage, ResourceLibrary& resourceLibrary)
-    : mSendMessage(std::move(sendMessage)), mResourceLibrary(resourceLibrary)
+ResourceFolderScanner::ResourceFolderScanner(SendMessageFn sendMessage, ResourceLibrary& resourceLibrary,
+                                             const storage::LocalResourceIndex* localIndex)
+    : mSendMessage(std::move(sendMessage)), mResourceLibrary(resourceLibrary), mLocalIndex(localIndex)
 {
 }
 
@@ -86,6 +88,7 @@ void ResourceFolderScanner::HandleListResourceFolderRequest(const nlohmann::json
     // maps, no filesystem access, no canonicalization) so even a very large
     // library can never freeze the UI. The worker normalizes/matches off-thread.
     std::vector<std::pair<std::string, std::string>> libraryPaths = mResourceLibrary.GetResourcePathIndex();
+    std::vector<std::pair<std::string, std::string>> libraryHashes = mResourceLibrary.GetResourceContentHashIndex();
 
     // Supersede any in-flight scan, then spawn a detached worker. We never join
     // on the message thread (which could block on a slow filesystem); detached
@@ -96,11 +99,12 @@ void ResourceFolderScanner::HandleListResourceFolderRequest(const nlohmann::json
 
     try
     {
-        std::thread worker([this, rawPath, libraryPaths = std::move(libraryPaths), generation]() mutable {
+        std::thread worker([this, rawPath, libraryPaths = std::move(libraryPaths),
+                            libraryHashes = std::move(libraryHashes), generation]() mutable {
             const std::string requestedPath = rawPath;
             try
             {
-                ScanWorker(std::move(rawPath), std::move(libraryPaths), generation);
+                ScanWorker(std::move(rawPath), std::move(libraryPaths), std::move(libraryHashes), generation);
             }
             catch (const std::exception& exception)
             {
@@ -198,6 +202,7 @@ void ResourceFolderScanner::HandleHashResourceFileRequest(const nlohmann::json& 
 
 void ResourceFolderScanner::ScanWorker(std::string requestPath,
                                        std::vector<std::pair<std::string, std::string>> libraryPaths,
+                                       std::vector<std::pair<std::string, std::string>> libraryHashes,
                                        std::uint64_t generation)
 {
     const auto superseded = [this, generation]() {
@@ -282,6 +287,46 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         libraryIdByPath.emplace(normalizePath(util::PathFromUtf8(entry.first)), std::move(entry.second));
     }
 
+    std::map<std::string, std::string> libraryIdByHash;
+    for (auto& entry : libraryHashes)
+    {
+        if (!entry.first.empty())
+        {
+            libraryIdByHash.emplace(std::move(entry.first), std::move(entry.second));
+        }
+    }
+
+    // Load indexed entries for this folder (if local-index.db is open) so already-indexed
+    // files get instant metadata, Tone 3000 external metadata, duplicate counts, and
+    // content-hash cross-references without re-parsing headers on disk.
+    struct IndexedLocView
+    {
+        const storage::LocalIndexEntry* entry = nullptr;
+        const storage::LocalIndexLocation* loc = nullptr;
+        int presentCount = 0;
+    };
+    std::vector<storage::LocalIndexEntry> folderIndexEntries;
+    std::map<std::string, IndexedLocView> indexedByNormPath;
+    if (mLocalIndex && mLocalIndex->IsOpen())
+    {
+        folderIndexEntries = mLocalIndex->GetEntriesInFolder(util::PathToUtf8(dir));
+        for (const auto& entry : folderIndexEntries)
+        {
+            int presentCount = 0;
+            for (const auto& l : entry.locations)
+            {
+                if (l.status == "present")
+                {
+                    ++presentCount;
+                }
+            }
+            for (const auto& l : entry.locations)
+            {
+                indexedByNormPath[l.normalizedPath] = IndexedLocView{&entry, &l, presentCount};
+            }
+        }
+    }
+
     std::error_code ec;
     constexpr std::size_t kMaxEntries = 5000;
     std::vector<nlohmann::json> dirs;
@@ -321,6 +366,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         return;
     }
 
+    std::set<std::string> seenIndexNormPaths;
     for (; it != std::filesystem::directory_iterator(); it.increment(ec))
     {
         if (ec)
@@ -372,7 +418,10 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         const auto sizeBytes = std::filesystem::file_size(entryPath, sec);
         file["sizeBytes"] = sec ? 0 : static_cast<std::uint64_t>(sizeBytes);
 
-        const auto libIt = libraryIdByPath.find(normalizePath(entryPath));
+        const std::string normEntryPath = normalizePath(entryPath);
+        const std::string indexNormPath = storage::NormalizeIndexPath(entryPath);
+        seenIndexNormPaths.insert(indexNormPath);
+        const auto libIt = libraryIdByPath.find(normEntryPath);
 
         if (libIt != libraryIdByPath.end())
         {
@@ -384,11 +433,106 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
             file["alreadyInLibrary"] = false;
         }
 
-        // Metadata is filled in later (Phase 2) so the listing isn't blocked.
-        file["metadata"] = nlohmann::json::object();
-        file["metadataPending"] = true;
+        // Enrich from local-index.db when available (avoids Phase 2 header re-parse
+        // and surfaces persisted Tone 3000 metadata, duplicate counts, and hash cross-refs).
+        bool usedIndexedMeta = false;
+        if (const auto idxIt = indexedByNormPath.find(indexNormPath); idxIt != indexedByNormPath.end())
+        {
+            const auto* entry = idxIt->second.entry;
+            const auto* loc = idxIt->second.loc;
+            file["indexEntryId"] = entry->id;
+            file["contentHash"] = entry->contentHash;
+            file["indexStatus"] = "present";
+            if (idxIt->second.presentCount > 1)
+            {
+                file["duplicateCount"] = idxIt->second.presentCount;
+            }
+            if (entry->externalMetadata.is_object() && !entry->externalMetadata.empty())
+            {
+                file["externalMetadata"] = entry->externalMetadata;
+            }
+            if (!entry->tags.empty())
+            {
+                file["tags"] = entry->tags;
+            }
+            // Cross-reference ResourceLibrary by contentHash even when the imported copy
+            // lives in a different path under resources/.
+            if (!file.value("alreadyInLibrary", false))
+            {
+                if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash);
+                    hashLibIt != libraryIdByHash.end())
+                {
+                    file["alreadyInLibrary"] = true;
+                    file["libraryId"] = hashLibIt->second;
+                    file["libraryCrossRef"] = true;
+                }
+            }
+            if (!sec && loc->sizeBytes == static_cast<std::int64_t>(sizeBytes) && entry->fileMetadata.is_object() &&
+                !entry->fileMetadata.empty())
+            {
+                file["metadata"] = entry->fileMetadata;
+                file["metadataPending"] = false;
+                usedIndexedMeta = true;
+            }
+        }
+
+        if (!usedIndexedMeta)
+        {
+            // Metadata is filled in later (Phase 2) so the listing isn't blocked.
+            file["metadata"] = nlohmann::json::object();
+            file["metadataPending"] = true;
+            pendingMetadata.push_back({entryPath, resourceType});
+        }
         files.push_back(std::move(file));
-        pendingMetadata.push_back({entryPath, resourceType});
+    }
+
+    // Surface semi-permanent missing/offline indexed files that used to live in this folder
+    // so users can inspect their persisted metadata or manually remove them from the index.
+    const std::string normDirPrefix = storage::NormalizeIndexPath(dir) + "/";
+    for (const auto& [normLocPath, view] : indexedByNormPath)
+    {
+        if (seenIndexNormPaths.contains(normLocPath))
+        {
+            continue;
+        }
+        // Only include direct children of this folder.
+        if (normLocPath.rfind(normDirPrefix, 0) != 0 ||
+            normLocPath.find('/', normDirPrefix.size()) != std::string::npos)
+        {
+            continue;
+        }
+        const auto* entry = view.entry;
+        const auto* loc = view.loc;
+        nlohmann::json ghost;
+        ghost["name"] = loc->fileName;
+        ghost["path"] = loc->displayPath;
+        ghost["resourceType"] = entry->resourceType;
+        ghost["sizeBytes"] = static_cast<std::uint64_t>(std::max<std::int64_t>(0, loc->sizeBytes));
+        ghost["alreadyInLibrary"] = false;
+        if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash); hashLibIt != libraryIdByHash.end())
+        {
+            ghost["alreadyInLibrary"] = true;
+            ghost["libraryId"] = hashLibIt->second;
+            ghost["libraryCrossRef"] = true;
+        }
+        ghost["indexEntryId"] = entry->id;
+        ghost["contentHash"] = entry->contentHash;
+        ghost["indexStatus"] = (loc->status == "offline") ? "offline" : "missing";
+        if (view.presentCount > 0)
+        {
+            ghost["movedOrHasOtherCopy"] = true;
+        }
+        if (entry->externalMetadata.is_object() && !entry->externalMetadata.empty())
+        {
+            ghost["externalMetadata"] = entry->externalMetadata;
+        }
+        if (!entry->tags.empty())
+        {
+            ghost["tags"] = entry->tags;
+        }
+        ghost["metadata"] = entry->fileMetadata.is_object() ? entry->fileMetadata : nlohmann::json::object();
+        ghost["metadataPending"] = false;
+        files.push_back(std::move(ghost));
     }
 
     if (superseded())

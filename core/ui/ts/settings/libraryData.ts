@@ -31,6 +31,73 @@ export function splitLibraryTags(raw: string): string[] {
     .filter((tag) => Boolean(tag));
 }
 
+export const RESOURCE_TAG_MAX_CHARS = 10;
+
+export function truncateTagLabel(tag: string, maxChars = RESOURCE_TAG_MAX_CHARS): string {
+  const chars = Array.from(tag);
+  if (chars.length <= maxChars) {
+    return tag;
+  }
+  return `${chars.slice(0, maxChars).join("")}…`;
+}
+
+/**
+ * Replaces `oldTag` (matched case-insensitively) with `newTag` in `tags`, or removes it
+ * when `newTag` is null/blank. Deduplicates case-insensitively while preserving order.
+ */
+export function replaceTagInList(
+  tags: string[],
+  oldTag: string,
+  newTag: string | null,
+): { tags: string[]; changed: boolean } {
+  const targetNorm = normalizeLibraryFilterValue(oldTag);
+  const replacement = newTag?.trim() ?? "";
+  const seen = new Set<string>();
+  const out: string[] = [];
+  let changed = false;
+
+  for (const raw of tags) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const norm = normalizeLibraryFilterValue(trimmed);
+    if (norm === targetNorm) {
+      changed = true;
+      if (replacement) {
+        const repNorm = normalizeLibraryFilterValue(replacement);
+        if (!seen.has(repNorm)) {
+          seen.add(repNorm);
+          out.push(replacement);
+        }
+      }
+      continue;
+    }
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      out.push(trimmed);
+    }
+  }
+
+  return { tags: out, changed };
+}
+
+/**
+ * Returns true when any built-in library resource carries `tag` (case-insensitively).
+ * Built-in resources are read-only, so only non-built-in tags can be renamed library-wide.
+ */
+export function isBuiltInTag(items: LibraryItem[], tag: string): boolean {
+  const targetNorm = normalizeLibraryFilterValue(tag);
+  if (!targetNorm) {
+    return false;
+  }
+  return items.some(
+    (item) =>
+      inferResourceOrigin(item.filePath, item.metadata) === "Built-in"
+      && getLibraryItemTags(item).some((t) => normalizeLibraryFilterValue(t) === targetNorm),
+  );
+}
+
 export function getLibraryItemTags(item: LibraryItem): string[] {
   const tags = new Set<string>();
 

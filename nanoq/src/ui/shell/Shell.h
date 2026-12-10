@@ -462,6 +462,38 @@ class Shell
     [[nodiscard]] guitarfx::uiclient::NodeDropTarget DropTargetAt(el::point to, const std::string& except);
     /// An effect dragged out of the FX Library: lights where it would land, and adds it there when
     /// let go.
+    // ChainDrag.cpp: dragging a node card, an FX library item, or an individual resource onto the chain.
+    struct ResourceDropSlot
+    {
+        int resourceIndex = 0;
+        std::string exposedResourceId;
+    };
+    struct ResourceChainDrag
+    {
+        enum class Kind
+        {
+            Library,
+            FolderFile,
+            Tone3000Model,
+            Tone3000Tone
+        };
+        Kind kind = Kind::Library;
+        std::string resourceType; // "nam" or "ir"
+        std::string name;
+        std::string resourceId;
+        std::string filePath;
+        std::string category;
+        std::vector<std::string> tags;
+        nlohmann::json metadata = nlohmann::json::object();
+        guitarfx::uiclient::tone3000::Tone tone;
+        guitarfx::uiclient::tone3000::Model model;
+    };
+    [[nodiscard]] std::optional<ResourceDropSlot> ResourceDropSlotForNode(const std::string& nodeId,
+                                                                          const std::string& resourceType) const;
+    void DragResourceToChain(const ResourceChainDrag& drag, el::point to, bool done);
+    /// One-click fallback for drag-to-chain: loads into the selected compatible node or the first compatible node.
+    void QuickLoadResourceToChain(const ResourceChainDrag& drag);
+
     void DragLibraryEffect(const guitarfx::uiclient::FxLibraryItem& item, el::point to, bool done);
 
     // PresetDrag.cpp: dragging in the preset library (PresetDrag.h).
@@ -947,16 +979,23 @@ class Shell
         Installed,
         Mine // My Content: the account's own presets and packs
     };
-    /// The Tones tab's three sections, as the web UI's (tonesPanel/tabs.ts): Community Presets
-    /// (tone sharing, the sections above), Your Presets and Tone 3000. Community follows the
-    /// Tone Sharing feature and Tone 3000 its own; Your Presets is always there.
+    /// The Tones tab's sections, as the web UI's (tonesPanel/tabs.ts): Community Presets
+    /// (tone sharing, the sections above), Your Presets, Tone 3000, Resource Library, and Local
+    /// Folders. Community follows Tone Sharing, Tone 3000 its own, Resource Library its own;
+    /// Your Presets and Local Folders are always there.
     enum class TonesSection
     {
         Community,
         Local,
-        Tone3000
+        Tone3000,
+        Resources,
+        Folders
     };
     Ptr BuildTonesPage();
+    Ptr BuildTonesResources();
+    Ptr BuildTonesFolders();
+    [[nodiscard]] std::string TonesFoldersSignature() const;
+    void OnTonesFoldersUpdated();
     [[nodiscard]] bool TonesSectionOn(TonesSection section) const;
     /// The section to show for `wanted`: itself if it is on, else the first that is.
     [[nodiscard]] TonesSection ResolveTonesSection(TonesSection wanted) const;
@@ -1284,6 +1323,9 @@ class Shell
         bool moreFilters = false;
         std::size_t shownRows = 60;
         bool refillPosted = false;
+        std::set<std::string> expandedGroups;
+        std::string expandedDetailsKey;
+        std::set<std::string> selectedKeys;
     };
 
     LibraryManagerUi mLibraryManager;
@@ -1580,6 +1622,8 @@ class Shell
     // Tone 3000: what the browser shows, and the hour's results (TonesTone3000.cpp).
     struct Tone3000Browse;
     std::shared_ptr<Tone3000Browse> mT3;
+    struct TonesFoldersState;
+    std::shared_ptr<TonesFoldersState> mTonesFolders;
     RemoteImages mRemoteImages;
     std::unique_ptr<LayoutImages> mLayoutImages; // the custom layouts' pictures
 

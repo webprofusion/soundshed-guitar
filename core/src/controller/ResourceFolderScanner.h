@@ -43,6 +43,10 @@
 
 namespace guitarfx
 {
+namespace storage
+{
+class LocalResourceIndex;
+}
 class MessageHandlerRegistry;
 class ResourceLibrary;
 
@@ -51,7 +55,8 @@ class ResourceFolderScanner
   public:
     using SendMessageFn = std::function<void(const std::string&)>;
 
-    ResourceFolderScanner(SendMessageFn sendMessage, ResourceLibrary& resourceLibrary);
+    ResourceFolderScanner(SendMessageFn sendMessage, ResourceLibrary& resourceLibrary,
+                          const storage::LocalResourceIndex* localIndex = nullptr);
     ~ResourceFolderScanner();
 
     ResourceFolderScanner(const ResourceFolderScanner&) = delete;
@@ -76,7 +81,7 @@ class ResourceFolderScanner
     /// Worker thread: validates the path, enumerates the folder, then parses metadata,
     /// bailing out at each step if a newer request has superseded this generation.
     void ScanWorker(std::string requestPath, std::vector<std::pair<std::string, std::string>> libraryPaths,
-                    std::uint64_t generation);
+                    std::vector<std::pair<std::string, std::string>> libraryHashes, std::uint64_t generation);
 
     /// Message thread: spawns a worker that answers "resourceFileContentHash" for one file.
     void HandleHashResourceFileRequest(const nlohmann::json& payload);
@@ -86,6 +91,7 @@ class ResourceFolderScanner
 
     SendMessageFn mSendMessage;
     ResourceLibrary& mResourceLibrary;
+    const storage::LocalResourceIndex* mLocalIndex = nullptr;
 
     std::atomic<std::uint64_t> mScanGeneration{0};
     std::atomic<int> mActiveScans{0};

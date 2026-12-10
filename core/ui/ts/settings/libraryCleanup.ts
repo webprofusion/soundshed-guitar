@@ -10,38 +10,54 @@ import { libraryCleanupButton, libraryCleanupRow, libraryCleanupSelect } from ".
 import { getLibraryItems, inferResourceOrigin } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
 
-export function initLibraryCleanup(): void {
-  if (!libraryCleanupButton) {
+const cleanupTargets: Array<{
+  row: HTMLElement | null;
+  select: HTMLSelectElement | null;
+  button: HTMLButtonElement | null;
+}> = [];
+
+export function initLibraryCleanup(
+  buttonEl: HTMLButtonElement | null = libraryCleanupButton,
+  selectEl: HTMLSelectElement | null = libraryCleanupSelect,
+  rowEl: HTMLElement | null = libraryCleanupRow,
+): void {
+  if (!buttonEl) {
     return;
   }
 
-  if (libraryCleanupButton.dataset.bound === "true") {
+  if (buttonEl.dataset.bound === "true") {
     return;
   }
 
-  libraryCleanupButton.dataset.bound = "true";
-  libraryCleanupButton.addEventListener("click", () => void cleanupUnusedResources());
+  buttonEl.dataset.bound = "true";
+  cleanupTargets.push({ row: rowEl, select: selectEl, button: buttonEl });
+  buttonEl.addEventListener("click", () => void cleanupUnusedResources(selectEl));
 }
 
 export function updateResourceCleanupVisibility(enabled: boolean): void {
-  if (libraryCleanupRow) {
-    libraryCleanupRow.toggleAttribute("hidden", !enabled);
-  }
-  if (libraryCleanupSelect) {
-    libraryCleanupSelect.disabled = !enabled;
-  }
-  if (libraryCleanupButton) {
-    libraryCleanupButton.disabled = !enabled;
+  const targets = cleanupTargets.length
+    ? cleanupTargets
+    : [{ row: libraryCleanupRow, select: libraryCleanupSelect, button: libraryCleanupButton }];
+  for (const target of targets) {
+    if (target.row) {
+      target.row.toggleAttribute("hidden", !enabled);
+    }
+    if (target.select) {
+      target.select.disabled = !enabled;
+    }
+    if (target.button) {
+      target.button.disabled = !enabled;
+    }
   }
 }
 
-export async function cleanupUnusedResources(): Promise<void> {
+export async function cleanupUnusedResources(selectEl: HTMLSelectElement | null = libraryCleanupSelect): Promise<void> {
   if (!isFeatureEnabled(Features.ResourceCleanup)) {
     showNotification("Cleanup unavailable", "Enable Resource Cleanup Tools in Settings > User Interface > Features to use Resource Library cleanup.");
     return;
   }
 
-  const scope = libraryCleanupSelect?.value ?? "all";
+  const scope = selectEl?.value ?? "all";
   const allItems = getLibraryItems();
   const usedResources = buildUsedResourceSet();
 

@@ -7,6 +7,7 @@
 
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
+#include "uiclient/ExposedResources.h"
 #include "uiclient/FxMarks.h"
 #include "uiclient/NodeLabels.h"
 #include "util/PathEncoding.h"
@@ -276,6 +277,284 @@ std::string ResourceTypeOfFile(const std::string& path)
 }
 } // namespace
 
+std::optional<Shell::ResourceDropSlot> Shell::ResourceDropSlotForNode(const std::string& nodeId,
+                                                                      const std::string& resourceType) const
+{
+    if (resourceType.empty() || !mState.activePreset)
+    {
+        return std::nullopt;
+    }
+
+    const auto* node = mState.activePreset->graph.FindNode(nodeId);
+    if (node == nullptr || node->type == guitarfx::kNodeTypeInput || node->type == guitarfx::kNodeTypeOutput)
+    {
+        return std::nullopt;
+    }
+
+    const auto exposed = guitarfx::uiclient::NodeExposedResources(mState, *node);
+    const bool isComposite = node->type.rfind("composite:", 0) == 0;
+
+    for (std::size_t i = 0; i < exposed.size(); ++i)
+    {
+        if (exposed[i].resourceType == resourceType)
+        {
+            const int index = isComposite ? static_cast<int>(i) : exposed[i].resourceIndex;
+            return ResourceDropSlot{index, exposed[i].resourceId};
+        }
+    }
+
+    const auto* type = mState.FindEffectType(node->type);
+    if (type != nullptr && type->resourceType == resourceType)
+    {
+        return ResourceDropSlot{0, {}};
+    }
+
+    return std::nullopt;
+}
+
+void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, bool done)
+{
+    if (drag.resourceType.empty())
+    {
+        return;
+    }
+
+    if (!done)
+    {
+        if (!mDragGhost)
+        {
+            const std::string tag = drag.resourceType == "ir" ? "[IR] " : "[NAM] ";
+            mDragGhost = std::make_shared<DragGhost>(mTheme, tag + drag.name);
+            mSession.View().add(mDragGhost);
+        }
+
+        std::static_pointer_cast<DragGhost>(mDragGhost)->MoveTo(to);
+    }
+    else if (mDragGhost)
+    {
+        RemoveLayer(std::move(mDragGhost));
+        mDragGhost.reset();
+    }
+
+    std::string hitNode;
+    std::optional<ResourceDropSlot> hitSlot;
+
+    if (mHitMap)
+    {
+        mHitMap->compatibleNodes.clear();
+        mHitMap->hoverNode.clear();
+        mHitMap->hoverEdge.reset();
+
+        for (const auto& card : mHitMap->cards)
+        {
+            const auto slot = ResourceDropSlotForNode(card.nodeId, drag.resourceType);
+            if (!slot)
+            {
+                continue;
+            }
+
+            if (!done)
+            {
+                mHitMap->compatibleNodes.push_back(card.nodeId);
+            }
+
+            if (card.bounds.includes(to))
+            {
+                hitNode = card.nodeId;
+                hitSlot = slot;
+            }
+        }
+
+        if (!done && !hitNode.empty())
+        {
+            mHitMap->hoverNode = hitNode;
+        }
+    }
+
+    mSession.View().refresh();
+
+    if (!done || hitNode.empty() || !hitSlot)
+    {
+        return;
+    }
+
+    const auto applyId = [this, hitNode, resourceType = drag.resourceType, slot = *hitSlot](const std::string& id) {
+        mSession.Commands().SetNodeResource(hitNode, resourceType, id, slot.resourceIndex);
+        NoteChainEdit();
+        Mark(kChain | kPage);
+    };
+
+    switch (drag.kind)
+    {
+    case ResourceChainDrag::Kind::Library:
+        if (!drag.resourceId.empty())
+        {
+            applyId(drag.resourceId);
+        }
+        break;
+
+    case ResourceChainDrag::Kind::FolderFile:
+        if (!drag.resourceId.empty())
+        {
+            applyId(drag.resourceId);
+        }
+        else if (!drag.filePath.empty())
+        {
+            mSession.Commands().SaveLocalLibraryResource(
+                drag.resourceType, drag.filePath, drag.name, drag.metadata, hitNode, hitSlot->resourceIndex,
+                drag.category.empty() ? (drag.resourceType == "ir" ? "cab" : "Local") : drag.category, drag.tags);
+            NoteChainEdit();
+            Mark(kChain | kPage);
+        }
+        break;
+
+    case ResourceChainDrag::Kind::Tone3000Model: {
+        const std::string existingId = !drag.resourceId.empty() ? drag.resourceId : ("tone3000:" + drag.model.id);
+        if (mState.FindLibraryResource(drag.resourceType, existingId) != nullptr)
+        {
+            applyId(existingId);
+            break;
+        }
+        ShowToast("Tone 3000", "Importing \"" + drag.name + "\"\xE2\x80\xA6", false);
+        const std::string cat = drag.resourceType == "ir" ? (drag.tone.gear == "space" ? "reverb" : "cab") : drag.tone.gear;
+        mSession.Tones().ImportTone3000(
+            drag.tone, drag.model, drag.resourceType, cat,
+            [this, applyId, name = drag.name](const std::string& id, const std::string& error) {
+                if (!error.empty() || id.empty())
+                {
+                    ShowToast("Tone 3000", error.empty() ? ("Could not import \"" + name + "\".") : error, true);
+                    return;
+                }
+                applyId(id);
+                ShowToast("Tone 3000", "Loaded \"" + name + "\" into signal chain.", false);
+            });
+        break;
+    }
+
+    case ResourceChainDrag::Kind::Tone3000Tone: {
+        ShowToast("Tone 3000", "Loading \"" + drag.name + "\"\xE2\x80\xA6", false);
+        const auto tone = drag.tone;
+        const auto resourceType = drag.resourceType;
+        const auto name = drag.name;
+        mSession.Tones().Tone3000Models(
+            tone.id,
+            [this, tone, resourceType, name, applyId](const std::vector<guitarfx::uiclient::tone3000::Model>& models,
+                                                      const std::string& error) {
+                if (!error.empty() || models.empty())
+                {
+                    ShowToast("Tone 3000", error.empty() ? ("No models found for \"" + name + "\".") : error, true);
+                    return;
+                }
+                const guitarfx::uiclient::tone3000::Model* chosen = &models.front();
+                for (const auto& m : models)
+                {
+                    if (mState.FindLibraryResource(resourceType, "tone3000:" + m.id) != nullptr)
+                    {
+                        chosen = &m;
+                        break;
+                    }
+                }
+                const std::string existingId = "tone3000:" + chosen->id;
+                if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
+                {
+                    applyId(existingId);
+                    ShowToast("Tone 3000", "Loaded \"" + (chosen->name.empty() ? name : chosen->name) + "\" into signal chain.", false);
+                    return;
+                }
+                const std::string cat = resourceType == "ir" ? (tone.gear == "space" ? "reverb" : "cab") : tone.gear;
+                const std::string chosenName = chosen->name.empty() ? name : chosen->name;
+                mSession.Tones().ImportTone3000(
+                    tone, *chosen, resourceType, cat,
+                    [this, applyId, chosenName](const std::string& id, const std::string& importErr) {
+                        if (!importErr.empty() || id.empty())
+                        {
+                            ShowToast("Tone 3000", importErr.empty() ? ("Could not import \"" + chosenName + "\".") : importErr, true);
+                            return;
+                        }
+                        applyId(id);
+                        ShowToast("Tone 3000", "Loaded \"" + chosenName + "\" into signal chain.", false);
+                    });
+            });
+        break;
+    }
+    }
+}
+
+void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
+{
+    if (!mState.activePreset || drag.resourceType.empty())
+    {
+        return;
+    }
+
+    std::vector<std::string> candidateIds;
+    if (!mSelectedNode.empty())
+    {
+        candidateIds.push_back(mSelectedNode);
+    }
+    for (const auto& node : mState.activePreset->graph.nodes)
+    {
+        if (node.id != mSelectedNode)
+        {
+            candidateIds.push_back(node.id);
+        }
+    }
+
+    std::string hitNode;
+    std::optional<ResourceDropSlot> hitSlot;
+    for (const auto& nid : candidateIds)
+    {
+        if (auto slot = ResourceDropSlotForNode(nid, drag.resourceType))
+        {
+            hitNode = nid;
+            hitSlot = slot;
+            break;
+        }
+    }
+
+    if (hitNode.empty() || !hitSlot)
+    {
+        const std::string needed = drag.resourceType == "ir" ? "IR Cabinet or IR Reverb" : "NAM Amp or NAM Pedal";
+        ShowToast("No compatible node", "Add a " + needed + " node to the signal chain first.", false);
+        return;
+    }
+
+    const auto applyId = [this, hitNode, resourceType = drag.resourceType, slot = *hitSlot,
+                          name = drag.name](const std::string& id) {
+        mSession.Commands().SetNodeResource(hitNode, resourceType, id, slot.resourceIndex);
+        NoteChainEdit();
+        Mark(kChain | kPage);
+        ShowToast("Loaded into signal chain", name, false);
+    };
+
+    if (drag.kind == ResourceChainDrag::Kind::Library)
+    {
+        if (!drag.resourceId.empty())
+        {
+            applyId(drag.resourceId);
+        }
+        return;
+    }
+
+    if (drag.kind == ResourceChainDrag::Kind::FolderFile)
+    {
+        if (!drag.resourceId.empty())
+        {
+            applyId(drag.resourceId);
+        }
+        else if (!drag.filePath.empty())
+        {
+            mSession.Commands().SaveLocalLibraryResource(
+                drag.resourceType, drag.filePath, drag.name, drag.metadata, hitNode, hitSlot->resourceIndex,
+                drag.category.empty() ? (drag.resourceType == "ir" ? "cab" : "Local") : drag.category, drag.tags);
+            NoteChainEdit();
+            Mark(kChain | kPage);
+            ShowToast("Loaded into signal chain", drag.name, false);
+        }
+        return;
+    }
+}
+
 std::string Shell::FileDropTarget(const std::string& resourceType, el::point where) const
 {
     if (resourceType.empty() || !mState.activePreset)
@@ -283,11 +562,8 @@ std::string Shell::FileDropTarget(const std::string& resourceType, el::point whe
         return {};
     }
 
-    const auto& graph = mState.activePreset->graph;
     const auto takes = [&](const std::string& nodeId) {
-        const auto* node = graph.FindNode(nodeId);
-        const auto* type = node != nullptr ? mState.FindEffectType(node->type) : nullptr;
-        return type != nullptr && type->resourceType == resourceType;
+        return ResourceDropSlotForNode(nodeId, resourceType).has_value();
     };
 
     // The card under the pointer, else the effect whose editor is showing.

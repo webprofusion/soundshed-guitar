@@ -1,0 +1,44 @@
+          <div class="tones-tab-panel" id="tones-tab-folders" role="tabpanel" aria-labelledby="tones-tab-btn-folders">
+            <div class="tones-folders-shell">
+              <div class="tones-folders-header">
+                <div class="resource-browser-filters resource-browser-folder-toolbar">
+                  <select id="tones-folder-root" title="Saved folders">
+                    <option value="">No folder selected</option>
+                  </select>
+                  <button class="resource-browser-toolbar-icon-btn" id="tones-folder-remove" type="button" title="Remove this folder from the list (its files stay on disk)" aria-label="Remove folder">
+                    <span class="resource-browser-icon" style="--icon-url: url('/images/icons/trash.svg')" aria-hidden="true"></span>
+                  </button>
+                  <button class="btn btn-secondary" id="tones-folder-add" type="button" title="Add a folder">Add Folder…</button>
+                  <select id="tones-folder-type" aria-label="Filter by resource type">
+                    <option value="all" selected>All Files</option>
+                    <option value="nam">NAM Models</option>
+                    <option value="ir">IRs (.wav / .ir)</option>
+                  </select>
+                  <input type="text" id="tones-folder-search" placeholder="Filter this folder…" />
+                </div>
+                <div class="resource-browser-folder-breadcrumb">
+                  <button class="resource-browser-toolbar-icon-btn" id="tones-folder-up" type="button" title="Up one level" aria-label="Up one level">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                  </button>
+                  <button class="resource-browser-toolbar-icon-btn" id="tones-folder-go-default" type="button" title="Go to default folder" aria-label="Go to default folder" hidden>
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"></path><path d="M5 9.5V20h5v-6h4v6h5V9.5"></path></svg>
+                  </button>
+                  <button class="resource-browser-toolbar-icon-btn resource-browser-folder-default-btn" id="tones-folder-set-default" type="button" aria-pressed="false" title="Set as default folder" aria-label="Set as default folder" disabled>
+                    <span class="resource-browser-icon" style="--icon-url: url('/images/icons/star.svg')" aria-hidden="true"></span>
+                  </button>
+                  <span id="tones-folder-path" class="resource-browser-folder-path"></span>
+                  <div id="tones-folder-status" class="resource-browser-status"></div>
+                  <button class="btn btn-secondary" id="tones-folder-lookup" type="button" hidden
+                          title="Find out who made the files listed here and which tone they belong to, ten files at a time">Look up details</button>
+                </div>
+                <div class="resource-browser-tag-filter-bar preset-tag-filter-bar" id="tones-folder-tag-filters"></div>
+                <div class="tones-resources-status-row">
+                  <span class="tones-drag-hint">Drag any .nam or IR file onto a compatible node in the signal chain.</span>
+                  <span id="tones-folder-index-status" class="tones-index-status"></span>
+                  <button class="btn btn-secondary" id="tones-folder-reindex" type="button" hidden
+                          title="Scan saved Local Folders to update content hashes, moved files, and duplicate counts">Reindex</button>
+                </div>
+              </div>
+              <div id="tones-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list tones-folders-list scrollbar-thin"></div>
+            </div>
+          </div>

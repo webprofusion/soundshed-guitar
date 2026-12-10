@@ -901,6 +901,14 @@ struct ResourceFolderListing
         std::int64_t sizeBytes = 0;
         bool inLibrary = false;
         std::string libraryId;
+        bool libraryCrossRef = false;
+        std::string indexEntryId;
+        std::string contentHash;
+        std::string indexStatus; // "present" | "offline" | "missing" | ""
+        int duplicateCount = 0;
+        bool movedOrHasOtherCopy = false;
+        nlohmann::json externalMetadata = nlohmann::json::object();
+        std::vector<std::string> tags;
         nlohmann::json metadata = nlohmann::json::object(); // filled in by resourceFolderMetadata
     };
 
@@ -913,6 +921,21 @@ struct ResourceFolderListing
 
 /// What the engine's input and output can carry ("inputModeChanged"), for the input mode control
 /// (InputMode.h): a mode they cannot deliver is greyed, and a fallback is said.
+struct LocalIndexStatus
+{
+    bool known = false;
+    bool maintenanceAvailable = false;
+    bool running = false;
+    std::int64_t scanned = 0;
+    std::int64_t hashed = 0;
+    std::int64_t skipped = 0;
+    std::int64_t totalEntries = 0;
+    std::int64_t presentLocations = 0;
+    std::int64_t offlineLocations = 0;
+    std::int64_t missingLocations = 0;
+    std::int64_t duplicateEntries = 0;
+};
+
 struct InputCapabilities
 {
     bool known = false;          // heard from the engine
@@ -1020,6 +1043,7 @@ struct ClientState
     std::map<std::string, ToneInstall> toneInstalls;
     std::map<std::string, ResourceImport> resourceImports; // by request id (Topic::Resources)
     ResourceFolderListing resourceFolder;                  // the folder last listed (Topic::ResourceFolders)
+    LocalIndexStatus localIndex;                           // local-index.db status (Topic::ResourceFolders)
     std::string pickedResourceFolder;                      // a folder the user just picked to add, until taken
     /// Folder files' content hashes the engine worked out (resourceFileContentHash), by
     /// FolderPathKey; "" when the file could not be read (Topic::ResourceFolders).

@@ -283,6 +283,33 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
             continue;
         }
 
+        if (filter.architecture != "all" && (item.type != "nam" || ResourceArchitecture(r) != filter.architecture))
+        {
+            continue;
+        }
+
+        if (filter.favoritesOnly && !IsResourceFavorite(state, r.id))
+        {
+            continue;
+        }
+
+        if (filter.usage == "missing")
+        {
+            if (!r.fileMissing)
+            {
+                continue;
+            }
+        }
+        else if (filter.usage == "used" || filter.usage == "unused")
+        {
+            const auto usageIt = state.resourceUsage.find(item.type + ":" + r.id);
+            const bool used = usageIt != state.resourceUsage.end() && usageIt->second.inUse;
+            if ((filter.usage == "used" && !used) || (filter.usage == "unused" && used))
+            {
+                continue;
+            }
+        }
+
         if (!wantedTags.empty())
         {
             std::vector<std::string> tags;
@@ -317,6 +344,69 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         }
 
         kept.push_back(item);
+    }
+
+    const auto nameLower = [](const Item& it) { return Lower(it.resource->name); };
+    if (filter.sort == "recent")
+    {
+        const auto importedAt = [](const Item& it) -> std::string {
+            if (const auto m = it.resource->metadata.find("importedAt"); m != it.resource->metadata.end() && m->is_string())
+            {
+                return m->get<std::string>();
+            }
+            if (const auto m = it.resource->metadata.find("createdAt"); m != it.resource->metadata.end() && m->is_string())
+            {
+                return m->get<std::string>();
+            }
+            return {};
+        };
+        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            const auto ta = importedAt(a);
+            const auto tb = importedAt(b);
+            if (ta != tb)
+            {
+                return ta > tb;
+            }
+            return nameLower(a) < nameLower(b);
+        });
+    }
+    else if (filter.sort == "creator")
+    {
+        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            const auto ca = Lower(ResourceCreator(*a.resource));
+            const auto cb = Lower(ResourceCreator(*b.resource));
+            if (ca.empty() != cb.empty())
+            {
+                return !ca.empty();
+            }
+            if (ca != cb)
+            {
+                return ca < cb;
+            }
+            return nameLower(a) < nameLower(b);
+        });
+    }
+    else if (filter.sort == "used")
+    {
+        const auto isUsed = [&state](const Item& it) {
+            const auto u = state.resourceUsage.find(it.type + ":" + it.resource->id);
+            return u != state.resourceUsage.end() && u->second.inUse;
+        };
+        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            const bool ua = isUsed(a);
+            const bool ub = isUsed(b);
+            if (ua != ub)
+            {
+                return ua;
+            }
+            return nameLower(a) < nameLower(b);
+        });
+    }
+    else
+    {
+        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
+            return nameLower(a) < nameLower(b);
+        });
     }
 
     return kept;
@@ -399,7 +489,7 @@ std::string RowMeta(const Item& item)
 
     for (const auto& tag : ResourceTags(r))
     {
-        meta += " #" + tag;
+        meta += " #" + TruncateTagLabel(tag);
     }
 
     return meta;
@@ -464,5 +554,100 @@ void RemoveUnused(UiCommands& commands, const std::string& scope, const std::vec
     }
 
     commands.CleanupResourceLibrary(scope, resources, true);
+}
+
+std::string TruncateTagLabel(const std::string& tag, std::size_t maxChars)
+{
+    std::size_t count = 0;
+    std::size_t cut = 0;
+
+    for (std::size_t i = 0; i < tag.size();)
+    {
+        if (count == maxChars)
+        {
+            return tag.substr(0, cut) + "\xE2\x80\xA6";
+        }
+
+        const auto c = static_cast<unsigned char>(tag[i]);
+        std::size_t step = 1;
+        if ((c & 0xE0u) == 0xC0u)
+        {
+            step = 2;
+        }
+        else if ((c & 0xF0u) == 0xE0u)
+        {
+            step = 3;
+        }
+        else if ((c & 0xF8u) == 0xF0u)
+        {
+            step = 4;
+        }
+        i = std::min(tag.size(), i + step);
+        cut = i;
+        ++count;
+    }
+
+    return tag;
+}
+
+TagReplaceResult ReplaceTagInList(const std::vector<std::string>& tags, const std::string& oldTag,
+                                  const std::string& newTag)
+{
+    TagReplaceResult result;
+    const std::string targetNorm = Normalised(oldTag);
+    const std::string replacement = Trim(newTag);
+    const std::string repNorm = Normalised(replacement);
+    std::set<std::string> seen;
+
+    for (const auto& raw : tags)
+    {
+        const std::string trimmed = Trim(raw);
+        if (trimmed.empty())
+        {
+            continue;
+        }
+        const std::string norm = Normalised(trimmed);
+        if (norm == targetNorm)
+        {
+            result.changed = true;
+            if (!replacement.empty() && seen.insert(repNorm).second)
+            {
+                result.tags.push_back(replacement);
+            }
+            continue;
+        }
+        if (seen.insert(norm).second)
+        {
+            result.tags.push_back(trimmed);
+        }
+    }
+
+    return result;
+}
+
+bool IsBuiltInTag(const std::vector<Item>& allItems, const std::string& tag)
+{
+    const std::string targetNorm = Normalised(tag);
+    if (targetNorm.empty())
+    {
+        return false;
+    }
+
+    for (const auto& item : allItems)
+    {
+        if (CanEdit(item))
+        {
+            continue;
+        }
+        for (const auto& t : ResourceTags(*item.resource))
+        {
+            if (Normalised(t) == targetNorm)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 } // namespace guitarfx::uiclient::library_manager

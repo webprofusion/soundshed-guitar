@@ -21,8 +21,8 @@ import { inferResourceOrigin } from "./libraryData.js";
 import type { ToneGroup } from "./libraryData.js";
 import { buildUsedResourceSet } from "./resourceUsage.js";
 
-export function bindBlendCreateButtons(groups: ToneGroup[]): void {
-  const buttons = libraryResults?.querySelectorAll(".equipment-library-create-blend");
+export function bindBlendCreateButtons(groups: ToneGroup[], container: HTMLElement | null = libraryResults): void {
+  const buttons = container?.querySelectorAll(".equipment-library-create-blend");
   if (!buttons) {
     return;
   }
@@ -39,8 +39,8 @@ export function bindBlendCreateButtons(groups: ToneGroup[]): void {
   });
 }
 
-export function bindBlendDeleteButtons(groups: ToneGroup[]): void {
-  const buttons = libraryResults?.querySelectorAll(".equipment-library-delete-group");
+export function bindBlendDeleteButtons(groups: ToneGroup[], container: HTMLElement | null = libraryResults): void {
+  const buttons = container?.querySelectorAll(".equipment-library-delete-group");
   if (!buttons) {
     return;
   }
@@ -89,8 +89,8 @@ export function bindBlendDeleteButtons(groups: ToneGroup[]): void {
   });
 }
 
-export function bindBlendGroupDragHandlers(groups: ToneGroup[]): void {
-  const items = libraryResults?.querySelectorAll(".equipment-library-group") as NodeListOf<HTMLElement> | null;
+export function bindBlendGroupDragHandlers(groups: ToneGroup[], container: HTMLElement | null = libraryResults): void {
+  const items = container?.querySelectorAll(".equipment-library-group") as NodeListOf<HTMLElement> | null;
   if (!items) {
     return;
   }

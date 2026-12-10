@@ -82,6 +82,7 @@ export class ResourceBrowserModal {
       resolveDefaultImportCategory: (fallbackCategory) => this.resolveDefaultImportCategory(fallbackCategory),
       updateSelectButtonState: () => this.updateSelectButtonState(),
       rememberNavigationView: (contextKey, view) => this.lastNavigationViewByContext.set(contextKey, view),
+      isActive: () => this.modal?.style.display === "flex" && this.activeTab === "folder",
     });
     this.navigationLists = new NavigationLists({ views: this.lastNavigationViewByContext, folderStates: this.folderTab.folderNavigationStates,
       navigator: this.tone3000Tab.navigation, getLibraryState: (type, options) => this.getOrBuildLibraryNavigationState(type, options) });
@@ -130,6 +131,7 @@ export class ResourceBrowserModal {
   private editingResourceType: ResourceType | null = null;
   private editingFolderPath = "";
   private editingFolderResourceType: ResourceType | null = null;
+  private editingFolderOnSave: ((values: { name: string; category: string; tags: string[] }) => void) | null = null;
   
   // Tab elements
   private tabsContainer: HTMLElement | null = null;
@@ -1641,6 +1643,23 @@ export class ResourceBrowserModal {
     showNotification("Previewing", `${displayName} - click OK to confirm`);
   }
 
+  public openEditResource(resourceId: string, resourceType: ResourceType): void {
+    this.openEditPopover(resourceId, resourceType);
+  }
+
+  public openEditResourceValues(options: {
+    resourceId: string;
+    resourceType: ResourceType;
+    name: string;
+    category: string;
+    tags: string[];
+    provider?: string;
+    folderPath?: string;
+    onSaveFolder?: (values: { name: string; category: string; tags: string[] }) => void;
+  }): void {
+    this.openEditPopoverForValues(options);
+  }
+
   private openEditPopover(resourceId: string, resourceType: ResourceType): void {
     const resources = uiState.resourceLibrary[resourceType] ?? [];
     const resource = findResourceById(resources, resourceId);
@@ -1667,11 +1686,8 @@ export class ResourceBrowserModal {
     tags: string[];
     provider?: string;
     folderPath?: string;
+    onSaveFolder?: (values: { name: string; category: string; tags: string[] }) => void;
   }): void {
-    if (!this.options) {
-      return;
-    }
-
     const provider = (options.provider ?? "").trim().toLowerCase();
     if (provider === "built-in" || provider === "builtin" || provider === "factory") {
       showNotification("Edit unavailable", "Built-in resources cannot be edited.");
@@ -1686,6 +1702,7 @@ export class ResourceBrowserModal {
     this.editingResourceType = options.resourceType;
     this.editingFolderPath = options.folderPath ?? "";
     this.editingFolderResourceType = options.folderPath ? options.resourceType : null;
+    this.editingFolderOnSave = options.onSaveFolder ?? null;
     this.editNameInput.value = options.name.trim() || "Unnamed";
     this.editCategoryInput.value = options.category.trim() || "Local";
     // An IR is filed under its slot; the engine keeps the old category for anything else.
@@ -1704,10 +1721,11 @@ export class ResourceBrowserModal {
     this.editingResourceType = null;
     this.editingFolderPath = "";
     this.editingFolderResourceType = null;
+    this.editingFolderOnSave = null;
   }
 
   private saveEditPopover(): void {
-    if (!this.options || !this.editNameInput || !this.editCategoryInput || !this.editTagsInput) {
+    if (!this.editNameInput || !this.editCategoryInput || !this.editTagsInput) {
       return;
     }
 
@@ -1718,7 +1736,11 @@ export class ResourceBrowserModal {
 
     if (this.editingResourceId) {
       const resourceId = this.editingResourceId;
-      const resourceType = this.editingResourceType ?? this.options.resourceType;
+      const resourceType = this.editingResourceType ?? this.options?.resourceType;
+      if (!resourceType) {
+        this.closeEditPopover();
+        return;
+      }
       postMessage({
         type: "updateLibraryResource",
         resourceType,
@@ -1729,6 +1751,13 @@ export class ResourceBrowserModal {
       });
       this.closeEditPopover();
       showNotification("Resource updated", name || resourceId);
+      return;
+    }
+
+    if (this.editingFolderOnSave) {
+      const onSave = this.editingFolderOnSave;
+      this.closeEditPopover();
+      onSave({ name, category, tags });
       return;
     }
 

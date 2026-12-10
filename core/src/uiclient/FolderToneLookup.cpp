@@ -246,6 +246,11 @@ const nlohmann::json* FolderToneLookup::DetailsFor(const FolderFile& file) const
         return &it->second;
     }
 
+    if (file.externalMetadata.is_object() && !Trim(Str(file.externalMetadata, "toneId")).empty())
+    {
+        return &file.externalMetadata;
+    }
+
     const auto* entry = LibraryEntry(file);
     return entry != nullptr && !Trim(Str(entry->metadata, "toneId")).empty() ? &entry->metadata : nullptr;
 }
@@ -320,6 +325,11 @@ void FolderToneLookup::Next()
     if (const auto* entry = LibraryEntry(file))
     {
         hash = Str(entry->metadata, kContentHashMetadataKey);
+    }
+
+    if (!IsContentHash(hash) && IsContentHash(file.contentHash))
+    {
+        hash = file.contentHash;
     }
 
     if (!IsContentHash(hash))
@@ -542,13 +552,19 @@ void FolderToneLookup::Matched(const Match& match)
 {
     const auto& file = mBatch[mDone];
 
+    nlohmann::json matchedMeta;
     if (const auto* entry = LibraryEntry(file))
     {
-        mMatches[FolderPathKey(file.path)] = ApplyToEntry(file.resourceType, *entry, match, mCurrentHash);
+        matchedMeta = ApplyToEntry(file.resourceType, *entry, match, mCurrentHash);
     }
     else
     {
-        mMatches[FolderPathKey(file.path)] = MatchMetadata(match.tone, match.model, file.resourceType, mCurrentHash);
+        matchedMeta = MatchMetadata(match.tone, match.model, file.resourceType, mCurrentHash);
+    }
+    mMatches[FolderPathKey(file.path)] = matchedMeta;
+    if (!mCurrentHash.empty() && matchedMeta.is_object())
+    {
+        mClient.Send("saveLocalIndexExternalMetadata", {{"contentHash", mCurrentHash}, {"metadata", matchedMeta}});
     }
 
     FileDone(true);

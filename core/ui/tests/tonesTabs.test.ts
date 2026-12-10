@@ -6,16 +6,20 @@ const mocks = vi.hoisted(() => ({
   initTone3000Browser: vi.fn(),
   refreshTone3000BrowserOnShow: vi.fn(),
   initLocalPresetsBrowser: vi.fn(),
+  initTonesResourcesTab: vi.fn(),
+  initTonesFoldersTab: vi.fn(),
 }));
 
 vi.mock("../ts/featureFlags.js", () => ({
   FEATURE_FLAGS_CHANGED_EVENT: "featureFlagsChanged",
-  Features: { ToneSharing: "toneSharing", Tone3000: "tone3000" },
+  Features: { ToneSharing: "toneSharing", Tone3000: "tone3000", ResourceLibrary: "resourceLibrary" },
   isFeatureEnabled: (id: string) => mocks.enabled.has(id),
 }));
 vi.mock("../ts/toneSharingPanel.js", () => ({ initializeToneSharingPanel: mocks.initializeToneSharingPanel }));
 vi.mock("../ts/tone3000Browser.js", () => ({ initTone3000Browser: mocks.initTone3000Browser, refreshTone3000BrowserOnShow: mocks.refreshTone3000BrowserOnShow }));
 vi.mock("../ts/tonesPanel/localPresets.js", () => ({ initLocalPresetsBrowser: mocks.initLocalPresetsBrowser }));
+vi.mock("../ts/tonesPanel/resourcesTab.js", () => ({ initTonesResourcesTab: mocks.initTonesResourcesTab }));
+vi.mock("../ts/tonesPanel/foldersTab.js", () => ({ initTonesFoldersTab: mocks.initTonesFoldersTab }));
 
 import { activateTonesTab, initializeTonesPanel, resolveTonesTabId } from "../ts/tonesPanel/tabs.js";
 import { openTonesPanel, requestTonesTab, setTonesTabChangeListener } from "../ts/tonesPanelLink.js";
@@ -26,9 +30,13 @@ function mountPanel(active: boolean): void {
       <button class="tones-tab-btn" data-tones-tab="community"></button>
       <button class="tones-tab-btn" data-tones-tab="local"></button>
       <button class="tones-tab-btn" data-tones-tab="tone3000"></button>
+      <button class="tones-tab-btn" data-tones-tab="resources"></button>
+      <button class="tones-tab-btn" data-tones-tab="folders"></button>
       <div class="tones-tab-panel" id="tones-tab-community"></div>
       <div class="tones-tab-panel" id="tones-tab-local"><button id="to-community" data-tones-open-tab="community"></button></div>
       <div class="tones-tab-panel" id="tones-tab-tone3000"></div>
+      <div class="tones-tab-panel" id="tones-tab-resources"></div>
+      <div class="tones-tab-panel" id="tones-tab-folders"></div>
     </div>`;
 }
 
@@ -39,6 +47,7 @@ beforeEach(() => {
   mocks.enabled.clear();
   mocks.enabled.add("toneSharing");
   mocks.enabled.add("tone3000");
+  mocks.enabled.add("resourceLibrary");
   vi.clearAllMocks();
   setTonesTabChangeListener(() => {});
 });

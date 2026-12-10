@@ -75,8 +75,31 @@ export interface FolderListingFile {
   sizeBytes?: number;
   alreadyInLibrary?: boolean;
   libraryId?: string;
+  libraryCrossRef?: boolean;
+  indexEntryId?: string;
+  contentHash?: string;
+  indexStatus?: "present" | "offline" | "missing";
+  duplicateCount?: number;
+  movedOrHasOtherCopy?: boolean;
+  externalMetadata?: Record<string, string>;
+  tags?: string[];
   metadata?: Record<string, string>;
   metadataPending?: boolean;
+}
+
+export interface LocalIndexStatusPayload {
+  maintenanceAvailable?: boolean;
+  running?: boolean;
+  scanned?: number;
+  hashed?: number;
+  skipped?: number;
+  stats?: {
+    totalEntries?: number;
+    presentLocations?: number;
+    offlineLocations?: number;
+    missingLocations?: number;
+    duplicateEntries?: number;
+  };
 }
 
 export interface FolderListing {

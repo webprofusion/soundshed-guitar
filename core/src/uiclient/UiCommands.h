@@ -234,6 +234,14 @@ class UiCommands
     void ListResourceFolder(const std::string& path);
     /// Asks the engine for a folder dialog; the folder picked comes back as resourceFolderPicked.
     void BrowseResourceFolder();
+    /// Requests the current local-index.db status ("localIndexStatus").
+    void GetLocalIndexStatus();
+    /// Standalone-only: triggers a background incremental reindex of saved Local Folders.
+    void ReindexLocalFolders();
+    /// Persists matched Tone 3000 / OpenTone metadata for an indexed content hash.
+    void SaveLocalIndexExternalMetadata(const std::string& contentHash, const nlohmann::json& metadata);
+    /// Manually removes a missing/offline entry from local-index.db.
+    void RemoveLocalIndexEntry(const std::string& entryId);
     /// A factory preset is sent as parameter changes; a saved one is applied by the engine,
     /// which restores its resources and config as well.
     void ApplyEffectPreset(const std::string& nodeId, const EffectPresetInfo& preset);

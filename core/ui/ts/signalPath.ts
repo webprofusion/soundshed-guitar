@@ -25,6 +25,16 @@ import {
 } from "./fxSelector.js";
 import { fxPayloadIdentity } from "./fxLibrary/catalog.js";
 import { recordFxRecent } from "./fxLibrary/favorites.js";
+import {
+  RESOURCE_ITEM_DRAG_START_EVENT,
+  RESOURCE_ITEM_QUICK_LOAD_EVENT,
+  applyResourceItemDropToNode,
+  loadResourceIntoFirstCompatibleNode,
+  resolveNodeResourceDropSlot,
+  type NodeResourceDropSlot,
+  type ResourceItemDragPayload,
+  type ResourceItemDragStartDetail,
+} from "./signalPath/resourceItemDrag.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragGesture } from "./pointerDrag.js";
 import { resolveNodeDropAction, type NodeDropTarget } from "./signalPathDropTargets.js";
 import { layoutDesigner } from "./layoutDesigner.js";
@@ -248,6 +258,92 @@ document.addEventListener(RESOURCE_GROUP_DRAG_START_EVENT, (event: Event) => {
       } else if (target) {
         handleResourceGroupDrop(detail.payload, null, false, target.edge);
       }
+    },
+  });
+});
+
+interface ResourceItemNodeTarget {
+  element: HTMLElement;
+  node: GraphNode;
+  slot: NodeResourceDropSlot;
+}
+
+/**
+ * Individual NAM model or IR dragged from Resource Library, Local Folders, or Tone 3000
+ * onto any compatible signal chain node (NAM Amp/Pedal, IR Cab, IR Reverb, or composite).
+ */
+document.addEventListener(RESOURCE_ITEM_QUICK_LOAD_EVENT, (event: Event) => {
+  const payload = (event as CustomEvent<ResourceItemDragPayload>).detail;
+  if (!payload) return;
+  void loadResourceIntoFirstCompatibleNode(payload);
+});
+
+document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
+  const detail = (event as CustomEvent<ResourceItemDragStartDetail>).detail;
+  if (!detail?.source || !detail.payload) return;
+
+  const resourceType = detail.payload.resourceType;
+  const setCompatibleHighlights = (active: boolean): void => {
+    if (active) {
+      document.documentElement.dataset.resourceFileDrag = resourceType;
+    } else if (document.documentElement.dataset.resourceFileDrag === resourceType) {
+      delete document.documentElement.dataset.resourceFileDrag;
+    }
+    const preset = getSignalPathPreset();
+    const nodes = signalPathNodesElement?.querySelectorAll<HTMLElement>(".signal-node[data-node-id]");
+    nodes?.forEach((nodeEl) => {
+      if (!active) {
+        nodeEl.classList.remove("resource-item-drop-compatible", "drag-over");
+        return;
+      }
+      const nodeId = nodeEl.dataset.nodeId ?? "";
+      const node = preset?.graph?.nodes.find((candidate) => candidate.id === nodeId);
+      const compatible = Boolean(node && !isProtectedSignalPathNode(node) && resolveNodeResourceDropSlot(node, resourceType));
+      nodeEl.classList.toggle("resource-item-drop-compatible", compatible);
+    });
+  };
+
+  beginPointerDrag<ResourceItemNodeTarget>(detail.pointerEvent, {
+    source: detail.source,
+    sourceSelector: "[data-resource-drag-item]",
+    previewClass: "list-drag-preview resource-item-drag-preview",
+    bodyClass: "fx-dragging",
+    touchHoldMs: TOUCH_DRAG_HOLD_MS,
+    buildPreview: () => {
+      const ghost = document.createElement("div");
+      ghost.className = "list-drag-preview resource-item-drag-preview";
+      const badge = document.createElement("span");
+      badge.className = "resource-item-drag-badge";
+      badge.textContent = resourceType.toUpperCase();
+      const label = document.createElement("span");
+      label.className = "resource-item-drag-name";
+      label.textContent = detail.payload.name;
+      ghost.append(badge, label);
+      return ghost;
+    },
+    onStart: () => setCompatibleHighlights(true),
+    resolveTarget: (pointerEvent) => {
+      const { nodeElement } = resolveSignalPathDropElements(pointerEvent);
+      if (!nodeElement) return null;
+      const preset = getSignalPathPreset();
+      const nodeId = nodeElement.dataset.nodeId ?? "";
+      const node = preset?.graph?.nodes.find((candidate) => candidate.id === nodeId);
+      if (!node || isProtectedSignalPathNode(node)) return null;
+      const slot = resolveNodeResourceDropSlot(node, resourceType);
+      if (!slot) return null;
+      return { element: nodeElement, node, slot };
+    },
+    setTargetHighlight: (target, highlighted) => {
+      target.element.classList.toggle("drag-over", highlighted);
+    },
+    onEnd: () => setCompatibleHighlights(false),
+    onDrop: (target) => {
+      if (!target) return;
+      // Defer past pointer release so synchronous list re-renders cannot leave
+      // pointerDrag's click swallower armed.
+      window.setTimeout(() => {
+        void applyResourceItemDropToNode(detail.payload, target.node.id, target.slot);
+      }, 0);
     },
   });
 });

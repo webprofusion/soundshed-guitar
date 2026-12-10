@@ -800,6 +800,26 @@ void UiCommands::BrowseResourceFolder()
     mClient.Send("browseResourceFolder");
 }
 
+void UiCommands::GetLocalIndexStatus()
+{
+    mClient.Send("getLocalIndexStatus");
+}
+
+void UiCommands::ReindexLocalFolders()
+{
+    mClient.Send("reindexLocalFolders");
+}
+
+void UiCommands::SaveLocalIndexExternalMetadata(const std::string& contentHash, const nlohmann::json& metadata)
+{
+    mClient.Send("saveLocalIndexExternalMetadata", {{"contentHash", contentHash}, {"metadata", metadata}});
+}
+
+void UiCommands::RemoveLocalIndexEntry(const std::string& entryId)
+{
+    mClient.Send("removeLocalIndexEntry", {{"entryId", entryId}});
+}
+
 void UiCommands::BrowseNodeResource(const std::string& nodeId, const std::string& resourceType, int resourceIndex,
                                     const std::string& category)
 {

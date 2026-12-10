@@ -19,6 +19,7 @@ import {
   toggleTone3000ToneFavorite,
 } from "./tone3000Favorites.js";
 import { escapeHtml } from "./utils.js";
+import { dispatchResourceItemDragStart, inferTone3000ResourceType } from "./signalPath/resourceItemDragEvents.js";
 import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
 import {
   createTone3000BlendDefinition,
@@ -475,6 +476,34 @@ export function initTone3000Browser(): void {
       startTone3000SignIn();
     }
   });
+  resultsEl?.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (!target || target.closest("button, a, input")) {
+      return;
+    }
+    const card = target.closest<HTMLElement>(".tone3000-item[data-tone-id]");
+    const toneId = card?.dataset.toneId ?? "";
+    if (!card || !toneId) {
+      return;
+    }
+    const tone = currentTones.find((candidate) => String(candidate.id) === toneId);
+    if (!tone) {
+      return;
+    }
+    dispatchResourceItemDragStart({
+      source: card,
+      pointerEvent: event,
+      payload: {
+        kind: "tone3000-tone",
+        resourceType: inferTone3000ResourceType(tone),
+        tone,
+        name: tone.title || tone.name || toneId,
+      },
+    });
+  });
 
   subscribeTone3000OAuthStatus((payload) => {
     syncBrowseModeUi();
@@ -800,7 +829,7 @@ function renderResults(tones: Tone3000Tone[]): void {
         : "";
 
       return `
-        <div class="results-item tone3000-item" data-tone-id="${escapeHtml(toneId)}">
+        <div class="results-item tone3000-item" data-resource-drag-item="true" data-tone-id="${escapeHtml(toneId)}">
           ${imageMarkup}
           <div class="results-item-main tone3000-item-main">
             <div class="tone3000-item-header">

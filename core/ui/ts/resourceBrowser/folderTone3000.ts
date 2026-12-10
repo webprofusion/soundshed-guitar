@@ -65,7 +65,7 @@ export function onResourceFileContentHash(payload: IncomingPayload): void {
 function contentHashOf(file: FolderListingFile): Promise<string> {
   const match = folderFileLibraryMatch(file);
   const row = match.id ? findResourceById(uiState.resourceLibrary[file.resourceType] ?? [], match.id) : undefined;
-  const known = row?.metadata?.contentHash ?? file.metadata?.contentHash ?? hashesByPath.get(pathKey(file.path));
+  const known = row?.metadata?.contentHash ?? file.contentHash ?? file.metadata?.contentHash ?? hashesByPath.get(pathKey(file.path));
   if (isContentHash(known)) {
     return Promise.resolve(known);
   }
@@ -113,7 +113,9 @@ async function lookUpFolderFile(file: FolderListingFile, toneCache?: Map<string,
   if (!match) {
     return { kind: "none" };
   }
-  matchesByPath.set(pathKey(file.path), withTone3000Match({ contentHash }, match));
+  const matchedMeta = withTone3000Match({ contentHash }, match);
+  matchesByPath.set(pathKey(file.path), matchedMeta);
+  postMessage({ type: "saveLocalIndexExternalMetadata", contentHash, metadata: matchedMeta });
   if (row) {
     applyTone3000Match(file.resourceType, row, match);
   }

@@ -114,14 +114,17 @@ export class LibraryPackGrouping {
   private readonly sectionByPack = new Map<string, "models" | "details">();
   private bound = false;
 
-  constructor(private readonly redraw: () => void) {}
+  constructor(
+    private readonly redraw: () => void,
+    private readonly toggleButtonId = "resource-browser-library-group",
+  ) {}
 
   private bind(list: HTMLElement): void {
     if (this.bound) {
       return;
     }
     this.bound = true;
-    document.getElementById("resource-browser-library-group")?.addEventListener("click", () => {
+    document.getElementById(this.toggleButtonId)?.addEventListener("click", () => {
       updateAppSetting(LIBRARY_GROUP_PACKS_SETTING, !isPackGroupingEnabled());
       this.redraw();
     });
@@ -164,7 +167,7 @@ export class LibraryPackGrouping {
   }
 
   private syncButton(enabled: boolean): void {
-    const button = document.getElementById("resource-browser-library-group");
+    const button = document.getElementById(this.toggleButtonId);
     button?.classList.toggle("is-active", enabled);
     button?.setAttribute("aria-pressed", String(enabled));
   }

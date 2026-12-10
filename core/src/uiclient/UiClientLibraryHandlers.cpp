@@ -131,6 +131,27 @@ void UiClient::RegisterLibraryHandlers()
             file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
             file.inLibrary = f.value("alreadyInLibrary", false);
             file.libraryId = f.value("libraryId", "");
+            file.libraryCrossRef = f.value("libraryCrossRef", false);
+            file.indexEntryId = f.value("indexEntryId", "");
+            file.contentHash = f.value("contentHash", "");
+            file.indexStatus = f.value("indexStatus", "");
+            file.duplicateCount = f.value("duplicateCount", 0);
+            file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
+
+            if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
+            {
+                file.externalMetadata = *ext;
+            }
+            if (const auto tagsIt = f.find("tags"); tagsIt != f.end() && tagsIt->is_array())
+            {
+                for (const auto& t : *tagsIt)
+                {
+                    if (t.is_string() && !t.get<std::string>().empty())
+                    {
+                        file.tags.push_back(t.get<std::string>());
+                    }
+                }
+            }
 
             if (const auto meta = f.find("metadata"); meta != f.end() && meta->is_object())
             {
@@ -187,6 +208,26 @@ void UiClient::RegisterLibraryHandlers()
         const auto hash = m.value("contentHash", std::string());
         mState.resourceFileHashes[FolderPathKey(m.value("path", std::string()))] =
             IsContentHash(hash) ? hash : std::string();
+        Notify(Topic::ResourceFolders);
+    });
+
+    On("localIndexStatus", [this](const nlohmann::json& m) {
+        LocalIndexStatus st;
+        st.known = true;
+        st.maintenanceAvailable = m.value("maintenanceAvailable", false);
+        st.running = m.value("running", false);
+        st.scanned = m.value("scanned", std::int64_t{0});
+        st.hashed = m.value("hashed", std::int64_t{0});
+        st.skipped = m.value("skipped", std::int64_t{0});
+        if (const auto stats = m.find("stats"); stats != m.end() && stats->is_object())
+        {
+            st.totalEntries = stats->value("totalEntries", std::int64_t{0});
+            st.presentLocations = stats->value("presentLocations", std::int64_t{0});
+            st.offlineLocations = stats->value("offlineLocations", std::int64_t{0});
+            st.missingLocations = stats->value("missingLocations", std::int64_t{0});
+            st.duplicateEntries = stats->value("duplicateEntries", std::int64_t{0});
+        }
+        mState.localIndex = st;
         Notify(Topic::ResourceFolders);
     });
 

@@ -1,0 +1,76 @@
+          <div class="tones-tab-panel" id="tones-tab-resources" role="tabpanel" aria-labelledby="tones-tab-btn-resources">
+            <div class="tones-resources-shell">
+              <div class="tones-resources-header">
+                <div class="resource-browser-filters">
+                  <input type="text" id="tones-library-search" placeholder="Search models and IRs…" />
+                  <select id="tones-library-type" aria-label="Filter by type">
+                    <option value="all">All Types</option>
+                    <option value="nam">NAM Models</option>
+                    <option value="ir">IRs</option>
+                  </select>
+                  <select id="tones-library-category" aria-label="Filter by category">
+                    <option value="all">All Categories</option>
+                  </select>
+                  <select id="tones-library-architecture" aria-label="Filter by architecture">
+                    <option value="all">All Architectures</option>
+                    <option value="A1">A1</option>
+                    <option value="A2">A2</option>
+                  </select>
+                  <select id="tones-library-creator" aria-label="Filter by creator">
+                    <option value="all">All Creators</option>
+                  </select>
+                  <div class="resource-browser-segmented" role="group" aria-label="Favourite filter">
+                    <button class="resource-browser-segment active" id="tones-library-favorites-all" type="button" aria-pressed="true">All</button>
+                    <button class="resource-browser-segment" id="tones-library-favorites-only" type="button" aria-pressed="false">Favourites</button>
+                  </div>
+                  <button class="resource-browser-toolbar-icon-btn resource-browser-group-toggle is-active" id="tones-library-group" type="button" aria-pressed="true" title="Group models from the same pack" aria-label="Group models from the same pack">
+                    <span class="resource-browser-icon" style="--icon-url: url('/images/icons/group-models.svg')" aria-hidden="true"></span>
+                  </button>
+                </div>
+                <div class="resource-browser-filters">
+                  <select id="tones-library-source" aria-label="Filter by source">
+                    <option value="all">All Sources</option>
+                    <option value="built-in">Built-in</option>
+                    <option value="local">Local</option>
+                    <option value="tone3000">Tone3000</option>
+                    <option value="imported">Imported</option>
+                  </select>
+                  <select id="tones-library-usage" aria-label="Filter by usage">
+                    <option value="all">All Status</option>
+                    <option value="used">In Use</option>
+                    <option value="unused">Unused</option>
+                    <option value="missing">Missing File</option>
+                  </select>
+                  <select id="tones-library-sort" aria-label="Sort resources">
+                    <option value="name">Sort: Name (A–Z)</option>
+                    <option value="recent">Sort: Recently Added</option>
+                    <option value="creator">Sort: Creator</option>
+                    <option value="used">Sort: In Use First</option>
+                  </select>
+                  <div class="tones-resources-cleanup" id="tones-library-cleanup-row">
+                    <select id="tones-library-cleanup-scope" aria-label="Cleanup scope">
+                      <option value="all" selected>Unused: All</option>
+                      <option value="nam">Unused: NAM</option>
+                      <option value="ir">Unused: IRs</option>
+                    </select>
+                    <button class="btn btn-secondary" id="tones-library-cleanup-btn" type="button">Remove unused</button>
+                  </div>
+                </div>
+                <div class="resource-browser-tag-filter-bar equipment-library-tag-filter-bar preset-tag-filter-bar" id="tones-library-tag-filters"></div>
+                <div class="tones-bulk-bar" id="tones-library-bulk-bar" hidden>
+                  <span class="tones-bulk-count" id="tones-library-bulk-count">0 selected</span>
+                  <button class="btn btn-secondary" id="tones-library-bulk-tag" type="button">Add Tag…</button>
+                  <button class="btn btn-secondary" id="tones-library-bulk-category" type="button">Set Category…</button>
+                  <button class="btn btn-secondary danger" id="tones-library-bulk-delete" type="button">Delete Selected</button>
+                  <button class="btn btn-secondary" id="tones-library-bulk-clear" type="button">Clear</button>
+                </div>
+                <div class="tones-resources-status-row">
+                  <div class="equipment-library-summary" id="tones-library-summary"></div>
+                  <span class="tones-drag-hint">Previously imported or used NAM/IR files · Click ▶ or drag onto a signal chain node · Drop files here to import.</span>
+                </div>
+              </div>
+              <div class="results results--compact resource-browser-list tones-resources-results scrollbar-thin" id="tones-library-results">
+                <!-- Library results rendered by JS -->
+              </div>
+            </div>
+          </div>

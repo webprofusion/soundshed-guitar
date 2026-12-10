@@ -413,6 +413,22 @@
   margin-bottom: 12px;
 }
 
+.equipment-library-tag-filter-bar .preset-tag-filter-chip.danger,
+.equipment-library-delete-empty-tag {
+  border-color: color-mix(in srgb, var(--color-danger, #e05252) 55%, transparent);
+  color: var(--color-danger, #e05252);
+}
+
+.equipment-library-delete-empty-tag {
+  margin-left: 10px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--color-danger, #e05252) 55%, transparent);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .equipment-library-item-tags {
   display: inline-flex;
   flex-wrap: wrap;

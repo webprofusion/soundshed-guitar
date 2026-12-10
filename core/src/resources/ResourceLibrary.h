@@ -61,6 +61,9 @@ class ResourceLibrary
     // full resource structs (with their metadata maps) on hot paths such as the
     // folder browser. Resources without a file path are skipped.
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> GetResourcePathIndex() const;
+    /// Lightweight snapshot of `(contentHash, id)` for cross-referencing imported library items
+    /// against Local Folders without copying full resource structs.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> GetResourceContentHashIndex() const;
     [[nodiscard]] bool HasResource(const std::string& type, const std::string& id) const;
 
     /// Counts every change to the contents, so a caller can tell whether the library it last

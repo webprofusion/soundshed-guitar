@@ -647,6 +647,8 @@ set(GUITARFX_CORE_SOURCES
     src/controller/TelemetryPublisher.cpp
     src/controller/ResourceFolderScanner.h
     src/controller/ResourceFolderScanner.cpp
+    src/controller/LocalFolderIndexer.h
+    src/controller/LocalFolderIndexer.cpp
     src/controller/ResourceThumbnailService.h
     src/controller/ResourceThumbnailService.cpp
     src/controller/UiBackgroundService.h
@@ -880,6 +882,8 @@ set(GUITARFX_CORE_SOURCES
     # Storage
     src/storage/JsonStore.h
     src/storage/JsonStore.cpp
+    src/storage/LocalResourceIndex.h
+    src/storage/LocalResourceIndex.cpp
     src/storage/StorageMigration.h
     src/storage/StorageMigration.cpp
 

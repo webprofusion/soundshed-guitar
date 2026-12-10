@@ -133,32 +133,32 @@
               </div>
             </div>
           </div>
-
-          <div id="resource-browser-edit-popover" class="resource-browser-edit-popover" hidden>
-            <div class="resource-browser-edit-popover-card" role="dialog" aria-modal="true" aria-labelledby="resource-browser-edit-title">
-              <div class="resource-browser-edit-popover-header">
-                <h4 id="resource-browser-edit-title">Edit resource</h4>
-              </div>
-              <div class="resource-browser-edit-popover-body">
-                <label for="resource-browser-edit-name">Name</label>
-                <input id="resource-browser-edit-name" type="text" placeholder="Resource name" />
-                <label for="resource-browser-edit-category">Category</label>
-                <input id="resource-browser-edit-category" type="text" placeholder="Category" />
-                <datalist id="resource-browser-ir-categories"><option value="cab"></option><option value="reverb"></option></datalist>
-                <label for="resource-browser-edit-tags">Tags</label>
-                <input id="resource-browser-edit-tags" type="text" placeholder="Comma-separated tags" />
-              </div>
-              <div class="resource-browser-edit-popover-actions">
-                <button class="btn btn-secondary" id="resource-browser-edit-cancel" type="button">Cancel</button>
-                <button class="btn btn-primary" id="resource-browser-edit-save" type="button">Save</button>
-              </div>
-            </div>
-          </div>
         </div>
         <div class="modal-footer">
           <span class="resource-browser-footer-hint">Select an item to preview it in the current signal chain, double click to select and return to the effect.</span>
           <button class="btn btn-secondary" id="resource-browser-cancel">Cancel</button>
           <button class="btn btn-primary" id="resource-browser-select" disabled>OK</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="resource-browser-edit-popover" class="resource-browser-edit-popover" hidden>
+      <div class="resource-browser-edit-popover-card" role="dialog" aria-modal="true" aria-labelledby="resource-browser-edit-title">
+        <div class="resource-browser-edit-popover-header">
+          <h4 id="resource-browser-edit-title">Edit resource</h4>
+        </div>
+        <div class="resource-browser-edit-popover-body">
+          <label for="resource-browser-edit-name">Name</label>
+          <input id="resource-browser-edit-name" type="text" placeholder="Resource name" />
+          <label for="resource-browser-edit-category">Category</label>
+          <input id="resource-browser-edit-category" type="text" placeholder="Category" />
+          <datalist id="resource-browser-ir-categories"><option value="cab"></option><option value="reverb"></option></datalist>
+          <label for="resource-browser-edit-tags">Tags</label>
+          <input id="resource-browser-edit-tags" type="text" placeholder="Comma-separated tags" />
+        </div>
+        <div class="resource-browser-edit-popover-actions">
+          <button class="btn btn-secondary" id="resource-browser-edit-cancel" type="button">Cancel</button>
+          <button class="btn btn-primary" id="resource-browser-edit-save" type="button">Save</button>
         </div>
       </div>
     </div>

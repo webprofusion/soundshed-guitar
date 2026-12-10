@@ -15,6 +15,7 @@
 // results are not kept across a restart.
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/presets/PresetDrag.h"
 #include "ui/shell/Shell.h"
 
 #include "ui/library/Tone3000Parts.h"
@@ -1057,13 +1058,24 @@ Ptr Shell::BuildTonesTone3000()
 
                 auto buttons = FixedHeight(kActionBar, Pad(10, 8, 10, 10, Row(actionButtons)));
                 auto card = Over(Col({FixedHeight(height - kActionBar, std::make_shared<NoHit>()), buttons}), face);
+                const std::string resType = guitarfx::uiclient::IsTone3000IrTone(tone) ? "ir" : "nam";
+                const std::string toneName = tone.title.empty() ? tone.id : tone.title;
+                auto dragCard = std::make_shared<DragSource>(card);
+                dragCard->onDrag = [this, tone, resType, toneName](el::point to, bool done) {
+                    ResourceChainDrag payload;
+                    payload.kind = ResourceChainDrag::Kind::Tone3000Tone;
+                    payload.resourceType = resType;
+                    payload.tone = tone;
+                    payload.name = toneName;
+                    DragResourceToChain(payload, to, done);
+                };
 
                 if (!row.empty())
                 {
                     row.push_back(HGap(kCardGap));
                 }
 
-                row.push_back(FixedWidth(cardWidth, card));
+                row.push_back(FixedWidth(cardWidth, dragCard));
             }
 
             row.push_back(Stretch());

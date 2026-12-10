@@ -148,6 +148,7 @@ set(TEST_SOURCES
     PresetVoicePoolTests.cpp
     JsonStoreConcurrencyTests.cpp
     JsonStoreTests.cpp
+    LocalResourceIndexTests.cpp
     ResourceFilePathTests.cpp
     ResourceLibraryDeleteWorkflowTests.cpp
     ResourcePreviewWorkflowTests.cpp

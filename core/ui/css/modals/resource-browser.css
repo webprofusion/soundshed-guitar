@@ -7,7 +7,7 @@
  * touch screen there is no hover, so there they are always shown.
  */
 
-.resource-browser-modal {
+:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) {
   --rb-control-height: 30px;
   --rb-row-bg: color-mix(in srgb, var(--bg-browser-card) 55%, transparent);
   --rb-divider: color-mix(in srgb, var(--border-browser) 60%, transparent);
@@ -571,13 +571,13 @@
 /* ── Edit popover ──────────────────────────────────────────────────────────── */
 
 .resource-browser-edit-popover {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.38);
-  z-index: 2;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1200;
 }
 
 .resource-browser-edit-popover-card {
@@ -662,8 +662,8 @@
 
 /* Library and Folder rows keep the Tone3000 tab's picture column: the same fixed slot on the
    left, an empty box where a row has no picture (libraryThumbnails.ts), and the same insets. */
-.resource-browser-modal .resource-browser-item-row,
-.resource-browser-modal .resource-browser-folder-file-row {
+:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) .resource-browser-item-row,
+:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) .resource-browser-folder-file-row {
   padding: 6px 6px 6px 8px;
 }
 
@@ -896,6 +896,90 @@ span.resource-browser-item-thumb {
 .resource-browser-page-btn:disabled {
   opacity: 0.35;
   cursor: default;
+}
+
+.resource-browser-item-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.resource-browser-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 500;
+  background: var(--bg-browser-hover);
+  color: var(--modal-text-secondary);
+}
+
+.resource-browser-badge--accent {
+  background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  color: var(--color-primary);
+}
+
+.resource-browser-badge--warn {
+  background: color-mix(in srgb, var(--color-warning, #e0a030) 20%, transparent);
+  color: var(--color-warning, #e0a030);
+}
+
+.resource-browser-folder-entry.is-unavailable .resource-browser-folder-file-row {
+  opacity: 0.62;
+}
+
+.tones-index-status {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.tones-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--bg-browser-card));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--border-browser));
+}
+
+.tones-bulk-bar[hidden] {
+  display: none;
+}
+
+.tones-bulk-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--modal-text);
+  margin-right: auto;
+}
+
+.tones-library-row-check {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.tones-pack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tones-library-show-more-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 6px;
 }
 
 .resource-browser-pagination span {

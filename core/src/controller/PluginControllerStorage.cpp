@@ -36,6 +36,28 @@ std::filesystem::path PluginController::ResolveDocumentStorePath() const
     return mFileSystem.ResolveSettingsDirectory() / "soundshed.db";
 }
 
+std::filesystem::path PluginController::ResolveLocalResourceIndexPath() const
+{
+    return mFileSystem.ResolveSettingsDirectory() / "local-index.db";
+}
+
+storage::LocalResourceIndex& PluginController::LocalIndex() const
+{
+    std::call_once(mLocalIndexOpenOnce, [this]() { OpenLocalResourceIndex(); });
+    return mLocalIndex;
+}
+
+void PluginController::OpenLocalResourceIndex() const
+{
+    (void)mHost.GetUserDataPath();
+    const auto dbPath = ResolveLocalResourceIndexPath();
+    std::string error;
+    if (!mLocalIndex.Open(dbPath, error))
+    {
+        AppendSessionLog("Could not open local resource index at " + util::PathToUtf8(dbPath) + ": " + error);
+    }
+}
+
 storage::JsonStore& PluginController::Store() const
 {
     // call_once, not a bool: concurrent first-touches from the message thread

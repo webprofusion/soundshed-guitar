@@ -12,6 +12,7 @@
  */
 
 import { escapeHtml } from "./utils.js";
+import { dispatchResourceItemDragStart, inferTone3000ResourceType } from "./signalPath/resourceItemDragEvents.js";
 import { ensureTone3000Session, isTone3000AuthReady, isTone3000SignedIn, tone3000AuthenticatedFetch } from "./tone3000.js";
 import {
   ensureTone3000FavoritesLoaded,
@@ -517,6 +518,34 @@ export function initTone3000Discover(element: HTMLElement, discoverHooks: Tone30
   root = element;
   hooks = discoverHooks;
   root.addEventListener("click", handleClick);
+  root.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (!target || target.closest("button, a, input")) {
+      return;
+    }
+    const card = target.closest<HTMLElement>("[data-tone-id]");
+    const toneId = card?.dataset.toneId ?? "";
+    if (!card || !toneId) {
+      return;
+    }
+    const tone = toneById(toneId);
+    if (!tone) {
+      return;
+    }
+    dispatchResourceItemDragStart({
+      source: card,
+      pointerEvent: event,
+      payload: {
+        kind: "tone3000-tone",
+        resourceType: inferTone3000ResourceType(tone),
+        tone,
+        name: tone.title || tone.name || toneId,
+      },
+    });
+  });
   root.addEventListener("pointerover", (event) => {
     if ((event.target as HTMLElement | null)?.closest(".t3k-hero")) {
       heroHovered = true;

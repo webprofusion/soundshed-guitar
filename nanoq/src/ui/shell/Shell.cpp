@@ -137,13 +137,20 @@ void Shell::Subscribe()
     mSubscriptions.push_back(client.Subscribe(Topic::Resources, [this] {
         Mark(kChain);
 
-        if (mPage != Page::Settings)
+        if ((mPage == Page::Settings && mSettingsSection == SettingsSection::Library) ||
+            (mPage == Page::Tones && mTonesSection == TonesSection::Resources))
+        {
+            RefreshLibraryResults();
+        }
+        else if (mPage != Page::Settings)
         {
             Mark(kPage);
         }
-        else if (mSettingsSection == SettingsSection::Library)
+    }));
+    mSubscriptions.push_back(client.Subscribe(Topic::ResourceFolders, [this] {
+        if (mPage == Page::Tones && mTonesSection == TonesSection::Folders)
         {
-            RefreshLibraryResults();
+            OnTonesFoldersUpdated();
         }
     }));
     on(Topic::Tones, kPage);
@@ -437,6 +444,13 @@ void Shell::Rebuild()
         mEffectSignature.clear();
         mChainSignature.clear();
         mSceneSignature.clear();
+    }
+
+    // In wide mode the Tones page shows the chain strip above its tabs so resources can be
+    // dragged onto compatible nodes; make sure the chain and scenes are populated when entering.
+    if (mWide && mPage == Page::Tones && mChainSignature.empty())
+    {
+        mDirty |= kChain | kScenes;
     }
 
     EnsureSelection();

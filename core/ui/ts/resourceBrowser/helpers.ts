@@ -5,6 +5,7 @@
 
 import type { LibraryResource } from "../types.js";
 import { escapeHtml } from "../utils.js";
+import { truncateTagLabel } from "../settings/libraryData.js";
 
 export function normalizeFilterValue(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -227,7 +228,9 @@ export function renderResourceMetaParts(parts: ResourceMetaParts): string {
   plain((parts.toneType ?? "").replace(/_/g, " "), "resource-browser-tone-type");
   (parts.extra ?? []).forEach((value) => plain(value));
   if (parts.tags?.length) {
-    const pills = parts.tags.map((tag) => `<span class="resource-browser-tag-pill">${escapeHtml(tag)}</span>`).join("");
+    const pills = parts.tags
+      .map((tag) => `<span class="resource-browser-tag-pill" title="${escapeHtml(tag)}">${escapeHtml(truncateTagLabel(tag))}</span>`)
+      .join("");
     spans.push(`<span class="resource-browser-tag-list" title="Tags">${pills}</span>`);
   }
   return spans.join("");

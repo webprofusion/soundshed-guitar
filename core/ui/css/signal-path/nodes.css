@@ -301,6 +301,50 @@ body.signal-path-resizing * {
   box-shadow: var(--shadow-md);
 }
 
+.signal-node.resource-item-drop-compatible {
+  border-style: dashed;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+
+.signal-node.resource-item-drop-compatible.drag-over {
+  border-style: solid;
+  border-color: var(--node-drag-over);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--node-drag-over) 30%, transparent), var(--shadow-md);
+}
+
+.resource-item-drag-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  max-width: 280px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-accent);
+  background: var(--bg-elevated, var(--bg-secondary));
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg, var(--shadow-md));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.resource-item-drag-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.resource-item-drag-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .signal-node.drag-over::before {
   content: "";
   position: absolute;

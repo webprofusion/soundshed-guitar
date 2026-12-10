@@ -17,6 +17,7 @@
 
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
+#include "ui/shell/FrameParts.h"
 
 #include "ui/library/ToneCard.h"
 
@@ -50,7 +51,9 @@ std::string Shell::TonesPageSignature() const
     const auto section = ResolveTonesSection(mTonesSection);
     const std::string head = std::to_string(static_cast<int>(section)) +
                              (TonesSectionOn(TonesSection::Community) ? "c" : "") +
-                             (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + "#";
+                             (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") +
+                             (TonesSectionOn(TonesSection::Resources) ? "r" : "") +
+                             (mWide ? (ChainCollapsed() ? "w0" : "w1") : "n") + "#";
 
     if (section == TonesSection::Local)
     {
@@ -60,6 +63,30 @@ std::string Shell::TonesPageSignature() const
     if (section == TonesSection::Tone3000)
     {
         return head + TonesTone3000Signature();
+    }
+
+    if (section == TonesSection::Resources)
+    {
+        // LibraryManager refreshes its own results in place (RefreshLibraryResults), so the page
+        // signature tracks only the filter/view/width choices that rebuild the toolbar.
+        std::string s = head + mLibraryManager.filter.type + "|" + mLibraryManager.filter.creator + "|" +
+                        mLibraryManager.filter.source + "|" + mLibraryManager.filter.category + "|" +
+                        mLibraryManager.filter.architecture + "|" + mLibraryManager.filter.usage + "|" +
+                        (mLibraryManager.filter.favoritesOnly ? "f" : "") +
+                        "|" + (mLibraryManager.filter.grouped ? "g" : "l") + "|" +
+                        (mLibraryManager.moreFilters ? "m" : "") + "|" +
+                        std::to_string(mLibraryManager.expandedGroups.size()) + "|" +
+                        mLibraryManager.expandedDetailsKey + "|" + std::to_string(static_cast<int>(StageWidth())) + "|";
+        for (const auto& tag : mLibraryManager.filter.tags)
+        {
+            s += tag + ",";
+        }
+        return s;
+    }
+
+    if (section == TonesSection::Folders)
+    {
+        return head + TonesFoldersSignature();
     }
 
     const auto& service = mSession.Tones();
@@ -1086,6 +1113,8 @@ bool Shell::TonesSectionOn(TonesSection section) const
         return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::ToneSharing);
     case TonesSection::Tone3000:
         return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::Tone3000);
+    case TonesSection::Resources:
+        return guitarfx::uiclient::IsFeatureEnabled(mState, Feature::ResourceLibrary);
     default:
         return true;
     }
@@ -1099,7 +1128,8 @@ Shell::TonesSection Shell::ResolveTonesSection(TonesSection wanted) const
     }
 
     // Your Presets has no feature switch, so there is always one.
-    for (const auto section : {TonesSection::Community, TonesSection::Local, TonesSection::Tone3000})
+    for (const auto section : {TonesSection::Community, TonesSection::Local, TonesSection::Tone3000,
+                               TonesSection::Resources, TonesSection::Folders})
     {
         if (TonesSectionOn(section))
         {
@@ -1132,7 +1162,8 @@ Ptr Shell::BuildTonesPage()
 
     for (const auto& [label, which] :
          {std::pair{"Community Presets", TonesSection::Community}, std::pair{"Your Presets", TonesSection::Local},
-          std::pair{"Tone 3000", TonesSection::Tone3000}})
+          std::pair{"Tone 3000", TonesSection::Tone3000}, std::pair{"Resource Library", TonesSection::Resources},
+          std::pair{"Local Folders", TonesSection::Folders}})
     {
         if (!TonesSectionOn(which))
         {
@@ -1168,6 +1199,12 @@ Ptr Shell::BuildTonesPage()
     case TonesSection::Tone3000:
         content = BuildTonesTone3000();
         break;
+    case TonesSection::Resources:
+        content = BuildTonesResources();
+        break;
+    case TonesSection::Folders:
+        content = BuildTonesFolders();
+        break;
     default:
         content = BuildTonesCommunity();
         break;
@@ -1178,9 +1215,45 @@ Ptr Shell::BuildTonesPage()
     const float padX = mWide ? 24.0f : 10.0f;
     const float stripHeight = metrics::Hit(28.0f, 40.0f);
     tabs.push_back(Stretch());
-    auto strip = Pad(padX, mWide ? 18.0f : 8.0f, padX, mWide ? 10.0f : 6.0f, FixedHeight(stripHeight, Row(tabs)));
+    auto strip = Pad(padX, mWide ? 14.0f : 8.0f, padX, mWide ? 8.0f : 6.0f, FixedHeight(stripHeight, Row(tabs)));
     auto rule =
         Pad(padX, 0, padX, 0, FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
-    return Over(Col({strip, rule, content}), std::make_shared<StageBackdrop>(mTheme));
+
+    std::vector<Ptr> pageRows;
+
+    // In wide mode keep the signal chain strip above the Tones tabs (matching the web UI) so
+    // resources from Resource Library, Local Folders, and Tone 3000 can be dragged onto nodes.
+    if (mWide)
+    {
+        if (ChainCollapsed())
+        {
+            auto unfold = std::make_shared<CollapseToggle>(mTheme, mIcons, "SIGNAL CHAIN", true);
+            unfold->onClick = [this] { SetChainCollapsed(false); };
+            auto collapsedRow = Over(
+                FixedHeight(metrics::kCollapsedBarHeight, Row({HGap(4), Pad(0, 2, 0, 2, unfold), Stretch()})),
+                std::make_shared<StageBackdrop>(mTheme));
+            pageRows.push_back(collapsedRow);
+        }
+        else
+        {
+            auto chain = Over(Col({mSceneSlot, mChainSlot}), std::make_shared<StageBackdrop>(mTheme));
+            pageRows.push_back(chain);
+        }
+
+        pageRows.push_back(FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
+    }
+
+    pageRows.push_back(strip);
+    pageRows.push_back(rule);
+    pageRows.push_back(content);
+    return Over(Col(std::move(pageRows)), std::make_shared<StageBackdrop>(mTheme));
+}
+
+Ptr Shell::BuildTonesResources()
+{
+    const float padX = mWide ? 24.0f : 10.0f;
+    const float textWidth = std::max(280.0f, StageWidth() - padX * 2.0f - 16.0f);
+    auto section = BuildLibrarySection(textWidth);
+    return Pad(padX, 12.0f, padX, 12.0f, VScroll(Pad(0, 0, 12, 16, section)));
 }
 } // namespace nanoq::ui

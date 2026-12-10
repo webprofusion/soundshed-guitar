@@ -12,6 +12,7 @@ import { getFxEffectIcon } from "../iconAssets.js";
 import { DEFAULT_NODE_CLASS, NODE_CATEGORY_ALIASES, NODE_CLASSES } from "../generated/effectPresentation.js";
 import { deduplicateResourcesByHashAndPath, resolveResourceIdAlias } from "../resourceDedup.js";
 import { getLibraryResource } from "../resourceLibrary.js";
+import { resolveNodeResourceDropSlot } from "./resourceItemDrag.js";
 export function getNodeIcon(nodeType: string): string {
   return getFxEffectIcon(nodeType);
 }
@@ -93,10 +94,8 @@ export function isNeuralModelNode(node: GraphNode): boolean {
 }
 
 export function isNamOrCabIrNode(node: GraphNode): boolean {
-  const resolvedType = EffectTypeRegistry.resolve(node.type);
-  return resolvedType === EffectGuids.kAmpNamOptimized
-    || resolvedType === EffectGuids.kFxNam
-    || resolvedType === EffectGuids.kCabIr;
+  return resolveNodeResourceDropSlot(node, "nam") !== null
+    || resolveNodeResourceDropSlot(node, "ir") !== null;
 }
 
 export /**
@@ -114,19 +113,11 @@ function inferResourceTypeFromFile(file: File): "nam" | "ir" | null {
 }
 
 export /**
- * Returns whether this node accepts a given resource type via file drop.
- * NAM nodes accept .nam files; cab IR nodes accept IR files.
+ * Returns whether this node accepts a given resource type via drop.
+ * Covers NAM amp/pedal nodes, IR cab/reverb nodes, and composites with exposed slots.
  */
 function nodeAcceptsResourceType(node: GraphNode, resourceType: "nam" | "ir"): boolean {
-  const resolvedType = EffectTypeRegistry.resolve(node.type);
-  if (resourceType === "nam") {
-    return resolvedType === EffectGuids.kAmpNamOptimized
-      || resolvedType === EffectGuids.kFxNam;
-  }
-  if (resourceType === "ir") {
-    return resolvedType === EffectGuids.kCabIr;
-  }
-  return false;
+  return resolveNodeResourceDropSlot(node, resourceType) !== null;
 }
 
 export /**

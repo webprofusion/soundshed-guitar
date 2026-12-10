@@ -28,6 +28,7 @@
 #include "resources/CustomEffectLibrary.h"
 #include "resources/ResourceLibrary.h"
 #include "storage/JsonStore.h"
+#include "storage/LocalResourceIndex.h"
 #include "storage/StorageMigration.h"
 #include "util/FileSystem.h"
 
@@ -58,6 +59,7 @@ class DemoPreviewService;
 class MetronomeService;
 class SignalTestService;
 class ResourceFolderScanner;
+class LocalFolderIndexer;
 class ResourceThumbnailService;
 class UiBackgroundService;
 class PresetLevelMeter;
@@ -167,6 +169,8 @@ class PluginController
     {
         return mResourceLibrary;
     }
+
+    [[nodiscard]] std::optional<std::filesystem::path> ResolveResourceRef(const ResourceRef& ref) const;
 
     [[nodiscard]] const std::optional<Preset>& GetActivePreset() const
     {
@@ -992,7 +996,6 @@ class PluginController
                                    const std::filesystem::path& filePath, bool applyPreset = true);
     bool UpdateResourceForNodeId(const std::string& nodeId, const ResourceRef& ref, bool applyPreset = true);
     void RefreshWasmNodeDescriptor(GraphNode& node);
-    [[nodiscard]] std::optional<std::filesystem::path> ResolveResourceRef(const ResourceRef& ref) const;
 
     /// Something that refers to a library resource. `kind` is "preset", "effectPreset", "blend",
     /// "composite", "customEffect" or "globalChain"; `name` is what the user knows it by.
@@ -1120,6 +1123,12 @@ class PluginController
      */
     [[nodiscard]] storage::JsonStore& Store() const;
     [[nodiscard]] std::filesystem::path ResolveDocumentStorePath() const;
+    /// Semi-permanent local folder index (`local-index.db`), opened lazily on first touch.
+    [[nodiscard]] storage::LocalResourceIndex& LocalIndex() const;
+    [[nodiscard]] std::filesystem::path ResolveLocalResourceIndexPath() const;
+    void OpenLocalResourceIndex() const;
+    /// Standalone-only: queues a lightweight incremental background index over configured folder roots.
+    void ScheduleLocalFolderIndexFromSettings();
     /// Directory that resource file paths are stored relative to.
     [[nodiscard]] std::filesystem::path ResolveResourcesRoot() const;
 
@@ -1204,6 +1213,9 @@ class PluginController
     /// once-primitive rather than a bool — and a failed open must not be retried
     /// on every subsequent access.
     mutable std::once_flag mStoreOpenOnce;
+
+    mutable storage::LocalResourceIndex mLocalIndex;
+    mutable std::once_flag mLocalIndexOpenOnce;
 
     // Resources and libraries
     ResourceLibrary mResourceLibrary;
@@ -1406,6 +1418,8 @@ class PluginController
     /// Answers "listResourceFolder" itself. Shut down explicitly in the destructor, ahead of
     /// the members its detached workers publish through.
     std::unique_ptr<ResourceFolderScanner> mResourceFolderScanner;
+    /// Standalone-only background indexer for Local Folders (`local-index.db`).
+    std::unique_ptr<LocalFolderIndexer> mLocalFolderIndexer;
     /// Answers "getResourceThumbnails" and "saveResourceThumbnail": the browser's tone pictures.
     std::unique_ptr<ResourceThumbnailService> mResourceThumbnails;
     /// Answers "browseUiBackgroundImage" and "clearUiBackgroundImage": the play page's own picture.

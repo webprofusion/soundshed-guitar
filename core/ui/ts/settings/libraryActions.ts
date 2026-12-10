@@ -8,17 +8,19 @@
 
 import { arrayBufferToBase64, sanitizeFilename } from "../archiveUtils.js";
 import { postMessage } from "../bridge.js";
-import { showPrompt } from "../dialogs.js";
+import { showConfirm, showPrompt } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
+import { dispatchResourceItemDragStart } from "../signalPath/resourceItemDragEvents.js";
 import { copyTextToClipboard, sha256HexFromBase64 } from "../utils.js";
 import { libraryResults } from "./dom.js";
 import { getLibraryItems, inferResourceOrigin, splitLibraryTags } from "./libraryData.js";
 import type { LibraryItem } from "./libraryData.js";
+import { buildUsedResourceSet } from "./resourceUsage.js";
 
-export function bindLibraryActions(): void {
+export function bindLibraryActions(resultsElement: HTMLElement | null = libraryResults): void {
   // Bound to a local so the null check narrows inside the closures below; a
   // narrowing on an imported binding does not survive into a closure.
-  const results = libraryResults;
+  const results = resultsElement;
   if (!results) {
     return;
   }
@@ -57,6 +59,19 @@ export function bindLibraryActions(): void {
         return;
       }
       void promptEditLibraryResource(item);
+      return;
+    }
+
+    const deleteButton = target.closest(".equipment-library-delete") as HTMLButtonElement | null;
+    if (deleteButton) {
+      const resourceType = deleteButton.dataset.resourceType ?? "";
+      const resourceId = deleteButton.dataset.resourceId ?? "";
+      const item = getLibraryItems().find((entry) => entry.type === resourceType && entry.id === resourceId);
+      if (!item) {
+        showNotification("Delete failed", "Resource not found in library.");
+        return;
+      }
+      void confirmDeleteLibraryResource(item);
       return;
     }
 
@@ -123,6 +138,58 @@ export function bindLibraryActions(): void {
     }
     event.preventDefault();
     void importDroppedLibraryFiles(files);
+  });
+
+  // Individual library resource rows can be pointer-dragged directly onto compatible
+  // nodes in the signal chain (NAM Amp/Pedal, IR Cab, IR Reverb, composites).
+  results.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (target?.closest("button, a, input, select")) {
+      return;
+    }
+    const row = target?.closest<HTMLElement>(".equipment-library-item[data-resource-drag-item]");
+    if (!row) {
+      return;
+    }
+    const resourceType = row.dataset.resourceType;
+    const resourceId = row.dataset.resourceId ?? "";
+    const name = row.dataset.resourceName ?? resourceId;
+    if ((resourceType !== "nam" && resourceType !== "ir") || !resourceId) {
+      return;
+    }
+    dispatchResourceItemDragStart({
+      source: row,
+      pointerEvent: event,
+      payload: {
+        kind: "library",
+        resourceType,
+        resourceId,
+        name,
+      },
+    });
+  });
+}
+
+async function confirmDeleteLibraryResource(item: LibraryItem): Promise<void> {
+  if (inferResourceOrigin(item.filePath, item.metadata) === "Built-in") {
+    showNotification("Delete unavailable", "Built-in resources cannot be deleted.");
+    return;
+  }
+  const used = buildUsedResourceSet().has(`${item.type}:${item.id}`);
+  const message = used
+    ? `Delete "${item.name || item.id}" from the library? It is currently used by a preset or blend.`
+    : `Delete "${item.name || item.id}" from the library?`;
+  const confirmed = await showConfirm(message, "Delete Resource");
+  if (!confirmed) {
+    return;
+  }
+  postMessage({
+    type: "deleteLibraryResource",
+    resourceType: item.type,
+    resourceId: item.id,
   });
 }
 

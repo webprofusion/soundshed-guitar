@@ -97,6 +97,11 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
             c.ApplyPresetSwitchSettingsFromAppSettings();
         }
 
+        if (key == "resources.folderBrowser.roots")
+        {
+            c.ScheduleLocalFolderIndexFromSettings();
+        }
+
         if (key == "audio.processing.multiCore.standalone" || key == "audio.processing.multiCore.plugin")
         {
             c.ApplyMultiCoreSettingFromAppSettings();

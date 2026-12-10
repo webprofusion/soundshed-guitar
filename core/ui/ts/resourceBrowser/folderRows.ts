@@ -64,6 +64,9 @@ export function getFolderFileTags(file: FolderListingFile): string[] {
   const tagSources = [metadata.tags, metadata.tag, metadata.toneTags, metadata.categories]
     .filter((value): value is string => typeof value === "string");
   const tags = new Set<string>();
+  (file.tags ?? []).forEach((tag) => {
+    if (tag) tags.add(tag);
+  });
   tagSources.forEach((raw) => {
     splitTagValues(raw).forEach((tag) => tags.add(tag));
   });
@@ -103,6 +106,9 @@ export function folderFileTone3000Details(file: FolderListingFile, state: Folder
   const found = state.tone3000?.metadataFor(file.path);
   if (found) {
     return found;
+  }
+  if (file.externalMetadata?.toneId) {
+    return file.externalMetadata;
   }
   const match = folderFileLibraryMatch(file);
   const entry = match.id ? findResourceById(uiState.resourceLibrary[file.resourceType] ?? [], match.id) : undefined;
@@ -170,15 +176,41 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
     metaParts = `<span class="resource-browser-meta-pending" title="Reading metadata…">…</span>`;
   }
 
+  const indexStatus = file.indexStatus ?? "present";
+  const isUnavailable = indexStatus === "missing" || indexStatus === "offline";
+  const statusBadges: string[] = [];
+  if (indexStatus === "offline") {
+    statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--warn" title="Drive or folder is currently offline">Offline</span>`);
+  } else if (indexStatus === "missing") {
+    const movedTitle = file.movedOrHasOtherCopy
+      ? "File disappeared here, but an identical copy exists elsewhere in your index"
+      : "File is missing on disk; metadata is kept until manually removed";
+    statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--warn" title="${movedTitle}">${file.movedOrHasOtherCopy ? "Moved" : "Missing"}</span>`);
+  }
+  if ((file.duplicateCount ?? 0) > 1) {
+    statusBadges.push(`<span class="resource-browser-badge" title="${file.duplicateCount} identical copies indexed across Local Folders">Dup ×${file.duplicateCount}</span>`);
+  }
+  if (match.inLibrary) {
+    const libTitle = file.libraryCrossRef
+      ? "Matched in Resource Library by content hash"
+      : "Imported in Resource Library";
+    statusBadges.push(`<span class="resource-browser-badge resource-browser-badge--accent" title="${libTitle}">In Library</span>`);
+  }
+  const badgeHtml = statusBadges.length ? `<span class="resource-browser-item-badges">${statusBadges.join("")}</span>` : "";
+
   const isFav = Boolean(match.id) && state.isResourceFavorite(match.id);
-  const favBtn = `<button class="resource-browser-action-icon-btn resource-browser-item-fav-toggle${isFav ? " is-active" : ""}" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="${isFav ? "Remove from favourites" : "Add to favourites"}" aria-pressed="${isFav ? "true" : "false"}" aria-label="Toggle favourite">${isFav ? "★" : "☆"}</button>`;
+  const favBtn = isUnavailable
+    ? ""
+    : `<button class="resource-browser-action-icon-btn resource-browser-item-fav-toggle${isFav ? " is-active" : ""}" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="${isFav ? "Remove from favourites" : "Add to favourites"}" aria-pressed="${isFav ? "true" : "false"}" aria-label="Toggle favourite">${isFav ? "★" : "☆"}</button>`;
 
   const typeMatches = state.wantedResourceType === file.resourceType;
   const isPreviewing = state.previewPath === file.path;
   const isSelected = state.selectedPath === file.path;
-  const selectPreviewBtn = typeMatches
+  const selectPreviewBtn = typeMatches && !isUnavailable
     ? `<button class="resource-browser-action-icon-btn resource-browser-folder-select-preview${isSelected ? " is-active" : ""}" type="button" ${DOUBLE_CLICK_SELECTS_ATTR} data-path="${escapeHtml(file.path)}" title="Select in effect (does not close modal)" aria-label="Select in effect" aria-pressed="${isSelected ? "true" : "false"}">${getPlaySvg()}</button>`
-    : `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`;
+    : (state.wantedResourceType === null && !isUnavailable
+      ? `<button class="resource-browser-action-icon-btn resource-browser-folder-quick-load" type="button" data-path="${escapeHtml(file.path)}" title="Load into first compatible signal chain node" aria-label="Load into signal chain">${getPlaySvg()}</button>`
+      : `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`);
 
   // A file in the library shows its entry's tone picture, as the Library tab does; one that is not
   // shows the picture of the Tone3000 tone a lookup matched it to (or its own metadata names).
@@ -186,13 +218,17 @@ export function renderFolderFileRow(file: FolderListingFile, state: FolderRowSta
   const tone3000Picture = (state.tone3000 ? folderFileTone3000Details(file, state)?.imageUrl : undefined) ?? metadata.imageUrl;
   const isExpanded = state.expandedPath === file.path;
   const detailsBtn = `<button class="resource-browser-action-icon-btn resource-browser-item-details-btn" type="button" data-path="${escapeHtml(file.path)}" title="${isExpanded ? "Hide details" : "Show details"}" aria-expanded="${isExpanded ? "true" : "false"}" aria-label="File details">ℹ</button>`;
-  const editBtn = `<button class="resource-browser-action-icon-btn resource-browser-item-edit-btn" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="Edit name, category and tags" aria-label="Edit resource"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
+  const editBtn = isUnavailable
+    ? (file.indexEntryId
+      ? `<button class="resource-browser-action-icon-btn resource-browser-item-remove-index-btn" type="button" data-entry-id="${escapeHtml(file.indexEntryId)}" title="Remove missing entry from local index" aria-label="Remove from index">✕</button>`
+      : "")
+    : `<button class="resource-browser-action-icon-btn resource-browser-item-edit-btn" type="button" data-path="${escapeHtml(file.path)}" data-resource-type="${escapeHtml(file.resourceType)}" title="Edit name, category and tags" aria-label="Edit resource"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
 
   return `
-      <div class="resource-browser-folder-entry${groupMember ? " is-group-member" : ""}${isExpanded ? " is-details-expanded" : ""}${isPreviewing ? " is-previewing" : ""}" data-kind="file" data-path="${escapeHtml(file.path)}">
+      <div class="resource-browser-folder-entry${groupMember ? " is-group-member" : ""}${isExpanded ? " is-details-expanded" : ""}${isPreviewing ? " is-previewing" : ""}${isUnavailable ? " is-unavailable" : ""}" data-kind="file" data-path="${escapeHtml(file.path)}"${isUnavailable ? ` data-unavailable="true"` : ""}>
         <div class="results-item resource-browser-item resource-browser-folder-file-row"${libraryThumbnailAttr(file.resourceType, libraryEntry)}>${libraryThumbnailSlot(file.resourceType, libraryEntry, tone3000Picture)}
           <div class="results-item-main resource-browser-item-info">
-            <div class="results-item-title resource-browser-item-title">${escapeHtml(file.name)}</div>
+            <div class="results-item-title resource-browser-item-title">${escapeHtml(file.name)}${badgeHtml}</div>
             <div class="results-item-meta resource-browser-item-meta">${metaParts}</div>
           </div>
           <div class="resource-browser-item-actions">

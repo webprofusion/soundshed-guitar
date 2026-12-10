@@ -68,6 +68,8 @@ export interface PointerDragSpec<TTarget extends PointerDragTarget> {
   sourceSelector: string;
   /** Class applied to the cloned preview element. */
   previewClass: string;
+  /** Optional custom preview element builder instead of cloning `source`. */
+  buildPreview?: () => HTMLElement;
   /** Give the preview the source's height as well as its width. */
   matchPreviewHeight?: boolean;
   /** Class applied to `document.body` while the drag is active. */
@@ -89,6 +91,10 @@ export interface PointerDragSpec<TTarget extends PointerDragTarget> {
   resolveTarget: (event: PointerEvent) => TTarget | null;
   /** Add or remove the drop-target highlight. */
   setTargetHighlight: (target: TTarget, highlighted: boolean) => void;
+  /** Called once the gesture crosses the drag threshold and becomes active. */
+  onStart?: () => void;
+  /** Called whenever an active drag ends (whether dropped or cancelled). */
+  onEnd?: () => void;
   /**
    * Called once the drag ends past the movement threshold. `target` is null
    * when the pointer was released away from any drop target, which callers use
@@ -144,11 +150,18 @@ function positionPreview(preview: HTMLElement, event: PointerEvent): void {
 
 function createPreview(active: PointerDragSession<PointerDragTarget>, event: PointerEvent): HTMLElement {
   const { spec } = active;
+  if (spec.buildPreview) {
+    const preview = spec.buildPreview();
+    preview.classList.add(...spec.previewClass.split(/\s+/).filter(Boolean));
+    document.body.appendChild(preview);
+    positionPreview(preview, event);
+    return preview;
+  }
   const rect = spec.source.getBoundingClientRect();
   const zoom = getUiZoom();
   const preview = spec.source.cloneNode(true) as HTMLElement;
   preview.classList.remove("dragging", "drag-over", "selected");
-  preview.classList.add(spec.previewClass);
+  preview.classList.add(...spec.previewClass.split(/\s+/).filter(Boolean));
   preview.removeAttribute("id");
   preview.style.width = `${rect.width / zoom}px`;
   if (spec.matchPreviewHeight) {
@@ -210,6 +223,9 @@ function endSession(cancelled: boolean): void {
   if (spec.source.hasPointerCapture?.(active.pointerId)) {
     spec.source.releasePointerCapture(active.pointerId);
   }
+  if (active.active) {
+    spec.onEnd?.();
+  }
 
   if (!active.active || cancelled) return;
 
@@ -242,6 +258,7 @@ function onPointerMove(event: PointerEvent): void {
     }
     active.preview = createPreview(active, event);
     active.scroller = findScroller(active.spec.autoScroll ?? null);
+    active.spec.onStart?.();
   }
 
   event.preventDefault();

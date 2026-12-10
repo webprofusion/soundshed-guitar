@@ -15,6 +15,7 @@ import { showConfirm } from "../dialogs.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
+import { dispatchResourceItemDragStart, dispatchResourceItemQuickLoad } from "../signalPath/resourceItemDragEvents.js";
 import { isDoubleClickExempt } from "./helpers.js";
 import {
   clearFolderDefaultLocation,
@@ -87,6 +88,12 @@ export interface FolderTabHost {
    * rather than the library or a Tone3000 result set.
    */
   rememberNavigationView(contextKey: string, view: "library" | "folder" | "tone3000"): void;
+  /** Element ID prefix for this folder tab's DOM (defaults to "resource-browser-folder-"). */
+  idPrefix?: string;
+  /** Whether this FolderTab instance is currently active and should handle incoming folder events. */
+  isActive?: () => boolean;
+  /** Optional explicit type filter when browsing standalone (not tied to a specific node slot). */
+  getTypeFilter?: () => ResourceType | null;
 }
 
 export class FolderTab {
@@ -106,7 +113,7 @@ export class FolderTab {
   private folderRowState(): FolderRowState {
     const currentNorm = this.folderListing?.path ? normalizeFolderPath(this.folderListing.path) : "";
     return {
-      wantedResourceType: this.host.getOptions()?.resourceType ?? null,
+      wantedResourceType: this.host.getOptions()?.resourceType ?? this.host.getTypeFilter?.() ?? null,
       previewPath: this.folderPreviewPath,
       selectedPath: this.selectedFolderPath,
       expandedPath: this.expandedFolderItemPath,
@@ -119,18 +126,19 @@ export class FolderTab {
   }
 
   initialize(): void {
-    this.folderRootSelect = document.getElementById("resource-browser-folder-root") as HTMLSelectElement | null;
-    this.folderAddBtn = document.getElementById("resource-browser-folder-add") as HTMLButtonElement | null;
-    this.folderRemoveBtn = document.getElementById("resource-browser-folder-remove") as HTMLButtonElement | null;
-    this.folderSearch = document.getElementById("resource-browser-folder-search") as HTMLInputElement | null;
-    this.folderUpBtn = document.getElementById("resource-browser-folder-up") as HTMLButtonElement | null;
-    this.folderGoDefaultBtn = document.getElementById("resource-browser-folder-go-default") as HTMLButtonElement | null;
-    this.folderSetDefaultBtn = document.getElementById("resource-browser-folder-set-default") as HTMLButtonElement | null;
-    this.folderPathLabel = document.getElementById("resource-browser-folder-path");
-    this.folderTagFilterBar = document.getElementById("resource-browser-folder-tag-filters");
-    this.folderStatus = document.getElementById("resource-browser-folder-status");
-    this.folderList = document.getElementById("resource-browser-folder-list");
-    this.folderLookupBtn = document.getElementById("resource-browser-folder-lookup") as HTMLButtonElement | null;
+    const prefix = this.host.idPrefix ?? "resource-browser-folder-";
+    this.folderRootSelect = document.getElementById(`${prefix}root`) as HTMLSelectElement | null;
+    this.folderAddBtn = document.getElementById(`${prefix}add`) as HTMLButtonElement | null;
+    this.folderRemoveBtn = document.getElementById(`${prefix}remove`) as HTMLButtonElement | null;
+    this.folderSearch = document.getElementById(`${prefix}search`) as HTMLInputElement | null;
+    this.folderUpBtn = document.getElementById(`${prefix}up`) as HTMLButtonElement | null;
+    this.folderGoDefaultBtn = document.getElementById(`${prefix}go-default`) as HTMLButtonElement | null;
+    this.folderSetDefaultBtn = document.getElementById(`${prefix}set-default`) as HTMLButtonElement | null;
+    this.folderPathLabel = document.getElementById(`${prefix}path`);
+    this.folderTagFilterBar = document.getElementById(`${prefix}tag-filters`);
+    this.folderStatus = document.getElementById(`${prefix}status`);
+    this.folderList = document.getElementById(`${prefix}list`);
+    this.folderLookupBtn = document.getElementById(`${prefix}lookup`) as HTMLButtonElement | null;
 
     this.folderLookupBtn?.addEventListener("click", () => void this.lookUpListedFiles());
     this.folderAddBtn?.addEventListener("click", () => this.requestAddFolder());
@@ -158,6 +166,7 @@ export class FolderTab {
     });
     this.folderList?.addEventListener("click", (event) => this.handleFolderClick(event));
     this.folderList?.addEventListener("dblclick", (event) => this.handleFolderDoubleClick(event));
+    this.folderList?.addEventListener("pointerdown", (event: PointerEvent) => this.handleFolderPointerDown(event));
     this.folderList?.addEventListener("scroll", () => {
       this.saveCurrentScrollPosition();
       this.virtualList.queueWindowRender();
@@ -250,6 +259,9 @@ export class FolderTab {
   }
 
   private handleFolderListingEvent = (event: Event): void => {
+    if (this.host.isActive && !this.host.isActive()) {
+      return;
+    }
     const listing = (event as CustomEvent<FolderListing>).detail;
     if (!listing || typeof listing.path !== "string") {
       return;
@@ -320,6 +332,9 @@ export class FolderTab {
   }
 
   private handleFolderListingFailedEvent = (event: Event): void => {
+    if (this.host.isActive && !this.host.isActive()) {
+      return;
+    }
     const detail = (event as CustomEvent<{ path?: string; message?: string }>).detail;
     this.folderLoading = false;
     this.folderListing = null;
@@ -344,6 +359,9 @@ export class FolderTab {
   };
 
   private handleFolderPickedEvent = (event: Event): void => {
+    if (this.host.isActive && !this.host.isActive()) {
+      return;
+    }
     const detail = (event as CustomEvent<{ success?: boolean; path?: string; name?: string }>).detail;
     if (!detail?.success || !detail.path) {
       return;
@@ -649,12 +667,16 @@ export class FolderTab {
     }
 
     const query = (this.folderSearch?.value ?? "").trim().toLowerCase();
+    const typeFilter = this.host.getOptions() ? null : (this.host.getTypeFilter?.() ?? null);
     const dirs = query
       ? listing.dirs.filter((d) => d.name.toLowerCase().includes(query))
       : listing.dirs;
-    const filesByQuery = query
-      ? listing.files.filter((f) => f.name.toLowerCase().includes(query))
+    const filesByType = typeFilter
+      ? listing.files.filter((f) => f.resourceType === typeFilter)
       : listing.files;
+    const filesByQuery = query
+      ? filesByType.filter((f) => f.name.toLowerCase().includes(query))
+      : filesByType;
     const availableTags = Array.from(new Set(filesByQuery.flatMap((file) => getFolderFileTags(file))))
       .sort((a, b) => a.localeCompare(b));
     const availableTagSet = new Set(availableTags);
@@ -833,6 +855,47 @@ export class FolderTab {
       return;
     }
 
+    const quickLoadBtn = target.closest(".resource-browser-folder-quick-load") as HTMLButtonElement | null;
+    if (quickLoadBtn) {
+      const path = quickLoadBtn.dataset.path ?? "";
+      const file = this.folderListing?.files.find((entry) => entry.path === path);
+      if (file && (file.resourceType === "nam" || file.resourceType === "ir")) {
+        const match = folderFileLibraryMatch(file);
+        const displayName = this.folderFileDisplayName(path) || file.name.replace(/\.[^.]+$/, "");
+        const t3k = folderFileTone3000Metadata(file.path) ?? file.externalMetadata;
+        const metadata: Record<string, unknown> = {
+          provider: t3k ? "tone3000" : "local",
+          ...(t3k ?? {}),
+          ...(file.metadata ?? {}),
+        };
+        dispatchResourceItemQuickLoad({
+          kind: "folder",
+          resourceType: file.resourceType,
+          filePath: file.path,
+          name: displayName,
+          libraryResourceId: match.inLibrary ? match.id : undefined,
+          category: this.host.resolveDefaultImportCategory(
+            file.resourceType === "ir" ? "cab" : (this.folderListing?.name || "Folder").trim() || "Folder",
+          ),
+          tags: getFolderFileTags(file),
+          metadata,
+        });
+      }
+      return;
+    }
+
+    const removeIndexBtn = target.closest(".resource-browser-item-remove-index-btn") as HTMLButtonElement | null;
+    if (removeIndexBtn) {
+      const entryId = removeIndexBtn.dataset.entryId ?? "";
+      if (entryId) {
+        postMessage({ type: "removeLocalIndexEntry", entryId });
+        if (this.folderListing?.path) {
+          postMessage({ type: "listResourceFolder", path: this.folderListing.path });
+        }
+      }
+      return;
+    }
+
     const editBtn = target.closest(".resource-browser-item-edit-btn") as HTMLButtonElement | null;
     if (editBtn) {
       const path = editBtn.dataset.path ?? "";
@@ -861,6 +924,49 @@ export class FolderTab {
       const path = dirRow.dataset.path ?? "";
       if (path) this.navigateFolderTo(path);
     }
+  }
+
+  private handleFolderPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (!target || target.closest("button, a, input, select")) {
+      return;
+    }
+    const fileEntry = target.closest<HTMLElement>('[data-kind="file"]');
+    const path = fileEntry?.dataset.path ?? "";
+    if (!fileEntry || !path || fileEntry.dataset.unavailable === "true") {
+      return;
+    }
+    const file = this.folderListing?.files.find((entry) => entry.path === path);
+    if (!file || (file.resourceType !== "nam" && file.resourceType !== "ir")) {
+      return;
+    }
+    const match = folderFileLibraryMatch(file);
+    const displayName = this.folderFileDisplayName(path) || file.name.replace(/\.[^.]+$/, "");
+    const t3k = folderFileTone3000Metadata(file.path) ?? file.externalMetadata;
+    const metadata: Record<string, unknown> = {
+      provider: t3k ? "tone3000" : "local",
+      ...(t3k ?? {}),
+      ...(file.metadata ?? {}),
+    };
+    dispatchResourceItemDragStart({
+      source: fileEntry,
+      pointerEvent: event,
+      payload: {
+        kind: "folder",
+        resourceType: file.resourceType,
+        filePath: file.path,
+        name: displayName,
+        libraryResourceId: match.inLibrary ? match.id : undefined,
+        category: this.host.resolveDefaultImportCategory(
+          file.resourceType === "ir" ? "cab" : (this.folderListing?.name || "Folder").trim() || "Folder",
+        ),
+        tags: getFolderFileTags(file),
+        metadata,
+      },
+    });
   }
 
   /// Double clicking a file takes it, the same as the library tab. Directories

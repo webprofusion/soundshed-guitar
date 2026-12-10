@@ -2102,13 +2102,63 @@ void PluginController::HandleCleanupResourceLibraryRequest(const nlohmann::json&
 
 std::optional<std::filesystem::path> PluginController::ResolveResourceRef(const ResourceRef& ref) const
 {
+    // 1. Direct local-index reference ("idx:<contentHash>"): resolves to whichever
+    //    present location holds that content, even after the file is moved or renamed.
+    if (storage::IsLocalIndexId(ref.resourceId))
+    {
+        if (auto resolved = LocalIndex().ResolvePresentPathByIdOrHash(ref.resourceId))
+        {
+            return resolved;
+        }
+    }
+
+    // 2. Standard ResourceLibrary lookup (checks that the target file exists).
     if (auto resolved = mResourceLibrary.ResolveResource(ref))
     {
         return resolved;
     }
 
+    // 3. Move-tolerant fallback via LocalResourceIndex using contentHash from
+    //    ResourceRef::source or from a library entry whose original file went missing.
+    if (const auto hashIt = ref.source.find("contentHash"); hashIt != ref.source.end() && !hashIt->second.empty())
+    {
+        if (auto resolved = LocalIndex().ResolvePresentPathByIdOrHash(hashIt->second))
+        {
+            return resolved;
+        }
+    }
+
+    if (ref.IsLibraryRef())
+    {
+        if (const auto libEntry = mResourceLibrary.LookupResource(ref.resourceType, ref.resourceId))
+        {
+            if (const auto hashIt = libEntry->metadata.find("contentHash");
+                hashIt != libEntry->metadata.end() && !hashIt->second.empty())
+            {
+                if (auto resolved = LocalIndex().ResolvePresentPathByIdOrHash(hashIt->second))
+                {
+                    return resolved;
+                }
+            }
+        }
+    }
+
+    // 4. Direct file path: if the file moved since it was referenced, look up its old
+    //    path in the index and follow its contentHash to the new present location.
     if (!ref.filePath.empty())
     {
+        std::error_code ec;
+        if (std::filesystem::exists(ref.filePath, ec) && !ec)
+        {
+            return ref.filePath;
+        }
+        if (const auto entry = LocalIndex().FindByPath(util::PathToUtf8(ref.filePath)))
+        {
+            if (auto resolved = LocalIndex().ResolvePresentPathByIdOrHash(entry->contentHash))
+            {
+                return resolved;
+            }
+        }
         return ref.filePath;
     }
 

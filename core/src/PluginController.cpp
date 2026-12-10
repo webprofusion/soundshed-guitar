@@ -20,6 +20,7 @@
 #include "controller/DemoPreviewService.h"
 #include "controller/HostStateRelay.h"
 #include "controller/MetronomeService.h"
+#include "controller/LocalFolderIndexer.h"
 #include "controller/PresetLevelMeter.h"
 #include "controller/ResourceFolderScanner.h"
 #include "controller/ResourceThumbnailService.h"
@@ -80,8 +81,22 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mMetronome = std::make_unique<MetronomeService>(mHost, mAppSettings, mResourceRoot, sendToUI);
     mTelemetry = std::make_unique<TelemetryPublisher>(mHost, mPresetMixer, sendToUI);
     mSignalTest = std::make_unique<SignalTestService>(sendToUI);
-    mResourceFolderScanner = std::make_unique<ResourceFolderScanner>(sendToUI, mResourceLibrary);
+    mResourceFolderScanner = std::make_unique<ResourceFolderScanner>(sendToUI, mResourceLibrary, &mLocalIndex);
     mResourceFolderScanner->RegisterMessageHandlers(mMessageHandlers);
+    mLocalFolderIndexer = std::make_unique<LocalFolderIndexer>(
+        sendToUI, mLocalIndex, mHost.IsStandalone(), [this]() -> std::vector<IndexedFolderRoot> {
+            if (!mAppSettings.is_object())
+            {
+                return {};
+            }
+            const auto it = mAppSettings.find("resources.folderBrowser.roots");
+            if (it == mAppSettings.end())
+            {
+                return {};
+            }
+            return LocalFolderIndexer::ParseRootsFromSetting(*it);
+        });
+    mLocalFolderIndexer->RegisterMessageHandlers(mMessageHandlers);
     mResourceThumbnails = std::make_unique<ResourceThumbnailService>(sendToUI, mResourceLibrary);
     mResourceThumbnails->RegisterMessageHandlers(mMessageHandlers);
     mUiBackground = std::make_unique<UiBackgroundService>(mHost, sendToUI, onError);
@@ -213,6 +228,10 @@ PluginController::~PluginController()
     // SendMessageToUI, so they must stop while the members it reaches into are still
     // alive, not part-way through member teardown.
     mResourceFolderScanner->Shutdown();
+    if (mLocalFolderIndexer)
+    {
+        mLocalFolderIndexer->Shutdown();
+    }
 
     // Likewise the level meter's worker, whose graphs read the resource library.
     mPresetLevelMeter->Shutdown();
@@ -232,7 +251,31 @@ PluginController::~PluginController()
     // This checkpoints the WAL so the -wal file does not grow across sessions.
     // Deliberately not Store(): a controller torn down without ever touching
     // storage should not open a database just to close it again.
+    mLocalIndex.Close();
     mStore.Close();
+}
+
+void PluginController::ScheduleLocalFolderIndexFromSettings()
+{
+    if (!mHost.IsStandalone() || !mLocalFolderIndexer)
+    {
+        return;
+    }
+    if (!mAppSettings.is_object())
+    {
+        return;
+    }
+    const auto it = mAppSettings.find("resources.folderBrowser.roots");
+    if (it == mAppSettings.end() || !it->is_array())
+    {
+        return;
+    }
+    auto roots = LocalFolderIndexer::ParseRootsFromSetting(*it);
+    if (!roots.empty())
+    {
+        (void)LocalIndex();
+        mLocalFolderIndexer->RequestIndexRoots(std::move(roots));
+    }
 }
 
 void PluginController::Initialize()
@@ -266,6 +309,7 @@ void PluginController::Initialize()
     // Goes through Store() so the once-flag is consumed here and a later access
     // does not try to open again.
     (void)Store();
+    (void)LocalIndex();
 
     mPresetMixer.SetResourceLibrary(&mResourceLibrary);
 
@@ -283,6 +327,10 @@ void PluginController::Initialize()
     {
         SaveAppSettings();
     }
+
+    // Standalone-only: kick off a lightweight background incremental index of configured
+    // Local Folder roots so move-tolerant resolution, duplicates, and metadata stay current.
+    ScheduleLocalFolderIndexFromSettings();
 
     if (!IsPresetArchiveSessionActive())
     {

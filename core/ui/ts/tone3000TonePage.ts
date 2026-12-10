@@ -10,6 +10,7 @@
  */
 
 import { escapeHtml } from "./utils.js";
+import { dispatchResourceItemDragStart, inferTone3000ResourceType } from "./signalPath/resourceItemDragEvents.js";
 import { showNotification } from "./notifications.js";
 import { ensureTone3000Session, isTone3000AuthReady, isTone3000SignedIn, tone3000AuthenticatedFetch } from "./tone3000.js";
 import {
@@ -193,7 +194,7 @@ function modelRowsMarkup(entry: PageEntry): string {
     const architecture = model.architecture_version === "2" ? "A2" : model.architecture_version === "1" ? "A1" : "";
     const facts = [architecture, model.size && model.size !== "custom" ? model.size : ""].filter(Boolean).join(" · ");
     return `
-      <li class="t3k-model-row">
+      <li class="t3k-model-row" data-resource-drag-item="true" data-model-id="${escapeHtml(id)}">
         <label>
           <input type="checkbox" class="t3k-model-select" data-model-id="${escapeHtml(id)}"${entry.selected.has(id) ? " checked" : ""}${entry.importing ? " disabled" : ""} />
           <span class="t3k-model-name">${escapeHtml(model.name || id)}</span>
@@ -616,6 +617,36 @@ export function initTone3000TonePage(element: HTMLElement, pageHooks: Tone3000To
   root = element;
   hooks = pageHooks;
   root.addEventListener("click", handleClick);
+  root.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (!target || target.closest("input, button, a")) {
+      return;
+    }
+    const row = target.closest<HTMLElement>(".t3k-model-row[data-model-id]");
+    const entry = current();
+    if (!row || !entry?.models) {
+      return;
+    }
+    const modelId = row.dataset.modelId ?? "";
+    const model = entry.models.find((m) => String(m.id) === modelId);
+    if (!model) {
+      return;
+    }
+    dispatchResourceItemDragStart({
+      source: row,
+      pointerEvent: event,
+      payload: {
+        kind: "tone3000-model",
+        resourceType: inferTone3000ResourceType(entry.tone),
+        tone: entry.tone,
+        model,
+        name: model.name || modelId,
+      },
+    });
+  });
   root.addEventListener("change", (event) => {
     const input = event.target as HTMLInputElement | null;
     const entry = current();

@@ -12,12 +12,14 @@ import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../feat
 import { initTone3000Browser, refreshTone3000BrowserOnShow } from "../tone3000Browser.js";
 import { initializeToneSharingPanel } from "../toneSharingPanel.js";
 import { notifyTonesTabChanged, setTonesPanelHooks } from "../tonesPanelLink.js";
+import { initTonesFoldersTab } from "./foldersTab.js";
 import { initLocalPresetsBrowser } from "./localPresets.js";
+import { initTonesResourcesTab } from "./resourcesTab.js";
 
-export type TonesTabId = "community" | "local" | "tone3000";
+export type TonesTabId = "community" | "local" | "tone3000" | "resources" | "folders";
 
 /** In the order the strip shows them, which is also the order a fallback is looked for in. */
-export const TONES_TAB_IDS: readonly TonesTabId[] = ["community", "local", "tone3000"];
+export const TONES_TAB_IDS: readonly TonesTabId[] = ["community", "local", "tone3000", "resources", "folders"];
 
 export function isTonesTabId(value: unknown): value is TonesTabId {
   return TONES_TAB_IDS.includes(value as TonesTabId);
@@ -29,6 +31,8 @@ export function isTonesTabEnabled(tabId: TonesTabId): boolean {
       return isFeatureEnabled(Features.ToneSharing);
     case "tone3000":
       return isFeatureEnabled(Features.Tone3000);
+    case "resources":
+      return isFeatureEnabled(Features.ResourceLibrary);
     default:
       return true;
   }
@@ -70,6 +74,10 @@ function startShownTab(): void {
       // Coming back to it fetches only if its results have gone stale.
       refreshTone3000BrowserOnShow();
     }
+  } else if (selectedTab === "resources") {
+    initTonesResourcesTab();
+  } else if (selectedTab === "folders") {
+    initTonesFoldersTab();
   } else {
     initLocalPresetsBrowser();
   }

@@ -47,6 +47,12 @@ struct HitMap
     std::vector<Cable> cables;
     std::string hoverNode;
     std::optional<guitarfx::GraphEdge> hoverEdge;
+    std::vector<std::string> compatibleNodes;
+
+    [[nodiscard]] bool IsCompatible(const std::string& nodeId) const
+    {
+        return std::find(compatibleNodes.begin(), compatibleNodes.end(), nodeId) != compatibleNodes.end();
+    }
 
     void NoteCard(const std::string& nodeId, const el::rect& bounds)
     {
@@ -521,6 +527,19 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
                 cnv.line_width(halo);
                 cnv.stroke_round_rect(r.inset(-halo * 0.5f, -halo * 0.5f), kRadius + halo * 0.5f);
             }
+        }
+
+        // A dragged resource can land on this node: outline it in the accent so compatible targets
+        // stand out across the chain before the pointer reaches them.
+        if (mHits && !mNodeId.empty() && mHits->IsCompatible(mNodeId) && mHits->hoverNode != mNodeId)
+        {
+            const el::color accent = mTheme.Accent();
+            cnv.fill_style(accent.opacity(0.08f));
+            cnv.add_round_rect(r.inset(0.5f, 0.5f), kRadius - 0.5f);
+            cnv.fill();
+            cnv.stroke_style(accent.opacity(0.85f));
+            cnv.line_width(1.5f);
+            cnv.stroke_round_rect(r.inset(0.75f, 0.75f), kRadius - 0.75f);
         }
 
         // A dragged card would land before this one (.signal-node.drag-over): the drop colour's
