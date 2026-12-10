@@ -32,6 +32,12 @@ describe("suggestTags", () => {
     ).toEqual(["Overdrive", "Dual Recto", "4x12", "high gain", "rhythm"]);
   });
 
+  it("never offers gear that was left as a placeholder", () => {
+    expect(suggestTags({ name: "Amp", gear: "tz-make tz-model", toneType: "Overdrive", tags: [] }, [])).toEqual(["Overdrive"]);
+    expect(suggestTags({ name: "Amp", gear: "Unknown", tags: [] }, [])).toEqual([]);
+    expect(suggestTags({ name: "Amp", gear: "Sunn Model T", tags: [] }, [])).toEqual(["Sunn Model T"]);
+  });
+
   it("looks at the folder a file is in", () => {
     expect(suggestTags({ name: "take 3", folder: "Plexi crunch", tags: [] }, ["plexi"])).toEqual(["plexi", "crunch"]);
   });
