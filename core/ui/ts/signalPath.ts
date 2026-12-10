@@ -29,12 +29,12 @@ import {
   RESOURCE_ITEM_DRAG_START_EVENT,
   RESOURCE_ITEM_QUICK_LOAD_EVENT,
   applyResourceItemDropToNode,
-  loadResourceIntoFirstCompatibleNode,
   resolveNodeResourceDropSlot,
   type NodeResourceDropSlot,
-  type ResourceItemDragPayload,
   type ResourceItemDragStartDetail,
 } from "./signalPath/resourceItemDrag.js";
+import { auditionResource } from "./signalPath/resourceAudition.js";
+import type { ResourceItemQuickLoadDetail } from "./signalPath/resourceItemDragEvents.js";
 import { setResourceDropStripHint, showResourceDropStrip } from "./signalPath/resourceDropStrip.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragGesture } from "./pointerDrag.js";
 import { resolveNodeDropAction, type NodeDropTarget } from "./signalPathDropTargets.js";
@@ -274,9 +274,8 @@ interface ResourceItemNodeTarget {
  * onto any compatible signal chain node (NAM Amp/Pedal, IR Cab, IR Reverb, or composite).
  */
 document.addEventListener(RESOURCE_ITEM_QUICK_LOAD_EVENT, (event: Event) => {
-  const payload = (event as CustomEvent<ResourceItemDragPayload>).detail;
-  if (!payload) return;
-  void loadResourceIntoFirstCompatibleNode(payload);
+  const detail = (event as CustomEvent<ResourceItemQuickLoadDetail>).detail;
+  if (detail?.payload) void auditionResource(detail.payload, detail.steps);
 });
 
 document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {

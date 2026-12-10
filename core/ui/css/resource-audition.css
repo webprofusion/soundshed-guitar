@@ -1,0 +1,131 @@
+/* Audition bar: what is playing for a listen, with Keep, Revert and steps to its neighbours.
+   It sits over the foot of the window on every page, so the amp can be tweaked while it waits. */
+.resource-audition-bar {
+  position: fixed;
+  bottom: 62px;
+  left: 50%;
+  z-index: var(--z-popover, 900);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(760px, calc(100vw - 32px));
+  padding: 8px 10px 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 55%, var(--border-medium));
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--bg-secondary));
+  box-shadow: var(--shadow-xl, var(--shadow-md));
+  color: var(--text-primary);
+  transform: translateX(-50%);
+  animation: resource-audition-in 0.16s ease-out;
+}
+
+/* The bulk bar floats over the same spot when rows are ticked. */
+body:has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .resource-audition-bar {
+  bottom: 124px;
+}
+
+.resource-audition-pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: resource-audition-pulse 1.4s ease-in-out infinite;
+}
+
+.resource-audition-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resource-audition-label {
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.resource-audition-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-audition-position {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.resource-audition-position:empty {
+  display: none;
+}
+
+.resource-audition-bar button {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.resource-audition-bar button[hidden] {
+  display: none;
+}
+
+.resource-audition-bar button:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.resource-audition-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.resource-audition-bar button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.resource-audition-bar .resource-audition-step {
+  width: 30px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.resource-audition-bar .resource-audition-keep {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--text-on-primary, var(--bg-primary));
+}
+
+@keyframes resource-audition-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@keyframes resource-audition-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resource-audition-bar,
+  .resource-audition-pulse {
+    animation: none;
+  }
+}

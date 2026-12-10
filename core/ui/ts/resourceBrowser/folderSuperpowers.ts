@@ -6,6 +6,7 @@
 
 import { postMessage } from "../bridge.js";
 import { showNotification } from "../notifications.js";
+import type { ResourceItemDragPayload, ResourceStepSource } from "../signalPath/resourceItemDragEvents.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import { showBulkTagModal } from "./bulkTagModal.js";
@@ -371,4 +372,27 @@ export function sendLocalIndexEdit(
   file.category = values.category.trim();
   file.tags = [...values.tags];
   showNotification("Local file updated", values.name.trim() || file.name);
+}
+
+/** Lets the audition bar step through a folder's files, in the order the list shows them. */
+export function folderStepSource(
+  listedFiles: () => FolderListingFile[],
+  payloadFor: (path: string) => ResourceItemDragPayload | null,
+): ResourceStepSource {
+  const candidates = (current: ResourceItemDragPayload): FolderListingFile[] =>
+    listedFiles().filter((f) => f.resourceType === current.resourceType && f.indexStatus !== "missing" && f.indexStatus !== "offline");
+  const indexIn = (list: FolderListingFile[], current: ResourceItemDragPayload): number =>
+    current.kind === "folder" ? list.findIndex((f) => f.path === current.filePath) : -1;
+  return {
+    step(current, direction) {
+      const list = candidates(current);
+      const next = list[indexIn(list, current) + direction];
+      return next ? payloadFor(next.path) : null;
+    },
+    position(current) {
+      const list = candidates(current);
+      const index = indexIn(list, current);
+      return index < 0 ? null : { index, total: list.length };
+    },
+  };
 }

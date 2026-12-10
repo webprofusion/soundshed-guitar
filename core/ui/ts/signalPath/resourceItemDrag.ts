@@ -232,35 +232,22 @@ export async function applyResourceItemDropToNode(
 }
 
 /**
- * One-click fallback for drag-to-chain: loads `payload` into the currently selected
- * compatible node if one is selected, otherwise the first compatible node in the active scene.
+ * Where a one-click load goes: the selected node if it takes `resourceType`, otherwise the
+ * first node of the active scene that does.
  */
-export async function loadResourceIntoFirstCompatibleNode(payload: ResourceItemDragPayload): Promise<void> {
+export function findResourceLoadTarget(
+  resourceType: DragResourceType,
+): { node: GraphNode; slot: NodeResourceDropSlot } | null {
   const preset = uiState.activePresetDraft;
   const scenes = preset?.scenes ?? [];
   const activeScene = scenes.find((s) => s.id === preset?.activeSceneId) ?? scenes[0];
   const nodes = activeScene?.graph?.nodes ?? [];
   const selectedId = getSelectedNodeId();
+  const selected = selectedId ? nodes.find((n) => n.id === selectedId) : undefined;
 
-  const candidates: GraphNode[] = [];
-  if (selectedId) {
-    const sel = nodes.find((n) => n.id === selectedId);
-    if (sel) candidates.push(sel);
+  for (const node of selected ? [selected, ...nodes.filter((n) => n !== selected)] : nodes) {
+    const slot = resolveNodeResourceDropSlot(node, resourceType);
+    if (slot) return { node, slot };
   }
-  for (const n of nodes) {
-    if (n.id !== selectedId) candidates.push(n);
-  }
-
-  for (const node of candidates) {
-    const slot = resolveNodeResourceDropSlot(node, payload.resourceType);
-    if (slot) {
-      await applyResourceItemDropToNode(payload, node.id, slot);
-      const nodeLabel = getNodeEffectInfo(node)?.displayName || node.type;
-      showNotification("Loaded into signal chain", `${payload.name} → ${nodeLabel}`);
-      return;
-    }
-  }
-
-  const needed = payload.resourceType === "ir" ? "IR Cabinet or IR Reverb" : "NAM Amp or NAM Pedal";
-  showNotification("No compatible node", `Add a ${needed} node to the signal chain first.`);
+  return null;
 }

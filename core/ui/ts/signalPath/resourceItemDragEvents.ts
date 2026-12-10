@@ -63,8 +63,24 @@ export function dispatchResourceItemDragStart(detail: ResourceItemDragStartDetai
   document.dispatchEvent(new CustomEvent<ResourceItemDragStartDetail>(RESOURCE_ITEM_DRAG_START_EVENT, { detail }));
 }
 
-export function dispatchResourceItemQuickLoad(payload: ResourceItemDragPayload): void {
-  document.dispatchEvent(new CustomEvent<ResourceItemDragPayload>(RESOURCE_ITEM_QUICK_LOAD_EVENT, { detail: payload }));
+/**
+ * The list a row was played from, so the audition bar can step to its neighbours.
+ * `step` answers with the row `direction` places on, of the same kind, or null at an end.
+ */
+export interface ResourceStepSource {
+  step(current: ResourceItemDragPayload, direction: 1 | -1): ResourceItemDragPayload | null;
+  position?(current: ResourceItemDragPayload): { index: number; total: number } | null;
+}
+
+export interface ResourceItemQuickLoadDetail {
+  payload: ResourceItemDragPayload;
+  steps?: ResourceStepSource;
+}
+
+export function dispatchResourceItemQuickLoad(payload: ResourceItemDragPayload, steps?: ResourceStepSource): void {
+  document.dispatchEvent(
+    new CustomEvent<ResourceItemQuickLoadDetail>(RESOURCE_ITEM_QUICK_LOAD_EVENT, { detail: { payload, steps } }),
+  );
 }
 
 export function inferTone3000ResourceType(tone: Tone3000Tone): DragResourceType {

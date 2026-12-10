@@ -14,6 +14,7 @@ import { getAllLibraryTagSuggestions } from "../resourceBrowser/libraryTagAction
 import { countTags } from "../resourceBrowser/tagBar.js";
 import type { ResourceType } from "../resourceBrowser/types.js";
 import { getAppDataCleanupSummary } from "../settings/libraryCleanup.js";
+import { dispatchResourceItemQuickLoad, type ResourceItemDragPayload, type ResourceStepSource } from "../signalPath/resourceItemDragEvents.js";
 import { buildUsedResourceSet } from "../settings/resourceUsage.js";
 import { uiState } from "../state.js";
 import type { BlendDefinition, LibraryResource } from "../types.js";
@@ -172,4 +173,37 @@ export function renderStorageIndicator(
       ? `Remove unused (${summary.unusedCount}${summary.unusedBytes > 0 ? ` · ${formatBytes(summary.unusedBytes)}` : ""})`
       : "Remove unused";
   }
+}
+
+const LIBRARY_ROW = ".resource-browser-item-row[data-resource-id]";
+
+function libraryRowPayload(row: HTMLElement | undefined): ResourceItemDragPayload | null {
+  const id = row?.dataset.resourceId ?? "";
+  const type = row?.dataset.resourceType;
+  if (!id || (type !== "nam" && type !== "ir")) return null;
+  return { kind: "library", resourceType: type, resourceId: id, name: row?.dataset.resourceName ?? id };
+}
+
+/** Plays a library row, and lets the audition bar step through the rows drawn around it. */
+export function quickLoadLibraryRow(listEl: HTMLElement, rowOrButton: HTMLElement): void {
+  const payload = libraryRowPayload(rowOrButton);
+  if (!payload) return;
+  const rows = (current: ResourceItemDragPayload): HTMLElement[] =>
+    Array.from(listEl.querySelectorAll<HTMLElement>(LIBRARY_ROW)).filter((r) => r.dataset.resourceType === current.resourceType);
+  const indexIn = (list: HTMLElement[], current: ResourceItemDragPayload): number =>
+    current.kind === "library" ? list.findIndex((r) => r.dataset.resourceId === current.resourceId) : -1;
+  const steps: ResourceStepSource = {
+    step(current, direction) {
+      const list = rows(current);
+      const next = list[indexIn(list, current) + direction];
+      next?.scrollIntoView({ block: "nearest" });
+      return libraryRowPayload(next);
+    },
+    position(current) {
+      const list = rows(current);
+      const index = indexIn(list, current);
+      return index < 0 ? null : { index, total: list.length };
+    },
+  };
+  dispatchResourceItemQuickLoad(payload, steps);
 }

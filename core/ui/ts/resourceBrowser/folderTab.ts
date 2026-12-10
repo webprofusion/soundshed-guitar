@@ -23,7 +23,7 @@ import type { FolderRowState } from "./folderRows.js";
 import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, renderFolderTagFilters } from "./folderRows.js";
 import { folderFilesInListOrder, folderVirtualEntries, groupFolderFiles } from "./folderGroups.js";
 import {
-  buildFolderTransferPayload, folderFileTitle, matchesFolderSearch, matchesFolderStatus,
+  buildFolderTransferPayload, folderFileTitle, folderStepSource, matchesFolderSearch, matchesFolderStatus,
   openLocalFolderTagManager, renderClickableBreadcrumbs, sendLocalIndexEdit, sortFolderFiles,
   type FolderSearchScope, type FolderSortMode, type FolderStatusFilter,
 } from "./folderSuperpowers.js";
@@ -994,7 +994,7 @@ export class FolderTab {
 
   private quickLoadFolderFile(path: string): void {
     const payload = this.folderFilePayload(path);
-    if (payload) dispatchResourceItemQuickLoad(payload);
+    if (payload) dispatchResourceItemQuickLoad(payload, folderStepSource(() => this.listedFiles, (p) => this.folderFilePayload(p)));
   }
 
   private handleFolderKeyDown(event: KeyboardEvent): void {

@@ -23,7 +23,7 @@ import { initLibraryCleanup, updateResourceCleanupVisibility } from "../settings
 import { inferResourceOrigin } from "../settings/libraryData.js";
 import { registerLibraryRefreshListener } from "../settings/libraryView.js";
 import { buildUsedResourceSet, getActiveChainResources } from "../settings/resourceUsage.js";
-import { dispatchResourceItemDragStart, dispatchResourceItemQuickLoad } from "../signalPath/resourceItemDragEvents.js";
+import { dispatchResourceItemDragStart } from "../signalPath/resourceItemDragEvents.js";
 import { uiState } from "../state.js";
 import { lookUpOnTone3000 } from "../tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "../tone3000Shared.js";
@@ -34,6 +34,7 @@ import {
   renderStorageIndicator,
   runBulkAddTags,
   runBulkDelete,
+  quickLoadLibraryRow,
   runBulkRemoveTags,
   runBulkSetCategory,
   type TypedResource,
@@ -410,12 +411,7 @@ function handleResultsClick(event: Event): void {
 
   const quickLoadBtn = target.closest<HTMLButtonElement>(".tones-library-quick-load");
   if (quickLoadBtn) {
-    const id = quickLoadBtn.dataset.resourceId ?? "";
-    const type = quickLoadBtn.dataset.resourceType;
-    const name = quickLoadBtn.dataset.resourceName ?? id;
-    if (id && (type === "nam" || type === "ir")) {
-      dispatchResourceItemQuickLoad({ kind: "library", resourceType: type, resourceId: id, name });
-    }
+    if (resultsEl) quickLoadLibraryRow(resultsEl, quickLoadBtn);
     return;
   }
 
@@ -564,13 +560,7 @@ function handleResultsKeyDown(event: KeyboardEvent): void {
     rows[focusedRowIndex]?.scrollIntoView({ block: "nearest" });
   } else if (event.key === "Enter" && focusedRowIndex >= 0 && rows[focusedRowIndex]) {
     event.preventDefault();
-    const row = rows[focusedRowIndex];
-    const id = row.dataset.resourceId ?? "";
-    const type = row.dataset.resourceType;
-    const name = row.dataset.resourceName ?? id;
-    if (id && (type === "nam" || type === "ir")) {
-      dispatchResourceItemQuickLoad({ kind: "library", resourceType: type, resourceId: id, name });
-    }
+    quickLoadLibraryRow(resultsEl, rows[focusedRowIndex]);
   }
 }
 
