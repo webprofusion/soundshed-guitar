@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Read `docs/agent-quickstart.md` first — the minimal, high-signal guide for
+Read `AGENTS.md` and `docs/agent-quickstart.md` first — the minimal, high-signal guide for
 agents working in this repo: core entry points, common task recipes, build
-shortcuts, and **live UI testing over WebView2 remote debugging** (how to
+shortcuts, core project rules, and **live UI testing over WebView2 remote debugging** (how to
 actually drive and verify the running app, since browser-automation "computer
 use" tools cannot see this native window — see `tools/agent-ui-debug/README.md`
 for the full workflow and script).
