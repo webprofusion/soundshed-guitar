@@ -170,3 +170,136 @@
   color: var(--modal-text-secondary);
   font-size: 10px;
 }
+
+/* ── Details / Used by tab bar ─────────────────────────────────────────────── */
+
+.resource-browser-details-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+  border-bottom: 1px solid var(--rb-divider);
+}
+
+.resource-browser-details-tab {
+  position: relative;
+  padding: 4px 10px 6px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--modal-text-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.resource-browser-details-tab:hover {
+  color: var(--modal-text);
+}
+
+.resource-browser-details-tab.is-active {
+  color: var(--modal-text);
+  border-bottom-color: var(--color-primary);
+}
+
+.resource-browser-usage-jump-btn {
+  padding: 0;
+  font-size: 11px;
+}
+
+.resource-browser-details-empty {
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--modal-text-muted);
+}
+
+.resource-browser-usage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.resource-browser-usage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-browser-input);
+  border: 1px solid var(--rb-divider);
+}
+
+.resource-browser-usage-row:hover {
+  background: var(--bg-browser-hover);
+}
+
+.resource-browser-usage-kind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-browser-hover);
+  color: var(--modal-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.resource-browser-usage-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.resource-browser-usage-name-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--modal-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-browser-usage-name-btn:hover,
+.resource-browser-usage-name-btn:focus-visible {
+  color: var(--color-primary);
+  text-decoration: underline;
+  outline: none;
+}
+
+.resource-browser-usage-name {
+  color: var(--modal-text);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resource-browser-usage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.resource-browser-usage-play-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.resource-browser-usage-edit-btn {
+  padding: 2px 8px;
+  height: 22px;
+  font-size: 10.5px;
+  line-height: 1;
+}

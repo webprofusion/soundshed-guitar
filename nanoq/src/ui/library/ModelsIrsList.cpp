@@ -187,6 +187,7 @@ void ModelsIrsPage::FillSpec(RowSpec& spec, const std::string& key)
     };
     spec.onListen = [this, key] { Listen(key); };
     spec.onDetails = [this, key] { ToggleDetails(key); };
+    spec.onInUse = [this, key] { ToggleDetailsUsedBy(key); };
     spec.onTag = [this](const std::string& tag) {
         if (!mi::HasTag(mFilter.tags, tag))
         {
@@ -360,7 +361,33 @@ void ModelsIrsPage::Tick(const std::string& key, bool range)
 
 void ModelsIrsPage::ToggleDetails(const std::string& key)
 {
-    mDetails = mDetails == key ? std::string() : key;
+    if (mDetails == key)
+    {
+        mDetails.clear();
+        s.mDetailsTabUsedByKey.clear();
+    }
+    else
+    {
+        mDetails = key;
+        s.mDetailsTabUsedByKey.clear();
+    }
+
+    Refresh(kList);
+}
+
+void ModelsIrsPage::ToggleDetailsUsedBy(const std::string& key)
+{
+    if (mDetails == key && s.mDetailsTabUsedByKey == key)
+    {
+        mDetails.clear();
+        s.mDetailsTabUsedByKey.clear();
+    }
+    else
+    {
+        mDetails = key;
+        s.mDetailsTabUsedByKey = key;
+    }
+
     Refresh(kList);
 }
 
@@ -390,6 +417,7 @@ void ModelsIrsPage::AddDetailsRow(std::vector<VirtualRow>& rows, const Listed& l
              Shell::DetailsHooks hooks;
              hooks.redraw = [this] { Refresh(kList); };
              hooks.onEditTags = [this, key] { OpenTagsDialog({key}); };
+             hooks.usageTab = true;
              const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
              const float width = std::max(220.0f, ListWidth() - indent);
              const auto wrap = [indent](Ptr panel) -> Ptr {

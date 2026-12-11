@@ -351,7 +351,7 @@ function badge(label: string, variant: string, title: string): string {
   return htmlTag("span", { class: classNames("resource-browser-badge", variant && `resource-browser-badge--${variant}`), title }, htmlText(label));
 }
 
-function renderBadges(row: ResourceRow): string {
+function renderBadges(row: ResourceRow, clickableInUse: boolean): string {
   const badges: string[] = [];
   if (row.copies > 1) {
     badges.push(htmlTag("button", {
@@ -367,7 +367,18 @@ function renderBadges(row: ResourceRow): string {
   if (row.notIndexed) {
     badges.push(badge("Not indexed", "", "Not indexed yet. Rescan folders from the ⋯ menu to index its details and make it searchable."));
   }
-  if (row.inUse) badges.push(badge("In use", "accent", row.inUseTitle));
+  if (row.inUse) {
+    if (clickableInUse) {
+      badges.push(htmlTag("button", {
+        type: "button",
+        class: "resource-browser-badge resource-browser-badge--accent resource-browser-badge--clickable",
+        "data-row-action": "used-by",
+        title: `${row.inUseTitle}. Click to see where it is used.`,
+      }, htmlText("In use")));
+    } else {
+      badges.push(badge("In use", "accent", row.inUseTitle));
+    }
+  }
   return badges.length ? `<span class="resource-browser-item-badges">${badges.join("")}</span>` : "";
 }
 
@@ -560,7 +571,7 @@ export function renderResourceRow(row: ResourceRow, options: ResourceRowRenderOp
   return `<div${entryAttrs}>`
     + `<div${rowAttrs}${thumbAttr}>${check}${thumb}`
     + `<div class="results-item-main resource-browser-item-info">`
-    + `<div class="results-item-title resource-browser-item-title"><span class="resource-row-name">${htmlText(options.title ?? row.name)}</span>${renderBadges(row)}</div>`
+    + `<div class="results-item-title resource-browser-item-title"><span class="resource-row-name">${htmlText(options.title ?? row.name)}</span>${renderBadges(row, options.mode === "page")}</div>`
     + `<div class="results-item-meta resource-browser-item-meta">${renderMeta(row, options)}</div>`
     + `</div>${renderActions(row, options)}</div>`
     + `${options.expanded ? options.detailsHtml ?? "" : ""}</div>`;

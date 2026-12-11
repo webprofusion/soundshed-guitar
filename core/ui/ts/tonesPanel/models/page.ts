@@ -95,6 +95,7 @@ const state: PageState = {
   anchorKey: null,
   highlightKey: null,
   expandedKey: null,
+  expandedTab: "details",
   allMetadataKey: null,
   packSections: new Map(),
   entries: [],
@@ -119,7 +120,7 @@ const virtualList = new VirtualList<ListEntry>({
     selected: state.selected,
     highlightKey: state.highlightKey,
     expandedKey: state.expandedKey,
-    detailsFor: (row) => detailsForRow(row, state.allMetadataKey === row.key),
+    detailsFor: (row) => detailsForRow(row, state.allMetadataKey === row.key, state.expandedTab),
     hideCategory: state.filter.category !== "all",
   }),
 });
@@ -401,8 +402,8 @@ function setSource(next: ModelsSource): void {
   } else {
     state.folderPath = "";
   }
-  state.expandedKey = null;
-  state.highlightKey = null;
+  state.expandedKey = state.highlightKey = null;
+  state.expandedTab = "details";
   rememberSource();
   load();
 }
@@ -417,8 +418,8 @@ function openFolder(path: string, rootId?: string): void {
   state.source = { group: "folders", id: "root", rootId: folder.id };
   state.filter = { ...filterForGroup(state.filter, "folders"), query: "", tags: [], status: "all", favouritesOnly: false, copiesOf: null };
   state.folderPath = path || folder.path;
-  state.expandedKey = null;
-  state.highlightKey = null;
+  state.expandedKey = state.highlightKey = null;
+  state.expandedTab = "details";
   rememberFolderLocation(FOLDER_CONTEXT, state.folderPath, folder.id);
   rememberSource();
   load();

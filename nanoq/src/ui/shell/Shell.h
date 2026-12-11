@@ -1095,6 +1095,8 @@ class Shell
                                  int count = 0, const std::string& tooltip = {});
     /// The key of the details panel whose "All metadata" is open; none is, to begin with.
     std::string mDetailsMetadataOpen;
+    /// The key of the details panel currently showing its "Used by" tab; none is, to begin with.
+    std::string mDetailsTabUsedByKey;
     [[nodiscard]] bool TonesSectionOn(TonesSection section) const;
     /// The section to show for `wanted`: itself if it is on, else the first that is.
     [[nodiscard]] TonesSection ResolveTonesSection(TonesSection wanted) const;
@@ -1361,6 +1363,7 @@ class Shell
         std::function<void()> redraw;
         std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched;
         std::function<void()> onEditTags; // "Edit tags" beside its tags, where the list has a tags dialog
+        bool usageTab = false;            // show the Details / Used by tabs (Models & IRs page)
     };
 
     /// A library row's details under it: the curated facts first (its tone's picture, name, kind,

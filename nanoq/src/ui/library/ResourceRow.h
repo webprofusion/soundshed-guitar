@@ -711,6 +711,7 @@ struct RowSpec
     std::function<void()> onListen;  // the play button; on the page also Enter and a double click
     std::function<void()> onConfirm; // pick mode: Enter and a double click
     std::function<void()> onDetails; // the details button
+    std::function<void()> onInUse;   // the "In use" badge: opens details on the Used by tab
     std::function<void(const std::string& tag)> onTag;
     std::function<void(const std::string& creator)> onCreator;
     std::function<void(const std::string& contentKey, const std::string& name)> onCopies;

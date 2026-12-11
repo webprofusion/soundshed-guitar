@@ -582,10 +582,12 @@ class PluginController
     void HandleApplyEffectPresetRequest(const nlohmann::json& payload);
     void HandleDeleteEffectPresetRequest(const nlohmann::json& payload);
     void BroadcastEffectPresets();
-    /// Calls visit(ref, presetName) for every resource reference the saved effect presets carry,
-    /// library or not, read fresh from storage, then for those the factory archives' carry.
+    /// Calls visit(ref, presetName, presetId, effectType) for every resource reference the saved
+    /// effect presets carry, library or not, read fresh from storage, then for those the factory
+    /// archives' carry.
     void ForEachEffectPresetResourceRef(
-        const std::function<void(const ResourceRef& ref, const std::string& presetName)>& visit) const;
+        const std::function<void(const ResourceRef& ref, const std::string& presetName, const std::string& presetId,
+                                 const std::string& effectType)>& visit) const;
     void HandleSetSetlistsRequest(const nlohmann::json& payload);
 
     // Engine-owned preset edits (controller/PluginControllerPresetEdits.cpp): what every UI asks
@@ -1004,11 +1006,14 @@ class PluginController
     void RefreshWasmNodeDescriptor(GraphNode& node);
 
     /// Something that refers to a library resource. `kind` is "preset", "effectPreset", "blend",
-    /// "composite", "customEffect" or "globalChain"; `name` is what the user knows it by.
+    /// "composite", "customEffect" or "globalChain"; `name` is what the user knows it by, `id`
+    /// identifies the target to load or edit, and `effectType` is set for effect presets.
     struct ResourceUse
     {
         std::string kind;
         std::string name;
+        std::string id;
+        std::string effectType;
     };
     /// Where a usage walk gets what is stored (presets and effect presets): read fresh, or from
     /// the usage index. Anything that deletes a file on the answer reads fresh; the index can
@@ -1275,9 +1280,9 @@ class PluginController
     std::optional<PresetArchiveSessionState> mPresetArchiveSession;
 
     // Cached index of what is stored that references each library resource: presets (user >
-    // factory > archive), then effect presets. Maps "resourceType:resourceId" -> the first use
-    // found. Only the usage query reads it; everything in memory is checked live.
-    mutable std::unordered_map<std::string, ResourceUse> mResourceUsageDiskIndex;
+    // factory > archive), then effect presets. Maps "resourceType:resourceId" -> all deduplicated
+    // stored uses. Only the usage query / library broadcast reads it; everything in memory is live.
+    mutable std::unordered_map<std::string, std::vector<ResourceUse>> mResourceUsageDiskIndex;
     mutable bool mResourceUsageDiskIndexValid{false};
 
     // Active preset state

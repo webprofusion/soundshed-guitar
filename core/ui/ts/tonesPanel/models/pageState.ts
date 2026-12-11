@@ -3,6 +3,7 @@
  * Kept apart from the page so the row modules can name these without importing the page.
  */
 
+import type { DetailsTab } from "../../resourceBrowser/libraryDetails.js";
 import type { ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import type { VirtualList } from "../../resourceBrowser/virtualList.js";
 import type { ListEntry, PackSection } from "./list.js";
@@ -19,6 +20,8 @@ export interface PageState {
   anchorKey: string | null;
   highlightKey: string | null;
   expandedKey: string | null;
+  /** Active tab inside the expanded row's details panel ("details" or "used-by"). */
+  expandedTab: DetailsTab;
   /** The row whose "All metadata" is open. */
   allMetadataKey: string | null;
   /** Active tab ("models" or "details") inside each expanded pack group. */

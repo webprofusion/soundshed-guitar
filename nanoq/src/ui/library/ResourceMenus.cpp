@@ -421,10 +421,92 @@ struct Shell::DetailsSubject
     std::string type, id, name, kind, path, description, size;
     bool fileThere = true; // Show in folder makes sense
     std::vector<std::string> usedBy;
+    std::vector<guitarfx::uiclient::ResourceUseItem> usedByItems;
     int usedByCount = 0;
     std::vector<std::string> tags, otherLocations;
     nlohmann::json metadata = nlohmann::json::object();
 };
+
+namespace
+{
+std::string UseKindLabel(const std::string& kind)
+{
+    if (kind == "preset")
+    {
+        return "Preset";
+    }
+
+    if (kind == "blend")
+    {
+        return "Blend";
+    }
+
+    if (kind == "composite")
+    {
+        return "Composite";
+    }
+
+    if (kind == "effectPreset")
+    {
+        return "Effect preset";
+    }
+
+    if (kind == "customEffect")
+    {
+        return "Custom effect";
+    }
+
+    if (kind == "globalChain")
+    {
+        return "Global chain";
+    }
+
+    return kind.empty() ? std::string("Preset") : kind;
+}
+
+std::vector<guitarfx::uiclient::ResourceUseItem> ResolveUsageItems(
+    const guitarfx::uiclient::ClientState& state, const std::string& type, const std::string& id,
+    const std::string& path, const std::vector<guitarfx::uiclient::ResourceUseItem>& items,
+    const std::vector<std::string>& names)
+{
+    if (!items.empty())
+    {
+        return items;
+    }
+
+    std::vector<guitarfx::uiclient::ResourceUseItem> out;
+
+    for (const auto& label : names)
+    {
+        guitarfx::uiclient::ResourceUseItem item;
+
+        if (label.rfind("Blend: ", 0) == 0)
+        {
+            item.kind = "blend";
+            item.name = label.substr(7);
+        }
+        else
+        {
+            item.kind = "preset";
+            item.name = label;
+        }
+
+        out.push_back(std::move(item));
+    }
+
+    if (out.empty() && guitarfx::uiclient::models_irs::ActiveChainUse(state).Has(type, id, path))
+    {
+        guitarfx::uiclient::ResourceUseItem live;
+        live.kind = state.activePresetId.empty() ? "globalChain" : "preset";
+        live.id = state.activePresetId;
+        live.name = (state.activePreset && !state.activePreset->name.empty()) ? state.activePreset->name
+                                                                              : std::string("Active signal chain");
+        out.push_back(std::move(live));
+    }
+
+    return out;
+}
+} // namespace
 
 Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const DetailsHooks& hooks,
                              std::vector<Ptr> column)
@@ -432,6 +514,177 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     namespace mi = guitarfx::uiclient::models_irs;
     const float inner = std::max(200.0f, width - 24.0f);
     const float labelWidth = std::min(120.0f, inner * 0.3f);
+    const int usageCount =
+        std::max<int>(subject.usedByCount, std::max<int>(static_cast<int>(subject.usedByItems.size()),
+                                                         static_cast<int>(subject.usedBy.size())));
+    const bool showTabs = hooks.usageTab && !subject.usedByItems.empty();
+    const bool onUsedBy = showTabs && !subject.key.empty() && mDetailsTabUsedByKey == subject.key;
+
+    const auto postRedraw = [this, redraw = hooks.redraw, alive = std::weak_ptr<bool>(mAlive)] {
+        mSession.View().post([this, redraw, alive] {
+            if (!alive.lock())
+            {
+                return;
+            }
+
+            if (redraw)
+            {
+                redraw();
+            }
+            else
+            {
+                Mark(kPage);
+            }
+        });
+    };
+
+    const auto switchTab = [this, key = subject.key, postRedraw](bool toUsedBy) {
+        mDetailsTabUsedByKey = toUsedBy ? key : std::string();
+        postRedraw();
+    };
+
+    const auto makeTabHeader = [&]() -> Ptr {
+        const std::string usedLabel = "Used by (" + std::to_string(usageCount) + ")";
+        auto tabs = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Details", usedLabel});
+        tabs->Select(onUsedBy ? 1 : 0);
+        tabs->onSelect = [switchTab](int index) { switchTab(index == 1); };
+        const float tabW = std::min(inner, 224.0f);
+        return Pad(0, 0, 0, 8, FixedHeight(28, Row({FixedWidth(tabW, tabs), Stretch()})));
+    };
+
+    if (onUsedBy)
+    {
+        std::vector<Ptr> usageCol;
+        usageCol.push_back(makeTabHeader());
+
+        for (const auto& item : subject.usedByItems)
+        {
+            const bool isActive = item.kind == "preset" && !item.id.empty() && item.id == mState.activePresetId;
+            const bool canPlay = item.kind == "preset" && !item.id.empty();
+            const bool canEdit = (item.kind == "preset" && !item.id.empty()) ||
+                                 (item.kind == "composite" && !item.id.empty()) ||
+                                 (item.kind == "blend" && !item.id.empty()) || item.kind == "globalChain";
+
+            auto playAction = [this, id = item.id, name = item.name] {
+                if (id == mState.activePresetId)
+                {
+                    return;
+                }
+
+                ConfirmDiscardThen("Load " + name, [this, id] { mSession.Commands().LoadPreset(id); });
+            };
+            auto editAction = [this, kind = item.kind, id = item.id, name = item.name] {
+                if (kind == "preset" && !id.empty())
+                {
+                    if (id == mState.activePresetId)
+                    {
+                        ShowPage(Split() ? Page::Effect : Page::Chain);
+                        return;
+                    }
+
+                    ConfirmDiscardThen("Edit " + name, [this, id] {
+                        mSession.Commands().LoadPreset(id);
+                        ShowPage(Split() ? Page::Effect : Page::Chain);
+                    });
+                    return;
+                }
+
+                if (kind == "composite" && !id.empty())
+                {
+                    OpenCompositeForEdit(id);
+                    return;
+                }
+
+                if (kind == "blend" && !id.empty())
+                {
+                    mSettingsSection = SettingsSection::Library;
+                    mLibraryAdvancedTab = 1;
+                    ShowPage(Page::Settings);
+                    return;
+                }
+
+                if (kind == "globalChain")
+                {
+                    ShowPage(Split() ? Page::Effect : Page::Chain);
+                }
+            };
+
+            auto kindText = std::make_shared<Text>(mTheme, UseKindLabel(item.kind), 10.0f);
+            kindText->Colour(mTheme.TextMuted()).Fixed(true);
+            auto kindPill = FixedHeight(
+                20, Over(PadXY(7, 2, Middle(kindText)), el::share(Surface(mTheme.Elevated(), mTheme.Border(), 10.0f))));
+
+            Ptr nameEl;
+
+            if (canPlay || canEdit)
+            {
+                std::function<void()> primaryAction =
+                    canPlay ? std::function<void()>(playAction) : std::function<void()>(editAction);
+                auto nameBtn =
+                    std::make_shared<Button>(mTheme, item.name, std::move(primaryAction), Button::Style::Flat);
+                nameBtn->TextSize(11.5f).FaceHeight(22.0f);
+                nameBtn->Tooltip(canPlay ? "Load and listen to " + item.name : "Edit " + item.name);
+                nameEl = FixedHeight(24, nameBtn);
+            }
+            else
+            {
+                auto nameLabel = std::make_shared<Text>(mTheme, item.name, 11.5f);
+                nameLabel->Colour(mTheme.Ink()).Fixed(false);
+                nameEl = FixedHeight(24, Middle(nameLabel));
+            }
+
+            std::vector<Ptr> rowItems;
+            rowItems.push_back(Middle(kindPill));
+            rowItems.push_back(HGap(8));
+            rowItems.push_back(Middle(nameEl));
+
+            if (isActive)
+            {
+                auto activeText = std::make_shared<Text>(mTheme, "Active", 10.0f);
+                activeText->Colour(mTheme.Accent()).Fixed(true);
+                auto activePill = FixedHeight(
+                    18, Over(PadXY(6, 1, Middle(activeText)),
+                             el::share(Surface(mTheme.Accent().opacity(0.18f), mTheme.Accent().opacity(0.4f), 9.0f))));
+                rowItems.push_back(HGap(6));
+                rowItems.push_back(Middle(activePill));
+            }
+
+            rowItems.push_back(Stretch());
+
+            if (canPlay)
+            {
+                auto playBtn = std::make_shared<Button>(mTheme, "Play", playAction, Button::Style::Flat);
+                playBtn->TextSize(10.5f).FaceHeight(20.0f);
+                playBtn->Tooltip("Load and listen to " + item.name);
+                rowItems.push_back(Middle(FixedHeight(22, playBtn)));
+            }
+
+            if (canEdit)
+            {
+                if (canPlay)
+                {
+                    rowItems.push_back(HGap(4));
+                }
+
+                auto editBtn = std::make_shared<Button>(mTheme, "Edit", editAction, Button::Style::Plain);
+                editBtn->TextSize(10.5f).FaceHeight(20.0f);
+                editBtn->Tooltip(item.kind == "preset" ? "Load and edit " + item.name : "Edit " + item.name);
+                rowItems.push_back(Middle(FixedHeight(22, editBtn)));
+            }
+
+            auto rowCard = Over(PadXY(8, 4, FixedHeight(30, Row(std::move(rowItems)))),
+                                el::share(Surface(mTheme.Input(), mTheme.Border(), 5.0f)));
+            usageCol.push_back(Pad(0, 0, 0, 4, rowCard));
+        }
+
+        auto body = Pad(12, 8, 12, 6, Col(std::move(usageCol)));
+        return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+    }
+
+    if (showTabs)
+    {
+        column.insert(column.begin(), makeTabHeader());
+    }
 
     if (subject.description.find_first_not_of(" \t\r\n") != std::string::npos)
     {
@@ -474,7 +727,13 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
         table.Add("Size", table.Value(subject.size));
     }
 
-    if (!subject.usedBy.empty())
+    if (showTabs)
+    {
+        const std::string summary =
+            "View " + std::to_string(usageCount) + (usageCount == 1 ? " item \xE2\x86\x92" : " items \xE2\x86\x92");
+        table.Add("Used by", Row({small(summary, [switchTab] { switchTab(true); }), Stretch()}));
+    }
+    else if (!subject.usedBy.empty())
     {
         std::string line;
 
@@ -613,7 +872,8 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
     subject.description = r->description;
     subject.size = r->fileSizeBytes > 0 ? FormatBytes(static_cast<std::int64_t>(r->fileSizeBytes)) : std::string();
     subject.usedBy = r->usedBy;
-    subject.usedByCount = r->usedByCount;
+    subject.usedByItems = ResolveUsageItems(mState, resourceType, r->id, r->filePath, r->usedByItems, r->usedBy);
+    subject.usedByCount = std::max<int>(r->usedByCount, static_cast<int>(subject.usedByItems.size()));
     subject.tags = ResourceTags(*r);
     subject.metadata = r->metadata.is_object() ? r->metadata : nlohmann::json::object();
 
@@ -698,8 +958,16 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
 
     if (entry != nullptr)
     {
+        subject.id = entry->id;
         subject.usedBy = entry->usedBy;
-        subject.usedByCount = entry->usedByCount;
+        subject.usedByItems =
+            ResolveUsageItems(mState, file.resourceType, entry->id, file.path, entry->usedByItems, entry->usedBy);
+        subject.usedByCount = std::max<int>(entry->usedByCount, static_cast<int>(subject.usedByItems.size()));
+    }
+    else
+    {
+        subject.usedByItems = ResolveUsageItems(mState, file.resourceType, {}, file.path, {}, {});
+        subject.usedByCount = static_cast<int>(subject.usedByItems.size());
     }
 
     // What a lookup found, or what the index kept of an earlier one, says which tone it is.

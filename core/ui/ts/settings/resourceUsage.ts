@@ -8,7 +8,7 @@
 
 import { collectBlendModelIds } from "../blendUtils.js";
 import { clonePreset, uiState } from "../state.js";
-import type { BlendDefinition, Preset, ResourceRef } from "../types.js";
+import type { BlendDefinition, Preset, ResourceRef, ResourceUseItem } from "../types.js";
 
 export function collectPresetBlendIds(preset: Preset): string[] {
   const ids = new Set<string>();
@@ -111,15 +111,24 @@ export function buildUsedResourceSet(): Set<string> {
   return used;
 }
 
-export function getResourceUsedBy(resourceType: string, resourceId: string): { inUse: boolean; names: string[]; count: number } {
+export function getResourceUsedBy(
+  resourceType: string,
+  resourceId: string,
+): { inUse: boolean; names: string[]; items: ResourceUseItem[]; count: number } {
   const list = uiState.resourceLibrary?.[resourceType] ?? [];
   const res = list.find((r) => r.id === resourceId);
-  if (res && (res.inUse || (res.usedBy && res.usedBy.length > 0))) {
+  if (res && (res.inUse || (res.usedBy && res.usedBy.length > 0) || (res.usedByItems && res.usedByItems.length > 0))) {
     const names = res.usedBy ?? [];
-    return { inUse: true, names, count: res.usedByCount ?? names.length };
+    const items: ResourceUseItem[] = Array.isArray(res.usedByItems) && res.usedByItems.length > 0
+      ? res.usedByItems
+      : names.map((label) => {
+        const isBlend = label.startsWith("Blend: ");
+        return { kind: isBlend ? "blend" : "preset", id: "", name: isBlend ? label.slice(7) : label };
+      });
+    return { inUse: true, names, items, count: res.usedByCount ?? Math.max(names.length, items.length) };
   }
   const used = buildUsedResourceSet().has(`${resourceType}:${resourceId}`);
-  return { inUse: used, names: [], count: used ? 1 : 0 };
+  return { inUse: used, names: [], items: [], count: used ? 1 : 0 };
 }
 
 /** Resource keys (`type:id`) and normalized paths currently loaded in the active preset's signal chain. */

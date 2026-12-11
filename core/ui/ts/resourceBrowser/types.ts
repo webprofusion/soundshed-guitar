@@ -107,6 +107,13 @@ export interface LocalIndexStatusPayload {
   };
 }
 
+export interface ResourceUseItem {
+  kind: string;
+  id: string;
+  name: string;
+  effectType?: string;
+}
+
 export interface ResourceStorageStats {
   appDataTotalBytes: number;
   appDataNamBytes: number;

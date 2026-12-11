@@ -169,6 +169,7 @@ class ModelsIrsPage
     void Tick(const std::string& key, bool range);
     void Listen(const std::string& key);
     void ToggleDetails(const std::string& key);
+    void ToggleDetailsUsedBy(const std::string& key);
     [[nodiscard]] std::optional<Shell::ResourceChainDrag> PayloadFor(const std::string& key) const;
     [[nodiscard]] std::shared_ptr<artist::image> Thumbnail(const std::string& type, const std::string& id) const;
     void Reveal(const std::string& key);

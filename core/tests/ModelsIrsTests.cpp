@@ -16,6 +16,7 @@
 #include "uiclient/LibraryManager.h"
 #include "uiclient/ModelsIrs.h"
 #include "uiclient/NameOrder.h"
+#include "uiclient/UiClientParsing.h"
 #include "uiclient/ResourceIndex.h"
 
 using namespace guitarfx::uiclient;
@@ -495,6 +496,45 @@ void TestReviewRegressions()
     pages.Accept(r2);
     Expect(!pages.hasMore, "empty page stops further pagination");
 }
+
+void TestUsedByItemsParsing()
+{
+    const nlohmann::json structured = {
+        {"id", "nam-1"},
+        {"name", "Plexi"},
+        {"inUse", true},
+        {"usedBy", {"Crunch Rig", "Lead Stack"}},
+        {"usedByCount", 4},
+        {"usedByItems",
+         {
+             {{"kind", "preset"}, {"id", "p-1"}, {"name", "Crunch Rig"}},
+             {{"kind", "composite"}, {"id", "c-1"}, {"name", "Lead Stack"}},
+             {{"kind", "blend"}, {"id", "b-1"}, {"name", "Plexi Blend"}},
+             {{"kind", "effectPreset"}, {"id", "ep-1"}, {"name", "Bright Cab"}, {"effectType", "ir_cab"}},
+         }},
+    };
+    const auto parsed = guitarfx::uiclient::parse::Resource(structured, "nam");
+    Expect(parsed.inUse && parsed.usedByCount == 4 && parsed.usedByItems.size() == 4,
+           "parses all structured usedByItems");
+    Expect(parsed.usedByItems[0].kind == "preset" && parsed.usedByItems[0].id == "p-1" &&
+               parsed.usedByItems[0].name == "Crunch Rig",
+           "preset use carries id and name");
+    Expect(parsed.usedByItems[1].kind == "composite" && parsed.usedByItems[1].id == "c-1", "composite use carries id");
+    Expect(parsed.usedByItems[3].kind == "effectPreset" && parsed.usedByItems[3].effectType == "ir_cab",
+           "effectPreset use carries effectType");
+
+    const nlohmann::json legacy = {
+        {"id", "nam-2"},
+        {"name", "Legacy"},
+        {"inUse", true},
+        {"usedBy", {"Clean Rig", "Blend: Dual Amp"}},
+    };
+    const auto fallback = guitarfx::uiclient::parse::Resource(legacy, "nam");
+    Expect(fallback.usedByItems.size() == 2 && fallback.usedByItems[0].kind == "preset" &&
+               fallback.usedByItems[0].name == "Clean Rig" && fallback.usedByItems[1].kind == "blend" &&
+               fallback.usedByItems[1].name == "Dual Amp",
+           "falls back to legacy usedBy labels when usedByItems is absent");
+}
 } // namespace
 
 int main()
@@ -509,6 +549,7 @@ int main()
     TestIndexPaging();
     TestCleanupAndChain();
     TestReviewRegressions();
+    TestUsedByItemsParsing();
 
     if (gFailures == 0)
     {

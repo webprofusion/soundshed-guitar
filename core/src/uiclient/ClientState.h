@@ -173,6 +173,14 @@ struct CustomEffectEntry
     std::map<std::string, double> defaultParams;
 };
 
+struct ResourceUseItem
+{
+    std::string kind; // "preset", "blend", "composite", "effectPreset", "customEffect", "globalChain"
+    std::string id;
+    std::string name;
+    std::string effectType;
+};
+
 struct LibraryResource
 {
     std::string id;
@@ -188,6 +196,7 @@ struct LibraryResource
     bool inAppDataKnown = false;
     bool inUse = false;
     std::vector<std::string> usedBy;
+    std::vector<ResourceUseItem> usedByItems;
     int usedByCount = 0;
     std::vector<std::string> tags;
     nlohmann::json metadata = nlohmann::json::object();

@@ -74,16 +74,24 @@ void PluginController::SendResourceLibraryToUI(bool onlyIfChanged)
     struct UsageList
     {
         std::vector<std::string> names;
+        std::vector<ResourceUse> items;
         int totalCount = 0;
     };
+
     std::unordered_map<std::string, UsageList> usageByKey;
     ForEachResourceUse(StoredUseSource::UsageIndex, [&](const std::string& key, const ResourceUse& use) {
         auto& slot = usageByKey[key];
-        const std::string label = (use.kind == "blend" ? "Blend: " : "") + use.name;
-        if (std::find(slot.names.begin(), slot.names.end(), label) == slot.names.end())
+        const bool seen = std::any_of(slot.items.begin(), slot.items.end(), [&](const ResourceUse& existing) {
+            return existing.kind == use.kind && existing.id == use.id && existing.name == use.name;
+        });
+
+        if (!seen)
         {
             ++slot.totalCount;
-            if (slot.names.size() < 8)
+            slot.items.push_back(use);
+            const std::string label = (use.kind == "blend" ? "Blend: " : "") + use.name;
+
+            if (slot.names.size() < 8 && std::find(slot.names.begin(), slot.names.end(), label) == slot.names.end())
             {
                 slot.names.push_back(label);
             }
@@ -93,18 +101,25 @@ void PluginController::SendResourceLibraryToUI(bool onlyIfChanged)
     std::error_code canonEc;
     const auto appDataContentRoot = std::filesystem::weakly_canonical(ResolveResourcesRoot() / "content", canonEc);
     const auto appDataContentNorm = [&]() {
-        std::string s = util::PathToUtf8(canonEc ? (ResolveResourcesRoot() / "content").lexically_normal()
-                                                 : appDataContentRoot);
+        std::string s =
+            util::PathToUtf8(canonEc ? (ResolveResourcesRoot() / "content").lexically_normal() : appDataContentRoot);
         std::replace(s.begin(), s.end(), '\\', '/');
+
         while (s.size() > 1 && s.back() == '/')
+        {
             s.pop_back();
+        }
+
         std::transform(s.begin(), s.end(), s.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return s;
     }();
     const auto isUnderAppData = [&](const std::filesystem::path& p) -> bool {
         if (p.empty() || appDataContentNorm.empty())
+        {
             return false;
+        }
+
         std::string s = util::PathToUtf8(p.lexically_normal());
         std::replace(s.begin(), s.end(), '\\', '/');
         std::transform(s.begin(), s.end(), s.begin(),
@@ -150,15 +165,18 @@ void PluginController::SendResourceLibraryToUI(bool onlyIfChanged)
         entry["fileMissing"] = !(hasPath && exists);
 
         std::uint64_t fileSize = 0;
+
         if (exists)
         {
             std::error_code sizeEc;
             const auto sz = std::filesystem::file_size(resource.filePath, sizeEc);
+
             if (!sizeEc)
             {
                 fileSize = static_cast<std::uint64_t>(sz);
             }
         }
+
         entry["fileSizeBytes"] = fileSize;
 
         const bool inAppData = hasPath && isUnderAppData(resource.filePath);
@@ -168,28 +186,54 @@ void PluginController::SendResourceLibraryToUI(bool onlyIfChanged)
         const auto usageIt = usageByKey.find(usageKey);
         const bool inUse = usageIt != usageByKey.end() && usageIt->second.totalCount > 0;
         entry["inUse"] = inUse;
+
         if (inUse)
         {
             entry["usedBy"] = usageIt->second.names;
             entry["usedByCount"] = usageIt->second.totalCount;
+            nlohmann::json itemsJson = nlohmann::json::array();
+
+            for (const auto& u : usageIt->second.items)
+            {
+                nlohmann::json item = {{"kind", u.kind}, {"id", u.id}, {"name", u.name}};
+
+                if (!u.effectType.empty())
+                {
+                    item["effectType"] = u.effectType;
+                }
+
+                itemsJson.push_back(std::move(item));
+            }
+
+            entry["usedByItems"] = std::move(itemsJson);
         }
 
         if (inAppData && (type == "nam" || type == "ir"))
         {
             appDataTotalBytes += fileSize;
+
             if (type == "nam")
+            {
                 appDataNamBytes += fileSize;
+            }
             else
+            {
                 appDataIrBytes += fileSize;
+            }
 
             if (!inUse)
             {
                 ++appDataUnusedCount;
                 appDataUnusedBytes += fileSize;
+
                 if (type == "nam")
+                {
                     appDataUnusedNamBytes += fileSize;
+                }
                 else
+                {
                     appDataUnusedIrBytes += fileSize;
+                }
             }
         }
 
@@ -299,12 +343,9 @@ void PluginController::BroadcastState(StateScope scope)
 
     for (const auto& cfg : slotConfigs)
     {
-        presetConfigs[cfg.id] = {{"name", cfg.name},
-                                 {"mix", cfg.mix},
-                                 {"pan", cfg.pan},
-                                 {"mute", cfg.mute},
-                                 {"solo", cfg.solo},
-                                 {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
+        presetConfigs[cfg.id] = {{"name", cfg.name}, {"mix", cfg.mix},
+                                 {"pan", cfg.pan},   {"mute", cfg.mute},
+                                 {"solo", cfg.solo}, {"inputSource", PresetInputSourceToString(cfg.inputSource)}};
     }
 
     mixer["presets"] = std::move(presetConfigs);

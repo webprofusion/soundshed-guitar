@@ -353,10 +353,6 @@ void PluginController::Initialize()
         SaveAppSettings();
     }
 
-    // Standalone-only: kick off a lightweight background incremental index of configured
-    // Local Folder roots so move-tolerant resolution, duplicates, and metadata stay current.
-    ScheduleLocalFolderIndexFromSettings();
-
     if (!IsPresetArchiveSessionActive())
     {
         LoadResourceLibraries();
@@ -371,6 +367,11 @@ void PluginController::Initialize()
     LoadFactoryPresetArchives();
     LoadCompositeLibrary();
     LoadLayoutLibrary();
+
+    // Standalone-only: kick off a lightweight background incremental index of configured
+    // Local Folder roots after libraries are loaded so move-tolerant resolution, duplicates,
+    // metadata, and legacy missing-file auto-healing stay current.
+    ScheduleLocalFolderIndexFromSettings();
     {
         std::lock_guard<std::mutex> riffLock(mRiffLibraryMutex);
         mRiffLibraryIndex = LoadRiffLibraryIndex();

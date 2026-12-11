@@ -510,11 +510,20 @@ void PluginController::HandleDeleteEffectPresetRequest(const nlohmann::json& pay
 }
 
 void PluginController::ForEachEffectPresetResourceRef(
-    const std::function<void(const ResourceRef& ref, const std::string& presetName)>& visit) const
+    const std::function<void(const ResourceRef& ref, const std::string& presetName, const std::string& presetId,
+                             const std::string& effectType)>& visit) const
 {
     const auto visitAll = [&visit](const nlohmann::json& byEffectType) {
-        for (const auto& presets : byEffectType)
+        if (!byEffectType.is_object())
         {
+            return;
+        }
+
+        for (auto it = byEffectType.begin(); it != byEffectType.end(); ++it)
+        {
+            const std::string effectType = it.key();
+            const auto& presets = it.value();
+
             if (!presets.is_array())
             {
                 continue;
@@ -527,18 +536,19 @@ void PluginController::ForEachEffectPresetResourceRef(
                     continue;
                 }
 
+                const std::string presetId = entry.value("id", "");
                 std::string name = entry.value("name", "");
 
                 if (name.empty())
                 {
-                    name = entry.value("id", "Unnamed effect preset");
+                    name = presetId.empty() ? "Unnamed effect preset" : presetId;
                 }
 
                 for (const auto& resource : entry["resources"])
                 {
                     if (resource.is_object())
                     {
-                        visit(DeserializeResourceRef(resource), name);
+                        visit(DeserializeResourceRef(resource), name, presetId, effectType);
                     }
                 }
             }

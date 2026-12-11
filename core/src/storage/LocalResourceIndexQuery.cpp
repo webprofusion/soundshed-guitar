@@ -65,6 +65,56 @@ ORDER BY CASE l.status WHEN 'present' THEN 0 WHEN 'offline' THEN 1 ELSE 2 END, l
     return resolved;
 }
 
+std::vector<LocalIndexLocation> LocalResourceIndex::FindPresentLocationsByFileName(
+    const std::string& fileName, const std::string& resourceType) const
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    std::vector<LocalIndexLocation> out;
+
+    if (mDb == nullptr || fileName.empty())
+    {
+        return out;
+    }
+
+    sqlite3_stmt* stmt = nullptr;
+    static constexpr const char* kSql = R"SQL(
+SELECT l.normalized_path, l.entry_id, l.root_id, l.display_path, l.file_name,
+       l.size_bytes, l.mtime_ns, l.status, l.last_seen_at
+FROM index_locations l
+JOIN index_entries e ON e.id = l.entry_id
+WHERE l.status = 'present'
+  AND l.file_name = ?1 COLLATE NOCASE
+  AND (?2 = '' OR e.resource_type = ?2)
+ORDER BY l.last_seen_at DESC, l.normalized_path ASC;
+)SQL";
+
+    if (sqlite3_prepare_v2(mDb, kSql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return out;
+    }
+
+    sqlite3_bind_text(stmt, 1, fileName.c_str(), static_cast<int>(fileName.size()), SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, resourceType.c_str(), static_cast<int>(resourceType.size()), SQLITE_TRANSIENT);
+
+    while (sqlite3_step(stmt) == SQLITE_ROW)
+    {
+        LocalIndexLocation loc;
+        loc.normalizedPath = ColumnText(stmt, 0);
+        loc.entryId = ColumnText(stmt, 1);
+        loc.rootId = ColumnText(stmt, 2);
+        loc.displayPath = ColumnText(stmt, 3);
+        loc.fileName = ColumnText(stmt, 4);
+        loc.sizeBytes = sqlite3_column_int64(stmt, 5);
+        loc.mtimeNs = sqlite3_column_int64(stmt, 6);
+        loc.status = ColumnText(stmt, 7);
+        loc.lastSeenAt = sqlite3_column_int64(stmt, 8);
+        out.push_back(std::move(loc));
+    }
+
+    sqlite3_finalize(stmt);
+    return out;
+}
+
 std::vector<LocalIndexEntry> LocalResourceIndex::GetEntriesInFolder(const std::string& folderPath) const
 {
     std::lock_guard<std::mutex> lock(mMutex);

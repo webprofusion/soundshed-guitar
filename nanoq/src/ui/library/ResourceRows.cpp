@@ -446,18 +446,20 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
         row->badges.push_back({"Not found", ResourceRow::Badge::Tone::Warn, {}});
     }
 
+    bool inUse = spec.inChain;
+
     if (entry != nullptr)
     {
         const auto usage = mState.resourceUsage.find(spec.type + ":" + entry->id);
-
-        if (spec.inChain || entry->inUse || (usage != mState.resourceUsage.end() && usage->second.inUse))
-        {
-            row->badges.push_back({"In use", ResourceRow::Badge::Tone::Quiet, {}});
-        }
+        inUse = inUse || entry->inUse || (usage != mState.resourceUsage.end() && usage->second.inUse);
     }
-    else if (spec.inChain)
+
+    if (inUse)
     {
-        row->badges.push_back({"In use", ResourceRow::Badge::Tone::Quiet, {}});
+        const bool clickable = !spec.pick && static_cast<bool>(spec.onInUse);
+        row->badges.push_back({"In use", clickable ? ResourceRow::Badge::Tone::Link : ResourceRow::Badge::Tone::Quiet,
+                               clickable ? spec.onInUse : std::function<void()>(),
+                               clickable ? "In use. Click to see where it is used." : std::string()});
     }
 
     // ── Actions: add (a folder file), then the same four everywhere ──

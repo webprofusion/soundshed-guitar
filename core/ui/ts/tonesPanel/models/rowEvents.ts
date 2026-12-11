@@ -4,20 +4,25 @@
  * keyboard, a double click, a drag towards the chain and files dropped in.
  */
 
+import { openCompositeForEdit } from "../../compositeEditor.js";
 import { Features, isFeatureEnabled } from "../../featureFlags.js";
+import { switchMainPanel } from "../../navigation.js";
 import { openPopupMenu } from "../../popupMenu.js";
 import { postMessage } from "../../bridge.js";
 import { canLookUpFolderFile, folderFileTone3000Metadata, lookUpFolderFileOnTone3000 } from "../../resourceBrowser/folderTone3000.js";
-import { renderFileDetailsPanel, renderLibraryItemDetailsPanel } from "../../resourceBrowser/libraryDetails.js";
+import { renderFileDetailsPanel, renderLibraryItemDetailsPanel, type DetailsTab } from "../../resourceBrowser/libraryDetails.js";
 import { isRowAvailable, kindLabel, resourceRowMenu, type ResourceRow, type ResourceRowMenuAction } from "../../resourceBrowser/resourceRow.js";
 import { importDroppedLibraryFiles, inferDroppedLocalResourceType } from "../../settings/libraryActions.js";
 import { getResourceUsedBy } from "../../settings/resourceUsage.js";
+import { openBlendEditorWithDefinition } from "../../signalPathBlend.js";
 import {
   dispatchResourceItemDragStart, dispatchResourceItemQuickLoad, type ResourceItemDragPayload, type ResourceStepSource,
 } from "../../signalPath/resourceItemDragEvents.js";
+import { uiState } from "../../state.js";
 import { canLookUpOnTone3000, lookUpOnTone3000 } from "../../tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "../../tone3000Shared.js";
 import { requestTonesTab } from "../../tonesPanelLink.js";
+import type { ResourceUseItem } from "../../types.js";
 import {
   addRowsToLibrary, copyPath, deleteRows, editRow, openBlendForResources, removeRowFromIndex, revealPath, rowPayload, toggleRowFavourite,
 } from "./actions.js";
@@ -36,15 +41,33 @@ function fileToneDetails(row: ResourceRow): Record<string, string> | undefined {
   return row.resource?.metadata?.toneId ? row.resource.metadata : undefined;
 }
 
+function usageForRow(row: ResourceRow): { names: string[]; items: ResourceUseItem[]; count: number } | undefined {
+  const hasLibId = Boolean(row.libraryId && row.libraryId !== "?");
+  const used = hasLibId ? getResourceUsedBy(row.resourceType, row.libraryId) : null;
+  if (used && (used.items.length > 0 || used.names.length > 0)) {
+    return { names: used.names, items: used.items, count: used.count };
+  }
+  if (!row.inUse) return undefined;
+  const activeId = uiState.activePresetId ?? "";
+  const activeName = uiState.activePresetDraft?.name?.trim() || "Active signal chain";
+  const item: ResourceUseItem = activeId
+    ? { kind: "preset", id: activeId, name: activeName }
+    : { kind: "globalChain", id: "", name: activeName };
+  return { names: [item.name], items: [item], count: 1 };
+}
+
 /** The details panel under a row. `allOpen` keeps "All metadata" open across the list's redraws. */
-export function detailsForRow(row: ResourceRow, allOpen: boolean): string {
+export function detailsForRow(row: ResourceRow, allOpen: boolean, activeTab: DetailsTab = "details"): string {
   const tone3000 = isFeatureEnabled(Features.Tone3000);
   const kind = [kindLabel(row.resourceType), row.category ? kindName(row.category) : ""].filter(Boolean).join(" · ");
+  const usedBy = usageForRow(row);
+  const activePresetId = uiState.activePresetId ?? undefined;
   if (row.origin === "library" && row.resource) {
-    const used = getResourceUsedBy(row.resourceType, row.libraryId);
     return renderLibraryItemDetailsPanel(row.resource, {
       kind,
-      usedBy: used.inUse ? { names: used.names, count: used.count } : undefined,
+      usedBy,
+      activeTab,
+      activePresetId,
       tone3000Title: tone3000 ? tone3000ToneFromResource(row.resource)?.title : undefined,
       tone3000Lookup: tone3000 && canLookUpOnTone3000(row.resource),
       allOpen,
@@ -53,12 +76,35 @@ export function detailsForRow(row: ResourceRow, allOpen: boolean): string {
   if (!row.file) return "";
   return renderFileDetailsPanel(row.file, {
     kind,
+    usedBy,
+    activeTab,
+    activePresetId,
     tags: row.tags,
     tone3000: tone3000 ? fileToneDetails(row) : undefined,
     canIdentify: tone3000 && isRowAvailable(row) && canLookUpFolderFile(row.file),
     canOpenTone: true,
     allOpen,
   });
+}
+
+function handleUseAction(action: string, kind: string, id: string): void {
+  if (kind === "preset" && id) {
+    postMessage({ type: "loadPreset", presetId: id });
+    if (action === "edit") switchMainPanel("visualizer");
+    return;
+  }
+  if (kind === "composite" && id) {
+    openCompositeForEdit(id);
+    return;
+  }
+  if (kind === "blend" && id) {
+    const blend = (uiState.blendLibrary ?? []).find((entry) => entry.id === id);
+    if (blend) openBlendEditorWithDefinition(JSON.parse(JSON.stringify(blend)));
+    return;
+  }
+  if (kind === "globalChain") {
+    switchMainPanel("visualizer");
+  }
 }
 
 function openTone(row: ResourceRow): void {
@@ -180,7 +226,24 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
       } else if (action === "details") {
         virtualList.forgetMeasurement(row.key);
         if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);
-        state.expandedKey = state.expandedKey === row.key ? null : row.key;
+        if (state.expandedKey === row.key) {
+          state.expandedKey = null;
+          state.expandedTab = "details";
+        } else {
+          state.expandedKey = row.key;
+          state.expandedTab = "details";
+        }
+        host.redrawRows();
+      } else if (action === "used-by") {
+        virtualList.forgetMeasurement(row.key);
+        if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);
+        if (state.expandedKey === row.key && state.expandedTab === "used-by") {
+          state.expandedKey = null;
+          state.expandedTab = "details";
+        } else {
+          state.expandedKey = row.key;
+          state.expandedTab = "used-by";
+        }
         host.redrawRows();
       } else if (action === "menu") {
         void openRowMenu(row, actionButton);
@@ -190,6 +253,28 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
       } else if (action === "copies" && row.contentHash) {
         host.setFilter({ copiesOf: { contentHash: row.contentHash, resourceType: row.resourceType, name: row.name } });
       }
+      return;
+    }
+
+    const detailsTabBtn = target.closest<HTMLElement>("[data-details-tab]");
+    if (detailsTabBtn && row) {
+      const nextTab = detailsTabBtn.dataset.detailsTab;
+      if (nextTab === "details" || nextTab === "used-by") {
+        state.expandedKey = row.key;
+        state.expandedTab = nextTab;
+        virtualList.forgetMeasurement(row.key);
+        host.redrawRows();
+      }
+      return;
+    }
+
+    const useActionBtn = target.closest<HTMLElement>("[data-use-action]");
+    if (useActionBtn) {
+      handleUseAction(
+        useActionBtn.dataset.useAction ?? "",
+        useActionBtn.dataset.useKind ?? "",
+        useActionBtn.dataset.useId ?? "",
+      );
       return;
     }
 

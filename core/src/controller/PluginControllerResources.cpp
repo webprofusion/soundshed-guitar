@@ -1095,8 +1095,15 @@ void PluginController::EnsureResourceUsageDiskIndex() const
     mResourceUsageDiskIndex.clear();
 
     ForEachStoredResourceUse([this](const std::string& key, const ResourceUse& use) {
-        // Preserve first-found priority (user > factory > archive presets, then effect presets).
-        mResourceUsageDiskIndex.emplace(key, use);
+        auto& list = mResourceUsageDiskIndex[key];
+        const bool exists = std::any_of(list.begin(), list.end(), [&](const ResourceUse& existing) {
+            return existing.kind == use.kind && existing.id == use.id && existing.name == use.name;
+        });
+
+        if (!exists)
+        {
+            list.push_back(use);
+        }
     });
 
     mResourceUsageDiskIndexValid = true;
@@ -1135,15 +1142,17 @@ void PluginController::ForEachStoredResourceUse(
     const std::function<void(const std::string& key, const ResourceUse& use)>& visit) const
 {
     ForEachStoredPreset([&](const Preset& preset) {
-        const ResourceUse use{"preset", NameOrId(preset.name, preset.id, "Unnamed preset")};
+        const ResourceUse use{"preset", NameOrId(preset.name, preset.id, "Unnamed preset"), preset.id, {}};
         ForEachLibraryRef(preset,
                           [&](const ResourceRef& ref) { visit(ResourceKey(ref.resourceType, ref.resourceId), use); });
     });
 
-    ForEachEffectPresetResourceRef([&](const ResourceRef& ref, const std::string& presetName) {
+    ForEachEffectPresetResourceRef([&](const ResourceRef& ref, const std::string& presetName,
+                                       const std::string& presetId, const std::string& effectType) {
         if (ref.IsLibraryRef())
         {
-            visit(ResourceKey(ref.resourceType, ref.resourceId), ResourceUse{"effectPreset", presetName});
+            visit(ResourceKey(ref.resourceType, ref.resourceId),
+                  ResourceUse{"effectPreset", presetName, presetId, effectType});
         }
     });
 }
@@ -1156,7 +1165,7 @@ void PluginController::ForEachResourceUse(
                           [&](const ResourceRef& ref) { visit(ResourceKey(ref.resourceType, ref.resourceId), use); });
     };
     const auto visitPreset = [&](const Preset& preset) {
-        const ResourceUse use{"preset", NameOrId(preset.name, preset.id, "Unnamed preset")};
+        const ResourceUse use{"preset", NameOrId(preset.name, preset.id, "Unnamed preset"), preset.id, {}};
         ForEachLibraryRef(preset,
                           [&](const ResourceRef& ref) { visit(ResourceKey(ref.resourceType, ref.resourceId), use); });
     };
@@ -1183,9 +1192,12 @@ void PluginController::ForEachResourceUse(
     {
         EnsureResourceUsageDiskIndex();
 
-        for (const auto& [key, use] : mResourceUsageDiskIndex)
+        for (const auto& [key, uses] : mResourceUsageDiskIndex)
         {
-            visit(key, use);
+            for (const auto& use : uses)
+            {
+                visit(key, use);
+            }
         }
     }
 
@@ -1194,7 +1206,8 @@ void PluginController::ForEachResourceUse(
     {
         for (const auto& blend : mBlendLibrary)
         {
-            const ResourceUse use{"blend", NameOrId(blend.value("name", ""), blend.value("id", ""), "Unnamed blend")};
+            const std::string blendId = blend.value("id", "");
+            const ResourceUse use{"blend", NameOrId(blend.value("name", ""), blendId, "Unnamed blend"), blendId, {}};
 
             for (const auto& modelId : CollectBlendModelIds(blend))
             {
@@ -1205,7 +1218,8 @@ void PluginController::ForEachResourceUse(
 
     for (const auto& definition : mCompositeLibrary.GetAllDefinitions())
     {
-        visitGraph(definition.innerGraph, {"composite", NameOrId(definition.name, definition.id, "Unnamed composite")});
+        visitGraph(definition.innerGraph,
+                   {"composite", NameOrId(definition.name, definition.id, "Unnamed composite"), definition.id, {}});
     }
 
     for (const auto& entry : mCustomEffectLibrary.GetAllEntries())
@@ -1213,13 +1227,13 @@ void PluginController::ForEachResourceUse(
         if (!entry.moduleResourceType.empty() && !entry.moduleResourceId.empty())
         {
             visit(ResourceKey(entry.moduleResourceType, entry.moduleResourceId),
-                  {"customEffect", NameOrId(entry.name, entry.id, "Unnamed custom effect")});
+                  {"customEffect", NameOrId(entry.name, entry.id, "Unnamed custom effect"), entry.id, {}});
         }
     }
 
     const auto& globalChain = mPresetMixer.GetGlobalChainConfig();
-    visitGraph(globalChain.preChainGraph, {"globalChain", "pre-chain"});
-    visitGraph(globalChain.postChainGraph, {"globalChain", "post-chain"});
+    visitGraph(globalChain.preChainGraph, {"globalChain", "pre-chain", "pre-chain", {}});
+    visitGraph(globalChain.postChainGraph, {"globalChain", "post-chain", "post-chain", {}});
 }
 
 std::unordered_set<std::string> PluginController::CollectResourceKeysInUse() const
@@ -1242,22 +1256,53 @@ void PluginController::HandleQueryResourceUsageRequest(const nlohmann::json& pay
         return;
     }
 
-    // The resource browser asks once per row it shows, so what is stored comes from the index.
-    // It only greys out the delete button; the delete itself checks again, reading fresh.
-    const auto use = FindFirstResourceUse(resourceType, resourceId, StoredUseSource::UsageIndex);
+    // Collect all deduplicated uses from the usage index (plus live in-memory state).
+    const std::string wanted = ResourceKey(resourceType, resourceId);
+    std::vector<ResourceUse> uses;
+    ForEachResourceUse(StoredUseSource::UsageIndex, [&](const std::string& key, const ResourceUse& use) {
+        if (key != wanted)
+        {
+            return;
+        }
+
+        const bool seen = std::any_of(uses.begin(), uses.end(), [&](const ResourceUse& existing) {
+            return existing.kind == use.kind && existing.id == use.id && existing.name == use.name;
+        });
+
+        if (!seen)
+        {
+            uses.push_back(use);
+        }
+    });
+
+    nlohmann::json usesJson = nlohmann::json::array();
+
+    for (const auto& u : uses)
+    {
+        nlohmann::json item = {{"kind", u.kind}, {"id", u.id}, {"name", u.name}};
+
+        if (!u.effectType.empty())
+        {
+            item["effectType"] = u.effectType;
+        }
+
+        usesJson.push_back(std::move(item));
+    }
+
     nlohmann::json msg = {{"type", "resourceUsageInfo"},
                           {"resourceType", resourceType},
                           {"id", resourceId},
-                          {"inUse", use.has_value()},
+                          {"inUse", !uses.empty()},
                           {"presetName", ""},
                           {"blendName", ""},
                           {"usageKind", ""},
                           {"usageName", ""},
-                          {"detail", ""}};
+                          {"detail", ""},
+                          {"uses", std::move(usesJson)}};
 
-    if (use)
+    if (!uses.empty())
     {
-        AddResourceUseFields(msg, use->kind, use->name);
+        AddResourceUseFields(msg, uses.front().kind, uses.front().name);
     }
 
     SendMessageToUI(msg.dump());

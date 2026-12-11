@@ -253,6 +253,10 @@ class LocalResourceIndex
     [[nodiscard]] std::optional<LocalIndexEntry> FindById(const std::string& entryId) const;
     [[nodiscard]] std::optional<LocalIndexEntry> FindByContentHash(const std::string& contentHash) const;
     [[nodiscard]] std::optional<LocalIndexEntry> FindByPath(const std::string& path) const;
+    /// Returns present locations matching `fileName` (case-insensitive) and optional `resourceType`,
+    /// ordered most-recently-seen first. Used to auto-heal missing legacy references lacking `contentHash`.
+    [[nodiscard]] std::vector<LocalIndexLocation> FindPresentLocationsByFileName(
+        const std::string& fileName, const std::string& resourceType = {}) const;
     /// Returns all entries with at least one location directly inside `folderPath` (non-recursive).
     [[nodiscard]] std::vector<LocalIndexEntry> GetEntriesInFolder(const std::string& folderPath) const;
     /// Returns all entries matching optional filters (`resourceType`, `status`, `duplicatesOnly`).

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../ts/bridge.js", () => ({ postMessage: vi.fn() }));
 
+import { renderLibraryItemDetailsPanel } from "../ts/resourceBrowser/libraryDetails.js";
 import {
   countLibraryCopies, gearLabel, isRowAvailable, isRowInLibrary, renderResourceRow, resourceRowMenu, rowFromFolderFile,
   rowFromLibraryResource, rowLibraryId, type ResourceRowContext,
@@ -290,5 +291,47 @@ describe("drawing a row", () => {
     const html = renderEntry(openDetails[2], { selected: new Set(), highlightKey: null, expandedKey: null, detailsFor: () => "", hideCategory: false });
     expect(html).toContain("models-pack-details-entry");
     expect(html).toContain("Marshall pack");
+  });
+
+  it("makes the In use badge clickable on the page and renders a Used by tab with Play and Edit actions", () => {
+    const usedEntry = entry({
+      inUse: true,
+      usedBy: ["Crunch Rig", "Blend: Plexi Blend"],
+      usedByCount: 4,
+      usedByItems: [
+        { kind: "preset", id: "p-1", name: "Crunch Rig" },
+        { kind: "composite", id: "c-1", name: "Lead Stack" },
+        { kind: "blend", id: "b-1", name: "Plexi Blend" },
+        { kind: "globalChain", id: "", name: "Global Pre-Chain" },
+      ],
+    });
+    const row = rowFromLibraryResource(usedEntry, "nam", context());
+    const pageHost = dom(renderResourceRow(row, { mode: "page" }));
+    const badgeBtn = pageHost.querySelector<HTMLButtonElement>('button[data-row-action="used-by"]');
+    expect(badgeBtn?.textContent).toBe("In use");
+
+    const pickHost = dom(renderResourceRow(row, { mode: "pick", wantedType: "nam" }));
+    expect(pickHost.querySelector('button[data-row-action="used-by"]')).toBeNull();
+    expect(pickHost.querySelector(".resource-browser-badge--accent")?.textContent).toBe("In use");
+
+    // Details tab shows tab bar + jump button when activeTab is provided.
+    const detailsHost = dom(renderLibraryItemDetailsPanel(usedEntry, { activeTab: "details" }));
+    const tabs = Array.from(detailsHost.querySelectorAll<HTMLButtonElement>("[data-details-tab].resource-browser-details-tab"));
+    expect(tabs.map((el) => el.textContent)).toEqual(["Details", "Used by (4)"]);
+    expect(detailsHost.querySelector(".resource-browser-usage-jump-btn")?.textContent).toContain("View 4 items");
+
+    // Used by tab lists interactive Play + Edit actions and marks the active preset.
+    const usageHost = dom(renderLibraryItemDetailsPanel(usedEntry, { activeTab: "used-by", activePresetId: "p-1" }));
+    expect(usageHost.querySelectorAll(".resource-browser-usage-row").length).toBe(4);
+    expect(usageHost.querySelector('[data-use-action="play"][data-use-kind="preset"][data-use-id="p-1"]')).not.toBeNull();
+    expect(usageHost.querySelector('[data-use-action="edit"][data-use-kind="preset"][data-use-id="p-1"]')).not.toBeNull();
+    expect(usageHost.querySelector('[data-use-action="edit"][data-use-kind="composite"][data-use-id="c-1"]')).not.toBeNull();
+    expect(usageHost.querySelector('[data-use-action="edit"][data-use-kind="blend"][data-use-id="b-1"]')).not.toBeNull();
+    expect(usageHost.querySelector('[data-use-action="edit"][data-use-kind="globalChain"]')).not.toBeNull();
+    expect(usageHost.textContent).toContain("Active");
+
+    // Without activeTab (slot picker), no tab strip is drawn.
+    const pickerDetails = dom(renderLibraryItemDetailsPanel(usedEntry));
+    expect(pickerDetails.querySelector(".resource-browser-details-tabs")).toBeNull();
   });
 });

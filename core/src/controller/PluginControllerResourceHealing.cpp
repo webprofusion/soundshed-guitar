@@ -17,6 +17,8 @@
 #include "util/LongPath.h"
 #include "util/PathEncoding.h"
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -28,6 +30,17 @@ namespace guitarfx
 namespace
 {
 constexpr const char* kEffectPresetsStorageFile = "effect-presets.json";
+
+bool SameNameIgnoreCase(const std::string& a, const std::string& b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+
+    return std::equal(a.begin(), a.end(), b.begin(),
+                      [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+}
 
 bool IsPathUnderDirectory(const std::string& normalizedPath, const std::string& normalizedDir)
 {
@@ -112,8 +125,10 @@ void PluginController::HealReferencesFromLocalIndex(const storage::LocalIndexPru
         return candidate;
     };
 
-    const auto resolveHealedPath = [&](const std::filesystem::path& currentPath, const std::string& contentHash,
-                                       const std::string& resourceId) -> std::optional<std::filesystem::path> {
+    const auto resolveHealedPath = [&](const std::filesystem::path& currentPath, const std::string& resourceType,
+                                       const std::string& contentHash, const std::string& legacyHash,
+                                       const std::string& resourceId,
+                                       const std::string& sourceFileName = {}) -> std::optional<std::filesystem::path> {
         const std::string normCurrent = currentPath.empty() ? std::string() : storage::NormalizeIndexPath(currentPath);
         const bool currentExists = !currentPath.empty() && util::PathExists(currentPath);
 
@@ -195,6 +210,85 @@ void PluginController::HealReferencesFromLocalIndex(const storage::LocalIndexPru
                     }
                 }
             }
+
+            // 3. Legacy fallback for missing entries that predate `contentHash` metadata:
+            //    match present indexed files by filename (+ resourceType), verified by legacy
+            //    file hash when present or by unique (parent folder + filename) when hashless.
+            std::string fileName = util::PathToUtf8(currentPath.filename());
+
+            if (fileName.empty())
+            {
+                fileName = sourceFileName;
+            }
+
+            if (!fileName.empty())
+            {
+                const auto candidates = LocalIndex().FindPresentLocationsByFileName(fileName, resourceType);
+                const std::string expectedParent = util::PathToUtf8(currentPath.parent_path().filename());
+
+                if (!legacyHash.empty())
+                {
+                    std::optional<std::filesystem::path> firstHashMatch;
+
+                    for (const auto& loc : candidates)
+                    {
+                        auto target = acceptTarget(util::PathFromUtf8(loc.displayPath), normCurrent);
+
+                        if (!target || mHasher.HashFile(*target) != legacyHash)
+                        {
+                            continue;
+                        }
+
+                        if (!expectedParent.empty() &&
+                            SameNameIgnoreCase(util::PathToUtf8(target->parent_path().filename()), expectedParent))
+                        {
+                            return target;
+                        }
+
+                        if (!firstHashMatch)
+                        {
+                            firstHashMatch = std::move(target);
+                        }
+                    }
+
+                    if (firstHashMatch)
+                    {
+                        return firstHashMatch;
+                    }
+                }
+                else if (contentHash.empty() && !expectedParent.empty())
+                {
+                    std::optional<std::filesystem::path> uniqueParentMatch;
+                    int matchCount = 0;
+
+                    for (const auto& loc : candidates)
+                    {
+                        auto target = acceptTarget(util::PathFromUtf8(loc.displayPath), normCurrent);
+
+                        if (!target ||
+                            !SameNameIgnoreCase(util::PathToUtf8(target->parent_path().filename()), expectedParent))
+                        {
+                            continue;
+                        }
+
+                        ++matchCount;
+
+                        if (matchCount == 1)
+                        {
+                            uniqueParentMatch = std::move(target);
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+
+                    if (matchCount == 1 && uniqueParentMatch)
+                    {
+                        return uniqueParentMatch;
+                    }
+                }
+            }
         }
 
         return std::nullopt;
@@ -218,7 +312,14 @@ void PluginController::HealReferencesFromLocalIndex(const storage::LocalIndexPru
             contentHash = metaIt->second;
         }
 
-        if (auto healed = resolveHealedPath(ref.filePath, contentHash, ref.resourceId))
+        std::string legacyHash;
+
+        if (const auto it = ref.source.find("hash"); it != ref.source.end() && !it->second.empty())
+        {
+            legacyHash = it->second;
+        }
+
+        if (auto healed = resolveHealedPath(ref.filePath, ref.resourceType, contentHash, legacyHash, ref.resourceId))
         {
             ref.filePath = std::move(*healed);
             return true;
@@ -277,7 +378,14 @@ void PluginController::HealReferencesFromLocalIndex(const storage::LocalIndexPru
             contentHash = it->second;
         }
 
-        if (auto healed = resolveHealedPath(res.filePath, contentHash, res.id))
+        std::string sourceFileName;
+
+        if (const auto it = res.metadata.find("sourceFileName"); it != res.metadata.end())
+        {
+            sourceFileName = it->second;
+        }
+
+        if (auto healed = resolveHealedPath(res.filePath, res.type, contentHash, res.hash, res.id, sourceFileName))
         {
             LibraryResource updated = res;
             updated.filePath = std::move(*healed);

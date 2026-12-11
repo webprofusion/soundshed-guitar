@@ -19,7 +19,12 @@
 #include "MessageThreadTestHost.h"
 #include "PluginController.h"
 #include "controller/LocalFolderIndexer.h"
+#include "models/ContentHash.h"
+#include "models/ModelHasher.h"
+#include "resources/ResourceLibrary.h"
+#include "storage/JsonStore.h"
 #include "storage/LocalResourceIndex.h"
+#include "util/FileSystem.h"
 #include "util/PathEncoding.h"
 
 namespace fs = std::filesystem;
@@ -633,6 +638,155 @@ int main(int argc, char** argv)
             }
 
             index.Close();
+        }
+    }
+
+    // 6. Legacy missing library entry (no contentHash, only legacy ModelHasher file hash) auto-heals
+    //    to a present indexed copy with the same filename & verified file hash, while a hash mismatch
+    //    with the same filename is never falsely relinked.
+    std::cout << "TestLegacyHashAutoHeal...\n" << std::flush;
+    {
+        TempDir tmp;
+        test::SetSettingsEnvRoot(tmp.path / "settings");
+        const fs::path localRoot = tmp.path / "local_irs";
+        const fs::path movedIr = localRoot / "Bricasti" / "1 Halls 01 Large Hall, 48K L.wav";
+        const fs::path missingOld = tmp.path / "old_temp" / "Bricasti" / "1 Halls 01 Large Hall, 48K L.wav";
+        WriteMinimalWav(movedIr, 555);
+
+        FileSystem fsHelper;
+        const fs::path settingsDir = fsHelper.ResolveSettingsDirectory();
+        fs::create_directories(settingsDir);
+        const std::string legacyHash = ModelHasher().HashFile(movedIr);
+
+        {
+            storage::LocalResourceIndex idx;
+            std::string err;
+
+            if (!Expect(idx.Open(settingsDir / "local-index.db", err), "Open legacy heal index failed: " + err))
+            {
+                ++failures;
+            }
+            else
+            {
+                LocalFolderIndexer indexer({}, idx, true);
+                indexer.IndexRootsSynchronously({{"root-local", localRoot}});
+                const auto byName = idx.FindPresentLocationsByFileName("1 halls 01 large hall, 48k l.wav", "ir");
+
+                if (!Expect(byName.size() == 1 && storage::NormalizeIndexPath(byName.front().displayPath) ==
+                                                      storage::NormalizeIndexPath(movedIr),
+                            "FindPresentLocationsByFileName should match case-insensitively"))
+                {
+                    ++failures;
+                }
+
+                idx.Close();
+            }
+        }
+
+        {
+            storage::JsonStore store;
+            std::string err;
+
+            if (!Expect(store.Open(settingsDir / "soundshed.db", err), "Open legacy heal store failed: " + err))
+            {
+                ++failures;
+            }
+            else
+            {
+                LibraryResource matching;
+                matching.type = "ir";
+                matching.id = "legacy-ir-match";
+                matching.name = "1 Halls 01 Large Hall, 48K L";
+                matching.category = "reverb";
+                matching.filePath = missingOld;
+                matching.hash = legacyHash;
+                matching.metadata = {{"provider", "local"}, {"sourceFileName", "1 Halls 01 Large Hall, 48K L.wav"}};
+
+                LibraryResource wrongHash = matching;
+                wrongHash.id = "legacy-ir-wrong-hash";
+                wrongHash.hash = "0000000000000000";
+
+                const fs::path resourcesRoot = settingsDir / "resources";
+                ResourceLibrary::PutInStore(store, matching, resourcesRoot);
+                ResourceLibrary::PutInStore(store, wrongHash, resourcesRoot);
+                store.Close();
+            }
+        }
+
+        QuietHost host(tmp.path / "userdata", true);
+        PluginController controller(host);
+        controller.Initialize();
+        controller.HandleUIMessage(nlohmann::json{
+            {"type", "setSetting"},
+            {"key", "resources.folderBrowser.roots"},
+            {"value", nlohmann::json::array(
+                          {{{"id", "root-local"}, {"label", "local_irs"}, {"path", util::PathToUtf8(localRoot)}}})}}
+                                       .dump());
+
+        // Wait for the background scan + posted HealReferencesFromLocalIndex main-thread task to complete.
+        const auto healDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        bool healedInStore = false;
+
+        while (std::chrono::steady_clock::now() < healDeadline && !healedInStore)
+        {
+            host.Pump();
+            storage::JsonStore checkStore;
+            std::string checkErr;
+
+            if (checkStore.Open(settingsDir / "soundshed.db", checkErr))
+            {
+                ResourceLibrary probe;
+                probe.LoadFromStore(checkStore, settingsDir / "resources");
+                const auto entry = probe.LookupResource("ir", "legacy-ir-match");
+                checkStore.Close();
+                healedInStore =
+                    entry && storage::NormalizeIndexPath(entry->filePath) == storage::NormalizeIndexPath(movedIr);
+            }
+
+            if (!healedInStore)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            }
+        }
+
+        if (!Expect(healedInStore, "Timed out waiting for legacy entry auto-heal after rescan"))
+        {
+            ++failures;
+        }
+
+        {
+            storage::JsonStore store;
+            std::string err;
+
+            if (!Expect(store.Open(settingsDir / "soundshed.db", err), "Reopen legacy heal store failed: " + err))
+            {
+                ++failures;
+            }
+            else
+            {
+                ResourceLibrary reloaded;
+                reloaded.LoadFromStore(store, settingsDir / "resources");
+                const auto healed = reloaded.LookupResource("ir", "legacy-ir-match");
+                const auto untouched = reloaded.LookupResource("ir", "legacy-ir-wrong-hash");
+
+                if (!Expect(healed.has_value() &&
+                                storage::NormalizeIndexPath(healed->filePath) == storage::NormalizeIndexPath(movedIr) &&
+                                healed->metadata.count(kContentHashMetadataKey) == 1 &&
+                                !healed->metadata.at(kContentHashMetadataKey).empty(),
+                            "Legacy entry with matching file hash should auto-heal and backfill contentHash"))
+                {
+                    ++failures;
+                }
+
+                if (!Expect(untouched.has_value() && storage::NormalizeIndexPath(untouched->filePath) ==
+                                                         storage::NormalizeIndexPath(missingOld),
+                            "Legacy entry with non-matching file hash must not be falsely relinked"))
+                {
+                    ++failures;
+                }
+
+                store.Close();
+            }
         }
     }
 

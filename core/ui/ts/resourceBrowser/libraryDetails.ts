@@ -9,7 +9,8 @@
  */
 
 import { htmlAttrs, htmlText, type HtmlAttrs } from "../htmlBuild.js";
-import type { LibraryResource } from "../types.js";
+import { getPlaySvg } from "../iconAssets.js";
+import type { LibraryResource, ResourceUseItem } from "../types.js";
 import { showNotification } from "../notifications.js";
 import { showPrompt } from "../dialogs.js";
 import { copyTextToClipboard, escapeHtml, findResourceById } from "../utils.js";
@@ -73,6 +74,58 @@ function metadataValue(key: string, value: string): string {
   return htmlText(value);
 }
 
+export type DetailsTab = "details" | "used-by";
+
+function useKindLabel(kind: string): string {
+  switch (kind) {
+    case "preset": return "Preset";
+    case "blend": return "Blend";
+    case "composite": return "Composite";
+    case "effectPreset": return "Effect preset";
+    case "customEffect": return "Custom effect";
+    case "globalChain": return "Global chain";
+    default: return kind || "Preset";
+  }
+}
+
+function renderUsageTab(items: ResourceUseItem[], activePresetId?: string): string {
+  if (!items.length) {
+    return `<p class="resource-browser-details-empty">Not used by any saved presets or effects.</p>`;
+  }
+  const rows = items.map((item) => {
+    const isActive = item.kind === "preset" && Boolean(item.id) && item.id === activePresetId;
+    const canPlay = item.kind === "preset" && Boolean(item.id);
+    const canEdit = (item.kind === "preset" && Boolean(item.id))
+      || (item.kind === "composite" && Boolean(item.id))
+      || (item.kind === "blend" && Boolean(item.id))
+      || item.kind === "globalChain";
+    const rowAction = canPlay ? "play" : canEdit ? "edit" : "";
+    const dataAttrs: HtmlAttrs = {
+      "data-use-kind": item.kind,
+      "data-use-id": item.id || undefined,
+      "data-use-name": item.name,
+      "data-use-effect-type": item.effectType || undefined,
+    };
+    const nameHtml = rowAction
+      ? `<button${htmlAttrs({ type: "button", class: "resource-browser-usage-name-btn", "data-use-action": rowAction, ...dataAttrs, title: canPlay ? `Load and listen to ${item.name}` : `Edit ${item.name}` })}>${htmlText(item.name)}</button>`
+      : `<span class="resource-browser-usage-name">${htmlText(item.name)}</span>`;
+    const activeBadge = isActive ? `<span class="resource-browser-badge resource-browser-badge--accent">Active</span>` : "";
+    const actions: string[] = [];
+    if (canPlay) {
+      actions.push(`<button${htmlAttrs({ type: "button", class: "resource-browser-action-icon-btn resource-browser-usage-play-btn", "data-use-action": "play", ...dataAttrs, title: `Listen to ${item.name}`, "aria-label": `Listen to ${item.name}` })}>${getPlaySvg()}</button>`);
+    }
+    if (canEdit) {
+      actions.push(`<button${htmlAttrs({ type: "button", class: "btn btn-secondary resource-browser-usage-edit-btn", "data-use-action": "edit", ...dataAttrs, title: item.kind === "preset" ? `Load and edit ${item.name}` : `Edit ${item.name}` })}>Edit</button>`);
+    }
+    return `<div class="resource-browser-usage-row">`
+      + `<span class="resource-browser-usage-kind">${htmlText(useKindLabel(item.kind))}</span>`
+      + `<span class="resource-browser-usage-main">${nameHtml}${activeBadge}</span>`
+      + `${actions.length ? `<span class="resource-browser-usage-actions">${actions.join("")}</span>` : ""}`
+      + `</div>`;
+  }).join("");
+  return `<div class="resource-browser-usage-list">${rows}</div>`;
+}
+
 interface DetailsParts {
   kind: string;
   path: string;
@@ -81,7 +134,11 @@ interface DetailsParts {
   pathExtra?: string;
   size: string;
   usedBy: string[];
+  usedByItems: ResourceUseItem[];
   usedByMore: number;
+  usageTabEnabled: boolean;
+  activeTab: DetailsTab;
+  activePresetId?: string;
   otherLocations: string[];
   tags: string[];
   creator: string;
@@ -99,6 +156,20 @@ interface DetailsParts {
 }
 
 function renderDetails(parts: DetailsParts): string {
+  const usageCount = Math.max(parts.usedByItems.length, parts.usedBy.length + parts.usedByMore);
+  const showTabs = parts.usageTabEnabled && parts.usedByItems.length > 0;
+  const activeTab: DetailsTab = showTabs && parts.activeTab === "used-by" ? "used-by" : "details";
+  const tabBar = showTabs
+    ? `<div class="resource-browser-details-tabs" role="tablist">`
+      + `<button${htmlAttrs({ type: "button", role: "tab", class: `resource-browser-details-tab${activeTab === "details" ? " is-active" : ""}`, "aria-selected": String(activeTab === "details"), "data-details-tab": "details" })}>Details</button>`
+      + `<button${htmlAttrs({ type: "button", role: "tab", class: `resource-browser-details-tab${activeTab === "used-by" ? " is-active" : ""}`, "aria-selected": String(activeTab === "used-by"), "data-details-tab": "used-by" })}>Used by (${usageCount})</button>`
+      + `</div>`
+    : "";
+
+  if (activeTab === "used-by") {
+    return `<div class="resource-browser-item-details-panel">${tabBar}${renderUsageTab(parts.usedByItems, parts.activePresetId)}</div>`;
+  }
+
   const metadata = parts.metadata;
   const rows: string[] = [];
   if (parts.kind) rows.push(detailsRow("Kind", htmlText(parts.kind)));
@@ -108,7 +179,11 @@ function renderDetails(parts: DetailsParts): string {
     rows.push(detailsRow("Path", `<span class="resource-browser-details-path-group">${copy}${reveal}<span class="resource-browser-details-mono">${htmlText(parts.path)}</span>${parts.pathExtra ?? ""}</span>`));
   }
   if (parts.size) rows.push(detailsRow("Size", htmlText(parts.size)));
-  if (parts.usedBy.length) {
+  if (showTabs) {
+    const summary = `${usageCount} ${usageCount === 1 ? "item" : "items"}`;
+    const btn = `<button${htmlAttrs({ type: "button", class: "models-link-btn resource-browser-usage-jump-btn", "data-details-tab": "used-by" })}>View ${htmlText(summary)} →</button>`;
+    rows.push(detailsRow("Used by", btn));
+  } else if (parts.usedBy.length) {
     const pills = parts.usedBy.map((name) => `<span class="resource-browser-tag-pill">${htmlText(name)}</span>`).join(" ");
     const more = parts.usedByMore > 0 ? ` <span class="resource-browser-details-more">+${parts.usedByMore} more</span>` : "";
     rows.push(detailsRow("Used by", `${pills}${more}`));
@@ -153,7 +228,7 @@ function renderDetails(parts: DetailsParts): string {
     action = `<button${htmlAttrs({ class: "resource-browser-details-tone3000-lookup-btn", type: "button", ...parts.target, title: `Find the Tone3000 model with the same ${parts.isIr ? "samples" : "weights"}, whatever this file is called, and take its tone's details` })}>Identify on Tone3000</button>`;
   }
 
-  return `<div class="resource-browser-item-details-panel">`
+  return `<div class="resource-browser-item-details-panel">${tabBar}`
     + `${showCard ? renderTone3000Card(parts.cardMetadata, { inAppOpen: parts.tone3000 === "open" }) : ""}`
     + `${parts.description ? `<p class="resource-browser-details-description">${htmlText(parts.description)}</p>` : ""}`
     + `<table class="resource-browser-details-table"><tbody>${rows.join("")}</tbody></table>`
@@ -167,8 +242,10 @@ export interface LibraryDetailsOptions {
   tone3000Lookup?: boolean;
   /** "Model · Amps": what the entry is. */
   kind?: string;
-  /** The presets that use it, when the caller knows better than the entry does. */
-  usedBy?: { names: string[]; count: number };
+  /** The presets/effects that use it, when the caller knows better than the entry does. */
+  usedBy?: { names: string[]; items?: ResourceUseItem[]; count: number };
+  activeTab?: DetailsTab;
+  activePresetId?: string;
   allOpen?: boolean;
 }
 
@@ -176,7 +253,14 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
   const metadata = res.metadata ?? {};
   const filePath = (res.filePath ?? "").trim();
   const names = options.usedBy?.names ?? (res.inUse && Array.isArray(res.usedBy) ? res.usedBy : []);
-  const count = options.usedBy?.count ?? res.usedByCount ?? names.length;
+  const items: ResourceUseItem[] = options.usedBy?.items
+    ?? (res.inUse && Array.isArray(res.usedByItems) && res.usedByItems.length > 0
+      ? res.usedByItems
+      : names.map((label) => {
+        const isBlend = label.startsWith("Blend: ");
+        return { kind: isBlend ? "blend" : "preset", id: "", name: isBlend ? label.slice(7) : label };
+      }));
+  const count = options.usedBy?.count ?? res.usedByCount ?? Math.max(names.length, items.length);
   const changePath = filePath && res.inAppData === false
     ? `<button${htmlAttrs({
       class: "btn btn-secondary resource-browser-change-path-btn",
@@ -195,7 +279,11 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
       ? `${formatBytes(res.fileSizeBytes)}${res.inAppData ? " (stored by the app)" : ""}`
       : "",
     usedBy: names,
-    usedByMore: Math.max(0, count - names.length),
+    usedByItems: items,
+    usedByMore: Math.max(0, count - Math.max(names.length, items.length)),
+    usageTabEnabled: options.activeTab !== undefined,
+    activeTab: options.activeTab ?? "details",
+    activePresetId: options.activePresetId,
     otherLocations: [],
     tags: getResourceTags(res),
     creator: getResourceCreator(res),
@@ -217,19 +305,29 @@ export interface FileDetailsOptions {
   /** Whether a matched file's tone can be opened from here (the page can; the slot dialog cannot). */
   canOpenTone?: boolean;
   kind?: string;
+  usedBy?: { names: string[]; items?: ResourceUseItem[]; count: number };
+  activeTab?: DetailsTab;
+  activePresetId?: string;
   allOpen?: boolean;
 }
 
 export function renderFileDetailsPanel(file: FolderListingFile, options: FileDetailsOptions): string {
   const metadata = file.metadata ?? {};
   const matched = Boolean(options.tone3000?.toneId);
+  const names = options.usedBy?.names ?? [];
+  const items = options.usedBy?.items ?? [];
+  const count = options.usedBy?.count ?? Math.max(names.length, items.length);
   return renderDetails({
     kind: options.kind ?? "",
     path: file.path,
     target: { "data-path": file.path },
     size: typeof file.sizeBytes === "number" && file.sizeBytes > 0 ? formatBytes(file.sizeBytes) : "",
-    usedBy: [],
-    usedByMore: 0,
+    usedBy: names,
+    usedByItems: items,
+    usedByMore: Math.max(0, count - Math.max(names.length, items.length)),
+    usageTabEnabled: options.activeTab !== undefined,
+    activeTab: options.activeTab ?? "details",
+    activePresetId: options.activePresetId,
     otherLocations: file.otherLocations ?? [],
     tags: options.tags,
     creator: getResourceCreator({ metadata: { ...(options.tone3000 ?? {}), ...metadata } }),

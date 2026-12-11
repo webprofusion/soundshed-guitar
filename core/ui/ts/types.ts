@@ -4,6 +4,7 @@ import type { LayoutLibrary } from "./layoutTypes.js";
 import type { CompositeEffectDefinition, CompositeSpec } from "./compositeTypes.js";
 import type { PracticeToolState } from "./practiceTool/types.js";
 import type { BlendLibrary } from "./blendTypes.js";
+import type { ResourceUseItem } from "./resourceBrowser/types.js";
 
 // The Practice Tool's own shapes live with the feature; re-exported here so
 // every importer keeps using ./types.js, exactly as practiceTool.ts fronts its
@@ -317,10 +318,11 @@ export interface LibraryResource {
   inAppData?: boolean;
   inUse?: boolean;
   usedBy?: string[];
+  usedByItems?: ResourceUseItem[];
   usedByCount?: number;
 }
 
-export type { ResourceStorageStats } from "./resourceBrowser/types.js";
+export type { ResourceStorageStats, ResourceUseItem } from "./resourceBrowser/types.js";
 
 export interface ResourceLibrary {
   nam?: LibraryResource[];
