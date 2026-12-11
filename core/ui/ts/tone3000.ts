@@ -358,6 +358,28 @@ export async function tone3000AuthenticatedFetch(input: string, init?: RequestIn
   return response;
 }
 
+/**
+ * Hybrid Tone3000 fetch for Tone2Vec endpoints (uploads, embeddings, models/similar, model embedding):
+ * prefers the user's own Tone3000 OAuth token directly against the official API when signed in
+ * (so recordings belong to their account and private tones can match), and falls back to the
+ * Soundshed proxy when signed out.
+ */
+export async function tone3000HybridFetch(input: string, init?: RequestInit): Promise<Response> {
+  if (!isTone3000RequestUrlAllowed(input)) {
+    appendLog(`tone3000 request refused: ${describeRequestHost(input)} is not the Tone3000 API or the configured proxy`);
+    throw new Error(`Refusing a Tone3000 request to ${describeRequestHost(input)}`);
+  }
+
+  if (isTone3000SignedIn()) {
+    const token = await getValidOAuthAccessToken(false);
+    if (token) {
+      return fetchDirectWithOAuth(toOfficialTone3000Url(input), init);
+    }
+  }
+
+  return fetch(normalizeTone3000RequestUrl(input), init);
+}
+
 type Tone3000ModelLookup = {
   id?: string | number;
   model_url?: string;

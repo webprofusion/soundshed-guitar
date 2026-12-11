@@ -36,6 +36,10 @@ export interface ToneModelRowState {
   isImported: boolean;
   /** A preview plays through the node, so a browser opened without one can only select. */
   canPreview: boolean;
+  /** Offer a "Find similar" Tone2Vec action (A2 NAM models only). */
+  canFindSimilar?: boolean;
+  /** Optional match badge label (e.g. "91% match") for Tone2Vec results. */
+  similarityLabel?: string;
 }
 
 export function formatTone3000Architecture(version: string | null | undefined): string {
@@ -50,7 +54,7 @@ export function formatTone3000Architecture(version: string | null | undefined): 
 }
 
 export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, state: ToneModelRowState): string {
-  const { isPreviewing, isLoadingPreview, isImported, canPreview } = state;
+  const { isPreviewing, isLoadingPreview, isImported, canPreview, canFindSimilar, similarityLabel } = state;
   // A loading preview button stays enabled (aria-disabled only): a disabled one
   // swallows the second click of a double click, and with it the dblclick.
   const rowClass = isPreviewing
@@ -69,14 +73,20 @@ export function renderToneModelRow(tone: Tone3000Tone, model: Tone3000Model, sta
   const modelUrl = escapeHtml(model.model_url);
   const archLabel = formatTone3000Architecture(model.architecture_version);
   const archBadge = archLabel ? `<span class="resource-browser-model-arch">${escapeHtml(archLabel)}</span>` : "";
+  const simBadge = similarityLabel ? `<span class="resource-browser-model-similarity">${escapeHtml(similarityLabel)}</span>` : "";
   const importedBadge = isImported ? `<span class="resource-browser-model-imported" title="Already in your library">In library</span>` : "";
+  const similarBtn = canFindSimilar
+    ? `<button class="resource-browser-model-similar" type="button" data-tone-id="${toneId}" data-model-id="${modelId}" title="Find similar A2 captures using Tone2Vec">Similar</button>`
+    : "";
 
   return `
     <div class="${rowClass}${isImported ? " is-imported" : ""}" data-model-id="${modelId}">
       <span class="resource-browser-model-name">${escapeHtml(model.name)}</span>
+      ${simBadge}
       ${archBadge}
       ${importedBadge}
       <div class="resource-browser-model-actions">
+        ${similarBtn}
         <button class="resource-browser-model-preview" type="button" ${DOUBLE_CLICK_SELECTS_ATTR}
                 data-tone-id="${toneId}" data-model-id="${modelId}" data-model-url="${modelUrl}"
                 title="${previewTitle}" aria-label="${previewTitle}"

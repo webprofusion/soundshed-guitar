@@ -253,6 +253,26 @@ export function buildTone3000UsersUrl(sort: Tone3000UsersSort = "downloads", pag
   return buildTone3000ApiUrl("users", new URLSearchParams({ sort, page: "1", page_size: String(pageSize) }));
 }
 
+/** A model's 128-dim Tone2Vec embedding vector (A2 NAM models only). */
+export function buildTone3000ModelEmbeddingUrl(modelId: string | number): string {
+  return buildTone3000ApiUrl(`models/${encodeURIComponent(String(modelId))}/embedding`);
+}
+
+/** Presigned upload request endpoint for audio snippets (`POST`). */
+export function buildTone3000UploadsUrl(): string {
+  return buildTone3000ApiUrl("uploads");
+}
+
+/** Audio-to-Tone2Vec embedding endpoint (`POST`). */
+export function buildTone3000EmbeddingsUrl(): string {
+  return buildTone3000ApiUrl("embeddings");
+}
+
+/** Tone2Vec nearest-neighbour model search endpoint (`POST`). */
+export function buildTone3000SimilarModelsUrl(): string {
+  return buildTone3000ApiUrl("models/similar");
+}
+
 export function parseTone3000Pagination(
   data: Tone3000PaginatedLike | undefined,
   currentPage: number,

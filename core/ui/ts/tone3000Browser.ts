@@ -28,7 +28,9 @@ import {
   getTone3000ImageUrl,
   importTone3000Models,
 } from "./tone3000Shared.js";
-import type { Tone3000Gear, Tone3000Platform, Tone3000Tone } from "./tone3000ApiTypes.js";
+import type { Tone3000Gear, Tone3000Model, Tone3000Platform, Tone3000SimilarModel, Tone3000Tone } from "./tone3000ApiTypes.js";
+import { formatSimilarityPercent } from "./tone3000AudioSearch.js";
+import { Tone3000AudioSearchPanel } from "./tone3000AudioSearchPanel.js";
 import {
   buildTone3000FavoritesUrl,
   buildTone3000SearchUrl,
@@ -71,9 +73,11 @@ const searchInputEl = document.getElementById("tone3000-search-input") as HTMLIn
 const sortSelectEl = document.getElementById("tone3000-sort-select") as HTMLSelectElement | null;
 const searchButtonEl = document.getElementById("tone3000-search-button");
 const searchModeTabEl = document.getElementById("tone3000-mode-search-tab") as HTMLButtonElement | null;
+const audioModeTabEl = document.getElementById("tone3000-mode-audio-tab") as HTMLButtonElement | null;
 const favoritesModeTabEl = document.getElementById("tone3000-mode-favorites-tab") as HTMLButtonElement | null;
 const discoverModeTabEl = document.getElementById("tone3000-mode-discover-tab") as HTMLButtonElement | null;
 const discoverEl = document.getElementById("tone3000-discover");
+const audioPanelEl = document.getElementById("tone3000-audio-panel");
 const browserEl = document.getElementById("tone3000-browser");
 const creatorChipEl = document.getElementById("tone3000-creator-chip");
 const tonePageEl = document.getElementById("tone3000-tone-page");
@@ -109,8 +113,12 @@ let totalPages = 1;
  * Discover (trending, a suggestion, top creators: tone3000Discover.ts), Search or Favourites.
  * The tab opens on Discover; the last search is restored behind it, so Search shows it again.
  */
-type BrowseMode = "discover" | "search" | "favorites";
+type BrowseMode = "discover" | "search" | "audio" | "favorites";
 let mode: BrowseMode = "discover";
+/** Audio search panel controller & latest Tone2Vec matches. */
+let audioSearchPanel: Tone3000AudioSearchPanel | null = null;
+let audioMatchByToneId = new Map<string, Tone3000SimilarModel>();
+let audioMatchResults: Tone3000SimilarModel[] = [];
 /** The search page last shown, for coming back to Search from another mode. */
 let lastSearchPage = 1;
 /** A creator whose tones Search is limited to, picked in Discover; null for everyone's. */
@@ -124,6 +132,7 @@ function canUseFavoritesMode(): boolean {
 
 function syncBrowseModeUi(): void {
   const favoritesMode = mode === "favorites";
+  const audioMode = mode === "audio";
   const discover = mode === "discover";
   const enabled = canUseFavoritesMode();
   if (favoritesModeTabEl) {
@@ -132,6 +141,11 @@ function syncBrowseModeUi(): void {
     favoritesModeTabEl.title = enabled
       ? "Show your Tone3000 favourites"
       : "Sign in with Tone3000 to view your favourites";
+  }
+
+  if (audioModeTabEl) {
+    audioModeTabEl.classList.toggle("active", audioMode);
+    audioModeTabEl.setAttribute("aria-pressed", audioMode ? "true" : "false");
   }
 
   if (searchModeTabEl) {
@@ -145,12 +159,12 @@ function syncBrowseModeUi(): void {
   }
 
   if (searchControlsEl) {
-    searchControlsEl.style.display = favoritesMode ? "none" : "";
+    searchControlsEl.style.display = favoritesMode || audioMode ? "none" : "";
   }
 
   // A creator's tones are listed whatever their gear, so the categories go while one is picked.
   if (categoryListEl) {
-    categoryListEl.style.display = favoritesMode || activeCreator ? "none" : "";
+    categoryListEl.style.display = favoritesMode || audioMode || activeCreator ? "none" : "";
   }
 
   if (creatorChipEl) {
@@ -164,8 +178,9 @@ function syncBrowseModeUi(): void {
   // A tone's page (tone3000TonePage.ts) covers the list it was opened from until Back.
   const pageOpen = isTone3000TonePageOpen();
   discoverEl?.toggleAttribute("hidden", !discover || pageOpen);
+  audioPanelEl?.toggleAttribute("hidden", !audioMode || pageOpen);
   browserEl?.toggleAttribute("hidden", discover || pageOpen);
-  paginationEl?.toggleAttribute("hidden", pageOpen);
+  paginationEl?.toggleAttribute("hidden", pageOpen || audioMode);
   // Discover has no pages: the row keeps only its age and Refresh.
   paginationEl?.classList.toggle("tone3000-pagination--discover", discover);
 }
@@ -184,11 +199,17 @@ function setBrowseMode(next: BrowseMode): void {
     }
     return;
   }
+  if (mode === "audio") {
+    audioSearchPanel?.stopPlayback();
+  }
   leaveTonePage();
   mode = next;
   syncBrowseModeUi();
   if (mode === "discover") {
     void loadTone3000Discover();
+  } else if (mode === "audio") {
+    renderResults(audioMatchResults.map((entry) => entry.tone));
+    audioSearchPanel?.redraw();
   } else {
     void runSearch(mode === "search" ? lastSearchPage : 1);
   }
@@ -262,6 +283,10 @@ export function refreshTone3000BrowserOnShow(): void {
     refreshTone3000DiscoverOnShow();
     return;
   }
+  if (mode === "audio") {
+    audioSearchPanel?.redraw();
+    return;
+  }
   if (waitingForAccess) {
     retryTone3000BrowserAccess(true);
     return;
@@ -324,8 +349,16 @@ function searchFor(query: string, gear?: string): void {
 
 function describeBackTarget(): string {
   if (mode === "discover") return "Back to Discover";
+  if (mode === "audio") return "Back to audio matches";
   if (mode === "favorites") return "Back to favourites";
   return activeCreator ? `Back to ${activeCreator.label}` : "Back to results";
+}
+
+function openSimilarModelSearch(tone: Tone3000Tone, model: Tone3000Model): void {
+  leaveTonePage();
+  mode = "audio";
+  syncBrowseModeUi();
+  void audioSearchPanel?.searchSimilarToModel(tone, model);
 }
 
 export function initTone3000Browser(): void {
@@ -357,6 +390,7 @@ export function initTone3000Browser(): void {
       },
       browseCreator,
       searchFor,
+      findSimilarModel: openSimilarModelSearch,
       backLabel: describeBackTarget,
       onClose: () => {
         syncBrowseModeUi();
@@ -387,8 +421,18 @@ export function initTone3000Browser(): void {
           showNotification("Details unavailable", "Tone not found");
           return;
         }
+        audioSearchPanel?.stopPlayback();
         openTone3000TonePage(tone);
         syncBrowseModeUi();
+        return;
+      }
+      const similarButton = target.closest(".tone3000-similar-btn") as HTMLButtonElement | null;
+      if (similarButton) {
+        const toneId = similarButton.dataset.toneId ?? "";
+        const match = audioMatchByToneId.get(toneId);
+        if (match) {
+          openSimilarModelSearch(match.tone, match.model);
+        }
         return;
       }
       const button = target.closest(".tone3000-import-btn") as HTMLButtonElement | null;
@@ -401,9 +445,42 @@ export function initTone3000Browser(): void {
         return;
       }
 
-      showNotification("Import started", tone.title ?? "Tone3000");
-      void importToneModels(button, tone);
+      const matched = mode === "audio" ? audioMatchByToneId.get(String(tone.id)) : undefined;
+      showNotification("Import started", matched ? `${tone.title} - ${matched.model.name}` : (tone.title ?? "Tone3000"));
+      void importToneModels(button, tone, matched ? [matched.model] : undefined);
     });
+  }
+  if (audioPanelEl) {
+    audioSearchPanel = new Tone3000AudioSearchPanel(
+      audioPanelEl,
+      {
+        onLoading: (message) => {
+          if (mode === "audio" && resultsEl) {
+            resultsEl.innerHTML = `<div class="tone3000-empty">${escapeHtml(message)}</div>`;
+          }
+        },
+        onResults: (results) => {
+          audioMatchResults = results;
+          audioMatchByToneId = new Map(results.map((entry) => [String(entry.tone.id), entry]));
+          if (mode === "audio") {
+            renderResults(results.map((entry) => entry.tone));
+          }
+        },
+        onError: (message) => {
+          if (mode === "audio" && resultsEl) {
+            resultsEl.innerHTML = `<div class="tone3000-empty">${escapeHtml(message)}</div>`;
+          }
+        },
+        onCleared: () => {
+          audioMatchResults = [];
+          audioMatchByToneId.clear();
+          if (mode === "audio") {
+            renderResults([]);
+          }
+        },
+      },
+      { idPrefix: "panel-t3k-audio", defaultGear: "all" },
+    );
   }
   if (discoverEl) {
     initTone3000Discover(discoverEl, {
@@ -446,6 +523,7 @@ export function initTone3000Browser(): void {
   });
   discoverModeTabEl?.addEventListener("click", () => setBrowseMode("discover"));
   searchModeTabEl?.addEventListener("click", () => setBrowseMode("search"));
+  audioModeTabEl?.addEventListener("click", () => setBrowseMode("audio"));
   favoritesModeTabEl?.addEventListener("click", () => setBrowseMode("favorites"));
   searchInputEl?.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -493,15 +571,24 @@ export function initTone3000Browser(): void {
     if (!tone) {
       return;
     }
+    const matched = mode === "audio" ? audioMatchByToneId.get(toneId) : undefined;
     dispatchResourceItemDragStart({
       source: card,
       pointerEvent: event,
-      payload: {
-        kind: "tone3000-tone",
-        resourceType: inferTone3000ResourceType(tone),
-        tone,
-        name: tone.title || tone.name || toneId,
-      },
+      payload: matched
+        ? {
+            kind: "tone3000-model",
+            resourceType: inferTone3000ResourceType(tone),
+            tone,
+            model: matched.model,
+            name: matched.model.name || tone.title || toneId,
+          }
+        : {
+            kind: "tone3000-tone",
+            resourceType: inferTone3000ResourceType(tone),
+            tone,
+            name: tone.title || tone.name || toneId,
+          },
     });
   });
 
@@ -778,9 +865,11 @@ function renderResults(tones: Tone3000Tone[]): void {
   currentTones = tones;
 
   if (!tones.length) {
-    const emptyLabel = mode === "favorites"
-      ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-      : "No tones found in this category.";
+    const emptyLabel = mode === "audio"
+      ? "Choose an audio file above and select a 2–60 s snippet, or click Find similar on any A2 model."
+      : mode === "favorites"
+        ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
+        : "No tones found in this category.";
     resultsEl.innerHTML = `<div class="tone3000-empty">${escapeHtml(emptyLabel)}</div>`;
     return;
   }
@@ -788,6 +877,7 @@ function renderResults(tones: Tone3000Tone[]): void {
   resultsEl.innerHTML = tones
     .map((tone) => {
       const toneId = String(tone.id);
+      const matched = mode === "audio" ? audioMatchByToneId.get(toneId) : undefined;
       const modelCount = tone.models_count ?? 0;
       const equipmentImageUrl = getTone3000ImageUrl(tone);
       const importStatus = getTone3000ImportStatus(tone);
@@ -798,7 +888,15 @@ function renderResults(tones: Tone3000Tone[]): void {
             ? "Partial"
             : "";
       const statusBadge = statusLabel ? `<span class="tone3000-status">${escapeHtml(statusLabel)}</span>` : "";
-      const buttonLabel = importStatus.status === "none" ? "Import" : "Re-import";
+      const similarityBadge = matched
+        ? `<span class="tone3000-similarity-badge">${escapeHtml(formatSimilarityPercent(matched.similarity))}</span>`
+        : "";
+      const matchedModelLine = matched
+        ? `<div class="tone3000-matched-model">Matched capture: <strong>${escapeHtml(matched.model.name || String(matched.model.id))}</strong></div>`
+        : "";
+      const buttonLabel = matched
+        ? "Import Match"
+        : importStatus.status === "none" ? "Import" : "Re-import";
       const safeTitle = escapeHtml(tone.title?.trim() || "Untitled Tone");
       const safeGear = escapeHtml(tone.gear ?? "tone");
       const safePlatform = escapeHtml((tone.platform ?? "unknown").toUpperCase());
@@ -827,6 +925,9 @@ function renderResults(tones: Tone3000Tone[]): void {
           + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
           + `${favorited ? "♥" : "♡"}</button>`
         : "";
+      const similarButton = matched
+        ? `<button class="tone3000-similar-btn" data-tone-id="${escapeHtml(toneId)}" type="button" title="Find tones similar to this A2 capture">Similar</button>`
+        : "";
 
       return `
         <div class="results-item tone3000-item" data-resource-drag-item="true" data-tone-id="${escapeHtml(toneId)}">
@@ -834,8 +935,10 @@ function renderResults(tones: Tone3000Tone[]): void {
           <div class="results-item-main tone3000-item-main">
             <div class="tone3000-item-header">
               <div class="results-item-title tone3000-item-title">${safeTitle}</div>
+              ${similarityBadge}
               ${statusBadge}
             </div>
+            ${matchedModelLine}
             <div class="results-item-meta tone3000-item-meta">
               <span class="tone3000-meta-chip">${safeGear}</span>
               <span class="tone3000-meta-chip">${safePlatform}</span>
@@ -848,6 +951,7 @@ function renderResults(tones: Tone3000Tone[]): void {
           </div>
           <div class="results-item-actions tone3000-item-actions">
             ${favButton}
+            ${similarButton}
             <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">Details</button>
             <button class="tone3000-import-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${buttonLabel}</button>
           </div>
@@ -858,7 +962,7 @@ function renderResults(tones: Tone3000Tone[]): void {
 
 }
 
-async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): Promise<void> {
+async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone, specificModels?: Tone3000Model[]): Promise<void> {
   // Results shown from the cache have not started a session yet.
   await ensureTone3000Session();
   if (!isTone3000AuthReady()) {
@@ -870,7 +974,7 @@ async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): 
   button.textContent = "Importing...";
 
   try {
-    const models = await fetchTone3000Models(tone);
+    const models = specificModels?.length ? specificModels : await fetchTone3000Models(tone);
     if (!models.length) {
       throw new Error("No models found for tone");
     }
@@ -880,7 +984,7 @@ async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone): 
     });
 
     appendLog(`tone3000 import complete (${tone.title})`);
-    showNotification("Import complete", tone.title ?? "Tone3000");
+    showNotification("Import complete", specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "Tone3000"));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     appendLog(`tone3000 import failed: ${message}`);

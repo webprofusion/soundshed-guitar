@@ -13,6 +13,7 @@
                 <div class="tone3000-mode-tabs">
                   <button id="tone3000-mode-discover-tab" class="tone3000-mode-tab active" type="button" aria-pressed="true">Discover</button>
                   <button id="tone3000-mode-search-tab" class="tone3000-mode-tab" type="button" aria-pressed="false">Search</button>
+                  <button id="tone3000-mode-audio-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="Match a guitar audio snippet against Tone3000 A2 captures">By Audio</button>
                   <button id="tone3000-mode-favorites-tab" class="tone3000-mode-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
                 </div>
                 <div class="tone3000-search" id="tone3000-search-controls">
@@ -32,6 +33,7 @@
               <div class="tone3000-discover" id="tone3000-discover"></div>
               <!-- One tone as a page, opened from any card (tone3000TonePage.ts); Back returns to the list. -->
               <div class="tone3000-tone-page" id="tone3000-tone-page" hidden></div>
+              <div class="tone3000-audio-panel" id="tone3000-audio-panel" hidden></div>
               <div class="tone3000-browser" id="tone3000-browser" hidden>
                 <div class="tone3000-categories" id="tone3000-category-list">
                   <!-- Category buttons rendered by JS -->

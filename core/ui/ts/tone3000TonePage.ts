@@ -53,6 +53,8 @@ export interface Tone3000TonePageHooks {
   browseCreator(username: string, label: string): void;
   /** Shows a search in Search, kept to the gear's category when there is one. */
   searchFor(query: string, gear?: string): void;
+  /** Opens Tone2Vec similarity search seeded by an A2 model from this tone. */
+  findSimilarModel?: (tone: Tone3000Tone, model: Tone3000Model) => void;
   /** "Back to Discover", "Back to results": where Back goes once the last page is closed. */
   backLabel(): string;
   /** The last page closed: the tab shows its list again. */
@@ -189,10 +191,14 @@ function modelRowsMarkup(entry: PageEntry): string {
     return `<p class="t3k-page-muted">This tone has no models to import.</p>`;
   }
   const imported = getImportedTone3000ModelIds(entry.tone);
+  const allowSimilar = Boolean(hooks?.findSimilarModel) && !isTone3000IrTone(entry.tone);
   return `<ul class="t3k-model-list">${entry.models.map((model) => {
     const id = String(model.id);
     const architecture = model.architecture_version === "2" ? "A2" : model.architecture_version === "1" ? "A1" : "";
     const facts = [architecture, model.size && model.size !== "custom" ? model.size : ""].filter(Boolean).join(" · ");
+    const similarBtn = allowSimilar && model.architecture_version === "2"
+      ? `<button type="button" class="t3k-text-btn t3k-model-similar-btn" data-t3k-action="similar-model" data-model-id="${escapeHtml(id)}" title="Find similar A2 captures using Tone2Vec">Find similar</button>`
+      : "";
     return `
       <li class="t3k-model-row" data-resource-drag-item="true" data-model-id="${escapeHtml(id)}">
         <label>
@@ -201,6 +207,7 @@ function modelRowsMarkup(entry: PageEntry): string {
           ${facts ? `<span class="t3k-model-facts">${escapeHtml(facts)}</span>` : ""}
           ${imported.has(id) ? `<span class="t3k-model-owned" title="Already in your library">✓</span>` : ""}
         </label>
+        ${similarBtn}
       </li>`;
   }).join("")}</ul>`;
 }
@@ -603,6 +610,16 @@ function handleClick(event: MouseEvent): void {
     case "tone": {
       const tone = toneFromPoster(target.dataset.toneId);
       if (tone) openTone3000TonePage(tone);
+      break;
+    }
+    case "similar-model": {
+      const modelId = target.dataset.modelId ?? "";
+      const model = entry.models?.find((m) => String(m.id) === modelId);
+      if (model && hooks.findSimilarModel) {
+        const tone = entry.tone;
+        closeTone3000TonePage(false);
+        hooks.findSimilarModel(tone, model);
+      }
       break;
     }
     default:

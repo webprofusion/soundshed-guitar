@@ -209,6 +209,7 @@ void Configure(Node* node)
 - C++ under core/ run through uncrustify then clang-format before committing
   (see Coding Conventions → Vertical whitespace for the two commands).
 - Build or relevant tests executed (note which ones). For UI changes, run npm build.
+- For UI-facing changes, implement parity in **both** the WebView UI (`core/ui/`) and the native Nano Q UI (`nanoq/` + `core/src/uiclient/`) unless the user explicitly scopes the task to one UI.
 - For UI-facing changes, verified in the live running app (see Testing → live UI verification), not just typecheck/build.
 - Backward compatibility considered for presets, resources, and UI messages.
 - Docs or comments updated when behavior changes.

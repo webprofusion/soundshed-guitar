@@ -11,7 +11,9 @@
 
 import { ensureTone3000Session, isTone3000AuthReady, isTone3000ByokEnabled, isTone3000SignedIn, startTone3000SignIn, subscribeTone3000OAuthStatus, tone3000AuthenticatedFetch } from "../tone3000.js";
 import { buildTone3000FavoritesUrl, buildTone3000SearchUrl, extractTone3000Tones, parseTone3000Pagination } from "../tone3000Api.js";
-import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
+import type { Tone3000Architecture, Tone3000Model, Tone3000SimilarModel, Tone3000Tone } from "../tone3000ApiTypes.js";
+import { formatSimilarityPercent } from "../tone3000AudioSearch.js";
+import { Tone3000AudioSearchPanel } from "../tone3000AudioSearchPanel.js";
 import {
   ensureTone3000FavoritesLoaded,
   isTone3000ToneFavoritePending,
@@ -99,7 +101,9 @@ export class Tone3000Tab {
    */
   initialize(): void {
     this.tone3000ModeSearchTab = document.getElementById("resource-browser-tone3000-mode-search-tab") as HTMLButtonElement | null;
+    this.tone3000ModeAudioTab = document.getElementById("resource-browser-tone3000-mode-audio-tab") as HTMLButtonElement | null;
     this.tone3000ModeFavoritesTab = document.getElementById("resource-browser-tone3000-mode-favorites-tab") as HTMLButtonElement | null;
+    this.tone3000AudioPanelEl = document.getElementById("resource-browser-tone3000-audio-panel");
     this.tone3000SearchControls = document.getElementById("resource-browser-tone3000-search-controls");
     this.tone3000Search = document.getElementById("resource-browser-tone3000-search") as HTMLInputElement | null;
     this.tone3000SearchBtn = document.getElementById("resource-browser-tone3000-search-btn") as HTMLButtonElement | null;
@@ -123,26 +127,65 @@ export class Tone3000Tab {
     });
     this.tone3000SearchBtn?.addEventListener("click", () => void this.runTone3000Search());
     this.tone3000ModeSearchTab?.addEventListener("click", () => {
-      if (this.tone3000FavoritesOnly) {
+      if (this.tone3000FavoritesOnly || this.tone3000AudioMode) {
         this.tone3000FavoritesOnly = false;
+        this.tone3000AudioMode = false;
+        this.audioSearchPanel?.stopPlayback();
         this.syncTone3000ModeUi();
         this.host.saveState();
         void this.runTone3000Search(1);
+      }
+    });
+    this.tone3000ModeAudioTab?.addEventListener("click", () => {
+      if (!this.tone3000AudioMode) {
+        this.enterAudioMode();
       }
     });
     this.tone3000ModeFavoritesTab?.addEventListener("click", () => {
-      if (!this.tone3000FavoritesOnly) {
+      if (!this.tone3000FavoritesOnly || this.tone3000AudioMode) {
         this.tone3000FavoritesOnly = true;
+        this.tone3000AudioMode = false;
+        this.audioSearchPanel?.stopPlayback();
         this.syncTone3000ModeUi();
         this.host.saveState();
         void this.runTone3000Search(1);
       }
     });
+    if (this.tone3000AudioPanelEl) {
+      this.audioSearchPanel = new Tone3000AudioSearchPanel(
+        this.tone3000AudioPanelEl,
+        {
+          onLoading: (message) => {
+            if (this.tone3000AudioMode && this.tone3000List) {
+              this.tone3000List.innerHTML = `<div class="resource-browser-empty">${escapeHtml(message)}</div>`;
+            }
+          },
+          onResults: (results) => {
+            this.applySimilarResults(results);
+          },
+          onError: (message) => {
+            if (this.tone3000AudioMode && this.tone3000List) {
+              this.tone3000List.innerHTML = `<div class="resource-browser-empty">${escapeHtml(message)}</div>`;
+            }
+          },
+          onCleared: () => {
+            this.similarResults = [];
+            this.similarMatchesByToneId.clear();
+            if (this.tone3000AudioMode) {
+              this.tone3000Tones = [];
+              this.renderTone3000List();
+            }
+          },
+        },
+        { idPrefix: "rb-t3k-audio", defaultGear: "all" },
+      );
+    }
     this.tone3000Category?.addEventListener("change", () => void this.runTone3000Search());
     this.tone3000Sort?.addEventListener("change", () => void this.runTone3000Search());
     this.tone3000Architecture?.addEventListener("change", () => {
       this.expandedToneId = null;
       this.toneModelsCache.clear();
+      this.fullPackLoadedToneIds.clear();
       this.toneModelErrors.clear();
       ++this.toneModelsGeneration;
       this.host.saveState();
@@ -152,6 +195,7 @@ export class Tone3000Tab {
     this.tone3000RefreshBtn?.addEventListener("click", () => {
       this.expandedToneId = null;
       this.toneModelsCache.clear();
+      this.fullPackLoadedToneIds.clear();
       this.toneModelErrors.clear();
       ++this.toneModelsGeneration;
       void this.runTone3000Search(this.tone3000Page, { refresh: true });
@@ -202,7 +246,13 @@ export class Tone3000Tab {
   // Tone3000 tab elements
   private tone3000ModeSearchTab: HTMLButtonElement | null = null;
 
+  private tone3000ModeAudioTab: HTMLButtonElement | null = null;
+
   private tone3000ModeFavoritesTab: HTMLButtonElement | null = null;
+
+  private tone3000AudioPanelEl: HTMLElement | null = null;
+
+  private audioSearchPanel: Tone3000AudioSearchPanel | null = null;
 
   private tone3000SearchControls: HTMLElement | null = null;
 
@@ -244,6 +294,14 @@ export class Tone3000Tab {
   tone3000TotalPages = 1;
 
   tone3000FavoritesOnly = false;
+
+  tone3000AudioMode = false;
+
+  private similarResults: Tone3000SimilarModel[] = [];
+
+  private similarMatchesByToneId: Map<string, Tone3000SimilarModel> = new Map();
+
+  private fullPackLoadedToneIds: Set<string> = new Set();
 
   private tone3000FetchedAt: number | null = null;
 
@@ -296,6 +354,12 @@ export class Tone3000Tab {
     }
 
     this.tone3000FavoritesOnly = Boolean(persisted.tone3000FavoritesOnly);
+    if (resourceType === "ir" && this.tone3000AudioMode) {
+      this.tone3000AudioMode = false;
+    }
+    if (resourceType === "nam") {
+      this.audioSearchPanel?.setDefaultGear(this.tone3000Category?.value ?? "all");
+    }
     this.syncTone3000ModeUi();
   }
 
@@ -315,21 +379,71 @@ export class Tone3000Tab {
 
   private syncTone3000ModeUi(): void {
     const enabled = this.canUseTone3000FavoritesMode();
+    const isIr = this.host.getOptions()?.resourceType === "ir";
+    if (isIr && this.tone3000AudioMode) {
+      this.tone3000AudioMode = false;
+    }
+    const audioActive = !isIr && this.tone3000AudioMode;
+    const favActive = !audioActive && this.tone3000FavoritesOnly;
+    const browseActive = !audioActive && !favActive;
+
+    if (this.tone3000ModeAudioTab) {
+      this.tone3000ModeAudioTab.hidden = isIr;
+      this.tone3000ModeAudioTab.classList.toggle("active", audioActive);
+      this.tone3000ModeAudioTab.setAttribute("aria-pressed", audioActive ? "true" : "false");
+    }
+
     if (this.tone3000ModeFavoritesTab) {
-      this.tone3000ModeFavoritesTab.classList.toggle("active", this.tone3000FavoritesOnly);
-      this.tone3000ModeFavoritesTab.setAttribute("aria-pressed", this.tone3000FavoritesOnly ? "true" : "false");
+      this.tone3000ModeFavoritesTab.classList.toggle("active", favActive);
+      this.tone3000ModeFavoritesTab.setAttribute("aria-pressed", favActive ? "true" : "false");
       this.tone3000ModeFavoritesTab.title = enabled
         ? "Show your Tone3000 favourites"
         : "Sign in with Tone3000 to view your favourites";
     }
 
     if (this.tone3000ModeSearchTab) {
-      this.tone3000ModeSearchTab.classList.toggle("active", !this.tone3000FavoritesOnly);
-      this.tone3000ModeSearchTab.setAttribute("aria-pressed", !this.tone3000FavoritesOnly ? "true" : "false");
+      this.tone3000ModeSearchTab.classList.toggle("active", browseActive);
+      this.tone3000ModeSearchTab.setAttribute("aria-pressed", browseActive ? "true" : "false");
     }
 
     if (this.tone3000SearchControls) {
-      this.tone3000SearchControls.style.display = this.tone3000FavoritesOnly ? "none" : "";
+      this.tone3000SearchControls.style.display = browseActive ? "" : "none";
+    }
+
+    if (this.tone3000AudioPanelEl) {
+      this.tone3000AudioPanelEl.hidden = !audioActive;
+    }
+
+    if (this.tone3000Pagination) {
+      this.tone3000Pagination.toggleAttribute("hidden", audioActive || (favActive && !enabled));
+    }
+  }
+
+  private enterAudioMode(): void {
+    this.invalidateRequests();
+    this.tone3000AudioMode = true;
+    this.tone3000FavoritesOnly = false;
+    this.expandedToneId = null;
+    this.syncTone3000ModeUi();
+    this.tone3000Tones = this.similarResults.map((entry) => entry.tone);
+    this.renderTone3000List();
+    this.audioSearchPanel?.redraw();
+  }
+
+  private applySimilarResults(results: Tone3000SimilarModel[]): void {
+    this.similarResults = results;
+    this.similarMatchesByToneId.clear();
+    this.expandedToneId = null;
+    this.tone3000Tones = results.map((entry) => entry.tone);
+    for (const entry of results) {
+      const toneId = String(entry.tone.id);
+      this.similarMatchesByToneId.set(toneId, entry);
+      if (!this.fullPackLoadedToneIds.has(toneId)) {
+        this.toneModelsCache.set(toneId, [entry.model]);
+      }
+    }
+    if (this.tone3000AudioMode) {
+      this.renderTone3000List();
     }
   }
 
@@ -339,6 +453,7 @@ export class Tone3000Tab {
   invalidateRequests(): void {
     ++this.tone3000SearchSequence;
     ++this.toneModelsGeneration;
+    this.audioSearchPanel?.stopPlayback();
     if (this.expandedToneId && !this.toneModelsCache.has(this.expandedToneId)) {
       this.expandedToneId = null;
     }
@@ -373,6 +488,7 @@ export class Tone3000Tab {
     }
     this.tone3000Query = "";
     this.tone3000FavoritesOnly = false;
+    this.tone3000AudioMode = false;
     this.syncTone3000ModeUi();
     if (isTone3000SignedIn()) {
       void ensureTone3000FavoritesLoaded();
@@ -504,6 +620,13 @@ export class Tone3000Tab {
   async runTone3000Search(page = 1, options: { refresh?: boolean } = {}): Promise<void> {
     const browserOptions = this.host.getOptions();
     if (!this.tone3000List || !browserOptions) {
+      return;
+    }
+    if (this.tone3000AudioMode && browserOptions.resourceType === "nam") {
+      this.syncTone3000ModeUi();
+      this.tone3000Tones = this.similarResults.map((entry) => entry.tone);
+      this.renderTone3000List();
+      this.audioSearchPanel?.redraw();
       return;
     }
 
@@ -683,7 +806,7 @@ export class Tone3000Tab {
     }
 
     const blockedBySignIn = this.tone3000FavoritesOnly && !this.canUseTone3000FavoritesMode();
-    this.tone3000Pagination.toggleAttribute("hidden", blockedBySignIn);
+    this.tone3000Pagination.toggleAttribute("hidden", this.tone3000AudioMode || blockedBySignIn);
     this.tone3000Pagination.style.opacity = loading ? "0.6" : "1";
     if (this.tone3000RefreshBtn) {
       this.tone3000RefreshBtn.disabled = loading;
@@ -710,19 +833,23 @@ export class Tone3000Tab {
     }
     
     if (!this.tone3000Tones.length) {
-      const emptyLabel = this.tone3000FavoritesOnly
-        ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-        : "No tones found. Try a different search.";
+      const emptyLabel = this.tone3000AudioMode
+        ? "Choose an audio file above and select a 2–60 s snippet, or click Similar on any A2 model."
+        : this.tone3000FavoritesOnly
+          ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
+          : "No tones found. Try a different search.";
       this.tone3000List.innerHTML = `<div class="resource-browser-empty">${escapeHtml(emptyLabel)}</div>`;
       return;
     }
     
     this.tone3000List.innerHTML = this.tone3000Tones
       .map((tone) => {
-        const isExpanded = this.expandedToneId === String(tone.id);
+        const toneId = String(tone.id);
+        const isExpanded = this.expandedToneId === toneId;
+        const similarMatch = this.tone3000AudioMode ? this.similarMatchesByToneId.get(toneId) : undefined;
         const imageUrl = this.getToneImageUrl(tone);
-        const cachedModels = this.toneModelsCache.get(String(tone.id));
-        const modelCount = cachedModels?.length ?? tone.models_count;
+        const cachedModels = this.toneModelsCache.get(toneId);
+        const modelCount = (this.fullPackLoadedToneIds.has(toneId) ? cachedModels?.length : undefined) ?? tone.models_count;
         const resourceType = this.host.getOptions()?.resourceType ?? "nam";
         
         const imageMarkup = imageUrl
@@ -731,39 +858,65 @@ export class Tone3000Tab {
         
         const expandedClass = isExpanded ? "resource-browser-tone is-expanded" : "resource-browser-tone";
         const expandedContentHtml = isExpanded ? this.renderToneExpandedContent(tone) : "";
+        const matchedRowHtml = !isExpanded && similarMatch ? this.renderSimilarMatchedModel(similarMatch) : "";
         const displayTitle = tone.title || tone.name || "Untitled Tone";
-        const metaParts = renderToneMetaParts(tone, modelCount, this.tone3000FavoritesOnly);
-        const toggleLabel = isExpanded ? "Hide models" : "Show models";
+        const metaParts = renderToneMetaParts(tone, modelCount, this.tone3000FavoritesOnly || this.tone3000AudioMode);
+        const toggleLabel = isExpanded ? "Hide models" : similarMatch ? "Show all models in pack" : "Show models";
         const signedIn = isTone3000SignedIn();
         const favorited = signedIn && isTone3000ToneFavorited(tone.id);
         const favPending = signedIn && isTone3000ToneFavoritePending(tone.id);
         const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
         const favButton = signedIn
           ? `<button class="resource-browser-action-icon-btn resource-browser-tone-fav-toggle${favorited ? " is-active" : ""}"`
-            + ` type="button" data-tone-id="${escapeHtml(String(tone.id))}"`
+            + ` type="button" data-tone-id="${escapeHtml(toneId)}"`
             + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
             + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
             + `${favorited ? "♥" : "♡"}</button>`
           : "";
+        const similarityBadge = similarMatch
+          ? `<span class="resource-browser-tone-similarity">${escapeHtml(formatSimilarityPercent(similarMatch.similarity))}</span>`
+          : "";
 
         return `
-          <div class="${expandedClass}" data-tone-id="${escapeHtml(String(tone.id))}">
+          <div class="${expandedClass}${similarMatch ? " is-similar-match" : ""}" data-tone-id="${escapeHtml(toneId)}">
             <div class="resource-browser-tone-header">
               ${imageMarkup}
               <div class="resource-browser-tone-info">
-                <div class="resource-browser-tone-title">${escapeHtml(displayTitle)}</div>
+                <div class="resource-browser-tone-title">${escapeHtml(displayTitle)}${similarityBadge}</div>
                 <div class="resource-browser-tone-meta">${metaParts}${this.bulkImport.renderToneBadge(tone, cachedModels, resourceType)}</div>
               </div>
               ${favButton}
-              <button class="resource-browser-tone-expand" type="button" data-tone-id="${escapeHtml(String(tone.id))}" title="${toggleLabel}" aria-label="${toggleLabel}" aria-expanded="${isExpanded ? "true" : "false"}">
+              <button class="resource-browser-tone-expand" type="button" data-tone-id="${escapeHtml(toneId)}" title="${toggleLabel}" aria-label="${toggleLabel}" aria-expanded="${isExpanded ? "true" : "false"}">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
             </div>
+            ${matchedRowHtml}
             ${expandedContentHtml}
           </div>
         `;
       })
       .join("");
+  }
+
+  private renderSimilarMatchedModel(match: Tone3000SimilarModel): string {
+    const previewState = this.host.getPreviewState();
+    const previewLoading = this.host.getPreviewLoading();
+    const canPreview = Boolean(this.host.getOptions()?.nodeId);
+    const resourceType = this.host.getOptions()?.resourceType ?? "nam";
+    const toneId = String(match.tone.id);
+    const modelId = String(match.model.id);
+
+    return `
+      <div class="resource-browser-tone-models resource-browser-tone-models--matched">
+        ${renderToneModelRow(match.tone, match.model, {
+          isPreviewing: previewState?.toneId === toneId && previewState.modelId === modelId,
+          isLoadingPreview: previewLoading?.toneId === toneId && previewLoading.modelId === modelId,
+          isImported: this.bulkImport.isModelImported(resourceType, match.model),
+          canPreview,
+          canFindSimilar: resourceType === "nam" && match.model.architecture_version === "2",
+        })}
+      </div>
+    `;
   }
 
   private renderToneExpandedContent(tone: Tone3000Tone): string {
@@ -825,6 +978,7 @@ export class Tone3000Tab {
           isLoadingPreview: String(model.id) === loadingModelId,
           isImported: this.bulkImport.isModelImported(resourceType, model),
           canPreview,
+          canFindSimilar: resourceType === "nam" && model.architecture_version === "2",
         })).join("")}
       </div>
     `;
@@ -893,6 +1047,21 @@ export class Tone3000Tab {
       const models = this.toneModelsCache.get(toneId);
       if (tone && models) {
         await this.bulkImport.importAll(tone, models, importAllBtn.classList.contains("resource-browser-tone-create-blend"));
+      }
+      return;
+    }
+
+    // Handle "Find similar" on an A2 model row before preview/select
+    const similarBtn = target.closest(".resource-browser-model-similar") as HTMLButtonElement | null;
+    if (similarBtn) {
+      const toneId = similarBtn.dataset.toneId ?? "";
+      const modelId = similarBtn.dataset.modelId ?? "";
+      const tone = this.tone3000Tones.find((t) => String(t.id) === toneId);
+      const model = this.toneModelsCache.get(toneId)?.find((m) => String(m.id) === modelId)
+        ?? this.similarMatchesByToneId.get(toneId)?.model;
+      if (tone && model && this.audioSearchPanel) {
+        this.enterAudioMode();
+        await this.audioSearchPanel.searchSimilarToModel(tone, model);
       }
       return;
     }
@@ -969,8 +1138,8 @@ export class Tone3000Tab {
     this.expandedToneSection = "models";
     this.renderTone3000List();
     
-    // Load models if not cached
-    if (!this.toneModelsCache.has(toneId)) {
+    // Load full pack models if not yet fetched
+    if (!this.toneModelsCache.has(toneId) || (this.similarMatchesByToneId.has(toneId) && !this.fullPackLoadedToneIds.has(toneId))) {
       const tone = this.tone3000Tones.find((t) => String(t.id) === toneId);
       if (tone) {
         // Models are fetched for the architecture selected now. A change of architecture while
@@ -984,6 +1153,7 @@ export class Tone3000Tab {
             return;
           }
           this.toneModelsCache.set(toneId, models);
+          this.fullPackLoadedToneIds.add(toneId);
           this.renderTone3000List();
         } catch (error) {
           console.error("Failed to fetch models:", error);

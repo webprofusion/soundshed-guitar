@@ -1,0 +1,281 @@
+/* ── Tone 3000 Search by Audio (Tone2Vec) & Find Similar ─────────────────────
+ * Shared across the Resource Browser modal (Tone 3000 tab) and the Tones panel
+ * (Tone 3000 tab). Uses theme tokens only so all built-in themes restyle it.
+ */
+
+.tone3000-audio-panel,
+.resource-browser-tone3000-audio-panel {
+  margin-bottom: 10px;
+}
+
+.t3k-audio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-browser-card);
+}
+
+.t3k-audio-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border: 1px dashed var(--border-browser);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-surface, transparent);
+  color: var(--text-primary);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.t3k-audio-dropzone:hover,
+.t3k-audio-dropzone:focus-visible,
+.t3k-audio-dropzone.is-drag-over,
+.t3k-audio-editor.is-drag-over {
+  border-color: var(--color-primary);
+  background: var(--bg-browser-hover);
+  outline: none;
+}
+
+.t3k-audio-dropzone-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.t3k-audio-dropzone-hint {
+  font-size: 11px;
+  color: var(--modal-text-muted);
+}
+
+.t3k-audio-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.t3k-audio-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.t3k-audio-file-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t3k-audio-waveform-wrap {
+  width: 100%;
+  height: 76px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-sm, 6px);
+  overflow: hidden;
+}
+
+.t3k-audio-waveform {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.t3k-audio-waveform.is-resizing {
+  cursor: ew-resize;
+}
+
+.t3k-audio-snippet-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.t3k-audio-play-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.t3k-audio-play-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.t3k-audio-range-readout {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.t3k-audio-range-readout.is-invalid {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.t3k-audio-privacy-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--modal-text-muted);
+}
+
+.t3k-audio-model-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-surface, transparent);
+}
+
+.t3k-audio-model-banner-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.t3k-audio-model-banner-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-primary);
+}
+
+.t3k-audio-model-banner-model {
+  color: var(--modal-text-muted);
+}
+
+.t3k-audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.t3k-audio-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--modal-text-muted);
+}
+
+.t3k-audio-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.t3k-audio-search-btn {
+  margin-left: auto;
+}
+
+.t3k-audio-status {
+  font-size: 12px;
+  color: var(--modal-text-muted);
+  min-height: 1em;
+}
+
+.t3k-audio-status:empty {
+  display: none;
+}
+
+.t3k-audio-status.is-error {
+  color: var(--color-danger);
+}
+
+/* Similarity badges & Find Similar buttons */
+.resource-browser-tone-similarity,
+.resource-browser-model-similarity,
+.tone3000-similarity-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--color-primary);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tone3000-matched-model {
+  font-size: 12px;
+  color: var(--modal-text-muted);
+  margin: 2px 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tone3000-matched-model strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.resource-browser-model-similar {
+  padding: 2px 7px;
+  border: 1px solid var(--border-browser);
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--modal-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.resource-browser-model-similar:hover {
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.resource-browser-tone-models--matched {
+  border-top: 1px solid var(--border-browser);
+  padding-top: 2px;
+}
+
+.t3k-model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.t3k-model-row label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.t3k-model-similar-btn {
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+}

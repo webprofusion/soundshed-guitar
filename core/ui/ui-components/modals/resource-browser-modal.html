@@ -100,6 +100,7 @@
             <div class="resource-browser-filters resource-browser-tone3000-toolbar">
               <div class="resource-browser-segmented resource-browser-tone3000-mode-tabs" role="group" aria-label="Tone3000 view">
                 <button class="resource-browser-segment active" id="resource-browser-tone3000-mode-search-tab" type="button" aria-pressed="true">Browse</button>
+                <button class="resource-browser-segment" id="resource-browser-tone3000-mode-audio-tab" type="button" aria-pressed="false" title="Match a guitar audio snippet against Tone3000 A2 captures">By Audio</button>
                 <button class="resource-browser-segment" id="resource-browser-tone3000-mode-favorites-tab" type="button" aria-pressed="false" title="Sign in with Tone3000 to view your favourites">Favourites</button>
               </div>
               <div class="resource-browser-tone3000-search-controls" id="resource-browser-tone3000-search-controls">
@@ -124,6 +125,7 @@
                 </select>
               </div>
             </div>
+            <div id="resource-browser-tone3000-audio-panel" class="resource-browser-tone3000-audio-panel" hidden></div>
             <div id="resource-browser-tone3000-status" class="resource-browser-status"></div>
             <div id="resource-browser-tone3000-list" class="results results--compact resource-browser-list resource-browser-tone3000-list"></div>
             <div id="resource-browser-tone3000-pagination" class="resource-browser-pagination">

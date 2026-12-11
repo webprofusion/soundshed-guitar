@@ -122,3 +122,49 @@ export interface Tone3000PaginatedResponse<T> {
   total: number;
   total_pages: number;
 }
+
+export interface Tone3000ModelEmbedding {
+  model_id: number;
+  tone_id: number;
+  model: string;
+  metric: string;
+  dimensions: number;
+  embedding: number[];
+  updated_at?: string;
+}
+
+export interface Tone3000UploadResponse {
+  upload_id: string;
+  url: string;
+  method: "PUT";
+  headers: Record<string, string>;
+  url_expires_at?: string;
+  expires_at?: string;
+}
+
+export interface Tone3000AudioEmbedding {
+  model: string;
+  metric: string;
+  dimensions: number;
+  embedding: number[];
+  paired: boolean;
+  seconds: number;
+}
+
+export interface Tone3000SimilarModel {
+  similarity: number;
+  model: Tone3000Model;
+  tone: Tone3000Tone;
+}
+
+export interface Tone3000SimilarRequest {
+  embedding?: number[];
+  model_id?: number;
+  limit?: number;
+  min_trending_score?: number;
+  gear?: string[];
+  creators?: string[];
+  makes?: string[];
+  tags?: string[];
+  verified?: boolean;
+}
