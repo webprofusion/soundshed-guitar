@@ -11,7 +11,6 @@ import { updateSelectedNodePeakMeter } from "../signalPath.js";
 import { escapeHtml } from "../utils.js";
 import { advancedTabButton, blendsTabButton, blendsTabPanel, compositeTabButton, compositeTabPanel, equipmentLibraryTabButton, equipmentTabButtons, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingRow, factoryArchiveLoadingToggle, factoryArchiveSettingsSection, featureGroupsContainer, footerRiffRecordButton, jamFloatingPlayerRoot, jamPanel, jamPanelButton, jamPlayerDock, layoutsTabButton, layoutsTabPanel, libraryTabButtons, libraryToolsHeading, libraryToolsSection, resourceLibraryTabButton, riffStorageSettingsSection, tone3000SettingsHeading, tone3000SettingsSection } from "./dom.js";
 import { syncUserInputCalibrationToolbarTabs } from "./inputCalibration.js";
-import { updateResourceCleanupVisibility } from "./libraryCleanup.js";
 import { refreshLibraryView } from "./libraryView.js";
 import { activateAdvancedSubTab, activateEquipmentTab, activateLibraryTab, resolveAdvancedSubTabId, resolveEquipmentTabId, resolveLibraryTabId } from "./tabs.js";
 
@@ -154,7 +153,6 @@ export function syncFeatureVisibility(): void {
   const riffLibraryEnabled = isFeatureEnabled(Features.RiffLibrary);
   const jamEnabled = isFeatureEnabled(Features.Jam);
   const jamExperienceEnabled = isJamExperienceEnabled();
-  const resourceCleanupEnabled = isFeatureEnabled(Features.ResourceCleanup);
   const factoryPresetArchivesEnabled = isFeatureEnabled(Features.FactoryPresetArchives);
   const debugStateCaptureEnabled = isFeatureEnabled(Features.DebugStateCapture);
   const advancedLibraryEnabled = areAdvancedLibraryFeaturesEnabled();
@@ -198,7 +196,6 @@ export function syncFeatureVisibility(): void {
     factoryArchiveExportEffectPresetsToggle.disabled = !factoryPresetArchivesEnabled;
   }
 
-  updateResourceCleanupVisibility(resourceCleanupEnabled);
   // Pickup Match: the input flyout's tab and the indicator beside IN, and off while hidden.
   syncUserInputCalibrationToolbarTabs();
   syncPickupMatchFromState();

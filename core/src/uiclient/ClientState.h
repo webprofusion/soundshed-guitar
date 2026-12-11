@@ -185,6 +185,7 @@ struct LibraryResource
     bool fileMissing = false;
     std::uint64_t fileSizeBytes = 0;
     bool inAppData = false;
+    bool inAppDataKnown = false;
     bool inUse = false;
     std::vector<std::string> usedBy;
     int usedByCount = 0;
@@ -948,6 +949,23 @@ struct LocalIndexResults
     bool duplicatesOnly = false;
     std::vector<ResourceFolderListing::File> files;
     std::vector<std::pair<std::string, int>> tagCounts;
+    /// Paging (the engine's extended queryLocalIndex): how many entries match before the page was
+    /// cut, where this page starts, and whether more follow. `total` is -1 from an engine that
+    /// does not page, whose reply is then everything there is.
+    int total = -1;
+    int offset = 0;
+    bool hasMore = false;
+};
+
+/// What a delete, a bulk delete or "Remove unused" did ("resourceCleanupResult"). `serial` counts
+/// the results received, so a page can tell a new one from the one it has shown.
+struct ResourceCleanupResult
+{
+    int requested = 0;
+    int removed = 0;
+    int skipped = 0;
+    int skippedUsed = 0;
+    int serial = 0;
 };
 
 /// What the engine's input and output can carry ("inputModeChanged"), for the input mode control
@@ -1077,6 +1095,7 @@ struct ClientState
     ResourceFolderListing resourceFolder;                  // the folder last listed (Topic::ResourceFolders)
     LocalIndexStatus localIndex;                           // local-index.db status (Topic::ResourceFolders)
     LocalIndexResults localIndexResults;                   // last recursive/health index query (Topic::ResourceFolders)
+    ResourceCleanupResult resourceCleanup;                 // the last delete or cleanup's outcome (Topic::Resources)
     std::string pickedResourceFolder;                      // a folder the user just picked to add, until taken
     /// Folder files' content hashes the engine worked out (resourceFileContentHash), by
     /// FolderPathKey; "" when the file could not be read (Topic::ResourceFolders).

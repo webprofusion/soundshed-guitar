@@ -1,5 +1,5 @@
 /**
- * FolderToneLookup.cpp - "Look up details" and the tone groups of the resource browser's Folder
+ * FolderToneLookup.cpp - "Identify on Tone3000" and the tone groups of the resource browser's Folder
  * tab, for the native UIs (FolderToneLookup.h).
  */
 
@@ -553,6 +553,7 @@ void FolderToneLookup::Matched(const Match& match)
     const auto& file = mBatch[mDone];
 
     nlohmann::json matchedMeta;
+
     if (const auto* entry = LibraryEntry(file))
     {
         matchedMeta = ApplyToEntry(file.resourceType, *entry, match, mCurrentHash);
@@ -561,7 +562,9 @@ void FolderToneLookup::Matched(const Match& match)
     {
         matchedMeta = MatchMetadata(match.tone, match.model, file.resourceType, mCurrentHash);
     }
+
     mMatches[FolderPathKey(file.path)] = matchedMeta;
+
     if (!mCurrentHash.empty() && matchedMeta.is_object())
     {
         mClient.Send("saveLocalIndexExternalMetadata", {{"contentHash", mCurrentHash}, {"metadata", matchedMeta}});

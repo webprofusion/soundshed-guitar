@@ -28,12 +28,11 @@ import { recordFxRecent } from "./fxLibrary/favorites.js";
 import {
   RESOURCE_ITEM_DRAG_START_EVENT,
   RESOURCE_ITEM_QUICK_LOAD_EVENT,
-  applyResourceItemDropToNode,
   resolveNodeResourceDropSlot,
   type NodeResourceDropSlot,
   type ResourceItemDragStartDetail,
 } from "./signalPath/resourceItemDrag.js";
-import { auditionResource } from "./signalPath/resourceAudition.js";
+import { auditionResource, dropResourceOnNode } from "./signalPath/resourceAudition.js";
 import type { ResourceItemQuickLoadDetail } from "./signalPath/resourceItemDragEvents.js";
 import { setResourceDropStripHint, showResourceDropStrip } from "./signalPath/resourceDropStrip.js";
 import { TOUCH_DRAG_HOLD_MS, beginPointerDrag, type PointerDragGesture } from "./pointerDrag.js";
@@ -350,7 +349,7 @@ document.addEventListener(RESOURCE_ITEM_DRAG_START_EVENT, (event: Event) => {
       // Defer past pointer release so synchronous list re-renders cannot leave
       // pointerDrag's click swallower armed.
       window.setTimeout(() => {
-        void applyResourceItemDropToNode(detail.payload, target.node.id, target.slot);
+        void dropResourceOnNode(detail.payload, target.node, target.slot);
       }, 0);
     },
   });

@@ -160,6 +160,7 @@ void TestOriginCountsGroupingAndCleanup()
     // Expect 1 pack (Dual Recto Pack with 2 models) + 2 standalone rows (localNam, builtIn) = 3 entries.
     Expect(grouped.size() == 3, "GroupByPack keeps standalone/local items visible alongside packs");
     int packCount = 0;
+
     for (const auto& entry : grouped)
     {
         if (entry.isPack)
@@ -168,6 +169,7 @@ void TestOriginCountsGroupingAndCleanup()
             Expect(entry.items.size() == 2, "pack holds both models");
         }
     }
+
     Expect(packCount == 1, "exactly one multi-item pack");
 
     // A pack with no title of its own is named from what its members share, never from its id.
@@ -185,6 +187,7 @@ void TestOriginCountsGroupingAndCleanup()
     state.resources["nam"][2].metadata.erase("toneTitle");
     state.resources["nam"][1].name = "Dual Recto Red";
     state.resources["nam"][2].name = "Dual Recto Raw";
+
     for (const auto& entry : lm::GroupByPack(state, lm::AllItems(state), "name"))
     {
         if (entry.isPack)
@@ -192,6 +195,7 @@ void TestOriginCountsGroupingAndCleanup()
             Expect(entry.title == "Dual Recto", "an untitled pack is named from its models: " + entry.title);
         }
     }
+
     state.resources["nam"][1].metadata["toneTitle"] = "Dual Recto Pack";
     state.resources["nam"][2].metadata["toneTitle"] = "Dual Recto Pack";
 
@@ -263,6 +267,10 @@ void TestTagSuggestions()
     placeholder.gear = "Unknown";
     placeholder.toneType.clear();
     Expect(lm::SuggestTags(placeholder, {}).empty(), "\"Unknown\" gear is not offered");
+    placeholder.gear = "T3K-Null";
+    placeholder.toneType = "T3K-Null";
+    Expect(lm::SuggestTags(placeholder, {}).empty(), "a \"...-Null\" gear and tone type are not offered");
+    placeholder.toneType.clear();
     placeholder.gear = "Sunn Model T";
     tags = lm::SuggestTags(placeholder, {});
     Expect(Joined(tags) == "Sunn Model T", "gear with \"model\" in its name is offered: " + Joined(tags));
@@ -355,7 +363,8 @@ void TestSavedFilters()
         f.tags = {"gold"};
         f.query = "plexi";
     }));
-    Expect(described == "\xE2\x98\x85 NAM A2 by sam Unused #gold \"plexi\"", "a filter in a few words: " + described);
+    Expect(described == "\xE2\x98\x85 Models A2 by sam Unused #gold \"plexi\"",
+           "a filter in a few words: " + described);
 
     // The setting, dropping what is not a named filter.
     const auto parsed = lm::ParseSavedFilters(nlohmann::json::array(
@@ -399,7 +408,8 @@ void TestSavedFilters()
     // A long name is cut, and the list keeps its newest.
     const auto longName = lm::WithSavedFilter({}, std::string(60, 'x'), lm::Filter{});
     Expect(longName.front().name.size() == lm::kMaxSavedFilterName, "a name is cut to its limit");
-    Expect(lm::SavedFilterName("  \xE2\x98\x85 NAM  ") == "\xE2\x98\x85 NAM", "a name is trimmed, its characters whole");
+    Expect(lm::SavedFilterName("  \xE2\x98\x85 NAM  ") == "\xE2\x98\x85 NAM",
+           "a name is trimmed, its characters whole");
     std::vector<lm::SavedFilter> many;
 
     for (int i = 0; i < 30; ++i)

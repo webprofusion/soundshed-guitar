@@ -106,7 +106,7 @@ describe("Folder tab: look up details and tone groups", () => {
     expect(result.looked).toBe(0);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification.mock.calls[0][0]).toBe("Lookup failed");
+    expect(showNotification.mock.calls[0][0]).toBe("Could not identify on Tone3000");
     // Failed files are offered again.
     expect(folderTone3000.needsFolderLookup(file(0))).toBe(true);
   });

@@ -125,6 +125,10 @@ export interface LocalIndexResultsPayload {
   duplicatesOnly?: boolean;
   files?: FolderListingFile[];
   tagCounts?: Array<[string, number]>;
+  /** Every match before the page was cut; absent from an engine that does not page. */
+  total?: number;
+  offset?: number;
+  hasMore?: boolean;
 }
 
 export interface FolderListing {

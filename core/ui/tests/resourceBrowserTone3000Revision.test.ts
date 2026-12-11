@@ -278,6 +278,6 @@ describe("Tone 3000 resource browser usability and consistency", () => {
     const detailsPanel = libList.querySelector(".resource-browser-pack-details-panel")!;
     expect(detailsPanel).not.toBeNull();
     expect(detailsPanel.textContent).toContain("Pack description");
-    expect(detailsPanel.textContent).toContain('Open "Marshall JCM800 Pack" in Tone3000');
+    expect(detailsPanel.textContent).toContain("Open on Tone3000");
   });
 });

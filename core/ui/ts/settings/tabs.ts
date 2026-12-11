@@ -21,7 +21,7 @@ let equipmentTabsInitialized = false;
 
 let libraryTabsInitialized = false;
 
-/** Resource Library moved to Tones → Resource Library; Settings → Library retains admin tools (Composites, Blends, Layouts). */
+/** Models and IRs are under Tones → Models & IRs; Settings → Library keeps the admin tools (Composites, Blends, Layouts). */
 const LIBRARY_TAB_IDS = ["advanced"];
 
 export function isLibraryTabEnabled(tabId: string): boolean {
@@ -196,8 +196,8 @@ export function initLibraryTabs(): void {
   });
 
   document.getElementById("settings-open-tones-resources-btn")?.addEventListener("click", () => {
-    void import("../tonesPanelLink.js").then(({ requestTonesTab }) => {
-      requestTonesTab("resources");
+    void import("../navigation.js").then(({ switchMainPanel }) => {
+      switchMainPanel("tones-models");
     });
   });
 

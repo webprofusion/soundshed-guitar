@@ -38,10 +38,17 @@ const VOICINGS: Array<[tag: string, pattern: RegExp]> = [
 const SPEAKER_LAYOUT = / ([1248]) ?x ?(8|10|12|15) /;
 const MAX_GEAR_TAG_LENGTH = 32;
 
-/** Gear a capture was never given: a "…-make …-model" left as it came, or a word for nothing. */
-function isPlaceholderGear(gear: string): boolean {
+/**
+ * Gear (or a tone type) a capture was never given: a "…-make …-model" left as it came, a
+ * "…-Null" filled in by an uploader, or a word for nothing.
+ */
+export function isPlaceholderGear(gear: string): boolean {
   const words = asWords(gear);
-  return (words.includes(" make ") && words.includes(" model ")) || [" unknown ", " n a ", " none ", " other "].includes(words);
+  return (
+    (words.includes(" make ") && words.includes(" model ")) ||
+    words.includes(" null ") ||
+    [" unknown ", " n a ", " none ", " other "].includes(words)
+  );
 }
 
 /** Lower case, each run of anything but letters and digits as one space, padded to match whole words. */
@@ -88,7 +95,7 @@ export function suggestTags(
     if (spelled.length >= 4 && text.includes(spelled)) offer(tag, 500 + spelled.length);
   }
 
-  if (subject.toneType?.trim()) offer(subject.toneType, 300);
+  if (subject.toneType?.trim() && !isPlaceholderGear(subject.toneType)) offer(subject.toneType, 300);
   const gear = subject.gear?.trim() ?? "";
   if (gear && gear.length <= MAX_GEAR_TAG_LENGTH && !isPlaceholderGear(gear)) offer(gear, 200);
 

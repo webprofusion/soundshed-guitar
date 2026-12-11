@@ -1,17 +1,23 @@
 /**
- * The Library tab's details panel (the row's ℹ): a resource's id, file, tags and metadata,
- * and, for a model that came from Tone3000, a way back to its tone on the Tone3000 tab, where
- * the rest of the pack can be auditioned and imported. A model from anywhere else can be looked
- * up on Tone3000 by its content hash (tone3000ContentHash.ts). A model with a Tone3000 tone, by
- * import or by that lookup, opens with the tone's card: picture, title, creator, ids and links.
+ * The details panel under a row (the row's ℹ), for a library entry or a file in a folder.
+ *
+ * First the facts worth reading: what it is, where it is (with "Show in folder" and "Copy path"),
+ * its size, which presets use it, its tags, then the capture's own facts (creator, gear, tone
+ * type, architecture, sample rate, date). Everything else the file or the library holds about it
+ * sits behind a closed "All metadata". One Tone3000 action at most: "Open on Tone3000" for a
+ * model that has a tone there, "Identify on Tone3000" (by content hash) for one that has not.
  */
 
+import { htmlAttrs, htmlText, type HtmlAttrs } from "../htmlBuild.js";
 import type { LibraryResource } from "../types.js";
 import { showNotification } from "../notifications.js";
 import { showPrompt } from "../dialogs.js";
 import { copyTextToClipboard, escapeHtml, findResourceById } from "../utils.js";
-import { formatBytes, getResourceCreator, getResourceTags } from "./helpers.js";
+import { formatBytes, formatGearDescription, getResourceCreator, getResourceTags, normalizeArchitectureBadge } from "./helpers.js";
+import { isPlaceholderGear } from "./tagSuggestions.js";
+import { toneTypeLabel } from "./resourceRow.js";
 import { hasTone3000Card, renderTone3000Card, TONE3000_CARD_KEYS } from "./tone3000Card.js";
+import type { FolderListingFile } from "./types.js";
 
 const METADATA_LABELS: Record<string, string> = {
   provider: "Provider",
@@ -41,135 +47,220 @@ const METADATA_LABELS: Record<string, string> = {
   tone3000MatchedBy: "Tone3000 Match",
 };
 
+/** What the curated rows already say; "All metadata" holds the rest. */
+const CURATED_KEYS = new Set([
+  "gearMake", "gearModel", "toneType", "architectureVersion", "architecture_version", "architecture",
+  "sampleRate", "modelDate", "authorUsername", "creatorName", "modeledBy",
+]);
+
+const COPY_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const FOLDER_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`;
+
+function detailsRow(label: string, valueHtml: string): string {
+  return `<tr><td class="resource-browser-details-label">${htmlText(label)}</td><td class="resource-browser-details-value">${valueHtml}</td></tr>`;
+}
+
+function metadataValue(key: string, value: string): string {
+  if (key === "sourceUrl" && value.startsWith("http")) {
+    return `<a${htmlAttrs({ class: "resource-browser-details-link", href: value, target: "_blank", rel: "noopener noreferrer" })}>${htmlText(value)}</a>`;
+  }
+  if (key === "contentHash") {
+    return `<span${htmlAttrs({ class: "resource-browser-details-mono", title: value })}>${htmlText(value.slice(0, value.indexOf(":") + 13))}…</span>`;
+  }
+  if (key === "tone3000MatchedBy" && value === "contentHash") {
+    return "Found by content hash";
+  }
+  return htmlText(value);
+}
+
+interface DetailsParts {
+  kind: string;
+  path: string;
+  /** What the path's two buttons and the Tone3000 action carry: the entry's id, or the file's path. */
+  target: HtmlAttrs;
+  pathExtra?: string;
+  size: string;
+  usedBy: string[];
+  usedByMore: number;
+  otherLocations: string[];
+  tags: string[];
+  creator: string;
+  metadata: Record<string, string>;
+  /** Shown first in "All metadata": the entry's id. */
+  id?: string;
+  description?: string;
+  /** The Tone3000 tone's own details, drawn as its card. */
+  cardMetadata?: Record<string, string>;
+  /** "open", "identify" or nothing: never more than one. */
+  tone3000: "open" | "identify" | "";
+  isIr: boolean;
+  /** "All metadata" is open: a list that redraws as it scrolls has to be told. */
+  allOpen?: boolean;
+}
+
+function renderDetails(parts: DetailsParts): string {
+  const metadata = parts.metadata;
+  const rows: string[] = [];
+  if (parts.kind) rows.push(detailsRow("Kind", htmlText(parts.kind)));
+  if (parts.path) {
+    const copy = `<button${htmlAttrs({ class: "resource-browser-action-icon-btn resource-browser-local-path-copy-btn", type: "button", ...parts.target, "data-copy-path": parts.path, title: "Copy path", "aria-label": "Copy path" })}>${COPY_ICON}</button>`;
+    const reveal = `<button${htmlAttrs({ class: "resource-browser-action-icon-btn resource-browser-reveal-path-btn", type: "button", "data-path": parts.path, title: "Show in folder", "aria-label": "Show in folder" })}>${FOLDER_ICON}</button>`;
+    rows.push(detailsRow("Path", `<span class="resource-browser-details-path-group">${copy}${reveal}<span class="resource-browser-details-mono">${htmlText(parts.path)}</span>${parts.pathExtra ?? ""}</span>`));
+  }
+  if (parts.size) rows.push(detailsRow("Size", htmlText(parts.size)));
+  if (parts.usedBy.length) {
+    const pills = parts.usedBy.map((name) => `<span class="resource-browser-tag-pill">${htmlText(name)}</span>`).join(" ");
+    const more = parts.usedByMore > 0 ? ` <span class="resource-browser-details-more">+${parts.usedByMore} more</span>` : "";
+    rows.push(detailsRow("Used by", `${pills}${more}`));
+  }
+  if (parts.otherLocations.length) {
+    const places = parts.otherLocations.map((place) => {
+      const reveal = `<button${htmlAttrs({ class: "resource-browser-action-icon-btn resource-browser-reveal-path-btn", type: "button", "data-path": place, title: "Show in folder", "aria-label": "Show in folder" })}>${FOLDER_ICON}</button>`;
+      return `<div class="resource-browser-details-path-group">${reveal}<span class="resource-browser-details-mono">${htmlText(place)}</span></div>`;
+    }).join("");
+    rows.push(detailsRow("Other copies", places));
+  }
+  if (parts.tags.length) {
+    const pills = parts.tags.map((tag) => `<button${htmlAttrs({ type: "button", class: "resource-browser-tag-pill resource-browser-tag-pill--clickable", "data-filter-tag": tag, title: `Filter by "${tag}"` })}>${htmlText(tag)}</button>`).join(" ");
+    rows.push(detailsRow("Tags", pills));
+  }
+  if (parts.creator) rows.push(detailsRow("Creator", htmlText(parts.creator)));
+  const gear = formatGearDescription(metadata.gearMake, metadata.gearModel);
+  if (gear && !isPlaceholderGear(gear)) rows.push(detailsRow("Gear", htmlText(gear)));
+  const toneType = toneTypeLabel(metadata.toneType);
+  if (toneType) rows.push(detailsRow("Tone type", htmlText(toneType)));
+  const architecture = parts.isIr ? "" : normalizeArchitectureBadge(metadata.architectureVersion || metadata.architecture_version || metadata.architecture || "");
+  if (architecture) rows.push(detailsRow("Architecture", htmlText(architecture)));
+  if (metadata.sampleRate) rows.push(detailsRow("Sample rate", htmlText(`${metadata.sampleRate} Hz`)));
+  if (metadata.modelDate) rows.push(detailsRow("Date", htmlText(metadata.modelDate)));
+
+  const showCard = hasTone3000Card(parts.cardMetadata);
+  const rest: string[] = [];
+  if (parts.id) rest.push(detailsRow("ID", `<span class="resource-browser-details-mono">${htmlText(parts.id)}</span>`));
+  for (const [key, value] of Object.entries(metadata)) {
+    if (!value || CURATED_KEYS.has(key) || (showCard && TONE3000_CARD_KEYS.has(key))) continue;
+    const label = METADATA_LABELS[key] ?? key.replace(/_/g, " ").replace(/([A-Z])/g, " $1").trim();
+    rest.push(detailsRow(label, metadataValue(key, String(value))));
+  }
+  const all = rest.length
+    ? `<details${htmlAttrs({ class: "models-details-all", open: Boolean(parts.allOpen) })}><summary>All metadata</summary><table class="resource-browser-details-table"><tbody>${rest.join("")}</tbody></table></details>`
+    : "";
+
+  let action = "";
+  if (parts.tone3000 === "open") {
+    action = `<button${htmlAttrs({ class: "resource-browser-details-tone3000-btn", type: "button", ...parts.target, title: "Open this tone on the Tone 3000 tab, with the rest of its models" })}>Open on Tone3000</button>`;
+  } else if (parts.tone3000 === "identify") {
+    action = `<button${htmlAttrs({ class: "resource-browser-details-tone3000-lookup-btn", type: "button", ...parts.target, title: `Find the Tone3000 model with the same ${parts.isIr ? "samples" : "weights"}, whatever this file is called, and take its tone's details` })}>Identify on Tone3000</button>`;
+  }
+
+  return `<div class="resource-browser-item-details-panel">`
+    + `${showCard ? renderTone3000Card(parts.cardMetadata, { inAppOpen: parts.tone3000 === "open" }) : ""}`
+    + `${parts.description ? `<p class="resource-browser-details-description">${htmlText(parts.description)}</p>` : ""}`
+    + `<table class="resource-browser-details-table"><tbody>${rows.join("")}</tbody></table>`
+    + `${action ? `<div class="models-details-actions">${action}</div>` : ""}${all}</div>`;
+}
+
 export interface LibraryDetailsOptions {
   /** The title of the Tone3000 tone the resource came from, when the Tone3000 tab can open it. */
   tone3000Title?: string;
   /** Offer to look the resource up on Tone3000 by its content hash. */
   tone3000Lookup?: boolean;
+  /** "Model · Amps": what the entry is. */
+  kind?: string;
+  /** The presets that use it, when the caller knows better than the entry does. */
+  usedBy?: { names: string[]; count: number };
+  allOpen?: boolean;
 }
 
 export function renderLibraryItemDetailsPanel(res: LibraryResource, options: LibraryDetailsOptions = {}): string {
   const metadata = res.metadata ?? {};
-  const description = (res.description ?? "").trim();
-  const rows: string[] = [];
-
-  rows.push(`
-    <tr>
-      <td class="resource-browser-details-label">ID</td>
-      <td class="resource-browser-details-value resource-browser-details-mono">${escapeHtml(res.id)}</td>
-    </tr>
-  `);
-
   const filePath = (res.filePath ?? "").trim();
-  if (filePath) {
-    const isLocalFile = res.inAppData === false;
-    const changePathBtn = isLocalFile
-      ? `<button class="btn btn-secondary resource-browser-change-path-btn" type="button" data-resource-id="${escapeHtml(res.id)}" data-resource-path="${escapeHtml(filePath)}" title="${res.fileMissing ? "Locate missing local file" : "Point this entry to a different file on disk"}">${res.fileMissing ? "Locate File…" : "Change Path…"}</button>`
-      : "";
-    rows.push(`
-      <tr>
-        <td class="resource-browser-details-label">File Path</td>
-        <td class="resource-browser-details-value">
-          <span class="resource-browser-details-path-group">
-            <button class="resource-browser-action-icon-btn resource-browser-local-path-copy-btn" type="button" data-resource-id="${escapeHtml(res.id)}" title="Copy local file path" aria-label="Copy local file path"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-            <button class="resource-browser-action-icon-btn resource-browser-reveal-path-btn" type="button" data-path="${escapeHtml(filePath)}" title="Show in Explorer / Finder" aria-label="Show in folder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
-            <span class="resource-browser-details-mono">${escapeHtml(filePath)}</span>
-            ${changePathBtn}
-          </span>
-        </td>
-      </tr>
-    `);
-  }
-
-  if (typeof res.fileSizeBytes === "number" && res.fileSizeBytes > 0) {
-    const storageNote = res.inAppData ? " (App Data)" : " (Local Disk)";
-    rows.push(`
-      <tr>
-        <td class="resource-browser-details-label">File Size</td>
-        <td class="resource-browser-details-value">${escapeHtml(formatBytes(res.fileSizeBytes))}${escapeHtml(storageNote)}</td>
-      </tr>
-    `);
-  }
-
-  if (res.inUse && Array.isArray(res.usedBy) && res.usedBy.length > 0) {
-    const extra = (res.usedByCount ?? res.usedBy.length) - res.usedBy.length;
-    const pills = res.usedBy.map((name) => `<span class="resource-browser-tag-pill">${escapeHtml(name)}</span>`).join(" ");
-    const more = extra > 0 ? ` <span class="resource-browser-details-more">+${extra} more</span>` : "";
-    rows.push(`
-      <tr>
-        <td class="resource-browser-details-label">Used By</td>
-        <td class="resource-browser-details-value">${pills}${more}</td>
-      </tr>
-    `);
-  }
-
-  const tags = getResourceTags(res);
-  if (tags.length > 0) {
-    rows.push(`
-      <tr>
-        <td class="resource-browser-details-label">Tags</td>
-        <td class="resource-browser-details-value">${tags.map((tag) => `<button type="button" class="resource-browser-tag-pill resource-browser-tag-pill--clickable" data-filter-tag="${escapeHtml(tag)}" title="Filter by &quot;${escapeHtml(tag)}&quot;">${escapeHtml(tag)}</button>`).join(" ")}</td>
-      </tr>
-    `);
-  }
-
-  const showCard = hasTone3000Card(metadata);
-  for (const [key, value] of Object.entries(metadata)) {
-    if (!value || (showCard && TONE3000_CARD_KEYS.has(key))) continue;
-    const label = METADATA_LABELS[key] ?? key.replace(/_/g, " ").replace(/([A-Z])/g, " $1").trim();
-    let displayValue: string;
-    if (key === "sourceUrl" && value.startsWith("http")) {
-      displayValue = `<a class="resource-browser-details-link" href="${escapeHtml(value)}" target="_blank" rel="noopener noreferrer">${escapeHtml(value)}</a>`;
-    } else if (key === "contentHash") {
-      displayValue = `<span class="resource-browser-details-mono" title="${escapeHtml(value)}">${escapeHtml(value.slice(0, value.indexOf(":") + 13))}…</span>`;
-    } else if (key === "tone3000MatchedBy" && value === "contentHash") {
-      displayValue = "Found by content hash";
-    } else {
-      displayValue = escapeHtml(value);
-    }
-    rows.push(`
-      <tr>
-        <td class="resource-browser-details-label">${escapeHtml(label)}</td>
-        <td class="resource-browser-details-value">${displayValue}</td>
-      </tr>
-    `);
-  }
-
-  const tone3000Action = options.tone3000Title
-    ? `<button class="resource-browser-details-tone3000-btn" type="button" data-resource-id="${escapeHtml(res.id)}"
-               title="Open this model's tone on the Tone3000 tab, with the rest of its models">
-         Open "${escapeHtml(options.tone3000Title)}" in Tone3000
-       </button>`
+  const names = options.usedBy?.names ?? (res.inUse && Array.isArray(res.usedBy) ? res.usedBy : []);
+  const count = options.usedBy?.count ?? res.usedByCount ?? names.length;
+  const changePath = filePath && res.inAppData === false
+    ? `<button${htmlAttrs({
+      class: "btn btn-secondary resource-browser-change-path-btn",
+      type: "button",
+      "data-resource-id": res.id,
+      "data-resource-path": filePath,
+      title: res.fileMissing ? "Find the file this entry lost" : "Point this entry to a different file on disk",
+    })}>${res.fileMissing ? "Locate file…" : "Change path…"}</button>`
     : "";
+  return renderDetails({
+    kind: options.kind ?? "",
+    path: filePath,
+    target: { "data-resource-id": res.id },
+    pathExtra: changePath,
+    size: typeof res.fileSizeBytes === "number" && res.fileSizeBytes > 0
+      ? `${formatBytes(res.fileSizeBytes)}${res.inAppData ? " (stored by the app)" : ""}`
+      : "",
+    usedBy: names,
+    usedByMore: Math.max(0, count - names.length),
+    otherLocations: [],
+    tags: getResourceTags(res),
+    creator: getResourceCreator(res),
+    metadata,
+    id: res.id,
+    description: (res.description ?? "").trim(),
+    cardMetadata: metadata,
+    tone3000: options.tone3000Title ? "open" : options.tone3000Lookup ? "identify" : "",
+    isIr: Boolean(metadata.contentHash?.startsWith("ir-")),
+    allOpen: options.allOpen,
+  });
+}
 
-  const tone3000Lookup = options.tone3000Lookup
-    ? `<button class="resource-browser-details-tone3000-lookup-btn" type="button" data-resource-id="${escapeHtml(res.id)}"
-               title="Match a Tone3000 model with the same ${res.metadata?.contentHash?.startsWith("ir-") ? "samples" : "weights"}, whatever this file is called, and take its tone's details">
-         Match on Tone3000
-       </button>`
-    : "";
+export interface FileDetailsOptions {
+  tags: string[];
+  /** The Tone3000 tone a lookup or the library matched the file to. */
+  tone3000?: Record<string, string>;
+  canIdentify?: boolean;
+  /** Whether a matched file's tone can be opened from here (the page can; the slot dialog cannot). */
+  canOpenTone?: boolean;
+  kind?: string;
+  allOpen?: boolean;
+}
 
-  return `
-    <div class="resource-browser-item-details-panel">
-      ${showCard ? renderTone3000Card(metadata) : ""}
-      ${tone3000Action}
-      ${tone3000Lookup}
-      ${description ? `<p class="resource-browser-details-description">${escapeHtml(description)}</p>` : ""}
-      <table class="resource-browser-details-table">
-        <tbody>
-          ${rows.join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
+export function renderFileDetailsPanel(file: FolderListingFile, options: FileDetailsOptions): string {
+  const metadata = file.metadata ?? {};
+  const matched = Boolean(options.tone3000?.toneId);
+  return renderDetails({
+    kind: options.kind ?? "",
+    path: file.path,
+    target: { "data-path": file.path },
+    size: typeof file.sizeBytes === "number" && file.sizeBytes > 0 ? formatBytes(file.sizeBytes) : "",
+    usedBy: [],
+    usedByMore: 0,
+    otherLocations: file.otherLocations ?? [],
+    tags: options.tags,
+    creator: getResourceCreator({ metadata: { ...(options.tone3000 ?? {}), ...metadata } }),
+    metadata,
+    cardMetadata: options.tone3000,
+    tone3000: matched ? (options.canOpenTone ? "open" : "") : options.canIdentify ? "identify" : "",
+    isIr: file.resourceType === "ir",
+    allOpen: options.allOpen,
+  });
 }
 
 export interface LibraryPackDetailsOptions {
   /** The title of the Tone3000 tone the pack came from, when the Tone3000 tab can open it. */
   tone3000Title?: string;
-  /** The library resource id used to open the pack in Tone3000. */
+  /** The library entry whose tone is opened for the pack. */
   representativeId?: string;
   resourceType?: string;
+}
+
+/** Whether a pack carries overall details worth a Details tab (card, description, creator, gear, platform or tags). */
+export function hasLibraryPackDetails(items: LibraryResource[], tone3000Title?: string): boolean {
+  if (!items.length) return false;
+  if (tone3000Title) return true;
+  return items.some((item) => {
+    const m = item.metadata ?? {};
+    return hasTone3000Card(m)
+      || Boolean((item.description ?? "").trim())
+      || Boolean(getResourceCreator(item))
+      || Boolean((m.gear || m.tone3000Category || m.platform || item.category || "").trim())
+      || getResourceTags(item).length > 0;
+  });
 }
 
 /**
@@ -190,7 +281,7 @@ export function renderLibraryPackDetailsPanel(
   const creator = items.map((item) => getResourceCreator(item)).find(Boolean) ?? "";
   const gear = (metadata.gear || metadata.tone3000Category || representative.category || "").trim();
   const platform = (metadata.platform || "").trim();
-  const noun = options.resourceType === "ir" ? "IRs" : "models";
+  const noun = options.resourceType === "mixed" ? "items" : options.resourceType === "ir" ? "IRs" : "models";
   const allTags = Array.from(new Set(items.flatMap((item) => getResourceTags(item))));
 
   const infoRows: Array<[string, string]> = [];
@@ -200,15 +291,15 @@ export function renderLibraryPackDetailsPanel(
   if (platform) {
     infoRows.push(["Platform", platform]);
   }
-  infoRows.push(["In Library", `${items.length} ${noun}`]);
+  infoRows.push(["In your library", `${items.length} ${noun}`]);
   if (creator) {
     infoRows.push(["Author", creator]);
   }
 
   const tone3000Action = options.tone3000Title && options.representativeId
     ? `<button class="resource-browser-details-tone3000-btn" type="button" data-resource-id="${escapeHtml(options.representativeId)}"
-               title="Open this pack's tone on the Tone3000 tab, with the rest of its models">
-         Open "${escapeHtml(options.tone3000Title)}" in Tone3000
+               title="${escapeHtml(`Open "${options.tone3000Title}" on the Tone3000 tab, with the rest of its models`)}">
+         Open on Tone3000
        </button>`
     : "";
 

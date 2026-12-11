@@ -1,17 +1,14 @@
 /**
- * Saved filters for the Resource Library: a search, its selects, the favourites switch and the
- * tag chips, kept under a name and brought back with one click.
+ * Saved filters for the library of models and IRs: a search, its filters, the favourites switch
+ * and its tags, kept under a name and brought back with one click (the Models & IRs page's rail).
  *
  * They live in the app setting "resources.savedFilters", one flat object per filter, so the
  * native UI shows the same ones (LibraryManager's SavedFilters reads the same shape).
  */
 
 import { getAppSetting, updateAppSetting } from "../appSettingsStore.js";
-import { showPrompt } from "../dialogs.js";
-import { showNotification } from "../notifications.js";
 import { normalizeTagKey } from "../resourceBrowser/tagBar.js";
 import type { AppSettingValue } from "../types.js";
-import { escapeHtml } from "../utils.js";
 
 export const SAVED_LIBRARY_FILTERS_SETTING = "resources.savedFilters";
 const MAX_SAVED_FILTERS = 24;
@@ -64,8 +61,8 @@ export function sameLibraryFilter(a: LibraryFilterState, b: LibraryFilterState):
     && tagKey(a.tags) === tagKey(b.tags);
 }
 
-const TYPE_LABELS: Record<string, string> = { nam: "NAM", ir: "IRs" };
-const USAGE_LABELS: Record<string, string> = { used: "In use", unused: "Unused", missing: "Missing file" };
+const TYPE_LABELS: Record<string, string> = { nam: "Models", ir: "IRs" };
+const USAGE_LABELS: Record<string, string> = { used: "In use", unused: "Unused", missing: "File not found" };
 const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
 
 /** What a filter keeps, in a few words: the name it is offered under, and a chip's tooltip. */
@@ -125,96 +122,11 @@ export function withSavedLibraryFilter(
   return next.slice(-MAX_SAVED_FILTERS);
 }
 
-function readSaved(): SavedLibraryFilter[] {
+/** The saved filters, as the setting holds them now. */
+export function readSavedLibraryFilters(): SavedLibraryFilter[] {
   return parseSavedLibraryFilters(getAppSetting(SAVED_LIBRARY_FILTERS_SETTING));
 }
 
-function writeSaved(filters: SavedLibraryFilter[]): void {
+export function writeSavedLibraryFilters(filters: SavedLibraryFilter[]): void {
   updateAppSetting(SAVED_LIBRARY_FILTERS_SETTING, filters.map((f) => ({ ...f })));
-}
-
-/** Sets a select to `value`, adding the option when the list has not been filled in yet. */
-export function setSelectValue(select: HTMLSelectElement | null, value: string): void {
-  if (!select) return;
-  if (!Array.from(select.options).some((option) => option.value === value)) {
-    select.add(new Option(value, value));
-  }
-  select.value = value;
-}
-
-/**
- * Draws the saved filters into `bar` and wires its clicks. Returns the function that redraws
- * it, to call whenever the filters on screen change.
- */
-export function bindSavedFilterBar(
-  bar: HTMLElement | null,
-  read: () => LibraryFilterState,
-  apply: (filter: LibraryFilterState) => void,
-): () => void {
-  if (!bar) return () => {};
-
-  const refresh = (): void => {
-    const saved = readSaved();
-    const current = read();
-    const active = isLibraryFilterActive(current);
-    const matching = active ? saved.findIndex((f) => sameLibraryFilter(f, current)) : -1;
-    bar.hidden = !saved.length && !active;
-    if (bar.hidden) {
-      bar.innerHTML = "";
-      return;
-    }
-    const chips = saved.map((filter, index) => {
-      const name = escapeHtml(filter.name);
-      return `<span class="tones-saved-filter${index === matching ? " is-active" : ""}">`
-        + `<button type="button" class="tones-saved-filter-apply" data-saved-filter="${index}" aria-pressed="${index === matching ? "true" : "false"}" title="${escapeHtml(describeLibraryFilter(filter))}">${name}</button>`
-        + `<button type="button" class="tones-saved-filter-delete" data-delete-saved-filter="${index}" title="Delete this saved filter" aria-label="Delete saved filter ${name}">×</button>`
-        + `</span>`;
-    });
-    const save = active && matching < 0
-      ? `<button type="button" class="tones-saved-filter-add" data-save-filter title="Keep this search and its filters under a name">+ Save this filter</button>`
-      : "";
-    bar.innerHTML = `${saved.length ? `<span class="tones-saved-filters-label">Saved</span>` : ""}${chips.join("")}${save}`;
-  };
-
-  bar.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const saved = readSaved();
-
-    const applyBtn = target?.closest<HTMLElement>("[data-saved-filter]");
-    if (applyBtn) {
-      const filter = saved[Number(applyBtn.dataset.savedFilter)];
-      if (!filter) return;
-      // A second click on the one in force lifts it.
-      const current = read();
-      apply(sameLibraryFilter(filter, current) ? { ...EMPTY_LIBRARY_FILTER, sort: current.sort } : filter);
-      return;
-    }
-
-    const deleteBtn = target?.closest<HTMLElement>("[data-delete-saved-filter]");
-    if (deleteBtn) {
-      const index = Number(deleteBtn.dataset.deleteSavedFilter);
-      const removed = saved[index];
-      if (!removed) return;
-      writeSaved(saved.filter((_, i) => i !== index));
-      showNotification("Saved filter deleted", removed.name);
-      refresh();
-      return;
-    }
-
-    if (target?.closest("[data-save-filter]")) {
-      const current = read();
-      void showPrompt("Name this filter", describeLibraryFilter(current).slice(0, MAX_NAME_LENGTH), {
-        title: "Save filter",
-        okLabel: "Save",
-      }).then((name) => {
-        if (!name?.trim()) return;
-        writeSaved(withSavedLibraryFilter(saved, name, current));
-        showNotification("Filter saved", name.trim());
-        refresh();
-      });
-    }
-  });
-
-  refresh();
-  return refresh;
 }

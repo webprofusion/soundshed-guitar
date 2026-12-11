@@ -9,22 +9,22 @@
  */
 import { postMessage, sendResourceFavorite } from "./bridge.js";
 import { recordAppSetting } from "./appSettingsStore.js";
-import { showConfirm } from "./dialogs.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
-import { getPlaySvg } from "./iconAssets.js";
 import { showNotification } from "./notifications.js";
+import { openPopupMenu } from "./popupMenu.js";
+import { ResourceEditPopover, type EditPopoverOptions } from "./resourceBrowser/editPopover.js";
 import { FolderTab } from "./resourceBrowser/folderTab.js";
 import { folderFileLibraryMatch } from "./resourceBrowser/folderRows.js";
-import { DOUBLE_CLICK_SELECTS_ATTR, normalizeArchitectureBadge, formatGearDescription, renderResourceMetaParts, getResourceCreator, getResourceLibraryFacets, getResourceTags, isDoubleClickExempt, isSecondClickOfDouble, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint, splitTagValues } from "./resourceBrowser/helpers.js";
+import { getResourceCreator, getResourceLibraryFacets, getResourceTags, isDoubleClickExempt, isSecondClickOfDouble, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint } from "./resourceBrowser/helpers.js";
 import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
 import { LibraryPackGrouping } from "./resourceBrowser/libraryPacks.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
 import { copyLibraryResourcePath, renderLibraryItemDetailsPanel, renderLibraryPackDetailsPanel } from "./resourceBrowser/libraryDetails.js";
-import { getAllLibraryTagSuggestions, openResourceLibraryTagManager } from "./resourceBrowser/libraryTagActions.js";
+import { openResourceLibraryTagManager } from "./resourceBrowser/libraryTagActions.js";
 import { countTags, renderCompactTagBar } from "./resourceBrowser/tagBar.js";
-import { createTagPillInput, type TagPillController } from "./resourceBrowser/tagPillInput.js";
-import { showTagSuggestions, suggestTagsForEdit } from "./resourceBrowser/tagSuggestions.js";
-import { libraryThumbnailAttr, libraryThumbnailSlot } from "./resourceBrowser/libraryThumbnails.js";
+import { resourceRowMenu, renderResourceRow, rowFromLibraryResource, type ResourceRowContext } from "./resourceBrowser/resourceRow.js";
+import { copyPath, deleteRows, revealPath } from "./resourceBrowser/rowActions.js";
+import { getActiveChainResources } from "./settings/resourceUsage.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
 import { Tone3000Tab } from "./resourceBrowser/tone3000Tab.js";
@@ -81,8 +81,8 @@ export class ResourceBrowserModal {
       isResourceFavorite: (resourceId) => this.isResourceFavorite(resourceId),
       setResourceFavorite: (resourceId, isFavorite) => this.setResourceFavorite(resourceId, isFavorite),
       renderLibraryList: () => this.renderLibraryList(),
-      openEditPopover: (resourceId, resourceType) => this.openEditPopover(resourceId, resourceType),
-      openEditPopoverForValues: (options) => this.openEditPopoverForValues(options),
+      openEditPopover: (resourceId, resourceType) => this.editPopover.open(resourceId, resourceType),
+      openEditPopoverForValues: (options) => this.editPopover.openForValues(options),
       resolveDefaultImportCategory: (fallbackCategory) => this.resolveDefaultImportCategory(fallbackCategory),
       updateSelectButtonState: () => this.updateSelectButtonState(),
       rememberNavigationView: (contextKey, view) => this.lastNavigationViewByContext.set(contextKey, view),
@@ -125,18 +125,10 @@ export class ResourceBrowserModal {
   private selectBtn: HTMLButtonElement | null = null;
   private footerHint: HTMLElement | null = null;
   private defaultFooterHint = "";
-  private editPopover: HTMLElement | null = null;
-  private editNameInput: HTMLInputElement | null = null;
-  private editCategoryInput: HTMLInputElement | null = null;
-  private editTagsInput: HTMLInputElement | null = null;
-  private editTagsPill: TagPillController | null = null;
-  private editSaveBtn: HTMLButtonElement | null = null;
-  private editCancelBtn: HTMLButtonElement | null = null;
-  private editingResourceId = "";
-  private editingResourceType: ResourceType | null = null;
-  private editingFolderPath = "";
-  private editingFolderResourceType: ResourceType | null = null;
-  private editingFolderOnSave: ((values: { name: string; category: string; tags: string[] }) => void) | null = null;
+  private readonly editPopover = new ResourceEditPopover({
+    buildFolderImportPayload: (path, resourceType, values) => this.folderTab.buildFolderImportPayload(path, resourceType, values),
+    folderFileDisplayName: (path) => this.folderTab.folderFileDisplayName(path),
+  });
   
   // Tab elements
   private tabsContainer: HTMLElement | null = null;
@@ -147,7 +139,6 @@ export class ResourceBrowserModal {
   
   // Library tab elements
   private librarySearch: HTMLInputElement | null = null;
-  private librarySearchBtn: HTMLButtonElement | null = null;
   private libraryCategory: HTMLSelectElement | null = null;
   private libraryArchitecture: HTMLSelectElement | null = null;
   private libraryCreator: HTMLSelectElement | null = null;
@@ -310,39 +301,16 @@ export class ResourceBrowserModal {
       presetName: detail.presetName
     });
 
-    // Patch only the affected row in place to avoid a full re-render
-    // (and scroll reset) for every streamed usage response.
-    if (this.libraryList && this.modal?.style.display === "flex") {
-      this.updateRowUsage(resourceType, resourceId);
-    }
   };
 
-  private updateRowUsage(resourceType: string, resourceId: string): void {
-    if (!this.libraryList || this.options?.resourceType !== resourceType) {
-      return;
-    }
-
-    let row: HTMLElement | null = null;
-    const rows = this.libraryList.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]");
-    for (const candidate of Array.from(rows)) {
-      if (candidate.dataset.resourceId === resourceId) {
-        row = candidate;
-        break;
-      }
-    }
-    if (!row) {
-      return;
-    }
-
-    const usage = this.resourceUsageInfo.get(`${resourceType}:${resourceId}`);
-    const isInUse = usage?.inUse ?? false;
-
-    const deleteBtn = row.querySelector<HTMLButtonElement>(".resource-browser-item-delete-btn");
-    if (deleteBtn) {
-      deleteBtn.disabled = isInUse;
-      deleteBtn.title = isInUse ? "In use, so it cannot be deleted" : "Delete from resource library";
-    }
-  };
+  /** What a library row is told about the app around it, for the shared row builder. */
+  private libraryRowContext(): ResourceRowContext {
+    const usedKeys = new Set<string>();
+    this.resourceUsageInfo.forEach((usage, key) => {
+      if (usage.inUse) usedKeys.add(key);
+    });
+    return { isFavourite: (id) => this.isResourceFavorite(id), usedKeys, activeChain: getActiveChainResources() };
+  }
 
   private initialize(): void {
     if (this.initialized) {
@@ -363,20 +331,7 @@ export class ResourceBrowserModal {
     this.selectBtn = document.getElementById("resource-browser-select") as HTMLButtonElement | null;
     this.footerHint = this.modal.querySelector(".resource-browser-footer-hint") as HTMLElement | null;
     this.defaultFooterHint = this.footerHint?.textContent ?? "";
-    this.editPopover = document.getElementById("resource-browser-edit-popover");
-    this.editNameInput = document.getElementById("resource-browser-edit-name") as HTMLInputElement | null;
-    this.editCategoryInput = document.getElementById("resource-browser-edit-category") as HTMLInputElement | null;
-    this.editTagsInput = document.getElementById("resource-browser-edit-tags") as HTMLInputElement | null;
-    const editTagsMount = document.getElementById("resource-browser-edit-tags-pills");
-    if (editTagsMount) {
-      this.editTagsPill = createTagPillInput({
-        container: editTagsMount,
-        placeholder: "Type or pick tags…",
-      });
-    }
-    this.editSaveBtn = document.getElementById("resource-browser-edit-save") as HTMLButtonElement | null;
-    this.editCancelBtn = document.getElementById("resource-browser-edit-cancel") as HTMLButtonElement | null;
-    
+
     // Tab buttons and panels
     this.tabsContainer = this.modal.querySelector(".resource-browser-tabs") as HTMLElement | null;
     this.tone3000BrandLink = document.getElementById("resource-browser-tone3000-brand");
@@ -385,7 +340,6 @@ export class ResourceBrowserModal {
     
     // Library tab elements
     this.librarySearch = document.getElementById("resource-browser-library-search") as HTMLInputElement | null;
-    this.librarySearchBtn = document.getElementById("resource-browser-library-search-btn") as HTMLButtonElement | null;
     this.libraryCategory = document.getElementById("resource-browser-library-category") as HTMLSelectElement | null;
     this.libraryArchitecture = document.getElementById("resource-browser-library-architecture") as HTMLSelectElement | null;
     this.libraryCreator = document.getElementById("resource-browser-library-creator") as HTMLSelectElement | null;
@@ -402,18 +356,6 @@ export class ResourceBrowserModal {
     this.closeBtn?.addEventListener("click", () => this.close());
     this.cancelBtn?.addEventListener("click", () => this.close());
     this.selectBtn?.addEventListener("click", () => this.confirmSelection());
-    this.editSaveBtn?.addEventListener("click", () => this.saveEditPopover());
-    this.editCancelBtn?.addEventListener("click", () => this.closeEditPopover());
-    this.editPopover?.addEventListener("mousedown", (event) => {
-      if (event.target === this.editPopover) {
-        this.closeEditPopover();
-      }
-    });
-    this.editPopover?.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        this.closeEditPopover();
-      }
-    });
     
     this.modal.addEventListener("mousedown", (event) => {
       if (event.target === this.modal) {
@@ -443,7 +385,6 @@ export class ResourceBrowserModal {
         runLibrarySearch();
       }
     });
-    this.librarySearchBtn?.addEventListener("click", runLibrarySearch);
     this.libraryCategory?.addEventListener("change", () => {
       this.renderLibraryList();
       this.saveCurrentStateForResourceType();
@@ -514,6 +455,7 @@ export class ResourceBrowserModal {
     // Library item click
     this.libraryList?.addEventListener("click", (event) => void this.handleLibraryClick(event));
     this.libraryList?.addEventListener("dblclick", (event) => this.handleLibraryDoubleClick(event));
+    this.libraryList?.addEventListener("contextmenu", (event) => this.handleLibraryContextMenu(event));
 
     this.folderTab.initialize();
 
@@ -722,7 +664,7 @@ export class ResourceBrowserModal {
     this.folderTab.folderPreviewPath = null;
     this.folderTab.selectedFolderPath = "";
     this.folderTab.folderTagFilters.clear();
-    this.closeEditPopover();
+    this.editPopover.close();
     this.folderTab.pendingFolderSelectPath = null;
     this.folderTab.pendingFolderFavoritePaths.clear();
 
@@ -841,7 +783,7 @@ export class ResourceBrowserModal {
     this.folderTab.folderPreviewActive = false;
     this.folderTab.folderPreviewPath = null;
     this.folderTab.selectedFolderPath = "";
-    this.closeEditPopover();
+    this.editPopover.close();
     this.modal.style.display = "none";
     this.saveCurrentStateForResourceType();
     this.options = null;
@@ -1082,7 +1024,8 @@ export class ResourceBrowserModal {
       : "";
     const effectiveCategory = resolvedCategoryHint || filters.category;
 
-    let filtered = dedupedResources.filter((res) => !res.fileMissing);
+    // An entry whose file is not found is listed, marked "Not found", and cannot be chosen.
+    let filtered = [...dedupedResources];
 
     if (effectiveCategory !== "all") {
       filtered = filtered.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === effectiveCategory);
@@ -1139,7 +1082,7 @@ export class ResourceBrowserModal {
 
     return {
       resourceType,
-      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).map((res) => ({ resourceId: res.id })),
+      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).filter((res) => !res.fileMissing).map((res) => ({ resourceId: res.id })),
     };
   }
 
@@ -1247,7 +1190,8 @@ export class ResourceBrowserModal {
     const currentId = this.selectedResourceId;
     const activeTags = Array.from(this.libraryTagFilters);
     
-    let filtered = dedupedResources.filter((res) => !res.fileMissing);
+    // An entry whose file is not found is listed, marked "Not found", and cannot be chosen.
+    let filtered = [...dedupedResources];
     
     if (category !== "all") {
       filtered = filtered.filter((res) => {
@@ -1307,7 +1251,7 @@ export class ResourceBrowserModal {
     
     const navigationState: ResourceNavigationState = {
       resourceType,
-      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).map((res) => ({ resourceId: res.id })),
+      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).filter((res) => !res.fileMissing).map((res) => ({ resourceId: res.id })),
     };
     const cacheKey = this.buildLibraryNavigationCacheKey(resourceType, category, this.folderTab.folderContextKey);
     this.libraryNavigationStates.set(cacheKey, navigationState);
@@ -1323,80 +1267,38 @@ export class ResourceBrowserModal {
     this.dispatchLibraryNavigationCacheUpdated(resourceType, category);
 
     if (!filtered.length) {
-      this.libraryList.innerHTML = `<div class="results-empty resource-browser-empty">No ${resourceType === "ir" ? "IRs" : "models"} match the current filters.</div>`;
+      this.libraryList.innerHTML = dedupedResources.length
+        ? `<div class="results-empty resource-browser-empty">Nothing matches. Clear the search or the filters above.</div>`
+        : `<div class="results-empty resource-browser-empty">Nothing in your library yet. Use the Folder tab to list a folder of yours, or File… to add one file.</div>`;
       return;
     }
 
     // Usage info is queried lazily as items scroll into view (see observeVisibleUsage).
     const packOptions = { selectedId: resolveResourceIdAlias(currentId, this.libraryResourceAliases.get(resourceType) ?? new Map()), openAll: Boolean(query) || this.libraryFavoritesOnly, isFavorite: (id: string) => this.isResourceFavorite(id), resourceType };
+    const aliasMap = this.libraryResourceAliases.get(resourceType) ?? new Map<string, string>();
+    const resolvedCurrentId = resolveResourceIdAlias(currentId, aliasMap);
+    const rowContext = this.libraryRowContext();
+    const tone3000 = isFeatureEnabled(Features.Tone3000);
+    // The rows are the shared ones (resourceRow.ts) in pick mode: ▶ previews in the slot.
     this.libraryList.innerHTML = this.packGrouping.render(this.libraryList, filtered, packOptions, (res, titleInPack) => {
-        const title = titleInPack ?? (res.name?.trim() || res.id);
-        const categoryLabel = (res.category ?? "").trim() || "Uncategorized";
-        // Check if current ID matches this resource, or if current ID is aliased to this resource
-        const aliasMap = this.libraryResourceAliases.get(resourceType) || new Map();
-        const resolvedCurrentId = resolveResourceIdAlias(currentId, aliasMap);
-        const isSelected = res.id === currentId || res.id === resolvedCurrentId;
-        const selectedClass = isSelected ? "results-item resource-browser-item is-selected" : "results-item resource-browser-item";
-        const metadata = res.metadata ?? {};
-        // One quiet line: what it is, who made it, and how it sounds. The provider,
-        // source link and IDs live in the details panel. The category is left out
-        // while the list is filtered to it, as every row would repeat it.
-        const architecture = resourceType === "nam"
-          ? normalizeArchitectureBadge(
-            metadata.architectureVersion
-            || metadata.architecture_version
-            || metadata.architecture
-            || "",
-          )
-          : "";
-        const metaParts = renderResourceMetaParts({
-          category: category === "all" ? categoryLabel : "",
-          creator: getResourceCreator(res),
-          architecture,
-          gear: formatGearDescription(metadata.gearMake, metadata.gearModel),
-          toneType: metadata.toneType,
-          tags: getResourceTags(res),
+        const expanded = this.expandedLibraryItemId === res.id;
+        return renderResourceRow(rowFromLibraryResource(res, resourceType, rowContext), {
+          mode: "pick",
+          selected: res.id === currentId || res.id === resolvedCurrentId,
+          expanded,
+          detailsHtml: expanded
+            ? renderLibraryItemDetailsPanel(res, {
+              tone3000Title: tone3000 ? tone3000ToneFromResource(res)?.title : undefined,
+              tone3000Lookup: tone3000 && canLookUpOnTone3000(res),
+            })
+            : "",
+          groupMember: titleInPack !== undefined,
+          title: titleInPack,
+          wantedType: resourceType,
+          // The dialog lists one type; the category is left out while the list is filtered to it.
+          hideKind: true,
+          hideCategory: category !== "all",
         });
-        const isFav = this.isResourceFavorite(res.id);
-        const favoriteAction = `<button class="resource-browser-action-icon-btn resource-browser-item-fav-toggle${isFav ? " is-active" : ""}" type="button" data-resource-id="${escapeHtml(res.id)}" title="${isFav ? "Remove from favourites" : "Add to favourites"}" aria-label="Toggle favourite">${isFav ? "★" : "☆"}</button>`;
-        const providerNormalized = (metadata.provider ?? "").trim().toLowerCase();
-        const isBuiltIn = providerNormalized === "built-in" || providerNormalized === "builtin" || providerNormalized === "factory";
-        const editAction = isBuiltIn
-          ? `<span class="resource-browser-item-action-spacer" aria-hidden="true"></span>`
-          : `<button class="resource-browser-action-icon-btn resource-browser-item-edit-btn" type="button" data-resource-id="${escapeHtml(res.id)}" title="Edit name, category and tags" aria-label="Edit name, category and tags"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`;
-        
-        const usageKey = `${resourceType}:${res.id}`;
-        const usage = this.resourceUsageInfo.get(usageKey);
-        const isInUse = usage?.inUse ?? false;
-        const deleteDisabled = isInUse ? " disabled" : "";
-        const deleteAction = `<button class="resource-browser-action-icon-btn resource-browser-item-delete-btn"${deleteDisabled} type="button" data-resource-id="${escapeHtml(res.id)}" title="${isInUse ? "In use, so it cannot be deleted" : "Delete from resource library"}" aria-label="Delete from resource library"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>`;
-
-        const isDetailsExpanded = this.expandedLibraryItemId === res.id;
-        const entryClass = `resource-browser-library-entry${isDetailsExpanded ? " is-details-expanded" : ""}`;
-        const inPack = titleInPack !== undefined;
-        const thumbAttr = inPack ? "" : libraryThumbnailAttr(resourceType, res);
-        const thumbSlot = inPack ? "" : libraryThumbnailSlot(resourceType, res);
-        return `
-          <div class="${escapeHtml(entryClass)}" data-source="library">
-            <div class="${selectedClass} resource-browser-item-row" data-resource-id="${escapeHtml(res.id)}"${thumbAttr}>${thumbSlot}
-              <div class="results-item-main resource-browser-item-info">
-                <div class="results-item-title resource-browser-item-title">${escapeHtml(title)}</div>
-                <div class="results-item-meta resource-browser-item-meta">${metaParts}</div>
-              </div>
-              <div class="resource-browser-item-actions">
-                ${favoriteAction}
-                ${editAction}
-                <button class="resource-browser-action-icon-btn resource-browser-item-details-btn" type="button" data-resource-id="${escapeHtml(res.id)}" title="${isDetailsExpanded ? "Hide details" : "Show details"}" aria-expanded="${isDetailsExpanded ? "true" : "false"}" aria-label="Resource details">ℹ</button>
-                ${deleteAction}
-                <button class="resource-browser-action-icon-btn resource-browser-item-select${isSelected ? " is-active" : ""}" type="button" ${DOUBLE_CLICK_SELECTS_ATTR} title="Select in effect" aria-label="Select in effect" aria-pressed="${isSelected ? "true" : "false"}">${getPlaySvg()}</button>
-              </div>
-            </div>
-            ${isDetailsExpanded ? renderLibraryItemDetailsPanel(res, {
-      tone3000Title: isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(res)?.title : undefined,
-      tone3000Lookup: isFeatureEnabled(Features.Tone3000) && canLookUpOnTone3000(res),
-    }) : ""}
-          </div>
-        `;
       }, (_pack, items) => {
         const toneItem = isFeatureEnabled(Features.Tone3000) ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
         return renderLibraryPackDetailsPanel(items, {
@@ -1491,22 +1393,30 @@ export class ResourceBrowserModal {
       return;
     }
 
-    const favToggleBtn = target.closest(".resource-browser-item-fav-toggle") as HTMLButtonElement | null;
-    if (favToggleBtn) {
-      const resourceId = favToggleBtn.dataset.resourceId ?? "";
-      if (resourceId) {
-        this.toggleResourceFavorite(resourceId);
+    // A row's own actions: ★, ℹ and ⋯. ▶ is the row's click, handled below.
+    const rowAction = target.closest<HTMLElement>("[data-row-action]");
+    const rowActionId = rowAction?.closest<HTMLElement>(".resource-browser-item-row")?.dataset.resourceId ?? "";
+    if (rowAction && rowAction.dataset.rowAction !== "listen") {
+      const action = rowAction.dataset.rowAction;
+      if (!rowActionId) return;
+      if (action === "favourite") {
+        this.toggleResourceFavorite(rowActionId);
+      } else if (action === "details") {
+        this.expandedLibraryItemId = this.expandedLibraryItemId === rowActionId ? null : rowActionId;
+        this.renderLibraryList();
+      } else if (action === "menu") {
+        void this.openLibraryRowMenu(rowActionId, rowAction);
       }
       return;
     }
 
-    const detailsBtn = target.closest(".resource-browser-item-details-btn") as HTMLButtonElement | null;
-    if (detailsBtn) {
-      const resourceId = detailsBtn.dataset.resourceId ?? "";
-      if (resourceId) {
-        this.expandedLibraryItemId = this.expandedLibraryItemId === resourceId ? null : resourceId;
-        this.renderLibraryList();
-      }
+    const creatorBtn = target.closest<HTMLElement>("[data-filter-creator]");
+    if (creatorBtn) {
+      const creator = creatorBtn.dataset.filterCreator ?? "";
+      this.libraryCreatorFilter = creator || "all";
+      if (this.libraryCreator) this.libraryCreator.value = this.libraryCreatorFilter;
+      this.renderLibraryList();
+      this.saveCurrentStateForResourceType();
       return;
     }
 
@@ -1547,51 +1457,14 @@ export class ResourceBrowserModal {
       return;
     }
 
-    const editButton = target.closest(".resource-browser-item-edit-btn") as HTMLButtonElement | null;
-    if (editButton) {
-      const resourceId = editButton.dataset.resourceId ?? "";
-      if (resourceId) {
-        this.openEditPopover(resourceId, this.options?.resourceType ?? "nam");
-      }
-      return;
-    }
-
-    const deleteButton = target.closest(".resource-browser-item-delete-btn") as HTMLButtonElement | null;
-    if (deleteButton) {
-      // Skip if button is disabled (resource is in use)
-      if (deleteButton.disabled) {
-        return;
-      }
-      
-      const resourceId = deleteButton.dataset.resourceId ?? "";
-      if (!resourceId || !this.options) {
-        return;
-      }
-      const resources = uiState.resourceLibrary[this.options.resourceType] ?? [];
-      const resource = findResourceById(resources, resourceId);
-      const displayName = (resource?.name ?? "").trim() || resourceId;
-      const confirmed = await showConfirm(
-        `Delete "${displayName}" from the Resource Library?\n\nIf the file was stored by the app it will be removed, files in other locations remain on disk.`,
-        "Delete Resource",
-      );
-      if (!confirmed) {
-        return;
-      }
-      postMessage({
-        type: "deleteLibraryResource",
-        resourceType: this.options.resourceType,
-        resourceId,
-      });
-      return;
-    }
-    
     const item = target.closest(".resource-browser-item") as HTMLElement | null;
     if (!item || isSecondClickOfDouble(event)) {
       return;
     }
 
     const resourceId = item.dataset.resourceId ?? "";
-    if (!resourceId) {
+    // An entry whose file is not found cannot be chosen.
+    if (!resourceId || item.closest(".is-unavailable") || target.closest(".resource-browser-item-details-panel")) {
       return;
     }
 
@@ -1606,6 +1479,29 @@ export class ResourceBrowserModal {
 
     // Immediately preview the library resource
     this.previewLibraryResource(resourceId);
+  }
+
+  /** The ⋯ menu, which is also the right-click menu: the same one the Models & IRs page shows. */
+  private async openLibraryRowMenu(resourceId: string, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> {
+    const resourceType = this.options?.resourceType;
+    const resource = resourceType ? findResourceById(uiState.resourceLibrary[resourceType] ?? [], resourceId) : undefined;
+    if (!resourceType || !resource) return;
+    const row = rowFromLibraryResource(resource, resourceType, this.libraryRowContext());
+    const items = resourceRowMenu(row);
+    if (!items.length) return;
+    const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+    if (choice === "edit") this.editPopover.open(resourceId, resourceType);
+    else if (choice === "reveal") revealPath(row.filePath);
+    else if (choice === "copyPath") await copyPath(row.filePath);
+    else if (choice === "delete") await deleteRows([row]);
+  }
+
+  private handleLibraryContextMenu(event: MouseEvent): void {
+    const row = (event.target as Element | null)?.closest<HTMLElement>(".resource-browser-item-row[data-resource-id]");
+    const resourceId = row?.dataset.resourceId ?? "";
+    if (!resourceId) return;
+    event.preventDefault();
+    void this.openLibraryRowMenu(resourceId, null, { x: event.clientX, y: event.clientY });
   }
 
   /// Moves the selection highlight without repainting the list. A full render
@@ -1639,6 +1535,10 @@ export class ResourceBrowserModal {
       return;
     }
     if (isDoubleClickExempt(target)) {
+      return;
+    }
+
+    if (target.closest(".is-unavailable")) {
       return;
     }
 
@@ -1683,144 +1583,13 @@ export class ResourceBrowserModal {
     showNotification("Previewing", `${displayName} - click OK to confirm`);
   }
 
+  /** The Models & IRs page edits through the same popover, without the dialog being open. */
   public openEditResource(resourceId: string, resourceType: ResourceType): void {
-    this.openEditPopover(resourceId, resourceType);
+    this.editPopover.open(resourceId, resourceType);
   }
 
-  public openEditResourceValues(options: {
-    resourceId: string;
-    resourceType: ResourceType;
-    name: string;
-    category: string;
-    tags: string[];
-    provider?: string;
-    folderPath?: string;
-    onSaveFolder?: (values: { name: string; category: string; tags: string[] }) => void;
-  }): void {
-    this.openEditPopoverForValues(options);
-  }
-
-  private openEditPopover(resourceId: string, resourceType: ResourceType): void {
-    const resources = uiState.resourceLibrary[resourceType] ?? [];
-    const resource = findResourceById(resources, resourceId);
-    if (!resource) {
-      showNotification("Edit failed", "Resource not found.");
-      return;
-    }
-
-    this.openEditPopoverForValues({
-      resourceId,
-      resourceType,
-      name: (resource.name ?? "").trim() || resource.id,
-      category: (resource.category ?? "").trim() || "Local",
-      tags: getResourceTags(resource),
-      provider: (resource.metadata?.provider ?? "").trim().toLowerCase(),
-    });
-  }
-
-  private openEditPopoverForValues(options: {
-    resourceId: string;
-    resourceType: ResourceType;
-    name: string;
-    category: string;
-    tags: string[];
-    provider?: string;
-    folderPath?: string;
-    onSaveFolder?: (values: { name: string; category: string; tags: string[] }) => void;
-  }): void {
-    const provider = (options.provider ?? "").trim().toLowerCase();
-    if (provider === "built-in" || provider === "builtin" || provider === "factory") {
-      showNotification("Edit unavailable", "Built-in resources cannot be edited.");
-      return;
-    }
-
-    // The Tones tabs edit through this popover without ever opening the browser.
-    this.initialize();
-    if (!this.editPopover || !this.editNameInput || !this.editCategoryInput || !this.editTagsInput) {
-      return;
-    }
-
-    this.editingResourceId = options.resourceId;
-    this.editingResourceType = options.resourceType;
-    this.editingFolderPath = options.folderPath ?? "";
-    this.editingFolderResourceType = options.folderPath ? options.resourceType : null;
-    this.editingFolderOnSave = options.onSaveFolder ?? null;
-    this.editNameInput.value = options.name.trim() || "Unnamed";
-    this.editCategoryInput.value = options.category.trim() || "Local";
-    // An IR is filed under its slot; the engine keeps the old category for anything else.
-    this.editCategoryInput.setAttribute("list", options.resourceType === "ir" ? "resource-browser-ir-categories" : "");
-    this.editTagsInput.value = options.tags.join(", ");
-    if (this.editTagsPill) {
-      this.editTagsPill.setSuggestions(getAllLibraryTagSuggestions(options.tags));
-      this.editTagsPill.setTags(options.tags);
-      const tagsMount = document.getElementById("resource-browser-edit-tags-pills");
-      if (tagsMount) showTagSuggestions(this.editTagsPill, tagsMount, suggestTagsForEdit(options));
-    }
-    this.editPopover.hidden = false;
-    this.editNameInput.focus();
-    this.editNameInput.select();
-  }
-
-  private closeEditPopover(): void {
-    if (this.editPopover) {
-      this.editPopover.hidden = true;
-    }
-    this.editingResourceId = "";
-    this.editingResourceType = null;
-    this.editingFolderPath = "";
-    this.editingFolderResourceType = null;
-    this.editingFolderOnSave = null;
-  }
-
-  private saveEditPopover(): void {
-    if (!this.editNameInput || !this.editCategoryInput || !this.editTagsInput) {
-      return;
-    }
-
-    const name = this.editNameInput.value.trim();
-    const category = this.editCategoryInput.value.trim();
-    const tags = this.editTagsPill
-      ? this.editTagsPill.getTags()
-      : (this.editTagsInput.value.trim() ? Array.from(new Set(splitTagValues(this.editTagsInput.value.trim()))) : []);
-
-    if (this.editingResourceId) {
-      const resourceId = this.editingResourceId;
-      const resourceType = this.editingResourceType ?? this.options?.resourceType;
-      if (!resourceType) {
-        this.closeEditPopover();
-        return;
-      }
-      postMessage({
-        type: "updateLibraryResource",
-        resourceType,
-        resourceId,
-        name: name || resourceId,
-        category: category || "Uncategorized",
-        tags,
-      });
-      this.closeEditPopover();
-      showNotification("Resource updated", name || resourceId);
-      return;
-    }
-
-    if (this.editingFolderOnSave) {
-      const onSave = this.editingFolderOnSave;
-      this.closeEditPopover();
-      onSave({ name, category, tags });
-      return;
-    }
-
-    if (this.editingFolderPath && this.editingFolderResourceType) {
-      const path = this.editingFolderPath;
-      const resourceType = this.editingFolderResourceType;
-      postMessage(this.folderTab.buildFolderImportPayload(path, resourceType, {
-        name: name || this.folderTab.folderFileDisplayName(path),
-        category: category || (this.folderTab.folderListing?.name || "Folder"),
-        tags,
-      }));
-      this.closeEditPopover();
-      showNotification("Resource saved", name || this.folderTab.folderFileDisplayName(path));
-    }
+  public openEditResourceValues(options: EditPopoverOptions): void {
+    this.editPopover.openForValues(options);
   }
 
   /** Bumped by every preview, so a download that is not the latest preview's is dropped. */

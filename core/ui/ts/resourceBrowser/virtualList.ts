@@ -1,41 +1,33 @@
 /**
- * The windowed renderer behind the Folder tab's file list.
+ * The windowed renderer behind the long lists of models and IRs: a folder's files, an index
+ * listing, the library.
  *
- * A folder of NAM captures can hold thousands of files, so only the rows near
- * the viewport are built. Row heights are not known up front — a row grows
- * when its details panel is expanded, and metadata arrives late — so each one
- * is measured after it paints and the offsets are rebuilt when a measurement
- * disagrees with the estimate.
+ * A library holds hundreds of entries and the index tens of thousands of files, so only the rows
+ * near the viewport are built. Row heights are not known up front (a row grows when its details
+ * panel is open, and a meta line can wrap), so each one is measured after it paints and the
+ * offsets are rebuilt when a measurement disagrees with the estimate.
  */
 
-import { escapeHtml } from "../utils.js";
-import { renderIcon } from "../iconAssets.js";
-import { normalizeFolderPath } from "./folderRoots.js";
-import type { FolderRowState } from "./folderRows.js";
-import { folderFileLibraryEntry, renderFolderFileRow } from "./folderRows.js";
-import { renderFolderGroupHeader } from "./folderGroups.js";
-import {
-  FOLDER_VIRTUAL_ESTIMATED_DIR_HEIGHT,
-  FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT,
-  FOLDER_VIRTUAL_GAP,
-  FOLDER_VIRTUAL_OVERSCAN,
-} from "./settings.js";
-import type { FolderVirtualEntry } from "./types.js";
+import { FOLDER_VIRTUAL_GAP, FOLDER_VIRTUAL_OVERSCAN } from "./settings.js";
 
-/** What the list needs from the tab around it, read fresh on every pass. */
-export interface FolderVirtualListHost {
-  /** The scroll container the rows are drawn into. */
-  getScrollElement(): HTMLElement | null;
-  /** The file whose details panel is open, which makes its row taller. */
-  getExpandedPath(): string | null;
-  /** The tab state a row builder draws from. */
-  getRowState(): FolderRowState;
+export interface VirtualEntry {
+  /** Stable across redraws, so a measured height stays with its row. */
+  key: string;
 }
 
-export class FolderVirtualList {
-  constructor(private readonly host: FolderVirtualListHost) {}
+/** What the list needs from the view around it, read fresh on every pass. */
+export interface VirtualListHost<T extends VirtualEntry> {
+  /** The scroll container the rows are drawn into. */
+  getScrollElement(): HTMLElement | null;
+  /** A row's height before it has been measured. */
+  estimateHeight(entry: T): number;
+  renderEntry(entry: T, index: number): string;
+}
 
-  private entries: FolderVirtualEntry[] = [];
+export class VirtualList<T extends VirtualEntry> {
+  constructor(private readonly host: VirtualListHost<T>) {}
+
+  private entries: T[] = [];
 
   private offsets: number[] = [];
 
@@ -47,26 +39,36 @@ export class FolderVirtualList {
   private measureQueued = false;
 
   /** Replace the list's contents. Measurements are kept: the rows are the same. */
-  setEntries(entries: FolderVirtualEntry[]): void {
+  setEntries(entries: T[]): void {
     this.entries = entries;
     this.rebuildOffsets();
   }
 
-  /** Drop measured heights — call when the listing itself changed. */
+  /** Drop measured heights: call when the listing itself changed. */
   resetMeasurements(): void {
     this.measuredHeights.clear();
+  }
+
+  /** Forget one row's height, when what it shows is about to change size (its details panel). */
+  forgetMeasurement(key: string): void {
+    this.measuredHeights.delete(key);
+    this.rebuildOffsets();
   }
 
   get length(): number {
     return this.entries.length;
   }
 
-  private entryHeight(entry: FolderVirtualEntry): number {
-    const measured = this.measuredHeights.get(entry.key);
-    if (measured) return measured;
-    if (entry.kind === "dir") return FOLDER_VIRTUAL_ESTIMATED_DIR_HEIGHT;
-    if (entry.kind === "group") return FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT;
-    return FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT + (this.host.getExpandedPath() === entry.file.path ? 140 : 0);
+  entryAt(index: number): T | undefined {
+    return this.entries[index];
+  }
+
+  indexOfKey(key: string): number {
+    return this.entries.findIndex((entry) => entry.key === key);
+  }
+
+  private entryHeight(entry: T): number {
+    return this.measuredHeights.get(entry.key) ?? this.host.estimateHeight(entry);
   }
 
   private rebuildOffsets(): void {
@@ -95,6 +97,25 @@ export class FolderVirtualList {
     return Math.max(0, high);
   }
 
+  /** How far from the end of the list the viewport's bottom edge is, in pixels. */
+  distanceFromEnd(): number {
+    const scrollElement = this.host.getScrollElement();
+    if (!scrollElement) return Number.POSITIVE_INFINITY;
+    return this.totalHeight() - (scrollElement.scrollTop + scrollElement.clientHeight);
+  }
+
+  /** Scrolls just far enough to bring a row wholly into view, then draws the window there. */
+  scrollToIndex(index: number): void {
+    const scrollElement = this.host.getScrollElement();
+    const entry = this.entries[index];
+    if (!scrollElement || !entry) return;
+    const top = this.offsets[index];
+    const bottom = top + this.entryHeight(entry);
+    if (top < scrollElement.scrollTop) scrollElement.scrollTop = top;
+    else if (bottom > scrollElement.scrollTop + scrollElement.clientHeight) scrollElement.scrollTop = bottom - scrollElement.clientHeight;
+    this.renderWindow();
+  }
+
   renderWindow(restoreScrollTop?: number): void {
     const scrollElement = this.host.getScrollElement();
     if (!scrollElement || !this.entries.length) return;
@@ -110,37 +131,20 @@ export class FolderVirtualList {
     const lastVisible = this.indexAtOffset(viewportBottom);
     const start = Math.max(0, firstVisible - FOLDER_VIRTUAL_OVERSCAN);
     const end = Math.min(this.entries.length, lastVisible + FOLDER_VIRTUAL_OVERSCAN + 1);
-    const rowState = this.host.getRowState();
     const rows = this.entries.slice(start, end).map((entry, relativeIndex) => {
       const index = start + relativeIndex;
-      return `<div class="resource-browser-virtual-entry" data-virtual-index="${index}" style="transform:translateY(${this.offsets[index]}px)">${this.renderEntry(entry, rowState)}</div>`;
+      return `<div class="resource-browser-virtual-entry" data-virtual-index="${index}" style="transform:translateY(${this.offsets[index]}px)">${this.host.renderEntry(entry, index)}</div>`;
     }).join("");
 
+    // A redraw replaces the rows: the keyboard stays in the list rather than falling out of it.
+    const heldFocus = scrollElement !== document.activeElement && scrollElement.contains(document.activeElement);
     scrollElement.classList.add("is-virtualized");
     scrollElement.innerHTML = `<div class="resource-browser-virtual-spacer" style="height:${total}px">${rows}</div>`;
     if (restoreScrollTop !== undefined) {
       scrollElement.scrollTop = scrollTop;
     }
+    if (heldFocus) scrollElement.focus({ preventScroll: true });
     this.queueMeasurement();
-  }
-
-  private renderEntry(entry: FolderVirtualEntry, rowState: FolderRowState): string {
-    if (entry.kind === "file") return renderFolderFileRow(entry.file, rowState, entry.groupMember);
-    if (entry.kind === "group") return renderFolderGroupHeader(entry, folderFileLibraryEntry);
-    const isLastVisited = Boolean(
-      rowState.lastVisitedDirPath && normalizeFolderPath(entry.dir.path) === rowState.lastVisitedDirPath,
-    );
-    const dirClass = isLastVisited
-      ? "resource-browser-folder-entry is-last-visited"
-      : "resource-browser-folder-entry";
-    const escapedPath = escapeHtml(entry.dir.path);
-    const escapedName = escapeHtml(entry.dir.name);
-    const icon = renderIcon("folder", "resource-browser-icon");
-    return `<div class="${dirClass}" data-kind="dir" data-path="${escapedPath}">`
-      + `<div class="results-item resource-browser-item resource-browser-folder-dir-row">`
-      + `<div class="results-item-main resource-browser-item-info">`
-      + `<div class="results-item-title resource-browser-item-title">${icon}<span>${escapedName}</span></div>`
-      + `</div></div></div>`;
   }
 
   queueWindowRender(): void {

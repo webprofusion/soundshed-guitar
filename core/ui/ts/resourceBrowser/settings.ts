@@ -37,17 +37,17 @@ export function resourceRoleContextKey(contextKey: string): string {
 export function folderRoleLabel(contextKey: string): string {
   switch (resourceRoleContextKey(contextKey)) {
     case "nam-amp":
-      return "Amp Models";
+      return "Amps";
     case "nam-fx":
-      return "Pedal Models";
+      return "Pedals";
     case "ir-cab":
-      return "Cab IRs";
+      return "Cabs";
     case "ir-reverb":
-      return "Reverb IRs";
+      return "Reverbs";
     case "blend-models":
-      return "Blend Models";
+      return "Blend models";
     default:
-      return "Resources";
+      return "Models and IRs";
   }
 }
 

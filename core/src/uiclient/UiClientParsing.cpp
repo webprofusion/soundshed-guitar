@@ -52,7 +52,13 @@ LibraryResource Resource(const nlohmann::json& entry, const std::string& type)
     resource.hash = entry.value("hash", "");
     resource.fileMissing = entry.value("fileMissing", false);
     resource.fileSizeBytes = entry.value("fileSizeBytes", std::uint64_t{0});
-    resource.inAppData = entry.value("inAppData", false);
+
+    if (const auto it = entry.find("inAppData"); it != entry.end() && it->is_boolean())
+    {
+        resource.inAppData = it->get<bool>();
+        resource.inAppDataKnown = true;
+    }
+
     resource.inUse = entry.value("inUse", false);
     resource.usedBy = StringArray(entry, "usedBy");
     resource.usedByCount = entry.value("usedByCount", static_cast<int>(resource.usedBy.size()));

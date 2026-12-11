@@ -41,7 +41,8 @@ function link(href: string, text: string): string {
 
 export function renderTone3000Card(
   metadata: Record<string, string> | undefined,
-  options: { packLevel?: boolean } = {},
+  /** `inAppOpen`: the panel has its own "Open on Tone3000", so the card's title is the one link to the site. */
+  options: { packLevel?: boolean; inAppOpen?: boolean } = {},
 ): string {
   if (!metadata || !hasTone3000Card(metadata)) {
     return "";
@@ -74,7 +75,7 @@ export function renderTone3000Card(
         <div class="resource-browser-tone3000-card-title">${link(toneUrl, title)}</div>
         ${creator ? `<div class="resource-browser-tone3000-card-creator">by ${link(httpsOnly(metadata.creatorUrl), creator)}</div>` : ""}
         <div class="resource-browser-tone3000-card-facts">${facts.join("")}</div>
-        ${toneUrl ? `<div class="resource-browser-tone3000-card-open">${link(toneUrl, "Open on tone3000.com ↗")}</div>` : ""}
+        ${toneUrl && !options.inAppOpen ? `<div class="resource-browser-tone3000-card-open">${link(toneUrl, "Open on tone3000.com ↗")}</div>` : ""}
       </div>
     </div>
   `;

@@ -10,7 +10,7 @@
  * rescan, and is written into the library entry when the file is in the library, or carried into
  * the import when the file is added later (`folderFileTone3000Metadata`).
  *
- * "Look up details" (`lookUpFolderFiles`) does the same for the listed files, ten at a time; the
+ * "Identify on Tone3000" (`lookUpFolderFiles`) does the same for the listed files, ten at a time; the
  * Folder tab then groups the files that share a tone (folderGroups.ts).
  */
 
@@ -123,7 +123,7 @@ async function lookUpFolderFile(file: FolderListingFile, toneCache?: Map<string,
 }
 
 /**
- * Looks the file up on Tone3000 by its content hash (the details panel's "Match on Tone3000").
+ * Looks the file up on Tone3000 by its content hash (the details panel's "Identify on Tone3000").
  * What happened goes in a notification; `done` redraws the list.
  */
 export async function lookUpFolderFileOnTone3000(
@@ -135,13 +135,13 @@ export async function lookUpFolderFileOnTone3000(
     return;
   }
   button.disabled = true;
-  button.textContent = "Matching on Tone3000…";
+  button.textContent = "Identifying…";
   const what = file.resourceType === "ir" ? "samples" : "weights";
   let matched: { path: string; toneId: string } | undefined;
   try {
     const result = await lookUpFolderFile(file);
     if (result.kind === "unreadable") {
-      showNotification("Tone3000 lookup unavailable", `"${file.name}" could not be read to work out its ${what}`);
+      showNotification("Could not identify on Tone3000", `"${file.name}" could not be read to work out its ${what}`);
       return;
     }
     if (result.kind === "none") {
@@ -154,13 +154,13 @@ export async function lookUpFolderFileOnTone3000(
     const reposts = match.others > 0 ? ` (${match.others} other upload${match.others === 1 ? "" : "s"} share it)` : "";
     showNotification("Found on Tone3000", `"${match.tone.title}"${creator}${reposts}`);
   } catch (error) {
-    showNotification("Tone3000 lookup failed", error instanceof Error ? error.message : String(error));
+    showNotification("Could not identify on Tone3000", error instanceof Error ? error.message : String(error));
   } finally {
     done(matched);
   }
 }
 
-/** The most files one "Look up details" looks up; the rest wait for the next click. */
+/** The most files one "Identify on Tone3000" looks up; the rest wait for the next click. */
 export const FOLDER_LOOKUP_BATCH = 10;
 
 /**
@@ -187,7 +187,7 @@ export function isFolderLookupRunning(): boolean {
 }
 
 /**
- * The Folder tab's "Look up details": the first FOLDER_LOOKUP_BATCH of `files` that still need
+ * "Identify on Tone3000" for a list of files: the first FOLDER_LOOKUP_BATCH of `files` that still need
  * it, one after another. Each file found calls `onProgress` so the list regroups as it goes (a
  * later file of a tone already shown joins that tone's group). One notification sums it up.
  */
@@ -226,7 +226,7 @@ export async function lookUpFolderFiles(
     batchRunning = false;
   }
   if (failure) {
-    showNotification("Lookup failed", failure);
+    showNotification("Could not identify on Tone3000", failure);
   } else {
     const more = remaining > 0 ? ` Click again for the next ${Math.min(remaining, FOLDER_LOOKUP_BATCH)}.` : "";
     showNotification(

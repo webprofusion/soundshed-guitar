@@ -84,7 +84,7 @@ describe("the Library details panel's way back to Tone3000", () => {
   it("offers a Tone3000 model's tone, and opens the Tone3000 tab on it", async () => {
     const list = openDetails(fromTone3000.id);
     const button = list.querySelector<HTMLButtonElement>(".resource-browser-details-tone3000-btn");
-    expect(button?.textContent?.trim()).toBe('Open "Marshall JCM 800 2203" in Tone3000');
+    expect(button?.textContent?.trim()).toBe("Open on Tone3000");
 
     button!.click();
     await vi.waitFor(() => expect(mocks.fetchModels).toHaveBeenCalled());

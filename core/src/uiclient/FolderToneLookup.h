@@ -5,7 +5,7 @@
  * published tone a file on disk comes from, found by its content hash (models/ContentHash.h), and
  * the files of one tone drawn as one group, as the Library groups a pack.
  *
- * - FolderToneLookup is "Look up details": the first kBatch listed files that still need it,
+ * - FolderToneLookup is "Identify on Tone3000": the first kBatch listed files that still need it,
  *   one after another. Each is hashed by the engine (hashResourceFile) unless its hash is known,
  *   looked up through Soundshed's relay (models/lookup), and its tone read (tones/<id>), a tone
  *   read once a batch. What is found is kept for the session by path; a file in the library has
@@ -108,7 +108,7 @@ struct EntryLookupNotice
 class FolderToneLookup
 {
   public:
-    /// The most files one "Look up details" looks up; the rest wait for the next.
+    /// The most files one "Identify on Tone3000" looks up; the rest wait for the next.
     static constexpr std::size_t kBatch = 10;
 
     /// How a batch ended, for the UI's notification.

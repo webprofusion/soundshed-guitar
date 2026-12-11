@@ -4,34 +4,23 @@
  */
 
 import { handleResourceDataMessage } from "../archiveUtils.js";
+import { postMessage } from "../bridge.js";
 import { appendLog } from "../logging.js";
 import { showNotification } from "../notifications.js";
 import { renderActivePreset } from "../presets.js";
 import { refreshSettingsView } from "../settings.js";
+import { cleanupResultText } from "../tonesPanel/models/model.js";
 import { handleHostedPluginResourceLoadCompleted, handleHostedPluginResourceLoadFailed, handleNodeResourceBrowseCancelled } from "../signalPath.js";
 import { removeResourceFromUiState, upsertImportedResourceInUiState } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
 
+/**
+ * What a delete, a bulk delete or a cleanup did, in the engine's own counts. The engine does not
+ * send the library after one, so it is asked for: the list and what the app stores both changed.
+ */
 export function onResourceCleanupResult(payload: IncomingPayload): void {
-  const removed = typeof (payload as { removed?: number }).removed === "number"
-    ? (payload as { removed?: number }).removed as number
-    : 0;
-  const skipped = typeof (payload as { skipped?: number }).skipped === "number"
-    ? (payload as { skipped?: number }).skipped as number
-    : 0;
-  const skippedUsed = typeof (payload as { skippedUsed?: number }).skippedUsed === "number"
-    ? (payload as { skippedUsed?: number }).skippedUsed as number
-    : 0;
-  const message = removed > 0 ? `Removed ${removed} resources.` : "No resources removed.";
-  const parts: string[] = [];
-  if (skipped > 0) {
-    parts.push(`${skipped} skipped`);
-  }
-  if (skippedUsed > 0) {
-    parts.push(`${skippedUsed} in use`);
-  }
-  const detail = parts.length ? `${parts.join("; ")}.` : "";
-  showNotification(message, detail);
+  showNotification(cleanupResultText(payload as { removed?: unknown; skipped?: unknown; skippedUsed?: unknown }));
+  postMessage({ type: "requestResourceLibrary" });
   refreshSettingsView();
 }
 
@@ -81,6 +70,8 @@ export function onResourceRemoved(payload: IncomingPayload): void {
   const info = payload as { id?: string; resourceType?: string };
   removeResourceFromUiState(info);
   appendLog(`resource removed ← ${info.id ?? "unknown"}`);
+  // The entry is already gone from the list held here; what the app stores is the engine's to count.
+  postMessage({ type: "requestResourceLibrary" });
   document.dispatchEvent(new CustomEvent("resource-browser:resource-removed", {
     detail: {
       id: info.id ?? "",

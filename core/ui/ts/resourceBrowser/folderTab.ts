@@ -1,29 +1,32 @@
 /**
- * Shared Folder tab used by both the Effect Resource Picker modal and Tones → Local Folders.
- * Supports single-folder browsing, recursive / global LocalResourceIndex search, index health
- * views (Duplicates, Missing, Offline), clickable breadcrumbs, sorting, compact tag filtering
- * with Manage Tags…, direct local tagging (persisted by content hash), Tone3000 lookup,
- * keyboard auditioning, and drag-to-chain.
+ * The Folder tab of the slot's resource dialog: one folder at a time, or the index across
+ * subfolders and every saved folder (paged by the engine), with breadcrumbs, sorting, tag
+ * filters, tagging that stays with the file, Tone3000 lookup and keyboard auditioning. Its rows
+ * are the shared ones (resourceRow.ts) in pick mode; the Models & IRs page has its own list.
  */
 
 import { postMessage } from "../bridge.js";
-import { showConfirm } from "../dialogs.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
-import { copyTextToClipboard, escapeHtml } from "../utils.js";
-import { dispatchResourceItemDragStart, dispatchResourceItemQuickLoad, type ResourceItemDragPayload } from "../signalPath/resourceItemDragEvents.js";
+import { escapeHtml } from "../utils.js";
+import { openPopupMenu } from "../popupMenu.js";
+import { renderIcon } from "../iconAssets.js";
+import type { EditPopoverOptions } from "./editPopover.js";
+import { dispatchResourceItemDragStart, type ResourceItemDragPayload } from "../signalPath/resourceItemDragEvents.js";
 import { isDoubleClickExempt } from "./helpers.js";
+import { renderFolderRootOptions, toggleDefaultFolder, updateFolderDefaultControls } from "./folderRootControls.js";
 import {
-  clearFolderDefaultLocation, clearSessionFolderLocationsForRoot, getActiveRoot, getActiveRootId,
-  getFolderDefaultLocations, getFolderLastLocations, getFolderRoots, normalizeFolderPath,
-  rememberFolderLocation, resolveFolderDefaultLocation, resolveFolderStartLocation,
-  setActiveRootId, setFolderDefaultLocation, setFolderDefaultLocations, setFolderLastLocations, setFolderRoots,
+  addFolderRoot, getActiveRoot, getActiveRootId, getFolderRoots, normalizeFolderPath, rememberFolderLocation,
+  removeFolderRoot, resolveFolderDefaultLocation, resolveFolderStartLocation, setActiveRootId,
 } from "./folderRoots.js";
 import type { FolderRowState } from "./folderRows.js";
-import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, renderFolderTagFilters } from "./folderRows.js";
-import { folderFilesInListOrder, folderVirtualEntries, groupFolderFiles } from "./folderGroups.js";
 import {
-  buildFolderTransferPayload, folderFileTitle, folderStepSource, matchesFolderSearch, matchesFolderStatus,
+  folderFileLibraryEntry, folderFileLibraryMatch, folderFileTone3000Details, folderRowContext, getFolderFileTags,
+  renderFolderFileRow, renderFolderTagFilters,
+} from "./folderRows.js";
+import { folderFilesInListOrder, folderVirtualEntries, groupFolderFiles, renderFolderGroupHeader } from "./folderGroups.js";
+import {
+  buildFolderTransferPayload, folderFileTitle, folderIndexQuery, indexReplyTagCounts, matchesFolderSearch, matchesFolderStatus,
   openLocalFolderTagManager, renderClickableBreadcrumbs, sendLocalIndexEdit, sortFolderFiles,
   type FolderSearchScope, type FolderSortMode, type FolderStatusFilter,
 } from "./folderSuperpowers.js";
@@ -31,9 +34,11 @@ import {
   canLookUpFolderFile, FOLDER_LOOKUP_BATCH, folderFileTone3000Metadata, isFolderLookupRunning,
   lookUpFolderFileOnTone3000, lookUpFolderFiles, needsFolderLookup,
 } from "./folderTone3000.js";
-import { FolderVirtualList } from "./folderVirtualList.js";
-import { DEFAULT_RESOURCE_CONTEXT_KEY, folderRoleLabel } from "./settings.js";
+import { resourceRowMenu, rowFromFolderFile, type ResourceRow, type ResourceRowMenuAction } from "./resourceRow.js";
+import { confirmRemoveFolder, copyPath, removeRowFromIndex, revealPath } from "./rowActions.js";
+import { DEFAULT_RESOURCE_CONTEXT_KEY, FOLDER_VIRTUAL_ESTIMATED_DIR_HEIGHT, FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT } from "./settings.js";
 import { countTags, normalizeTagKey, type TagCountEntry } from "./tagBar.js";
+import { VirtualList } from "./virtualList.js";
 import type {
   FolderListing, FolderListingFile, FolderVirtualEntry, LocalIndexResultsPayload,
   ResourceBrowserOptions, ResourceNavigationState, ResourceType,
@@ -47,37 +52,43 @@ export interface FolderTabHost {
   setResourceFavorite(resourceId: string, isFavorite: boolean): void;
   renderLibraryList(): void;
   openEditPopover(resourceId: string, resourceType: ResourceType): void;
-  openEditPopoverForValues(options: {
-    resourceId: string;
-    resourceType: ResourceType;
-    name: string;
-    category: string;
-    tags: string[];
-    provider?: string;
-    folderPath?: string;
-    onSaveFolder?: (values: { name: string; category: string; tags: string[] }) => void;
-  }): void;
+  openEditPopoverForValues(options: EditPopoverOptions): void;
   resolveDefaultImportCategory(fallbackCategory: string): string;
   updateSelectButtonState(): void;
   rememberNavigationView(contextKey: string, view: "library" | "folder" | "tone3000"): void;
   idPrefix?: string;
   isActive?: () => boolean;
-  isStandalone?: boolean;
-  getTypeFilter?: () => ResourceType | null;
-  getSelectedPaths?: () => Set<string>;
-  onToggleSelection?: (path: string, checked: boolean, shiftKey: boolean) => void;
-  onListedFilesChanged?: (files: FolderListingFile[]) => void;
-  onJumpToLibrary?: (query: string) => void;
-  onOpenTone3000?: (tone: { toneId: string; title?: string; url?: string }) => void;
-  onStatusFilterChanged?: () => void;
 }
 
+/** A page of index results; the next is asked for as the list nears its end. */
+const NEAR_END_PX = 900;
+
 export class FolderTab {
-  private readonly virtualList = new FolderVirtualList({
+  private readonly virtualList = new VirtualList<FolderVirtualEntry>({
     getScrollElement: () => this.folderList,
-    getExpandedPath: () => this.expandedFolderItemPath,
-    getRowState: () => this.folderRowState(),
+    estimateHeight: (entry) => (entry.kind === "dir"
+      ? FOLDER_VIRTUAL_ESTIMATED_DIR_HEIGHT
+      : FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT + (entry.kind === "file" && this.expandedFolderItemPath === entry.file.path ? 140 : 0)),
+    renderEntry: (entry) => this.renderEntry(entry),
   });
+
+  /** One pass of the window shares one row state. */
+  private rowStateForPass: FolderRowState | null = null;
+
+  private renderEntry(entry: FolderVirtualEntry): string {
+    if (!this.rowStateForPass) {
+      this.rowStateForPass = this.folderRowState();
+      queueMicrotask(() => { this.rowStateForPass = null; });
+    }
+    const rowState = this.rowStateForPass;
+    if (entry.kind === "file") return renderFolderFileRow(entry.file, rowState, entry.groupMember);
+    if (entry.kind === "group") return renderFolderGroupHeader(entry, folderFileLibraryEntry);
+    const lastVisited = Boolean(rowState.lastVisitedDirPath && normalizeFolderPath(entry.dir.path) === rowState.lastVisitedDirPath);
+    return `<div class="resource-browser-folder-entry${lastVisited ? " is-last-visited" : ""}" data-kind="dir" data-path="${escapeHtml(entry.dir.path)}">`
+      + `<div class="results-item resource-browser-item resource-browser-folder-dir-row"><div class="results-item-main resource-browser-item-info">`
+      + `<div class="results-item-title resource-browser-item-title">${renderIcon("folder", "resource-browser-icon")}<span>${escapeHtml(entry.dir.name)}</span></div>`
+      + `</div></div></div>`;
+  }
 
   constructor(private readonly host: FolderTabHost) {}
 
@@ -112,11 +123,15 @@ export class FolderTab {
   private listedFiles: FolderListingFile[] = [];
   private indexedResults: FolderListingFile[] | null = null;
   private indexedTagCounts: TagCountEntry[] = [];
+  /** Every match, as the engine counts them; the rows held may be fewer. */
   private indexedTotalMatches = 0;
-  private indexedTruncated = false;
+  private indexedHasMore = false;
+  private indexedPageLoading = false;
   private indexedLoading = false;
   private indexedQuerySeq = 0;
   private indexedQueryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The file whose every location is listed, after its "N copies" badge was pressed. */
+  private copiesOf: { contentHash: string; name: string } | null = null;
   private lookupProgress = "";
   private readonly groupToggles = new Map<string, boolean>();
   private folderLoading = false;
@@ -147,23 +162,6 @@ export class FolderTab {
     return "all";
   }
 
-  getListedFiles(): FolderListingFile[] {
-    return this.listedFiles;
-  }
-
-  setHealthFilter(status: FolderStatusFilter): void {
-    const current = this.getActiveStatusFilter();
-    const next: FolderStatusFilter = current === status ? "all" : status;
-    if (this.folderStatusSelect) {
-      this.folderStatusSelect.value = next;
-    }
-    if (this.folderScopeSelect) {
-      this.folderScopeSelect.value = next === "all" ? "folder" : "all";
-    }
-    this.host.onStatusFilterChanged?.();
-    this.refreshCurrentView();
-  }
-
   refreshCurrentView(): void {
     this.renderFolderPath();
     if (this.isIndexedQueryMode()) {
@@ -176,20 +174,18 @@ export class FolderTab {
   private isIndexedQueryMode(): boolean {
     const scope = this.getScope();
     const status = this.getActiveStatusFilter();
-    return scope !== "folder" || status === "duplicates" || status === "missing" || status === "offline";
+    return this.copiesOf !== null || scope !== "folder" || status === "duplicates" || status === "missing" || status === "offline";
   }
 
   private folderRowState(): FolderRowState {
     const currentNorm = this.folderListing?.path ? normalizeFolderPath(this.folderListing.path) : "";
     const isIndexed = this.isIndexedQueryMode();
     return {
-      wantedResourceType: this.host.getOptions()?.resourceType ?? this.host.getTypeFilter?.() ?? null,
-      isStandalone: Boolean(this.host.isStandalone),
+      wantedResourceType: this.host.getOptions()?.resourceType ?? null,
       isIndexedSearch: isIndexed,
       basePath: this.getScope() === "subfolders"
         ? (this.folderListing?.path || this.folderCurrentPath || getActiveRoot()?.path || "")
         : (getActiveRoot()?.path || ""),
-      selectedPaths: this.host.getSelectedPaths?.(),
       previewPath: this.folderPreviewPath,
       selectedPath: this.selectedFolderPath,
       expandedPath: this.expandedFolderItemPath,
@@ -221,19 +217,32 @@ export class FolderTab {
 
     this.folderLookupBtn?.addEventListener("click", () => void this.lookUpListedFiles());
     this.folderAddBtn?.addEventListener("click", () => postMessage({ type: "browseResourceFolder" }));
-    this.folderRemoveBtn?.addEventListener("click", () => this.removeActiveFolderRoot());
+    this.folderRemoveBtn?.addEventListener("click", () => void this.removeActiveFolderRoot());
     this.folderRootSelect?.addEventListener("change", () => this.onFolderRootChanged());
     this.folderUpBtn?.addEventListener("click", () => this.navigateFolderUp());
     this.folderGoDefaultBtn?.addEventListener("click", () => this.goToDefaultFolder());
     this.folderSetDefaultBtn?.addEventListener("click", () => this.toggleDefaultFolder());
     this.folderSearch?.addEventListener("input", () => {
+      this.copiesOf = null;
       if (this.isIndexedQueryMode()) this.requestIndexedQuery(false);
       else this.renderFolderList(true);
     });
-    this.folderScopeSelect?.addEventListener("change", () => this.refreshCurrentView());
-    this.folderSortSelect?.addEventListener("change", () => this.renderFolderList(true));
+    this.folderScopeSelect?.addEventListener("change", () => {
+      this.copiesOf = null;
+      this.refreshCurrentView();
+    });
+    this.folderStatus?.addEventListener("click", (event) => {
+      if (!(event.target as Element | null)?.closest("[data-clear-copies]")) return;
+      this.copiesOf = null;
+      this.refreshCurrentView();
+    });
+    this.folderSortSelect?.addEventListener("change", () => {
+      // The engine puts a paged result in order, so a new order is a new query.
+      if (this.isIndexedQueryMode()) this.requestIndexedQuery(true);
+      else this.renderFolderList(true);
+    });
     this.folderStatusSelect?.addEventListener("change", () => {
-      this.host.onStatusFilterChanged?.();
+      this.copiesOf = null;
       this.refreshCurrentView();
     });
     this.folderPathLabel?.addEventListener("click", (event) => {
@@ -247,9 +256,11 @@ export class FolderTab {
     this.folderList?.addEventListener("dblclick", (event) => this.handleFolderDoubleClick(event));
     this.folderList?.addEventListener("keydown", (event) => this.handleFolderKeyDown(event));
     this.folderList?.addEventListener("pointerdown", (event: PointerEvent) => this.handleFolderPointerDown(event));
+    this.folderList?.addEventListener("contextmenu", (event) => this.handleFolderContextMenu(event));
     this.folderList?.addEventListener("scroll", () => {
       this.saveCurrentScrollPosition();
       this.virtualList.queueWindowRender();
+      if (this.isIndexedQueryMode() && this.virtualList.distanceFromEnd() < NEAR_END_PX) this.requestNextIndexedPage();
     }, { passive: true });
 
     document.addEventListener("resource-browser:folder-listing", this.handleFolderListingEvent as EventListener);
@@ -260,11 +271,11 @@ export class FolderTab {
   }
 
   private exitIndexedViewToFolder(targetPath: string): void {
+    this.copiesOf = null;
     if (this.folderScopeSelect) this.folderScopeSelect.value = "folder";
     const status = this.getActiveStatusFilter();
     if (status === "duplicates" || status === "missing" || status === "offline") {
       if (this.folderStatusSelect) this.folderStatusSelect.value = "all";
-      this.host.onStatusFilterChanged?.();
     }
     this.navigateFolderTo(targetPath);
   }
@@ -310,36 +321,42 @@ export class FolderTab {
       ?? this.folderListing?.files.find((f) => f.path === path);
   }
 
+  private indexedQueryMessage(offset: number): Record<string, unknown> {
+    return folderIndexQuery({
+      scope: this.getScope(),
+      status: this.getActiveStatusFilter(),
+      sort: this.getSortMode(),
+      folderPath: this.folderListing?.path || this.folderCurrentPath || getActiveRoot()?.path || "",
+      query: this.folderSearch?.value ?? "",
+      resourceType: this.host.getOptions()?.resourceType ?? "",
+      tags: Array.from(this.folderTagFilters),
+      copiesOfHash: this.copiesOf?.contentHash ?? "",
+      offset,
+      requestId: String(this.indexedQuerySeq),
+    });
+  }
+
   private requestIndexedQuery(immediate: boolean): void {
     if (this.indexedQueryTimer) {
       clearTimeout(this.indexedQueryTimer);
       this.indexedQueryTimer = null;
     }
     const run = (): void => {
-      const scope = this.getScope();
-      const status = this.getActiveStatusFilter();
-      const folderPath = scope === "subfolders" || scope === "folder"
-        ? (this.folderListing?.path || this.folderCurrentPath || getActiveRoot()?.path || "")
-        : "";
-      const resourceType = this.host.getOptions()?.resourceType ?? this.host.getTypeFilter?.() ?? "";
       this.indexedLoading = true;
-      const reqId = String(++this.indexedQuerySeq);
-      if (this.folderStatus) this.folderStatus.textContent = "Searching index…";
-      postMessage({
-        type: "queryLocalIndex",
-        scope: scope === "folder" ? "subfolders" : scope,
-        folderPath,
-        query: (this.folderSearch?.value ?? "").trim(),
-        resourceType,
-        status: status === "missing" || status === "offline" ? status : "",
-        duplicatesOnly: status === "duplicates",
-        tags: Array.from(this.folderTagFilters),
-        limit: 400,
-        requestId: reqId,
-      });
+      this.indexedPageLoading = false;
+      this.indexedQuerySeq += 1;
+      if (this.folderStatus) this.folderStatus.textContent = "Loading…";
+      postMessage(this.indexedQueryMessage(0));
     };
     if (immediate) run();
     else this.indexedQueryTimer = setTimeout(run, 140);
+  }
+
+  /** The next page of the same query, once the list nears its end. */
+  private requestNextIndexedPage(): void {
+    if (!this.indexedHasMore || this.indexedLoading || this.indexedPageLoading || !this.indexedResults) return;
+    this.indexedPageLoading = true;
+    postMessage(this.indexedQueryMessage(this.indexedResults.length));
   }
 
   private handleLocalIndexResultsEvent = (event: Event): void => {
@@ -347,15 +364,22 @@ export class FolderTab {
     const detail = (event as CustomEvent<LocalIndexResultsPayload>).detail;
     if (!detail) return;
     if (detail.requestId && detail.requestId !== String(this.indexedQuerySeq)) return;
+    const files = Array.isArray(detail.files) ? detail.files : [];
+    const offset = typeof detail.offset === "number" && detail.offset > 0 ? detail.offset : 0;
+    const continues = this.indexedPageLoading && offset > 0 && offset === (this.indexedResults?.length ?? 0);
     this.indexedLoading = false;
-    this.indexedResults = Array.isArray(detail.files) ? detail.files : [];
-    this.indexedTagCounts = Array.isArray(detail.tagCounts)
-      ? detail.tagCounts
-          .filter((pair): pair is [string, number] => Array.isArray(pair) && typeof pair[0] === "string")
-          .map(([tag, count]) => ({ tag, count: Number(count) || 0 }))
-      : [];
-    this.indexedTotalMatches = this.indexedResults.length;
-    this.indexedTruncated = this.indexedResults.length >= 400;
+    this.indexedPageLoading = false;
+    this.indexedResults = continues ? [...(this.indexedResults ?? []), ...files] : files;
+    if (!continues) this.indexedTagCounts = indexReplyTagCounts(detail.tagCounts);
+    // An engine that does not page says nothing of a total: what it sent is all there is.
+    this.indexedTotalMatches = typeof detail.total === "number" ? Math.max(detail.total, this.indexedResults.length) : this.indexedResults.length;
+    this.indexedHasMore = typeof detail.hasMore === "boolean"
+      ? detail.hasMore && files.length > 0
+      : typeof detail.total === "number" && this.indexedResults.length < detail.total && files.length > 0;
+    if (continues) {
+      this.renderFolderList();
+      return;
+    }
     this.virtualList.resetMeasurements();
     this.renderFolderList(true, 0);
   };
@@ -455,15 +479,11 @@ export class FolderTab {
       this.host.openEditPopover(match.id, resourceType);
       return;
     }
-    const defaultCategory = file.category
-      || this.host.resolveDefaultImportCategory(
-        resourceType === "ir" ? "cab" : ((this.folderListing?.name || "Folder").trim() || "Folder"),
-      );
     this.host.openEditPopoverForValues({
       resourceId: "",
       resourceType,
       name: this.folderFileDisplayName(path),
-      category: defaultCategory,
+      category: file.category || this.slotCategory(resourceType),
       tags: getFolderFileTags(file),
       folderPath: path,
       onSaveFolder: (values) => {
@@ -491,72 +511,35 @@ export class FolderTab {
   }
 
   private renderFolderRootOptions(): void {
-    if (!this.folderRootSelect) return;
-    const roots = getFolderRoots();
-    const activeRoot = getActiveRoot();
-    const defaultLoc = resolveFolderDefaultLocation(this.folderContextKey);
-    if (!roots.length) {
-      this.folderRootSelect.innerHTML = `<option value="">No folder selected</option>`;
-      this.folderRootSelect.value = "";
-    } else {
-      this.folderRootSelect.innerHTML = roots
-        .map((r) => {
-          const suffix = defaultLoc && defaultLoc.root.id === r.id ? " (Default)" : "";
-          return `<option value="${escapeHtml(r.id)}">${escapeHtml((r.label || r.path) + suffix)}</option>`;
-        })
-        .join("");
-      this.folderRootSelect.value = activeRoot?.id ?? roots[0].id;
-    }
-    if (this.folderRemoveBtn) this.folderRemoveBtn.disabled = roots.length === 0;
+    renderFolderRootOptions(this.folderRootSelect, this.folderRemoveBtn, this.folderContextKey);
   }
 
   private addFolderRoot(path: string, name: string): void {
-    const normalized = path.replace(/\\/g, "/").toLowerCase();
-    const roots = getFolderRoots();
-    let existing = roots.find((r) => r.path.replace(/\\/g, "/").toLowerCase() === normalized);
-    if (!existing) {
-      existing = { id: `folder-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, label: name || path, path };
-      roots.push(existing);
-      setFolderRoots(roots);
-    }
-    setActiveRootId(existing.id);
-    this.folderCurrentPath = existing.path;
+    const { root } = addFolderRoot(path, name);
+    setActiveRootId(root.id);
+    this.folderCurrentPath = root.path;
     this.pendingRestoreScroll = false;
     this.renderFolderRootOptions();
-    this.requestFolderListing(existing.path);
+    this.requestFolderListing(root.path);
   }
 
-  private removeActiveFolderRoot(): void {
+  private async removeActiveFolderRoot(): Promise<void> {
     const activeRoot = getActiveRoot();
-    if (!activeRoot) return;
-    void showConfirm(`Remove folder "${activeRoot.label || activeRoot.path}" from saved folders?`, "Remove Folder").then((ok) => {
-      if (!ok) return;
-      const roots = getFolderRoots().filter((r) => r.id !== activeRoot.id);
-      setFolderRoots(roots);
-      clearSessionFolderLocationsForRoot(activeRoot.id);
-      const prune = <T extends { rootId: string }>(map: Record<string, T>): [Record<string, T>, boolean] => {
-        const next = Object.fromEntries(Object.entries(map).filter(([, loc]) => loc.rootId !== activeRoot.id));
-        return [next, Object.keys(next).length !== Object.keys(map).length];
-      };
-      const [prunedLocs, locsChanged] = prune(getFolderLastLocations());
-      if (locsChanged) setFolderLastLocations(prunedLocs);
-      const [prunedDefs, defsChanged] = prune(getFolderDefaultLocations());
-      if (defsChanged) setFolderDefaultLocations(prunedDefs);
-
-      const next = roots[0] ?? null;
-      setActiveRootId(next?.id ?? "");
-      this.folderCurrentPath = next?.path ?? "";
-      this.folderListing = null;
-      this.pendingRestoreScroll = false;
-      this.renderFolderRootOptions();
-      if (next) this.requestFolderListing(next.path);
-      else { this.renderFolderPath(); this.renderFolderList(); }
-    });
+    if (!activeRoot || !(await confirmRemoveFolder(activeRoot.label || activeRoot.path))) return;
+    const next = removeFolderRoot(activeRoot.id)[0] ?? null;
+    setActiveRootId(next?.id ?? "");
+    this.folderCurrentPath = next?.path ?? "";
+    this.folderListing = null;
+    this.pendingRestoreScroll = false;
+    this.renderFolderRootOptions();
+    if (next) this.requestFolderListing(next.path);
+    else { this.renderFolderPath(); this.renderFolderList(); }
   }
 
   private onFolderRootChanged(): void {
     const root = getFolderRoots().find((r) => r.id === (this.folderRootSelect?.value ?? ""));
     if (!root) return;
+    this.copiesOf = null;
     this.saveCurrentScrollPosition();
     setActiveRootId(root.id);
     this.folderCurrentPath = root.path;
@@ -565,19 +548,7 @@ export class FolderTab {
   }
 
   private toggleDefaultFolder(): void {
-    const activeRoot = getActiveRoot();
-    const currentPath = this.folderListing?.path || this.folderCurrentPath;
-    if (!activeRoot || !currentPath) return;
-    const roleLabel = folderRoleLabel(this.folderContextKey);
-    const existingDefault = resolveFolderDefaultLocation(this.folderContextKey);
-    const isCurrentDefault = Boolean(existingDefault && normalizeFolderPath(existingDefault.path) === normalizeFolderPath(currentPath));
-    if (isCurrentDefault) {
-      clearFolderDefaultLocation(this.folderContextKey);
-      showNotification("Default folder cleared", `Cleared default folder for ${roleLabel}.`);
-    } else {
-      setFolderDefaultLocation(this.folderContextKey, activeRoot.id, currentPath);
-      showNotification("Default folder set", `${currentPath} is now the default for ${roleLabel}.`);
-    }
+    toggleDefaultFolder(this.folderContextKey, this.folderListing?.path || this.folderCurrentPath);
     this.renderFolderRootOptions();
     this.updateFolderDefaultControls();
   }
@@ -629,7 +600,7 @@ export class FolderTab {
   private renderFolderPath(): void {
     const activeRoot = getActiveRoot();
     const currentPath = this.folderListing?.path ?? this.folderCurrentPath ?? "";
-    renderClickableBreadcrumbs(this.folderPathLabel, currentPath, activeRoot?.path ?? "", activeRoot?.label, this.getScope());
+    renderClickableBreadcrumbs(this.folderPathLabel, currentPath, activeRoot?.path ?? "", activeRoot?.label, this.copiesOf ? "all" : this.getScope());
     if (this.folderUpBtn) {
       const atRoot = activeRoot ? normalizeFolderPath(currentPath) === normalizeFolderPath(activeRoot.path) : true;
       this.folderUpBtn.disabled = !this.folderListing?.parent || atRoot;
@@ -638,30 +609,7 @@ export class FolderTab {
   }
 
   private updateFolderDefaultControls(): void {
-    const roleLabel = folderRoleLabel(this.folderContextKey);
-    const activeRoot = getActiveRoot();
-    const currentPath = this.folderListing?.path || this.folderCurrentPath;
-    const defaultLoc = resolveFolderDefaultLocation(this.folderContextKey);
-    const isCurrentDefault = Boolean(defaultLoc && currentPath && normalizeFolderPath(defaultLoc.path) === normalizeFolderPath(currentPath));
-
-    if (this.folderSetDefaultBtn) {
-      this.folderSetDefaultBtn.disabled = !activeRoot || !currentPath;
-      this.folderSetDefaultBtn.classList.toggle("is-active", isCurrentDefault);
-      this.folderSetDefaultBtn.setAttribute("aria-pressed", isCurrentDefault ? "true" : "false");
-      const label = isCurrentDefault
-        ? `Default folder for ${roleLabel} (click to clear)`
-        : `Set as default folder for ${roleLabel}`;
-      this.folderSetDefaultBtn.title = label;
-      this.folderSetDefaultBtn.setAttribute("aria-label", label);
-    }
-    if (this.folderGoDefaultBtn) {
-      this.folderGoDefaultBtn.hidden = !(defaultLoc && !isCurrentDefault);
-      if (defaultLoc) {
-        const label = `Go to default folder for ${roleLabel} (${defaultLoc.path})`;
-        this.folderGoDefaultBtn.title = label;
-        this.folderGoDefaultBtn.setAttribute("aria-label", label);
-      }
-    }
+    updateFolderDefaultControls(this.folderSetDefaultBtn, this.folderGoDefaultBtn, this.folderContextKey, this.folderListing?.path || this.folderCurrentPath);
   }
 
   renderFolderList(resetVirtualScroll = false, targetScrollTop = 0): void {
@@ -669,6 +617,8 @@ export class FolderTab {
     const indexedMode = this.isIndexedQueryMode();
     if ((!indexedMode && this.folderLoading) || (indexedMode && this.indexedLoading)) return;
 
+    // What the rows are drawn from may have changed since the last pass.
+    this.rowStateForPass = null;
     this.listedFiles = [];
     this.updateLookupButton();
     const rowState = this.folderRowState();
@@ -683,38 +633,32 @@ export class FolderTab {
 
     if (indexedMode) {
       const base = this.indexedResults ?? [];
-      const typeFilter = this.host.getOptions()?.resourceType ?? this.host.getTypeFilter?.() ?? null;
-      const filtered = base
-        .filter((f) => (!typeFilter || f.resourceType === typeFilter) && matchesFolderStatus(f, statusFilter, rowState));
+      const typeFilter = this.host.getOptions()?.resourceType ?? null;
+      const filtered = this.copiesOf
+        ? base
+        : base.filter((f) => (!typeFilter || f.resourceType === typeFilter) && matchesFolderStatus(f, statusFilter, rowState));
       const tagCounts = this.indexedTagCounts.length ? this.indexedTagCounts : countTags(filtered.map((f) => getFolderFileTags(f)));
       renderFolderTagFilters(this.folderTagFilterBar, tagCounts, this.folderTagFilters, true);
-      files = sortFolderFiles(filtered, sortMode);
-      truncated = this.indexedTruncated;
+      // The engine orders a paged result; only "In library first" is put in order here.
+      files = sortMode === "library" ? sortFolderFiles(filtered, sortMode) : filtered;
     } else {
       const activeRoot = getActiveRoot();
       if (!activeRoot) {
-        this.folderList.innerHTML = `<div class="resource-browser-empty">No folder selected. Click “Add Folder…” to browse NAM/IR/WAV files.</div>`;
+        this.folderList.innerHTML = `<div class="resource-browser-empty">No folder yet. Choose “Add Folder…” to list its models and IRs here.</div>`;
         if (this.folderStatus) this.folderStatus.textContent = "";
         renderFolderTagFilters(this.folderTagFilterBar, [], this.folderTagFilters, false);
-        this.host.onListedFilesChanged?.([]);
         return;
       }
       const listing = this.folderListing;
       if (!listing) {
         this.folderList.innerHTML = `<div class="resource-browser-empty">Select a folder to browse.</div>`;
         renderFolderTagFilters(this.folderTagFilterBar, [], this.folderTagFilters, false);
-        this.host.onListedFilesChanged?.([]);
         return;
       }
       totalDirs = listing.dirs.length;
       truncated = Boolean(listing.truncated);
       dirs = query ? listing.dirs.filter((d) => d.name.toLowerCase().includes(query)) : listing.dirs;
-      const typeFilter = this.host.getOptions() ? null : (this.host.getTypeFilter?.() ?? null);
-      const baseFiles = listing.files.filter((f) =>
-        (!typeFilter || f.resourceType === typeFilter)
-        && matchesFolderSearch(f, query, rowState)
-        && matchesFolderStatus(f, statusFilter, rowState),
-      );
+      const baseFiles = listing.files.filter((f) => matchesFolderSearch(f, query, rowState) && matchesFolderStatus(f, statusFilter, rowState));
       const tagCounts = countTags(baseFiles.map((f) => getFolderFileTags(f)));
       const availableNorm = new Set(tagCounts.map((e) => normalizeTagKey(e.tag)));
       for (const active of Array.from(this.folderTagFilters)) {
@@ -742,7 +686,6 @@ export class FolderTab {
       }),
     ]);
     this.updateLookupButton();
-    this.host.onListedFilesChanged?.(this.listedFiles);
 
     this.folderNavigationStates.set(this.folderContextKey, {
       resourceType: this.host.getOptions()?.resourceType ?? "nam",
@@ -759,24 +702,29 @@ export class FolderTab {
     }));
 
     if (this.folderStatus) {
-      const parts: string[] = indexedMode
+      const parts: string[] = this.copiesOf
         ? [
-            `<span class="resource-browser-status-count">${files.length} match${files.length === 1 ? "" : "es"}</span>`,
-            ...(this.indexedTotalMatches > files.length ? [`<span class="resource-browser-status-note">(of ${this.indexedTotalMatches} indexed)</span>`] : []),
+            `<span class="resource-browser-status-count">Copies of ${escapeHtml(this.copiesOf.name)}: ${files.length}</span>`,
+            `<button type="button" class="models-link-btn" data-clear-copies>Show all files</button>`,
+          ]
+        : indexedMode
+        ? [
+            `<span class="resource-browser-status-count">${this.indexedTotalMatches} file${this.indexedTotalMatches === 1 ? "" : "s"}</span>`,
+            ...(this.indexedHasMore ? [`<span class="resource-browser-status-note">${files.length} listed so far</span>`] : []),
           ]
         : [
             `<span class="resource-browser-status-count">${totalDirs} folder${totalDirs === 1 ? "" : "s"}</span>`,
             `<span class="resource-browser-status-count">${files.length} file${files.length === 1 ? "" : "s"}</span>`,
           ];
-      if (truncated) parts.push(`<span class="resource-browser-status-note">(truncated)</span>`);
+      if (truncated) parts.push(`<span class="resource-browser-status-note">More than can be listed here. Search to find the rest.</span>`);
       this.folderStatus.innerHTML = parts.join("");
     }
 
     if (!this.virtualList.length) {
       this.folderList.classList.remove("is-virtualized");
       this.folderList.innerHTML = indexedMode
-        ? `<div class="resource-browser-empty">No matching files in your Local Index.</div>`
-        : `<div class="resource-browser-empty">No matching items in this folder.</div>`;
+        ? `<div class="resource-browser-empty">Nothing matches in your folders.</div>`
+        : `<div class="resource-browser-empty">Nothing matches in this folder.</div>`;
       return;
     }
     this.virtualList.renderWindow(resetVirtualScroll ? targetScrollTop : undefined);
@@ -789,12 +737,12 @@ export class FolderTab {
     button.hidden = !enabled;
     if (!enabled) return;
     const running = isFolderLookupRunning();
-    const pending = this.listedFiles.filter(needsFolderLookup).length;
+    const pending = this.listedFiles.filter((file) => (file.indexStatus ?? "present") === "present" && needsFolderLookup(file)).length;
     const batch = Math.min(pending, FOLDER_LOOKUP_BATCH);
     button.disabled = running || pending === 0;
     button.textContent = running
-      ? (this.lookupProgress || "Looking up…")
-      : (pending > 0 ? `Look up details (${batch} of ${pending})` : "Look up details");
+      ? (this.lookupProgress || "Identifying…")
+      : (pending > batch ? `Identify on Tone3000 (next ${batch} of ${pending})` : pending > 0 ? `Identify on Tone3000 (${pending})` : "Identify on Tone3000");
     button.title = pending === 0
       ? "Every file listed here has been looked up"
       : `Find out who made the files listed here and which tone they belong to (${batch} of ${pending} file${pending === 1 ? "" : "s"} this time)`;
@@ -802,11 +750,11 @@ export class FolderTab {
 
   private async lookUpListedFiles(): Promise<void> {
     if (isFolderLookupRunning()) return;
-    const files = [...this.listedFiles];
-    this.lookupProgress = "Looking up…";
+    const files = this.listedFiles.filter((file) => (file.indexStatus ?? "present") === "present");
+    this.lookupProgress = "Identifying…";
     this.updateLookupButton();
     await lookUpFolderFiles(files, (done, total) => {
-      this.lookupProgress = `Looking up ${Math.min(done + 1, total)} of ${total}…`;
+      this.lookupProgress = `Identifying ${Math.min(done + 1, total)} of ${total}…`;
       if (done > 0) {
         this.host.renderLibraryList();
         this.renderFolderList();
@@ -818,15 +766,82 @@ export class FolderTab {
     this.renderFolderList();
   }
 
+  /** The shared row model for a listed file, as the row builder sees it. */
+  private rowFor(path: string): ResourceRow | null {
+    const file = this.findFileByPath(path);
+    return file ? rowFromFolderFile(file, folderRowContext(this.folderRowState())) : null;
+  }
+
+  private reloadCurrentView(): void {
+    if (this.isIndexedQueryMode()) this.requestIndexedQuery(true);
+    else if (this.folderListing?.path) postMessage({ type: "listResourceFolder", path: this.folderListing.path });
+  }
+
+  /** The ⋯ menu, which is also the right-click menu: the same one the Models & IRs page shows. */
+  private async openRowMenu(path: string, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> {
+    const row = this.rowFor(path);
+    if (!row) return;
+    const items = resourceRowMenu(row);
+    if (!items.length) return;
+    const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items }) as ResourceRowMenuAction | null;
+    if (choice === "edit") {
+      this.openFolderEditPopover(path, row.resourceType);
+    } else if (choice === "add") {
+      this.addFolderFileToLibrary(path, row.resourceType);
+    } else if (choice === "reveal") {
+      revealPath(path);
+    } else if (choice === "copyPath") {
+      await copyPath(path);
+    } else if (choice === "removeFromIndex" && await removeRowFromIndex(row)) {
+      this.reloadCurrentView();
+    }
+  }
+
+  private handleFolderContextMenu(event: MouseEvent): void {
+    const entry = (event.target as Element | null)?.closest<HTMLElement>('[data-kind="file"]');
+    const path = entry?.dataset.path ?? "";
+    if (!path) return;
+    event.preventDefault();
+    void this.openRowMenu(path, null, { x: event.clientX, y: event.clientY });
+  }
+
+  private addFolderFileToLibrary(path: string, resourceType: ResourceType): void {
+    const file = this.findFileByPath(path);
+    postMessage(this.buildFolderImportPayload(path, resourceType));
+    if (file) file.alreadyInLibrary = true;
+    showNotification("Added to your library", this.folderFileDisplayName(path));
+    this.host.renderLibraryList();
+    this.renderFolderList();
+  }
+
   private handleFolderClick(event: Event): void {
     const options = this.host.getOptions();
     const target = event.target as HTMLElement | null;
     if (!target) return;
 
-    const check = target.closest<HTMLInputElement>(".tones-folder-row-check");
-    if (check) {
-      const path = check.dataset.path ?? "";
-      if (path) this.host.onToggleSelection?.(path, check.checked, (event as MouseEvent).shiftKey);
+    const entryPath = target.closest<HTMLElement>('[data-kind="file"]')?.dataset.path ?? "";
+    const action = target.closest<HTMLElement>("[data-row-action]");
+    if (action && entryPath) {
+      const file = this.findFileByPath(entryPath);
+      const kind = action.dataset.rowAction;
+      if (kind === "listen") {
+        this.previewFolderFile(entryPath);
+      } else if (kind === "favourite" && file) {
+        this.toggleFolderFavourite(entryPath, file.resourceType);
+      } else if (kind === "details") {
+        if (this.expandedFolderItemPath) this.virtualList.forgetMeasurement(`file:${this.expandedFolderItemPath}`);
+        this.virtualList.forgetMeasurement(`file:${entryPath}`);
+        this.expandedFolderItemPath = this.expandedFolderItemPath === entryPath ? null : entryPath;
+        this.renderFolderList();
+      } else if (kind === "menu") {
+        void this.openRowMenu(entryPath, action);
+      } else if (kind === "add" && file) {
+        this.addFolderFileToLibrary(entryPath, file.resourceType);
+      } else if (kind === "copies" && file?.contentHash) {
+        // Every place this file is: the index answers, one row per location.
+        this.copiesOf = { contentHash: file.contentHash, name: this.folderFileDisplayName(entryPath) };
+        this.refreshCurrentView();
+      }
       return;
     }
 
@@ -843,14 +858,14 @@ export class FolderTab {
       return;
     }
 
-    const jumpLib = target.closest<HTMLElement>("[data-jump-library-name]");
-    if (jumpLib) {
-      const name = jumpLib.dataset.jumpLibraryName ?? "";
-      if (name) this.host.onJumpToLibrary?.(name);
+    const creatorBtn = target.closest<HTMLElement>("[data-filter-creator]");
+    if (creatorBtn) {
+      if (this.folderSearch) this.folderSearch.value = creatorBtn.dataset.filterCreator ?? "";
+      this.refreshCurrentView();
       return;
     }
 
-    const jumpFolder = target.closest<HTMLElement>(".resource-browser-folder-jump-btn");
+    const jumpFolder = target.closest<HTMLElement>("[data-jump-folder]");
     if (jumpFolder) {
       const dir = jumpFolder.dataset.jumpFolder ?? "";
       if (dir) this.exitIndexedViewToFolder(dir);
@@ -859,28 +874,13 @@ export class FolderTab {
 
     const revealBtn = target.closest<HTMLElement>(".resource-browser-reveal-path-btn");
     if (revealBtn) {
-      const path = revealBtn.dataset.path ?? "";
-      if (path) postMessage({ type: "revealFileInFolder", path });
+      revealPath(revealBtn.dataset.path ?? "");
       return;
     }
 
     const copyBtn = target.closest<HTMLElement>(".resource-browser-local-path-copy-btn");
     if (copyBtn) {
-      const path = copyBtn.dataset.path ?? "";
-      if (path) {
-        void copyTextToClipboard(path);
-        showNotification("Copied path", path);
-      }
-      return;
-    }
-
-    const openToneBtn = target.closest<HTMLElement>(".resource-browser-details-tone3000-btn");
-    if (openToneBtn) {
-      const file = this.findFileByPath(openToneBtn.dataset.path ?? "");
-      const t3k = file ? folderFileTone3000Details(file, this.folderRowState()) : undefined;
-      if (t3k?.toneId) {
-        this.host.onOpenTone3000?.({ toneId: t3k.toneId, title: t3k.toneTitle || t3k.groupName, url: t3k.toneUrl });
-      }
+      void copyPath(copyBtn.dataset.copyPath ?? copyBtn.dataset.path ?? "");
       return;
     }
 
@@ -894,24 +894,9 @@ export class FolderTab {
       return;
     }
 
-    const favBtn = target.closest<HTMLButtonElement>(".resource-browser-item-fav-toggle");
-    if (favBtn) {
-      const path = favBtn.dataset.path ?? "";
-      const resourceType = (favBtn.dataset.resourceType ?? "") as ResourceType;
-      if (path && (resourceType === "nam" || resourceType === "ir")) this.toggleFolderFavourite(path, resourceType);
-      return;
-    }
-
-    const previewBtn = target.closest<HTMLButtonElement>(".resource-browser-folder-select-preview");
-    if (previewBtn) {
-      const path = previewBtn.dataset.path ?? "";
-      if (path) this.previewFolderFile(path);
-      return;
-    }
-
     const lookupBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-lookup-btn");
     if (lookupBtn) {
-      const file = this.findFileByPath(lookupBtn.dataset.path ?? "");
+      const file = this.findFileByPath(entryPath || (lookupBtn.dataset.path ?? ""));
       if (file) {
         void lookUpFolderFileOnTone3000(lookupBtn, file, (matched) => {
           if (matched) {
@@ -928,54 +913,14 @@ export class FolderTab {
       }
       return;
     }
-
-    const detailsBtn = target.closest<HTMLButtonElement>(".resource-browser-item-details-btn");
-    if (detailsBtn) {
-      const path = detailsBtn.dataset.path ?? "";
-      if (path) {
-        this.expandedFolderItemPath = this.expandedFolderItemPath === path ? null : path;
-        this.renderFolderList();
-      }
-      return;
-    }
-
-    const quickLoadBtn = target.closest<HTMLButtonElement>(".resource-browser-folder-quick-load");
-    if (quickLoadBtn) {
-      this.quickLoadFolderFile(quickLoadBtn.dataset.path ?? "");
-      return;
-    }
-
-    const removeIndexBtn = target.closest<HTMLButtonElement>(".resource-browser-item-remove-index-btn");
-    if (removeIndexBtn) {
-      const entryId = removeIndexBtn.dataset.entryId ?? "";
-      if (entryId) {
-        postMessage({ type: "removeLocalIndexEntry", entryId });
-        if (this.isIndexedQueryMode()) this.requestIndexedQuery(true);
-        else if (this.folderListing?.path) postMessage({ type: "listResourceFolder", path: this.folderListing.path });
-      }
-      return;
-    }
-
-    const editBtn = target.closest<HTMLButtonElement>(".resource-browser-item-edit-btn");
-    if (editBtn) {
-      const path = editBtn.dataset.path ?? "";
-      const resourceType = editBtn.dataset.resourceType as ResourceType;
-      if (path && (resourceType === "nam" || resourceType === "ir")) this.openFolderEditPopover(path, resourceType);
-      return;
-    }
+    if (target.closest("a, summary, button, input, .resource-browser-item-details-panel")) return;
 
     const fileRow = target.closest<HTMLElement>(".resource-browser-folder-file-row");
-    if (fileRow) {
-      const path = fileRow.closest<HTMLElement>('[data-kind="file"]')?.dataset.path ?? "";
-      if (path) {
-        this.selectedFolderPath = path;
-        if (options) {
-          const file = this.findFileByPath(path);
-          if (file && file.resourceType === options.resourceType) this.previewFolderFile(path);
-        } else {
-          this.applyFolderSelectionHighlight();
-        }
-      }
+    if (fileRow && entryPath) {
+      this.selectedFolderPath = entryPath;
+      const file = this.findFileByPath(entryPath);
+      if (options && file && file.resourceType === options.resourceType) this.previewFolderFile(entryPath);
+      else this.applyFolderSelectionHighlight();
       return;
     }
 
@@ -986,15 +931,8 @@ export class FolderTab {
   private folderFilePayload(path: string): ResourceItemDragPayload | null {
     const file = this.findFileByPath(path);
     if (!file || (file.resourceType !== "nam" && file.resourceType !== "ir")) return null;
-    const category = this.host.resolveDefaultImportCategory(
-      file.category || (file.resourceType === "ir" ? "cab" : (file.path.split(/[\\/]/).slice(-2, -1)[0] ?? "").trim() || "Folder"),
-    );
+    const category = file.category || (file.resourceType === "ir" ? "cab" : "");
     return buildFolderTransferPayload(file, this.folderFileDisplayName(path), category, folderFileTone3000Metadata(file.path));
-  }
-
-  private quickLoadFolderFile(path: string): void {
-    const payload = this.folderFilePayload(path);
-    if (payload) dispatchResourceItemQuickLoad(payload, folderStepSource(() => this.listedFiles, (p) => this.folderFilePayload(p)));
   }
 
   private handleFolderKeyDown(event: KeyboardEvent): void {
@@ -1011,17 +949,13 @@ export class FolderTab {
       const next = files[nextIdx];
       if (!next) return;
       this.selectedFolderPath = next.path;
-      if (this.host.getOptions()) {
-        if (next.resourceType === this.host.getOptions()?.resourceType) this.previewFolderFile(next.path);
-      } else {
-        this.applyFolderSelectionHighlight();
-      }
+      if (next.resourceType === this.host.getOptions()?.resourceType) this.previewFolderFile(next.path);
+      else this.applyFolderSelectionHighlight();
       const row = this.folderList?.querySelector<HTMLElement>(`[data-kind="file"][data-path="${CSS.escape(next.path)}"]`);
       row?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter" && this.selectedFolderPath) {
       event.preventDefault();
-      if (this.host.getOptions()) this.confirmFolderSelection(this.selectedFolderPath);
-      else this.quickLoadFolderFile(this.selectedFolderPath);
+      this.confirmFolderSelection(this.selectedFolderPath);
     }
   }
 
@@ -1049,6 +983,12 @@ export class FolderTab {
     this.confirmFolderSelection(path);
   }
 
+  /** The category of the slot being filled ("cab", "pedal"), or "" when it asks for none. A folder's name is never one. */
+  private slotCategory(resourceType: ResourceType): string {
+    const options = this.host.getOptions();
+    return resourceType === "ir" || options?.tone3000CategoryFilter ? this.host.resolveDefaultImportCategory("") : "";
+  }
+
   buildFolderImportPayload(
     path: string,
     resourceType: ResourceType,
@@ -1056,7 +996,7 @@ export class FolderTab {
   ): Record<string, unknown> {
     const file = this.findFileByPath(path);
     const fileName = file?.name ?? path.split(/[\\/]/).pop() ?? path;
-    const category = this.host.resolveDefaultImportCategory(file?.category || this.folderListing?.name || "Folder");
+    const category = this.slotCategory(resourceType) || file?.category || "";
     const tags = overrides?.tags ?? getFolderFileTags(file ?? { name: fileName, path, resourceType });
     return {
       type: "saveLocalLibraryResource",
@@ -1086,7 +1026,7 @@ export class FolderTab {
     } else {
       this.pendingFolderFavoritePaths.add(path.replace(/\\/g, "/").toLowerCase());
       postMessage(this.buildFolderImportPayload(path, resourceType));
-      showNotification("Adding to favourites", this.folderFileDisplayName(path));
+      showNotification("Added to your library and favourites", this.folderFileDisplayName(path));
       if (file) file.alreadyInLibrary = true;
     }
     this.host.renderLibraryList();

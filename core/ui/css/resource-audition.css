@@ -19,8 +19,8 @@
   animation: resource-audition-in 0.16s ease-out;
 }
 
-/* The bulk bar floats over the same spot when rows are ticked. */
-body:has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .resource-audition-bar {
+/* The Models & IRs page docks its bulk bar at the foot of the list when rows are ticked. */
+body:has(#panel-sharing.active #tones-tab-models.active .models-bulk:not([hidden])) .resource-audition-bar {
   bottom: 124px;
 }
 
@@ -122,7 +122,7 @@ body:has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .
 }
 
 /* The bar lies over the foot of the lists: let their last rows scroll clear of it. */
-body:has(.resource-audition-bar) :is(.tones-resources-results, .tones-folders-list) {
+body:has(.resource-audition-bar) .models-list {
   padding-bottom: 68px;
   scroll-padding-bottom: 68px;
 }
@@ -132,7 +132,7 @@ body:has(.resource-audition-bar) .notification-toast {
   bottom: 118px;
 }
 
-body:has(.resource-audition-bar):has(.tones-bulk-bar:not([hidden]), .tones-library-bulk-bar:not([hidden])) .notification-toast {
+body:has(.resource-audition-bar):has(#panel-sharing.active #tones-tab-models.active .models-bulk:not([hidden])) .notification-toast {
   bottom: 180px;
 }
 

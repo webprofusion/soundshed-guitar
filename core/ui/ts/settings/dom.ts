@@ -77,12 +77,6 @@ export const libraryCreatorSelect = document.getElementById("equipment-library-c
 
 export const libraryTagFilterBar = document.getElementById("equipment-library-tag-filters");
 
-export const libraryCleanupSelect = document.getElementById("equipment-library-cleanup-scope") as HTMLSelectElement | null;
-
-export const libraryCleanupButton = document.getElementById("equipment-library-cleanup-btn") as HTMLButtonElement | null;
-
-export const libraryCleanupRow = document.getElementById("equipment-library-cleanup-row") as HTMLElement | null;
-
 export const libraryResults = document.getElementById("equipment-library-results");
 
 export const librarySummary = document.getElementById("equipment-library-summary");

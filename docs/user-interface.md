@@ -68,7 +68,7 @@ keeps the existing Library/Folder behavior.
 |------|---------|-------------|
 | `state` | Full or preset-scoped state object | Complete sync on startup/major changes; preset/scene switches and chain edits send a preset-scoped subset (see below) |
 | `resourceLibrary` | `{revision, resourceLibrary: {totalCount, storage: {appDataTotalBytes, appDataNamBytes, appDataIrBytes, appDataUnusedBytes, appDataUnusedNamBytes, appDataUnusedIrBytes, appDataUnusedCount}, nam: [...], ir: [...], ...}}` | The resource library, which is not part of `state`. Each entry is `{id, name, category, description, tags, filePath, hash, metadata?, fileMissing, fileSizeBytes?, inAppData?, inUse?, usedBy?, usedByCount?}`, `fileMissing` and `fileSizeBytes` checked against the disk as it is sent, `inUse`/`usedBy` resolved across all scenes and blends from the usage index, and `storage` reporting total and unused bytes stored under Soundshed's app data folder (`resources/content`). Sent when the library changed since this page last received it (always right before the `state` or `sharedSyncState` that follows the change, whatever its scope), so a page gets it once at load and then only after an import, edit or delete; and on `requestResourceLibrary`. `revision` counts the engine's changes to its library; it restarts with the engine and is not comparable between instances |
-| `localIndexResults` | `{requestId?, scope, folderPath, status, duplicatesOnly, files: [...], tagCounts: [[tag, count], ...]}` | Results of `queryLocalIndex` from the SQLite `LocalResourceIndex`, cross-referenced with `ResourceLibrary` by path and content hash, with frequency-sorted `tagCounts` for the queried scope |
+| `localIndexResults` | `{requestId?, scope, folderPath, status, duplicatesOnly, files: [...], tagCounts: [[tag, count], ...], total, offset, hasMore}` | One page of the results of `queryLocalIndex` from the SQLite `LocalResourceIndex`, cross-referenced with `ResourceLibrary` by path and content hash (`alreadyInLibrary`, `libraryId`, `libraryCrossRef` on each file), with frequency-sorted `tagCounts` for the queried scope. `files` is the page that starts at `offset`; `total` counts every match before the page was cut, and `hasMore` says whether a later page exists. `tagCounts` covers the folder and resource type asked for, not the other filters |
 | `presetLoaded` | `{preset, sceneId, activePresetIds, activePresetDirty?, created?, parameters?}` | The active preset as the engine now holds it: after a load, a scene switch or a scene edit (`selectScene`, `addScene`, `renameScene`, `moveScene`, `removeScene` all answer with it), a new preset, a setlist step or a program change. `activePresetDirty` is the engine's unsaved-changes flag (see `presetDirtyChanged`); a footswitch scene switch and a setlist step leave it out, and neither changes it. `created: true` marks the answer to `newPreset`: the UI files the unsaved preset in its library |
 | `presetDirtyChanged` | `{dirty}` | The active preset's unsaved-changes flag changed. The engine compares its working copy (the scenes; not the live state of a hosted plugin) with the preset as it was when it became the active one (a load of another preset, any load by id, `newPreset`) or was last saved, re-checking at most every 0.4 s while a UI is ready, so an edit put back clears it. A scene switch is not an edit, and neither is a value MIDI, DAW automation or the automation panel moves: the baseline follows it, except for a parameter the user has already changed by hand, which stays an edit until it is saved or put back. The engine owns this flag: the web UI may flag an edit at once, but only this message, or a different preset arriving, clears it |
 | `presetFavorites` | `{favorites: [presetId]}` | The favourite presets; the reply to `getPresetFavorites` and `setPresetFavorite` |
@@ -104,7 +104,7 @@ keeps the existing Library/Folder behavior.
 | `hostedPluginResourceLoadFailed` | `{nodeId, resourceType, resourceId?, filePath?, resourceIndex?, message}` | Hosted plugin failed to load; UI shows inline error and clears loading indicator |
 | `hostedPluginResourceLoadCompleted` | `{nodeId, resourceType, resourceId?, resourceIndex?}` | Hosted plugin resource selection finished loading; UI clears loading indicator |
 | `nodeResourceBrowseCancelled` | `{nodeId, resourceType, resourceIndex?, exposedResourceId?}` | Node resource browse dialog dismissed without a selection |
-| `resourceImported` | `{...}` | Remote resource imported |
+| `resourceImported` | `{resourceType, id, name, filePath, fileMissing?, requestId?}` | A resource was imported, or a library entry was edited (the reply to `updateLibraryResource`, which carries `fileMissing` so an entry whose file is gone stays marked) |
 | `resourceImportFailed` | `{message}` | Remote resource import failed |
 | `presetArchivesInstalled` | `{requestId, entryId, presetIds, resourceCount, missingRemote?}` | Answer to `installPresetArchives`: the new presets' ids and how many models and IRs it added (not counting ones the library already had). `missingRemote` names the remote models an `allowMissingRemote` install went ahead without |
 | `presetArchivesInstallFailed` | `{requestId, entryId, message, detail}` | `installPresetArchives` wrote nothing: a download that is not a preset archive, or Tone3000 models the library lacks (named in `detail`). The engine's own `error` message carries the same text |
@@ -187,9 +187,9 @@ keeps the existing Library/Folder behavior.
 | `setLayoutImageCategory` | `{imageId, category}` | File a user image under `knob`, `background`, `switch` or `general` in the designer's image lists (dragged onto a category tab); kept in `layouts/indexes/image-categories.json`. Factory images keep their folder's category. No reply: the next `layoutImagesLoaded` lists it as `type` |
 | `setLayoutImageCredit` | `{imageId, license, credit}` | Record a user image's licence (`CC0-1.0`, `CC-BY-4.0`, `CC-BY-SA-4.0`, `CC-BY-ND-4.0`, `CC-BY-NC-4.0`, `CC-BY-NC-SA-4.0`, `CC-BY-NC-ND-4.0`, `own` or `other`) and credit line (at most 300 bytes, one line) in `layouts/indexes/image-credits.json`; both empty forgets them. `saveLayoutImage` takes the same two fields from an imported archive. No reply |
 | `importEffectLayout` | `{layoutId, effectType, blendId?}` | Open a file dialog to import a `.sgfxlayout.zip` archive into `layoutId`, unpacking its validated images into that layout's folder; answered by `layoutImported` or `layoutImportFailed` |
-| `requestResourceLibrary` | `{}` | Send `resourceLibrary` now, even if this page has the current revision, with every `fileMissing`, `fileSizeBytes`, `inAppData`, `inUse`/`usedBy` and `storage` re-computed. Sent when Tones → Resource Library is opened |
+| `requestResourceLibrary` | `{}` | Send `resourceLibrary` now, even if this page has the current revision, with every `fileMissing`, `fileSizeBytes`, `inAppData`, `inUse`/`usedBy` and `storage` re-computed. Sent when Tones → Models & IRs is opened, and after a delete or a clean-up, which do not push the list themselves |
 | `batchUpdateLibraryResources` | `{updates?: [{resourceType, resourceId, name?, category?, tags?, addTags?, removeTags?}], renameTag?: {from, to}, deleteTag?, syncLocalIndex?}` | Atomically apply per-item edits or a library-wide tag rename/merge/delete across non-built-in `ResourceLibrary` entries, optionally syncing updated tags to matching `LocalResourceIndex` entries by content hash or path, then broadcast one `resourceLibrary` update |
-| `queryLocalIndex` | `{requestId?, scope?: "subfolders" \| "all", folderPath?, query?, resourceType?, status?: "missing" \| "offline" \| "", duplicatesOnly?, tags?: [...], limit?}` | Recursive or global search/health query against `LocalResourceIndex` (`local-index.db`); answered by `localIndexResults` |
+| `queryLocalIndex` | `{requestId?, scope?: "subfolders" \| "all", folderPath?, query?, resourceType?, status?: "present" \| "missing" \| "offline" \| "", duplicatesOnly?, tags?: [...], library?: "in" \| "notIn" \| "", favorites?, contentHash?, sort?: "name" \| "modified" \| "size", sortDescending?, offset?, limit?}` | Recursive or global search/health query against `LocalResourceIndex` (`local-index.db`); answered by `localIndexResults`. Every filter, the sort and the count apply to all matches in the index before the page (`offset`, default 0; `limit`, default 500, 1 to 2000) is cut, so the UI never filters or sorts a page itself. `library` keeps files that are (`"in"`) or are not (`"notIn"`) in the resource library, decided as `alreadyInLibrary` is; `favorites` keeps files whose library entry is in `resources.favorites`. `sort` defaults to `"name"`; `sortDescending` defaults to false for name and true for modified and size, and files with equal keys stay in name order. `contentHash` (a content hash or an `idx:` entry id) lists that one file's copies instead: a row for each location, present, offline or missing, with its own path, size and status |
 | `updateLocalIndexEntry` | `{entryId?, contentHash?, filePath?, resourceType?, name?, category?, tags?}` | Update display name, category, and tags directly on a `LocalResourceIndex` entry (hashing/upserting on demand if not yet indexed) without forcing a `ResourceLibrary` import; syncs matching `ResourceLibrary` entries if present |
 | `batchUpdateLocalIndexEntries` | `{updates?: [{entryId?, filePath?, resourceType?, addTags?, removeTags?}], renameTag?: {from, to}, deleteTag?, syncResourceLibrary?}` | Batch add/remove/rename/delete tags across `LocalResourceIndex` entries, optionally syncing matching `ResourceLibrary` entries |
 | `removeMissingLocalIndexEntries` | `{}` | Prune all missing locations/entries from `LocalResourceIndex` without touching files on disk; answered by updated `localIndexStatus` (with `removedMissing`) |
@@ -1259,19 +1259,35 @@ registers its receiver are lost.
 
 ## Tones Panel Notes
 
-**Three tabs** (`core/ui/ts/tonesPanel/tabs.ts`, strip in `ui-components/panels/sharing-panel.html`):
+**Four tabs** (`core/ui/ts/tonesPanel/tabs.ts`, strip in `ui-components/panels/sharing-panel.html`):
 **Community Presets** is tone sharing, everything below this paragraph; **Your Presets** is the
 presets on this machine as a grid of cards with the folders down the side
 (`tonesPanel/localPresets.ts`); **Tone 3000** is the full Tone3000 browser (`tone3000Browser.ts`),
-which used to be Settings → Library's first tab. Settings → Library keeps Resource Library and
-Advanced.
+which used to be Settings → Library's first tab; **Models & IRs** is the library and the user's
+folders on one page (`tonesPanel/models/`, panel `ui-components/panels/tones-models.html`).
+
+- **Models & IRs** replaced the Resource Library and Local Folders tabs. A rail down the left
+  picks the source: the library (All, Favourites, each saved filter) or the folders (All folders,
+  which is the whole local index, and each saved folder). The source is also the search scope.
+  One toolbar serves every source (search, Kind, favourites, Tags, Sort, a Filters popover and a
+  ⋯ tools menu); at compact density, or when the page is 660 px wide or less, the rail becomes a
+  drop-down at the start of the toolbar.
+  Every row, library entry or file, is drawn by `resourceBrowser/resourceRow.ts`, which the slot
+  dialog uses too, with the same actions (listen, favourite, details, ⋯ menu; a file also has
+  "Add to library"). The library list is filtered and sorted in the page (`models/model.ts`); a
+  folder source asks the engine with `queryLocalIndex` a page at a time and fetches the next as
+  the list nears its end. Where it was left is the shared setting `resources.modelsIrs.source`
+  (`library:all`, `library:favourites`, `library:saved:<name>`, `folders:all`,
+  `folders:root:<id>`), which Nano Q's page reads and writes too. The design is
+  `docs/plans/models-irs-page.md`; Nano Q's page is `nanoq/src/ui/library/ModelsIrs*.cpp` over
+  `core/src/uiclient/ModelsIrs.h`.
 
 - Community Presets follows the Tone Sharing feature and Tone 3000 its own; Your Presets has
   none, so the Tones panel itself is always available and falls back to it.
 - A tab starts (its first request to a server, its first render) only once it is on screen: when
   it is picked with Tones open, or when Tones opens on it. Selecting one while Tones is closed,
   as a restored view does, only marks it.
-- The tab is `uiViewState.tonesTab` (`community`, `local` or `tone3000`). `switchMainPanel`
+- The tab is `uiViewState.tonesTab` (`community`, `local`, `tone3000` or `models`; a stored `resources` or `folders` opens `models`). `switchMainPanel`
   takes `"tones-community"`, `"tones-local"` and `"tones-tone3000"` to open Tones on a tab, and
   everything that means "go to tone sharing" uses the first; plain `"sharing"` opens the tab
   Tones was left on. navigation.ts reaches the panel through `tonesPanelLink.ts`, because the

@@ -1,7 +1,7 @@
 #pragma once
 
 /**
- * LibraryManager.h - the Resource Library manager in Settings > Library, as the web UI's
+ * LibraryManager.h - the library half of Tones > Models & IRs, as the web UI's
  * settings/libraryView.ts, libraryData.ts and libraryCleanup.ts: every model and IR in the
  * library, filtered by a search, type, creator, source and category, listed one per row or
  * grouped by the Tone3000 tone (or pack) they came from, and the cleanup of imported ones no
@@ -27,7 +27,7 @@ namespace guitarfx::uiclient::library_manager
 /// Where a resource came from (inferResourceOrigin): "Tone3000", "Imported", "Local", "Built-in",
 /// or "Unknown" with no file. Its metadata's provider first, else its file's place.
 [[nodiscard]] std::string Origin(const LibraryResource& resource);
-/// "Amp Model", "Cab IR", else the type in capitals.
+/// "Model", "IR", else the type in capitals.
 [[nodiscard]] std::string TypeLabel(const std::string& type);
 
 /// The manager's filters, as the web's selects: "all" passes everything.
@@ -66,8 +66,8 @@ struct Item
 /// Tag -> occurrence count among `items`, sorted by count descending then tag name ascending.
 [[nodiscard]] std::vector<std::pair<std::string, int>> TagCounts(const std::vector<Item>& items);
 /// What the filters keep: type, category, source, creator, the tags (compared trimmed, spaces
-/// single and lower case), then the search over name, id, category, description, path, creator
-/// and tags.
+/// single and lower case), then the search over name, id, category, description, path, creator,
+/// gear and tags. Sorted as `filter.sort` says; "name" is plain A to Z.
 [[nodiscard]] std::vector<Item> Filtered(const ClientState& state, const Filter& filter);
 
 /// A Tone3000 tone or a pack its entries came from (groupLibraryItemsByTone): entries with no
@@ -98,6 +98,7 @@ struct PackEntry
     std::string resourceType; // "nam" | "ir" | "mixed"
     std::vector<Item> items;
 };
+
 [[nodiscard]] std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<Item>& items,
                                                  const std::string& sortMode = "name");
 /// A title for a pack that carries none (the web's packTitleFromNames): what its members' names
@@ -113,6 +114,10 @@ struct PackEntry
 /// "Showing N of M resources", or "... (grouped)" counting groups.
 [[nodiscard]] std::string Summary(std::size_t shown, std::size_t total, bool grouped);
 
+/// Gear a capture was never given: a "…-make …-model" left as it came, or a word for nothing
+/// (isPlaceholderGear in tagSuggestions.ts). Never shown on a row, nor offered as a tag.
+[[nodiscard]] bool IsPlaceholderGear(const std::string& gear);
+
 /// A row's file action: a local file's path is changed in place ("Change Path", or "Set Path"
 /// when it is missing); none for another, whose file is the library's own copy.
 [[nodiscard]] std::string PathActionLabel(const Item& item);
@@ -123,11 +128,13 @@ struct PackEntry
 /// resource stored under Soundshed's app data (Tone3000 downloads, imported archives, etc.),
 /// never external local disk files or built-in assets.
 [[nodiscard]] std::vector<Item> CleanupCandidates(const ClientState& state, const std::string& scope);
+
 struct CleanupSummary
 {
     std::size_t count = 0;
     std::uint64_t bytes = 0;
 };
+
 [[nodiscard]] CleanupSummary CleanupStats(const ClientState& state, const std::string& scope);
 /// Removes `items` and their files (cleanupResourceLibrary); the engine skips ones in use.
 void RemoveUnused(UiCommands& commands, const std::string& scope, const std::vector<Item>& items);
@@ -143,6 +150,7 @@ struct TagReplaceResult
     std::vector<std::string> tags;
     bool changed = false;
 };
+
 [[nodiscard]] TagReplaceResult ReplaceTagInList(const std::vector<std::string>& tags, const std::string& oldTag,
                                                 const std::string& newTag);
 /// True when any built-in (non-editable) item in `allItems` carries `tag` (case-insensitively).
@@ -158,6 +166,7 @@ struct TagSuggestionSubject
     std::string folder;   // the folder a file sits in, which often names the amp or the pack
     std::vector<std::string> tags;
 };
+
 /// Tags `subject` could carry and does not, best first: the ones its pack-mates carry
 /// (`siblingTags`, most shared first), the library's own tags that its name, gear, tone type or
 /// folder spell out as whole words, its tone type and gear, a speaker layout in its name ("4x12")
@@ -180,8 +189,7 @@ struct TagSuggestionSubject
 [[nodiscard]] std::string PackKeyOf(const LibraryResource& resource);
 /// Suggestions for an entry being edited as `name` with `tags`, its pack-mates' tags first.
 [[nodiscard]] std::vector<std::string> SuggestTagsForItem(const ClientState& state, const Item& item,
-                                                          const std::string& name,
-                                                          const std::vector<std::string>& tags,
+                                                          const std::string& name, const std::vector<std::string>& tags,
                                                           std::size_t limit = 6);
 
 // ── Saved filters (the web UI's tonesPanel/savedFilters.ts) ──────────────────────────────────────
@@ -196,6 +204,7 @@ struct SavedFilter
     std::string name;
     Filter filter;
 };
+
 /// Reads the setting, dropping what is not a named filter (and a tag that is not text); the
 /// first kMaxSavedFilters.
 [[nodiscard]] std::vector<SavedFilter> ParseSavedFilters(const nlohmann::json& setting);

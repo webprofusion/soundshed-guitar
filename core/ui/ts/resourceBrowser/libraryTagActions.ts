@@ -1,6 +1,6 @@
 /**
- * Shared Tag Manager & tag-suggestion helpers for Resource Library views
- * (both Tones → Resource Library and the Effect Resource Picker modal).
+ * The tag manager and the tag suggestions for library entries, shared by the Models & IRs page
+ * and the slot's resource dialog.
  */
 
 import { postMessage } from "../bridge.js";
@@ -26,7 +26,7 @@ export function getAllLibraryTagSuggestions(extraTags: string[] = []): string[] 
   return countTags(lists).map((e) => e.tag);
 }
 
-/** Opens the shared Tag Manager modal wired to the Resource Library via atomic batch updates. */
+/** Opens the tag manager for library entries; a rename or a delete is one batch update. */
 export function openResourceLibraryTagManager(options: {
   getScopedResources: () => LibraryResource[];
   activeTags: Set<string>;
@@ -35,8 +35,8 @@ export function openResourceLibraryTagManager(options: {
   const { getScopedResources, activeTags, onFiltersChanged } = options;
 
   openTagManagerModal({
-    title: "Manage Resource Library Tags",
-    subtitle: "Filter, rename, merge, or delete tags across your library. Changes stay synced with Local Folders.",
+    title: "Manage tags",
+    subtitle: "Tags on the models and IRs in your library. Rename one to merge it with another. A change is also made on the same files in your folders.",
     getTagCounts: () => countTags(getScopedResources().map((r) => getResourceTags(r))),
     getActiveTags: () => activeTags,
     isBuiltInTag: (tag) => isBuiltInTag(getLibraryItems(), tag),
@@ -68,7 +68,7 @@ export function openResourceLibraryTagManager(options: {
         }
       }
       onFiltersChanged();
-      showNotification("Tag updated", `Renamed "${oldTag}" → "${newTag}".`);
+      showNotification("Tag renamed", `"${oldTag}" is now "${newTag}".`);
     },
     onDeleteTag: (tag) => {
       postMessage({

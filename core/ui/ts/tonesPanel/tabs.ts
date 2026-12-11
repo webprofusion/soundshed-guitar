@@ -1,9 +1,9 @@
 /**
- * The Tones panel's sections: Community Presets, Your Presets and Tone 3000.
+ * The Tones panel's sections: Community Presets, Your Presets, Tone 3000 and Models & IRs.
  *
  * Which tab is selected is separate from whether its content has started. A tab can be
  * selected while Tones is closed (a restored view, a feature switched off under it), and
- * two of the three talk to a server when they start, so a tab starts only once it is on
+ * two of them talk to a server when they start, so a tab starts only once it is on
  * screen: when it is picked with Tones open, or when Tones opens on it.
  */
 
@@ -12,14 +12,21 @@ import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "../feat
 import { initTone3000Browser, refreshTone3000BrowserOnShow } from "../tone3000Browser.js";
 import { initializeToneSharingPanel } from "../toneSharingPanel.js";
 import { notifyTonesTabChanged, setTonesPanelHooks } from "../tonesPanelLink.js";
-import { initTonesFoldersTab } from "./foldersTab.js";
 import { initLocalPresetsBrowser } from "./localPresets.js";
-import { initTonesResourcesTab } from "./resourcesTab.js";
+import { showModelsPage } from "./models/page.js";
 
-export type TonesTabId = "community" | "local" | "tone3000" | "resources" | "folders";
+export type TonesTabId = "community" | "local" | "tone3000" | "models";
 
 /** In the order the strip shows them, which is also the order a fallback is looked for in. */
-export const TONES_TAB_IDS: readonly TonesTabId[] = ["community", "local", "tone3000", "resources", "folders"];
+export const TONES_TAB_IDS: readonly TonesTabId[] = ["community", "local", "tone3000", "models"];
+
+/**
+ * The two tabs Models & IRs replaced. A saved view or a link that still names one opens the new
+ * tab on the source that tab used to show: the library, or the folders.
+ */
+export function legacyModelsTabSource(tabId: unknown): "library" | "folders" | null {
+  return tabId === "resources" ? "library" : tabId === "folders" ? "folders" : null;
+}
 
 export function isTonesTabId(value: unknown): value is TonesTabId {
   return TONES_TAB_IDS.includes(value as TonesTabId);
@@ -31,8 +38,6 @@ export function isTonesTabEnabled(tabId: TonesTabId): boolean {
       return isFeatureEnabled(Features.ToneSharing);
     case "tone3000":
       return isFeatureEnabled(Features.Tone3000);
-    case "resources":
-      return isFeatureEnabled(Features.ResourceLibrary);
     default:
       return true;
   }
@@ -40,6 +45,9 @@ export function isTonesTabEnabled(tabId: TonesTabId): boolean {
 
 /** The tab to show for a requested one: itself if it exists and is on, else the first that is. */
 export function resolveTonesTabId(preferredTabId: string | null | undefined): TonesTabId {
+  if (legacyModelsTabSource(preferredTabId)) {
+    return "models";
+  }
   if (isTonesTabId(preferredTabId) && isTonesTabEnabled(preferredTabId)) {
     return preferredTabId;
   }
@@ -49,6 +57,8 @@ export function resolveTonesTabId(preferredTabId: string | null | undefined): To
 
 let selectedTab: TonesTabId = "community";
 let tone3000Started = false;
+/** The source a legacy tab id asked for, shown when Models & IRs next starts. */
+let pendingModelsSource: "library" | "folders" | null = null;
 let bound = false;
 
 function tabButtons(): HTMLElement[] {
@@ -74,10 +84,9 @@ function startShownTab(): void {
       // Coming back to it fetches only if its results have gone stale.
       refreshTone3000BrowserOnShow();
     }
-  } else if (selectedTab === "resources") {
-    initTonesResourcesTab();
-  } else if (selectedTab === "folders") {
-    initTonesFoldersTab();
+  } else if (selectedTab === "models") {
+    showModelsPage(pendingModelsSource);
+    pendingModelsSource = null;
   } else {
     initLocalPresetsBrowser();
   }
@@ -87,6 +96,7 @@ function startShownTab(): void {
 export function activateTonesTab(tabId: string | null | undefined): TonesTabId {
   const resolved = resolveTonesTabId(tabId);
   selectedTab = resolved;
+  pendingModelsSource = legacyModelsTabSource(tabId) ?? pendingModelsSource;
 
   tabButtons().forEach((button) => {
     const isActive = button.dataset.tonesTab === resolved;

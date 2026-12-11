@@ -286,6 +286,7 @@ std::optional<Shell::ResourceDropSlot> Shell::ResourceDropSlotForNode(const std:
     }
 
     const auto* node = mState.activePreset->graph.FindNode(nodeId);
+
     if (node == nullptr || node->type == guitarfx::kNodeTypeInput || node->type == guitarfx::kNodeTypeOutput)
     {
         return std::nullopt;
@@ -304,6 +305,7 @@ std::optional<Shell::ResourceDropSlot> Shell::ResourceDropSlotForNode(const std:
     }
 
     const auto* type = mState.FindEffectType(node->type);
+
     if (type != nullptr && type->resourceType == resourceType)
     {
         return ResourceDropSlot{0, {}};
@@ -348,6 +350,7 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
         for (const auto& card : mHitMap->cards)
         {
             const auto slot = ResourceDropSlotForNode(card.nodeId, drag.resourceType);
+
             if (!slot)
             {
                 continue;
@@ -387,36 +390,41 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
     switch (drag.kind)
     {
     case ResourceChainDrag::Kind::Library:
+
         if (!drag.resourceId.empty())
         {
             applyId(drag.resourceId);
         }
+
         break;
 
     case ResourceChainDrag::Kind::FolderFile:
+
         if (!drag.resourceId.empty())
         {
             applyId(drag.resourceId);
         }
         else if (!drag.filePath.empty())
         {
-            mSession.Commands().SaveLocalLibraryResource(
-                drag.resourceType, drag.filePath, drag.name, drag.metadata, hitNode, hitSlot->resourceIndex,
-                drag.category.empty() ? (drag.resourceType == "ir" ? "cab" : "Local") : drag.category, drag.tags);
-            NoteChainEdit();
-            Mark(kChain | kPage);
+            // A folder file not in the library yet auditions in the dropped slot with Keep/Revert
+            // and is added to the library only when kept (item 22).
+            AuditionResource(drag, {}, std::pair{hitNode, *hitSlot});
         }
+
         break;
 
     case ResourceChainDrag::Kind::Tone3000Model: {
         const std::string existingId = !drag.resourceId.empty() ? drag.resourceId : ("tone3000:" + drag.model.id);
+
         if (mState.FindLibraryResource(drag.resourceType, existingId) != nullptr)
         {
             applyId(existingId);
             break;
         }
+
         ShowToast("Tone 3000", "Importing \"" + drag.name + "\"\xE2\x80\xA6", false);
-        const std::string cat = drag.resourceType == "ir" ? (drag.tone.gear == "space" ? "reverb" : "cab") : drag.tone.gear;
+        const std::string cat =
+            drag.resourceType == "ir" ? (drag.tone.gear == "space" ? "reverb" : "cab") : drag.tone.gear;
         mSession.Tones().ImportTone3000(
             drag.tone, drag.model, drag.resourceType, cat,
             [this, applyId, name = drag.name](const std::string& id, const std::string& error) {
@@ -425,6 +433,7 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
                     ShowToast("Tone 3000", error.empty() ? ("Could not import \"" + name + "\".") : error, true);
                     return;
                 }
+
                 applyId(id);
                 ShowToast("Tone 3000", "Loaded \"" + name + "\" into signal chain.", false);
             });
@@ -436,45 +445,52 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
         const auto tone = drag.tone;
         const auto resourceType = drag.resourceType;
         const auto name = drag.name;
-        mSession.Tones().Tone3000Models(
-            tone.id,
-            [this, tone, resourceType, name, applyId](const std::vector<guitarfx::uiclient::tone3000::Model>& models,
-                                                      const std::string& error) {
-                if (!error.empty() || models.empty())
+        mSession.Tones().Tone3000Models(tone.id, [this, tone, resourceType, name, applyId](
+                                                     const std::vector<guitarfx::uiclient::tone3000::Model>& models,
+                                                     const std::string& error) {
+            if (!error.empty() || models.empty())
+            {
+                ShowToast("Tone 3000", error.empty() ? ("No models found for \"" + name + "\".") : error, true);
+                return;
+            }
+
+            const guitarfx::uiclient::tone3000::Model* chosen = &models.front();
+
+            for (const auto& m : models)
+            {
+                if (mState.FindLibraryResource(resourceType, "tone3000:" + m.id) != nullptr)
                 {
-                    ShowToast("Tone 3000", error.empty() ? ("No models found for \"" + name + "\".") : error, true);
-                    return;
+                    chosen = &m;
+                    break;
                 }
-                const guitarfx::uiclient::tone3000::Model* chosen = &models.front();
-                for (const auto& m : models)
-                {
-                    if (mState.FindLibraryResource(resourceType, "tone3000:" + m.id) != nullptr)
+            }
+
+            const std::string existingId = "tone3000:" + chosen->id;
+
+            if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
+            {
+                applyId(existingId);
+                ShowToast("Tone 3000",
+                          "Loaded \"" + (chosen->name.empty() ? name : chosen->name) + "\" into signal chain.", false);
+                return;
+            }
+
+            const std::string cat = resourceType == "ir" ? (tone.gear == "space" ? "reverb" : "cab") : tone.gear;
+            const std::string chosenName = chosen->name.empty() ? name : chosen->name;
+            mSession.Tones().ImportTone3000(
+                tone, *chosen, resourceType, cat,
+                [this, applyId, chosenName](const std::string& id, const std::string& importErr) {
+                    if (!importErr.empty() || id.empty())
                     {
-                        chosen = &m;
-                        break;
+                        ShowToast("Tone 3000",
+                                  importErr.empty() ? ("Could not import \"" + chosenName + "\".") : importErr, true);
+                        return;
                     }
-                }
-                const std::string existingId = "tone3000:" + chosen->id;
-                if (mState.FindLibraryResource(resourceType, existingId) != nullptr)
-                {
-                    applyId(existingId);
-                    ShowToast("Tone 3000", "Loaded \"" + (chosen->name.empty() ? name : chosen->name) + "\" into signal chain.", false);
-                    return;
-                }
-                const std::string cat = resourceType == "ir" ? (tone.gear == "space" ? "reverb" : "cab") : tone.gear;
-                const std::string chosenName = chosen->name.empty() ? name : chosen->name;
-                mSession.Tones().ImportTone3000(
-                    tone, *chosen, resourceType, cat,
-                    [this, applyId, chosenName](const std::string& id, const std::string& importErr) {
-                        if (!importErr.empty() || id.empty())
-                        {
-                            ShowToast("Tone 3000", importErr.empty() ? ("Could not import \"" + chosenName + "\".") : importErr, true);
-                            return;
-                        }
-                        applyId(id);
-                        ShowToast("Tone 3000", "Loaded \"" + chosenName + "\" into signal chain.", false);
-                    });
-            });
+
+                    applyId(id);
+                    ShowToast("Tone 3000", "Loaded \"" + chosenName + "\" into signal chain.", false);
+                });
+        });
         break;
     }
     }
@@ -489,10 +505,12 @@ std::optional<std::pair<std::string, Shell::ResourceDropSlot>> Shell::FindResour
     }
 
     std::vector<std::string> candidateIds;
+
     if (!mSelectedNode.empty())
     {
         candidateIds.push_back(mSelectedNode);
     }
+
     for (const auto& node : mState.activePreset->graph.nodes)
     {
         if (node.id != mSelectedNode)
@@ -521,6 +539,7 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
 
     std::string hitNode;
     std::optional<ResourceDropSlot> hitSlot;
+
     if (const auto target = FindResourceLoadTarget(drag.resourceType))
     {
         hitNode = target->first;
@@ -548,6 +567,7 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
         {
             applyId(drag.resourceId);
         }
+
         return;
     }
 
@@ -559,13 +579,13 @@ void Shell::QuickLoadResourceToChain(const ResourceChainDrag& drag)
         }
         else if (!drag.filePath.empty())
         {
-            mSession.Commands().SaveLocalLibraryResource(
-                drag.resourceType, drag.filePath, drag.name, drag.metadata, hitNode, hitSlot->resourceIndex,
-                drag.category.empty() ? (drag.resourceType == "ir" ? "cab" : "Local") : drag.category, drag.tags);
-            NoteChainEdit();
-            Mark(kChain | kPage);
-            ShowToast("Loaded into signal chain", drag.name, false);
+            // A file not in the library is listened to in the node it was dropped on, as its play
+            // button would: kept or put back from the bar, and added to the library only when kept.
+            const auto selected = std::exchange(mSelectedNode, hitNode);
+            AuditionResource(drag);
+            mSelectedNode = selected;
         }
+
         return;
     }
 }

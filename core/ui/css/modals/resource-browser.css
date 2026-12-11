@@ -7,7 +7,7 @@
  * touch screen there is no hover, so there they are always shown.
  */
 
-:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) {
+:is(.resource-browser-modal, .models-shell) {
   --rb-control-height: 30px;
   --rb-row-bg: color-mix(in srgb, var(--bg-browser-card) 55%, transparent);
   --rb-divider: color-mix(in srgb, var(--border-browser) 60%, transparent);
@@ -409,13 +409,13 @@
 .resource-browser-item-meta > * + *::before,
 .resource-browser-tone-meta > * + *::before {
   content: "·";
-  margin: 0 6px;
-  opacity: 0.6;
+  margin: 0 5px;
+  opacity: 0.45;
 }
 
 .resource-browser-architecture-badge {
-  font-weight: 600;
-  color: var(--modal-text-secondary);
+  font-weight: inherit;
+  color: inherit;
 }
 
 .resource-browser-tone-type {
@@ -526,10 +526,6 @@
 .resource-browser-tone-fav-toggle:hover:not(:disabled),
 .resource-browser-tone-fav-toggle.is-active {
   color: var(--color-preset-favorite, #d8852f);
-}
-
-.resource-browser-item-delete-btn:hover:not(:disabled) {
-  color: var(--color-error);
 }
 
 .resource-browser-item-select:hover:not(:disabled),
@@ -662,8 +658,8 @@
 
 /* Library and Folder rows keep the Tone3000 tab's picture column: the same fixed slot on the
    left, an empty box where a row has no picture (libraryThumbnails.ts), and the same insets. */
-:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) .resource-browser-item-row,
-:is(.resource-browser-modal, .tones-resources-shell, .tones-folders-shell) .resource-browser-folder-file-row {
+:is(.resource-browser-modal, .models-shell) .resource-browser-item-row,
+:is(.resource-browser-modal, .models-shell) .resource-browser-folder-file-row {
   padding: 6px 6px 6px 8px;
 }
 
@@ -930,56 +926,6 @@ span.resource-browser-item-thumb {
 
 .resource-browser-folder-entry.is-unavailable .resource-browser-folder-file-row {
   opacity: 0.62;
-}
-
-.tones-index-status {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.tones-bulk-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--color-primary) 12%, var(--bg-browser-card));
-  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--border-browser));
-}
-
-.tones-bulk-bar[hidden] {
-  display: none;
-}
-
-.tones-bulk-count {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--modal-text);
-  margin-right: auto;
-}
-
-.tones-library-row-check {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin-right: 4px;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}
-
-.tones-pack-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.tones-library-show-more-wrap {
-  display: flex;
-  justify-content: center;
-  padding: 10px 0 6px;
 }
 
 .resource-browser-pagination span {

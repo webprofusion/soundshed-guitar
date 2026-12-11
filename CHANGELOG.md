@@ -42,10 +42,10 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
 * **Redesigned Tones Page & Tone 3000 Discover**: organized into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), and **Tone 3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages.
 * **Match on Tone3000** You can now refresh metadata from Tone3000 for files you already imported or local files on disk. This helps you get the equipment info, images and other matching models in the same tone pack.
 * **Resource Browser Artwork & Tone Lookup**: models and IRs now show artwork thumbnails and group by tone in both Library and Folder tabs. Use **Look up details** in the Folder tab to match local files to their published Tone 3000 tones.
-* **Resource Library & Local Folders on the Tones Page**: browse your models and IRs, or any folder on disk, without leaving the signal chain. Drag a file onto a node, search across all your folders, and manage tags in one place: rename, merge or delete them, and add or remove them on many files at once.
+* **Models & IRs on the Tones Page**: your library and your folders on one page. Pick the library, your favourites, a saved filter or a folder on the left, and the same search, filters, sorting and row actions work on all of them. Listen to a model or IR where it is, drag it onto a node, add a file to the library with one click, see every copy of a file, and manage tags in one place: rename, merge or delete them, and add or remove them on many files at once.
 * **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert** and next/previous to step through the list (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
 * **Suggested Tags**: when you tag a model or IR, one-click suggestions come from its pack-mates, your own tags found in its name or folder, its gear and tone type, and speaker layouts such as 4x12.
-* **Saved Filters**: keep a Resource Library search, with its type, favourites and tag filters, under a name and bring it back with one click.
+* **Saved Filters**: keep a Models & IRs search, with its kind, favourites and tag filters, under a name. It appears under Library on the left, one click away.
 * **Missing Model Recovery in DAW Projects**: projects remember which Tone 3000 models they used even if removed from your library, and offer to re-download them.
 
 ### DAW, MIDI & Platforms

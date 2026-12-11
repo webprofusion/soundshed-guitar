@@ -145,7 +145,7 @@ Ptr Shell::BuildSettingsPage()
 
     // ── The sections ──
     // Settings > Library holds behind-the-scenes admin tools (Composites, Blends, Layouts).
-    // Models and IRs are managed in Tones > Resource Library.
+    // Models and IRs are managed in Tones > Models & IRs.
     mSettingsLibraryShown =
         guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::BlendTools) ||
         guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::CompositeEffects) ||
@@ -384,9 +384,8 @@ Ptr Shell::BuildSettingsPage()
                     Button::Style::Plain);
                 signOut->MinWidth(110).TextSize(metrics::kSmallText);
                 row("Account", Row({Middle(FixedHeight(32, signOut)), Stretch()}));
-                describe(username.empty()
-                             ? "Signed in to Tone3000. Favourites enabled."
-                             : "Signed in as @" + username + ". Favourites enabled.");
+                describe(username.empty() ? "Signed in to Tone3000. Favourites enabled."
+                                          : "Signed in as @" + username + ". Favourites enabled.");
             }
             else if (pending)
             {
@@ -942,16 +941,11 @@ Ptr Shell::BuildSettingsPage()
 
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
         {
-            beginCard("NAM Models & IRs");
-            describe("Browse, tag, inspect App Data storage, and clean up unused models and IRs in Tones \xE2\x86\x92 Resource Library.");
+            beginCard("Models & IRs");
+            describe("Browse, tag and tidy your models and IRs, and see what the app stores, in Tones \xE2\x86\x92 "
+                     "Models & IRs.");
             auto openBtn = std::make_shared<Button>(
-                mTheme, "Open Resource Library \xE2\x86\x92",
-                [this] {
-                    mTonesSection = TonesSection::Resources;
-                    ShowPage(Page::Tones);
-                    Mark(kPage);
-                },
-                Button::Style::Primary);
+                mTheme, "Open Models & IRs \xE2\x86\x92", [this] { OpenModelsIrs(false); }, Button::Style::Primary);
             openBtn->TextSize(metrics::kSmallText);
             card.push_back(FixedHeight(32, Row({FixedWidth(200, openBtn), Stretch()})));
             endCard();

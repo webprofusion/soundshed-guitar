@@ -149,6 +149,8 @@ set(TEST_SOURCES
     JsonStoreConcurrencyTests.cpp
     JsonStoreTests.cpp
     LocalResourceIndexTests.cpp
+    LocalIndexQueryTests.cpp
+    LocalIndexQueryMessageTests.cpp
     ResourceFilePathTests.cpp
     ResourceLibraryDeleteWorkflowTests.cpp
     ResourcePreviewWorkflowTests.cpp
@@ -207,6 +209,7 @@ set(TEST_SOURCES
     FolderToneGroupTests.cpp
     Tone3000EntryLookupTests.cpp
     LibraryManagerTagTests.cpp
+    ModelsIrsTests.cpp
     TransposeBenchmark.cpp
     TransposeEffectTests.cpp
     WahEffectTests.cpp
@@ -388,6 +391,8 @@ target_link_libraries(Tone3000EntryLookupTests PRIVATE SoundshedUiClient)
 target_link_libraries(Tone3000OAuthTests PRIVATE SoundshedUiClient)
 # Settings > Library's tag chips (uiclient/LibraryManager.h), against libraryData.ts.
 target_link_libraries(LibraryManagerTagTests PRIVATE SoundshedUiClient)
+# What Tones > Models & IRs works out before it draws (uiclient/ModelsIrs.h).
+target_link_libraries(ModelsIrsTests PRIVATE SoundshedUiClient)
 # The save dialog's preset inspector (uiclient/PresetInspect.h), against the web UI's validate.ts.
 target_link_libraries(PresetInspectTests PRIVATE SoundshedUiClient)
 # The settings flyouts' parameter rows (uiclient/ParamFormat.h), against flyoutParamControls.ts.

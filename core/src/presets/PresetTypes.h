@@ -270,9 +270,9 @@ struct ExposedResource
  */
 struct CompositeSpec
 {
-    std::string effectCategory = "channel";          // Category in the FX Browser
-    std::vector<ExposedParameter> exposedParams;     // Parameters surfaced on the composite node
-    std::vector<ExposedResource> exposedResources;   // Resource slots surfaced on the composite node
+    std::string effectCategory = "channel";        // Category in the FX Browser
+    std::vector<ExposedParameter> exposedParams;   // Parameters surfaced on the composite node
+    std::vector<ExposedResource> exposedResources; // Resource slots surfaced on the composite node
 };
 
 /**
@@ -418,6 +418,22 @@ template <typename Fn> void ForEachPresetGraph(const Preset& preset, Fn&& fn)
     fn(preset.graph);
 
     for (const auto& scene : preset.scenes)
+    {
+        fn(scene.graph);
+    }
+
+    if (preset.globalSignalChain)
+    {
+        fn(preset.globalSignalChain->preChainGraph);
+        fn(preset.globalSignalChain->postChainGraph);
+    }
+}
+
+template <typename Fn> void ForEachPresetGraph(Preset& preset, Fn&& fn)
+{
+    fn(preset.graph);
+
+    for (auto& scene : preset.scenes)
     {
         fn(scene.graph);
     }

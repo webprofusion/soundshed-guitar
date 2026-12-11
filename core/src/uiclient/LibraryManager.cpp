@@ -1,5 +1,8 @@
 #include "uiclient/LibraryManager.h"
 
+#include "uiclient/ModelsIrs.h"
+#include "uiclient/NameOrder.h"
+
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/UiCommands.h"
 
@@ -110,9 +113,9 @@ std::string Origin(const LibraryResource& resource)
         return "Local";
     }
 
-    static const std::set<std::string> imported{"presetarchive", "blendarchive", "factory-archives", "remote",
-                                                "generatedpack", "zipimport",    "tonesharingapi",   "imported",
-                                                "manual"};
+    static const std::set<std::string> imported{"presetarchive",  "blendarchive",  "factory-archives",
+                                                "remote",         "generatedpack", "zipimport",
+                                                "tonesharingapi", "imported",      "manual"};
 
     if (!provider.empty() && imported.contains(provider))
     {
@@ -156,12 +159,12 @@ std::string TypeLabel(const std::string& type)
 {
     if (type == "nam")
     {
-        return "Amp Model";
+        return "Model";
     }
 
     if (type == "ir")
     {
-        return "Cab IR";
+        return "IR";
     }
 
     std::string upper = type;
@@ -237,36 +240,45 @@ std::vector<std::string> Categories(const std::vector<Item>& items)
 std::vector<std::pair<std::string, int>> TagCounts(const std::vector<Item>& items)
 {
     std::map<std::string, std::pair<std::string, int>> counts;
+
     for (const auto& item : items)
     {
         std::set<std::string> seenInItem;
+
         for (const auto& tag : ResourceTags(*item.resource))
         {
             const std::string norm = Normalised(tag);
+
             if (norm.empty() || !seenInItem.insert(norm).second)
             {
                 continue;
             }
+
             auto& slot = counts[norm];
+
             if (slot.first.empty())
             {
                 slot.first = Trim(tag);
             }
+
             ++slot.second;
         }
     }
 
     std::vector<std::pair<std::string, int>> out;
     out.reserve(counts.size());
+
     for (auto& [norm, pair] : counts)
     {
         out.emplace_back(std::move(pair.first), pair.second);
     }
+
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
         if (a.second != b.second)
         {
             return a.second > b.second;
         }
+
         return Lower(a.first) < Lower(b.first);
     });
     return out;
@@ -323,7 +335,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
     {
         const auto& r = *item.resource;
 
-        if (filter.category != "all" && r.category != filter.category)
+        if (filter.category != "all" && !models_irs::SameCategory(r.category, filter.category))
         {
             continue;
         }
@@ -359,6 +371,7 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         {
             const auto usageIt = state.resourceUsage.find(item.type + ":" + r.id);
             const bool used = r.inUse || (usageIt != state.resourceUsage.end() && usageIt->second.inUse);
+
             if ((filter.usage == "used" && !used) || (filter.usage == "unused" && used))
             {
                 continue;
@@ -385,7 +398,8 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         if (!query.empty())
         {
             std::string haystack = r.name + " " + r.id + " " + r.category + " " + r.description + " " + r.filePath +
-                                   " " + ResourceCreator(r);
+                                   " " + ResourceCreator(r) + " " + Meta(r, "gearMake") + " " + Meta(r, "gearModel") +
+                                   " " + Meta(r, "gear") + " " + Meta(r, "toneTitle");
 
             for (const auto& tag : ResourceTags(r))
             {
@@ -401,28 +415,39 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         kept.push_back(item);
     }
 
-    const auto nameLower = [](const Item& it) { return Lower(it.resource->name); };
+    // The name order both UIs share (NameOrder.h), then the id so equal names keep one order.
+    const auto byName = [](const Item& a, const Item& b) {
+        const int order = CompareNames(a.resource->name, b.resource->name);
+        return order != 0 ? order < 0 : a.resource->id < b.resource->id;
+    };
+
     if (filter.sort == "recent")
     {
         const auto importedAt = [](const Item& it) -> std::string {
-            if (const auto m = it.resource->metadata.find("importedAt"); m != it.resource->metadata.end() && m->is_string())
+            if (const auto m = it.resource->metadata.find("importedAt");
+                m != it.resource->metadata.end() && m->is_string())
             {
                 return m->get<std::string>();
             }
-            if (const auto m = it.resource->metadata.find("createdAt"); m != it.resource->metadata.end() && m->is_string())
+
+            if (const auto m = it.resource->metadata.find("createdAt");
+                m != it.resource->metadata.end() && m->is_string())
             {
                 return m->get<std::string>();
             }
+
             return {};
         };
         std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
             const auto ta = importedAt(a);
             const auto tb = importedAt(b);
+
             if (ta != tb)
             {
                 return ta > tb;
             }
-            return nameLower(a) < nameLower(b);
+
+            return byName(a, b);
         });
     }
     else if (filter.sort == "creator")
@@ -430,15 +455,18 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
             const auto ca = Lower(ResourceCreator(*a.resource));
             const auto cb = Lower(ResourceCreator(*b.resource));
+
             if (ca.empty() != cb.empty())
             {
                 return !ca.empty();
             }
+
             if (ca != cb)
             {
                 return ca < cb;
             }
-            return nameLower(a) < nameLower(b);
+
+            return byName(a, b);
         });
     }
     else if (filter.sort == "used")
@@ -450,11 +478,13 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
         std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
             const bool ua = isUsed(a);
             const bool ub = isUsed(b);
+
             if (ua != ub)
             {
                 return ua;
             }
-            return nameLower(a) < nameLower(b);
+
+            return byName(a, b);
         });
     }
     else if (filter.sort == "size")
@@ -464,20 +494,14 @@ std::vector<Item> Filtered(const ClientState& state, const Filter& filter)
             {
                 return a.resource->fileSizeBytes > b.resource->fileSizeBytes;
             }
-            return nameLower(a) < nameLower(b);
+
+            return byName(a, b);
         });
     }
     else
     {
-        std::stable_sort(kept.begin(), kept.end(), [&](const Item& a, const Item& b) {
-            const bool aFav = IsResourceFavorite(state, a.resource->id);
-            const bool bFav = IsResourceFavorite(state, b.resource->id);
-            if (aFav != bFav)
-            {
-                return aFav;
-            }
-            return nameLower(a) < nameLower(b);
-        });
+        // Plain A to Z: a favourite is found with the star filter, not by floating it.
+        std::stable_sort(kept.begin(), kept.end(), byName);
     }
 
     return kept;
@@ -560,15 +584,18 @@ std::string PackTitleFromNames(const std::vector<std::string>& names)
     };
 
     std::size_t common = names.front().size();
+
     for (const auto& name : names)
     {
         std::size_t i = 0;
+
         while (i < common && i < name.size() &&
                std::tolower(static_cast<unsigned char>(name[i])) ==
                    std::tolower(static_cast<unsigned char>(names.front()[i])))
         {
             ++i;
         }
+
         common = i;
     }
 
@@ -576,6 +603,7 @@ std::string PackTitleFromNames(const std::vector<std::string>& names)
     const bool wholeWord = std::all_of(names.begin(), names.end(), [&](const std::string& name) {
         return name.size() == common || isSeparator(name[common]);
     });
+
     if (!wholeWord)
     {
         while (common > 0 && !isSeparator(names.front()[common - 1]))
@@ -583,6 +611,7 @@ std::string PackTitleFromNames(const std::vector<std::string>& names)
             --common;
         }
     }
+
     while (common > 0 && isSeparator(names.front()[common - 1]))
     {
         --common;
@@ -596,14 +625,17 @@ std::string PackTitleFromNames(const std::vector<std::string>& names)
     // Nothing shared: a name like "Boost Pack - SD1 - 57" leads with what it belongs to.
     const auto& first = names.front();
     const auto cut = std::min(first.find(" - "), first.find(" | "));
+
     if (cut != std::string::npos)
     {
         const std::string head = Trim(first.substr(0, cut));
+
         if (head.size() >= 3)
         {
             return head;
         }
     }
+
     return names.size() > 1 ? names.front() + " + " + std::to_string(names.size() - 1) + " more" : names.front();
 }
 
@@ -621,18 +653,22 @@ std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<I
         std::string title;
 
         std::string toneId = Trim(Meta(r, "toneId"));
+
         if (toneId.empty())
         {
             toneId = Trim(Meta(r, "groupId"));
         }
+
         if (!toneId.empty())
         {
             key = "tone:" + toneId;
             title = Trim(Meta(r, "toneTitle"));
+
             if (title.empty())
             {
                 title = Trim(Meta(r, "groupName"));
             }
+
             if (title.empty())
             {
                 untitledPacks.insert(key); // named from its members once they are all known
@@ -652,12 +688,15 @@ std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<I
             {
                 auto& entry = entries[it->second];
                 entry.items.push_back(item);
+
                 if (entry.resourceType != item.type)
                 {
                     entry.resourceType = "mixed";
                 }
+
                 continue;
             }
+
             packIndex[key] = entries.size();
         }
 
@@ -684,46 +723,47 @@ std::vector<PackEntry> GroupByPack(const ClientState& state, const std::vector<I
             if (untitledPacks.count(entry.packKey) > 0)
             {
                 std::vector<std::string> names;
+
                 for (const auto& item : entry.items)
                 {
                     names.push_back(item.resource->name.empty() ? item.resource->id : item.resource->name);
                 }
+
                 entry.title = PackTitleFromNames(names);
             }
 
             std::string firstCreator;
             bool sameCreator = true;
+
             for (const auto& item : entry.items)
             {
                 const std::string c = ResourceCreator(*item.resource);
+
                 if (c.empty())
+                {
                     continue;
+                }
+
                 if (firstCreator.empty())
+                {
                     firstCreator = c;
+                }
                 else if (Lower(c) != Lower(firstCreator))
+                {
                     sameCreator = false;
+                }
             }
+
             entry.creator = sameCreator ? firstCreator : std::string();
         }
     }
 
-    // Preserve the incoming sort order when sortMode is not default alphabetical name;
-    // for default "name", float favourites first then sort alphabetically by title.
+    // By name the packs fall in with the single entries, A to Z by title; any other sort keeps
+    // the order the entries came in, a pack standing where its first member did.
     if (sortMode == "name" || sortMode.empty())
     {
-        std::stable_sort(entries.begin(), entries.end(), [&](const PackEntry& a, const PackEntry& b) {
-            const auto hasFav = [&state](const PackEntry& e) {
-                return std::any_of(e.items.begin(), e.items.end(),
-                                   [&state](const Item& it) { return IsResourceFavorite(state, it.resource->id); });
-            };
-            const bool aFav = hasFav(a);
-            const bool bFav = hasFav(b);
-            if (aFav != bFav)
-            {
-                return aFav;
-            }
-            return Lower(a.title) < Lower(b.title);
-        });
+        std::stable_sort(entries.begin(), entries.end(),
+                         [](const PackEntry& a, const PackEntry& b) { return NameLess(a.title, b.title); });
     }
 
     return entries;
@@ -791,15 +831,23 @@ std::vector<Item> CleanupCandidates(const ClientState& state, const std::string&
         {
             continue;
         }
+
         const auto& r = *item.resource;
         const auto usageIt = state.resourceUsage.find(item.type + ":" + r.id);
         const bool used = r.inUse || (usageIt != state.resourceUsage.end() && usageIt->second.inUse);
+
         if (used)
         {
             continue;
         }
+
+        // Trust the engine's explicit inAppData flag when present (e.g. a local folder file
+        // identified on Tone3000 is not stored in app data); fall back to origin otherwise.
         const auto origin = Origin(r);
-        if (r.inAppData || origin == "Tone3000" || origin == "Imported")
+        const bool storedByApp =
+            r.inAppDataKnown ? r.inAppData : (r.inAppData || origin == "Tone3000" || origin == "Imported");
+
+        if (storedByApp)
         {
             out.push_back(item);
         }
@@ -811,11 +859,13 @@ std::vector<Item> CleanupCandidates(const ClientState& state, const std::string&
 CleanupSummary CleanupStats(const ClientState& state, const std::string& scope)
 {
     CleanupSummary summary;
+
     for (const auto& item : CleanupCandidates(state, scope))
     {
         ++summary.count;
         summary.bytes += item.resource->fileSizeBytes;
     }
+
     return summary;
 }
 
@@ -845,6 +895,7 @@ std::string TruncateTagLabel(const std::string& tag, std::size_t maxChars)
 
         const auto c = static_cast<unsigned char>(tag[i]);
         std::size_t step = 1;
+
         if ((c & 0xE0u) == 0xC0u)
         {
             step = 2;
@@ -857,6 +908,7 @@ std::string TruncateTagLabel(const std::string& tag, std::size_t maxChars)
         {
             step = 4;
         }
+
         i = std::min(tag.size(), i + step);
         cut = i;
         ++count;
@@ -877,20 +929,26 @@ TagReplaceResult ReplaceTagInList(const std::vector<std::string>& tags, const st
     for (const auto& raw : tags)
     {
         const std::string trimmed = Trim(raw);
+
         if (trimmed.empty())
         {
             continue;
         }
+
         const std::string norm = Normalised(trimmed);
+
         if (norm == targetNorm)
         {
             result.changed = true;
+
             if (!replacement.empty() && seen.insert(repNorm).second)
             {
                 result.tags.push_back(replacement);
             }
+
             continue;
         }
+
         if (seen.insert(norm).second)
         {
             result.tags.push_back(trimmed);
@@ -903,6 +961,7 @@ TagReplaceResult ReplaceTagInList(const std::vector<std::string>& tags, const st
 bool IsBuiltInTag(const std::vector<Item>& allItems, const std::string& tag)
 {
     const std::string targetNorm = Normalised(tag);
+
     if (targetNorm.empty())
     {
         return false;
@@ -914,6 +973,7 @@ bool IsBuiltInTag(const std::vector<Item>& allItems, const std::string& tag)
         {
             continue;
         }
+
         for (const auto& t : ResourceTags(*item.resource))
         {
             if (Normalised(t) == targetNorm)
@@ -1031,15 +1091,14 @@ std::vector<std::pair<const char*, bool>> Voicings(const std::string& words)
 }
 
 constexpr std::size_t kMaxGearTagLength = 32;
+} // namespace
 
-/// Gear a capture was never given: a "…-make …-model" left as it came, or a word for nothing.
 bool IsPlaceholderGear(const std::string& gear)
 {
     const auto words = AsWords(gear);
-    return (Contains(words, " make ") && Contains(words, " model ")) || words == " unknown " || words == " n a " ||
-           words == " none " || words == " other ";
+    return (Contains(words, " make ") && Contains(words, " model ")) || Contains(words, " null ") ||
+           words == " unknown " || words == " n a " || words == " none " || words == " other ";
 }
-} // namespace
 
 std::vector<std::string> SuggestTags(const TagSuggestionSubject& subject, const std::vector<std::string>& knownTags,
                                      const std::vector<std::vector<std::string>>& siblingTags, std::size_t limit)
@@ -1116,7 +1175,7 @@ std::vector<std::string> SuggestTags(const TagSuggestionSubject& subject, const 
         }
     }
 
-    if (!Trim(subject.toneType).empty())
+    if (!Trim(subject.toneType).empty() && !IsPlaceholderGear(subject.toneType))
     {
         offer(subject.toneType, 300);
     }
@@ -1195,8 +1254,7 @@ std::vector<std::string> SuggestTagsForMany(const std::vector<TagSuggestionSubje
         }
     }
 
-    std::stable_sort(entries.begin(), entries.end(),
-                     [](const Entry& a, const Entry& b) { return a.count > b.count; });
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.count > b.count; });
 
     std::vector<std::string> out;
 
@@ -1487,17 +1545,17 @@ std::string DescribeFilter(const Filter& filter)
     };
 
     add(filter.favoritesOnly ? "\xE2\x98\x85" : "");
-    add(filter.type != "all" ? labelled(filter.type, {{"nam", "NAM"}, {"ir", "IRs"}}) : "");
+    add(filter.type != "all" ? labelled(filter.type, {{"nam", "Models"}, {"ir", "IRs"}}) : "");
     add(filter.category != "all" ? filter.category : "");
     add(filter.architecture != "all" ? filter.architecture : "");
     add(filter.creator != "all" ? "by " + filter.creator : "");
-    add(filter.source != "all" ? labelled(filter.source, {{"built-in", "Built-in"},
-                                                          {"local", "Local"},
-                                                          {"tone3000", "Tone3000"},
-                                                          {"imported", "Imported"}})
-                               : "");
+    add(filter.source != "all"
+            ? labelled(
+                  filter.source,
+                  {{"built-in", "Built-in"}, {"local", "Local"}, {"tone3000", "Tone3000"}, {"imported", "Imported"}})
+            : "");
     add(filter.usage != "all"
-            ? labelled(filter.usage, {{"used", "In use"}, {"unused", "Unused"}, {"missing", "Missing file"}})
+            ? labelled(filter.usage, {{"used", "In use"}, {"unused", "Unused"}, {"missing", "File not found"}})
             : "");
 
     for (const auto& tag : filter.tags)

@@ -6,6 +6,7 @@
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/FolderToneLookup.h"
+#include "uiclient/ModelsIrs.h"
 #include "uiclient/NodeLabels.h"
 #include "uiclient/ResourceIndex.h"
 #include "uiclient/Tone3000.h"
@@ -50,93 +51,6 @@ void Shell::OpenInlinePrompt(el::rect anchor, const std::string& title, const st
     mDropdown = KeyLayer(
         PlacePanel(panel, anchor, 320.0f, 84.0f, anchor.top > ViewSize().y * 0.6f, [this] { CloseDropdown(); }));
     mSession.View().add(mDropdown);
-}
-
-void Shell::OpenLibraryResourceMenu(const std::string& resourceType, const std::string& resourceId, el::rect anchor)
-{
-    // The web UI's row actions (resourceBrowser.ts): details, edit, copy the path, delete.
-    const auto* r = mState.FindLibraryResource(resourceType, resourceId);
-
-    if (r == nullptr)
-    {
-        return;
-    }
-
-    const std::string name = r->name.empty() ? r->id : r->name;
-    const std::string category = r->category;
-    const std::string path = r->filePath;
-    const auto tags = ResourceTags(*r);
-    mSession.Commands().QueryResourceUsage(resourceType, resourceId);
-
-    std::vector<MenuItem> items;
-    std::string detail = "Id " + r->id;
-
-    if (const auto creator = ResourceCreator(*r); !creator.empty())
-    {
-        detail += "  \xC2\xB7  by " + creator;
-    }
-
-    if (!tags.empty())
-    {
-        detail += "  \xC2\xB7 ";
-
-        for (const auto& t : tags)
-        {
-            detail += " #" + t;
-        }
-    }
-
-    items.push_back({name, false, true, {}});
-    items.push_back({detail, false, true, {}});
-    items.push_back(
-        {"Rename...", false, false, [this, resourceType, resourceId, name, category, tags, anchor] {
-             mSession.View().post(
-                 [this, alive = std::weak_ptr<bool>(mAlive), resourceType, resourceId, name, category, tags, anchor] {
-                     if (alive.lock())
-                     {
-                         OpenInlinePrompt(anchor, "Name", name,
-                                          [this, resourceType, resourceId, category, tags](const std::string& entered) {
-                                              if (!entered.empty())
-                                              {
-                                                  mSession.Commands().UpdateLibraryResource(resourceType, resourceId,
-                                                                                            entered, category, tags);
-                                              }
-                                          });
-                     }
-                 });
-         }});
-    items.push_back(
-        {"Change category...", false, false, [this, resourceType, resourceId, name, category, tags, anchor] {
-             mSession.View().post(
-                 [this, alive = std::weak_ptr<bool>(mAlive), resourceType, resourceId, name, category, tags, anchor] {
-                     if (alive.lock())
-                     {
-                         OpenInlinePrompt(anchor, "Category", category,
-                                          [this, resourceType, resourceId, name, tags](const std::string& entered) {
-                                              mSession.Commands().UpdateLibraryResource(resourceType, resourceId, name,
-                                                                                        entered, tags);
-                                          });
-                     }
-                 });
-         }});
-
-    if (!path.empty())
-    {
-        items.push_back({"Show in Folder", false, false, [this, path] { mSession.Commands().RevealFileInFolder(path); }});
-        items.push_back({"Copy the file's path", false, false, [path] { el::set_clipboard({{"text/plain", path}}); }});
-    }
-
-    items.push_back({"Delete...", false, false, [this, resourceType, resourceId, anchor] {
-                         // Asked once more, on the same layer, once this menu is gone.
-                         mSession.View().post(
-                             [this, alive = std::weak_ptr<bool>(mAlive), resourceType, resourceId, anchor] {
-                                 if (alive.lock())
-                                 {
-                                     ConfirmDeleteLibraryResource(resourceType, resourceId, anchor);
-                                 }
-                             });
-                     }});
-    OpenDropdown(anchor, std::move(items), 300.0f);
 }
 
 namespace
@@ -272,7 +186,8 @@ std::string TrimmedText(std::string text)
 }
 } // namespace
 
-void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel)
+void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel,
+                           std::function<void()> onOpen)
 {
     const auto text = [&metadata](const char* key) {
         const auto it = metadata.is_object() ? metadata.find(key) : metadata.end();
@@ -305,7 +220,7 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
             if (const auto modelId = text("modelId"); !modelName.empty() || !modelId.empty())
             {
                 facts = "Model: " + (modelName.empty() ? std::string("unnamed") : modelName) +
-                        (modelId.empty() ? "" : " #" + modelId) + "   ";
+                        (modelId.empty() ? "" : " #" + modelId) + " \xC2\xB7 ";
             }
         }
 
@@ -313,12 +228,12 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
 
         if (const auto licence = text("licence"); !licence.empty())
         {
-            facts += "   Licence: " + licence;
+            facts += " \xC2\xB7 Licence: " + licence;
         }
 
         if (text("tone3000MatchedBy") == "contentHash")
         {
-            facts += "   Found by content hash";
+            facts += " \xC2\xB7 Found by content hash";
         }
 
         auto factsText = std::make_shared<Paragraph>(mTheme, facts, inner - 60.0f, 11.0f);
@@ -328,8 +243,10 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
             source.rfind("https://www.tone3000.com/", 0) == 0 || source.rfind("https://tone3000.com/", 0) == 0
                 ? source
                 : "https://www.tone3000.com/tones/" + toneId;
+        // The one way to its tone: the Tone 3000 tab where the list can open it there, else its page.
         auto page = std::make_shared<Button>(
-            mTheme, "Open on tone3000.com \xE2\x86\x97", [this, pageUrl] { mSession.Commands().OpenUrl(pageUrl); },
+            mTheme, "Open on Tone3000",
+            onOpen ? onOpen : std::function<void()>([this, pageUrl] { mSession.Commands().OpenUrl(pageUrl); }),
             Button::Style::Flat);
         page->TextSize(11.0f);
         column.push_back(FixedHeight(48, card));
@@ -341,14 +258,32 @@ void Shell::AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metad
 Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::vector<std::string>& memberIds,
                                    float width, std::function<void()> onOpenTone)
 {
-    std::vector<const LibraryResource*> items;
-    const LibraryResource* representative = nullptr;
+    std::vector<std::pair<std::string, std::string>> members;
+    members.reserve(memberIds.size());
 
     for (const auto& id : memberIds)
     {
-        if (const auto* r = mState.FindLibraryResource(resourceType, id))
+        members.emplace_back(resourceType, id);
+    }
+
+    return LibraryPackDetailsPanel(members, width, std::move(onOpenTone), 16.0f);
+}
+
+Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std::string>>& members, float width,
+                                   std::function<void()> onOpenTone, float indent)
+{
+    std::vector<const LibraryResource*> items;
+    const LibraryResource* representative = nullptr;
+    bool hasNam = false;
+    bool hasIr = false;
+
+    for (const auto& [type, id] : members)
+    {
+        if (const auto* r = mState.FindLibraryResource(type, id))
         {
             items.push_back(r);
+            hasNam = hasNam || type == "nam";
+            hasIr = hasIr || type == "ir";
 
             if (representative == nullptr && !resource_browser::MetaText(r->metadata, "toneId").empty())
             {
@@ -367,19 +302,10 @@ Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::v
         representative = items.front();
     }
 
-    const float inner = std::max(200.0f, width - 36.0f);
+    const float inner = std::max(200.0f, width - indent - 24.0f);
     std::vector<Ptr> column;
-    AppendToneCard(column, representative->metadata, inner, true);
-
-    if (onOpenTone)
-    {
-        if (const auto tone = guitarfx::uiclient::tone3000::SourceToneOf(*representative))
-        {
-            auto open = std::make_shared<Button>(mTheme, "Open \"" + tone->title + "\" in Tone3000", onOpenTone);
-            open->TextSize(11.0f);
-            column.push_back(Pad(0, 0, 0, 8, Row({open, Stretch()})));
-        }
-    }
+    AppendToneCard(column, representative->metadata, inner, true,
+                   guitarfx::uiclient::tone3000::SourceToneOf(*representative) ? onOpenTone : std::function<void()>());
 
     std::string description;
     std::string creator;
@@ -416,38 +342,46 @@ Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::v
     };
 
     std::string gear = resource_browser::MetaText(representative->metadata, "gear");
+
     if (gear.empty())
     {
         gear = resource_browser::MetaText(representative->metadata, "tone3000Category");
     }
+
     if (gear.empty())
     {
         gear = representative->category;
     }
 
     const std::string platform = resource_browser::MetaText(representative->metadata, "platform");
-    const std::string noun = resourceType == "ir" ? "IRs" : "models";
+    const std::string noun = (hasNam && hasIr) ? "items" : (hasIr ? "IRs" : "models");
     std::vector<std::pair<std::string, std::string>> info;
+
     if (!gear.empty())
     {
         info.emplace_back("Gear", gear);
     }
+
     if (!platform.empty())
     {
         info.emplace_back("Platform", platform);
     }
-    info.emplace_back("In Library", std::to_string(items.size()) + " " + noun);
+
+    info.emplace_back("In library", std::to_string(items.size()) + " " + noun);
+
     if (!creator.empty())
     {
-        info.emplace_back("Author", creator);
+        info.emplace_back("Creator", creator);
     }
 
     std::vector<Ptr> badges;
+
     for (const auto& [label, value] : info)
     {
         badges.push_back(badge(label, value));
         badges.push_back(HGap(6));
     }
+
     badges.push_back(Stretch());
     column.push_back(FixedHeight(24, HScroll(Row(badges))));
     column.push_back(VGap(8));
@@ -459,28 +393,208 @@ Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::v
     column.push_back(VGap(8));
 
     std::vector<Ptr> tagChips;
+
     for (const auto& tag : tags)
     {
         tagChips.push_back(badge("", tag));
         tagChips.push_back(HGap(4));
     }
+
     if (tagChips.empty())
     {
         auto none = std::make_shared<Text>(mTheme, "No tags", 11.0f);
         none->Colour(mTheme.TextMuted()).Fixed(true);
         tagChips.push_back(none);
     }
+
     tagChips.push_back(Stretch());
     column.push_back(FixedHeight(24, HScroll(Row(tagChips))));
 
-    return Pad(16, 2, 0, 8,
+    return Pad(indent, 2, 0, 8,
                Over(PadXY(12, 10, Col(column)), el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
 }
 
-Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
-                               std::function<void()> onOpenTone, std::function<void()> redraw,
-                               std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched)
+/// What a details panel shows, whichever list its row is in.
+struct Shell::DetailsSubject
 {
+    std::string key; // which panel this is, for All metadata's open state
+    std::string type, id, name, kind, path, description, size;
+    bool fileThere = true; // Show in folder makes sense
+    std::vector<std::string> usedBy;
+    int usedByCount = 0;
+    std::vector<std::string> tags, otherLocations;
+    nlohmann::json metadata = nlohmann::json::object();
+};
+
+Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const DetailsHooks& hooks,
+                             std::vector<Ptr> column)
+{
+    namespace mi = guitarfx::uiclient::models_irs;
+    const float inner = std::max(200.0f, width - 24.0f);
+    const float labelWidth = std::min(120.0f, inner * 0.3f);
+
+    if (subject.description.find_first_not_of(" \t\r\n") != std::string::npos)
+    {
+        auto paragraph = std::make_shared<Paragraph>(mTheme, subject.description, inner, 11.0f);
+        paragraph->Colour(mTheme.TextSecondary());
+        column.push_back(Pad(0, 0, 0, 8, paragraph));
+    }
+
+    const DetailsTable table{mTheme, column, inner, labelWidth};
+    const auto small = [this](const std::string& label, std::function<void()> onClick) {
+        auto button = std::make_shared<Button>(mTheme, label, std::move(onClick), Button::Style::Flat);
+        button->TextSize(10.5f).FaceHeight(18.0f);
+        return Ptr(FixedHeight(20, button));
+    };
+
+    table.Add("Name", table.Value(subject.name));
+    table.Add("Kind", table.Value(subject.kind));
+
+    if (!subject.path.empty())
+    {
+        std::vector<Ptr> actions;
+
+        if (subject.fileThere)
+        {
+            actions.push_back(
+                small("Show in folder", [this, path = subject.path] { mSession.Commands().RevealFileInFolder(path); }));
+            actions.push_back(HGap(6));
+        }
+
+        actions.push_back(small("Copy path", [this, path = subject.path] {
+            el::set_clipboard({{"text/plain", path}});
+            ShowToast("Path copied", path, false);
+        }));
+        actions.push_back(Stretch());
+        table.Add("Path", Col({table.Value(subject.path), VGap(2), Row(actions)}));
+    }
+
+    if (!subject.size.empty())
+    {
+        table.Add("Size", table.Value(subject.size));
+    }
+
+    if (!subject.usedBy.empty())
+    {
+        std::string line;
+
+        for (const auto& user : subject.usedBy)
+        {
+            line += (line.empty() ? "" : ", ") + user;
+        }
+
+        if (subject.usedByCount > static_cast<int>(subject.usedBy.size()))
+        {
+            line += " (+" + std::to_string(subject.usedByCount - static_cast<int>(subject.usedBy.size())) + " more)";
+        }
+
+        table.Add("Used by", table.Value(line));
+    }
+
+    {
+        std::string joined;
+
+        for (const auto& t : subject.tags)
+        {
+            joined += (joined.empty() ? "" : ", ") + t;
+        }
+
+        auto value = table.Value(joined.empty() ? std::string("None") : joined);
+
+        if (hooks.onEditTags)
+        {
+            table.Add("Tags",
+                      Col({value, VGap(2), Row({small("Edit tags\xE2\x80\xA6", hooks.onEditTags), Stretch()})}));
+        }
+        else if (!joined.empty())
+        {
+            table.Add("Tags", value);
+        }
+    }
+
+    if (!subject.otherLocations.empty())
+    {
+        std::vector<Ptr> copies;
+
+        for (const auto& location : subject.otherLocations)
+        {
+            copies.push_back(table.Value(location));
+            copies.push_back(
+                Row({small("Show in folder", [this, location] { mSession.Commands().RevealFileInFolder(location); }),
+                     Stretch()}));
+            copies.push_back(VGap(2));
+        }
+
+        table.Add("Other copies", Col(std::move(copies)));
+    }
+
+    // The capture's own facts, each once; what they were read from is not repeated below.
+    std::set<std::string> shown{"imageUrl", "tags"};
+
+    for (const auto& fact : mi::CaptureFacts(subject.metadata, subject.type, &shown))
+    {
+        table.Add(fact.label, table.Value(fact.value));
+    }
+
+    // Everything else as stored, closed until asked for.
+    const bool open = !subject.key.empty() && mDetailsMetadataOpen == subject.key;
+    auto disclose = std::make_shared<Button>(
+        mTheme, std::string(open ? "\xE2\x96\xBE" : "\xE2\x96\xB8") + " All metadata",
+        [this, key = subject.key, open, redraw = hooks.redraw, alive = std::weak_ptr<bool>(mAlive)] {
+            mDetailsMetadataOpen = open ? std::string() : key;
+            // The panel is inside the list this redraws: once the click has returned.
+            mSession.View().post([this, redraw, alive] {
+                if (!alive.lock())
+                {
+                    return;
+                }
+
+                if (redraw)
+                {
+                    redraw();
+                }
+                else
+                {
+                    Mark(kPage);
+                }
+            });
+        },
+        Button::Style::Flat);
+    disclose->TextSize(10.5f).FaceHeight(18.0f);
+    column.push_back(Pad(0, 6, 0, 2, Row({FixedHeight(20, disclose), Stretch()})));
+
+    if (open)
+    {
+        if (!subject.id.empty())
+        {
+            table.Add("ID", table.Value(subject.id));
+        }
+
+        std::set<std::string> used;
+
+        for (const auto& [key, value] : subject.metadata.items())
+        {
+            auto text = MetadataValue(value);
+
+            if (text.empty() || shown.count(key) > 0)
+            {
+                continue;
+            }
+
+            auto label = MetadataLabel(key);
+            label = used.insert(label).second ? label : SpacedLabel(key);
+            table.Add(label, table.Value(text));
+        }
+    }
+
+    auto body = Pad(12, 8, 12, 10, Col(column));
+    return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+}
+
+Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
+                               DetailsHooks hooks)
+{
+    namespace mi = guitarfx::uiclient::models_irs;
     const auto* r = mState.FindLibraryResource(resourceType, resourceId);
 
     if (r == nullptr)
@@ -488,49 +602,40 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
         return std::make_shared<el::element>();
     }
 
-    const auto& metadata = r->metadata.is_object() ? r->metadata : nlohmann::json::object();
-    const auto text = [&metadata](const char* key) {
-        const auto it = metadata.find(key);
-        auto value = it != metadata.end() ? MetadataValue(*it) : std::string();
-        const auto first = value.find_first_not_of(" \t");
-        return first == std::string::npos ? std::string()
-                                          : value.substr(first, value.find_last_not_of(" \t") - first + 1);
-    };
+    DetailsSubject subject;
+    subject.key = "lib:" + resourceType + ":" + resourceId;
+    subject.type = resourceType;
+    subject.id = r->id;
+    subject.name = r->name.empty() ? r->id : r->name;
+    subject.kind = mi::RowKind(resourceType, r->category);
+    subject.path = r->filePath;
+    subject.fileThere = !r->fileMissing;
+    subject.description = r->description;
+    subject.size = r->fileSizeBytes > 0 ? FormatBytes(static_cast<std::int64_t>(r->fileSizeBytes)) : std::string();
+    subject.usedBy = r->usedBy;
+    subject.usedByCount = r->usedByCount;
+    subject.tags = ResourceTags(*r);
+    subject.metadata = r->metadata.is_object() ? r->metadata : nlohmann::json::object();
+
+    // One Tone3000 action: its tone when it is matched, else the lookup that would match it.
     const float inner = std::max(200.0f, width - 24.0f);
-    const float labelWidth = std::min(160.0f, inner * 0.3f);
-    std::vector<Ptr> column;
+    std::vector<Ptr> head;
 
-    // The Tone3000 card (tone3000Card.ts): picture, title, creator, the ids, and its page.
-    const auto toneId = text("toneId");
-    AppendToneCard(column, metadata, inner);
-
-    // Back to the tone on the Tone 3000 tab, with the rest of its models.
-    if (onOpenTone)
+    if (mi::IsToneMatched(subject.metadata))
     {
-        if (const auto tone = guitarfx::uiclient::tone3000::SourceToneOf(*r))
-        {
-            auto open = std::make_shared<Button>(mTheme, "Open \"" + tone->title + "\" in Tone3000", onOpenTone);
-            open->TextSize(11.0f);
-            column.push_back(Pad(0, 0, 0, 8, Row({open, Stretch()})));
-        }
+        AppendToneCard(head, subject.metadata, inner, false, hooks.onOpenTone);
     }
-
-    // Match on Tone3000: the model with the same content, whatever this file is called, and its
-    // tone's details written onto the entry (tone3000ContentHash.ts's lookUpOnTone3000).
-    auto& lookup = mSession.FolderLookup();
-
-    if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
+    else if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
     {
-        const bool busy = lookup.LookingUpEntry(resourceType, resourceId);
-        const auto what = text("contentHash").rfind("ir-", 0) == 0 ? "samples" : "weights";
+        const bool busy = mSession.FolderLookup().LookingUpEntry(resourceType, resourceId);
         auto find = std::make_shared<Button>(
-            mTheme, busy ? "Matching on Tone3000\xE2\x80\xA6" : "Match on Tone3000",
-            [this, resourceType, resourceId, redraw, onMatched, alive = std::weak_ptr<bool>(mAlive)] {
+            mTheme, busy ? "Identifying on Tone3000\xE2\x80\xA6" : "Identify on Tone3000",
+            [this, resourceType, resourceId, hooks, alive = std::weak_ptr<bool>(mAlive)] {
                 const auto* entry = mState.FindLibraryResource(resourceType, resourceId);
                 const auto name = entry != nullptr ? entry->name : resourceId;
                 mSession.FolderLookup().LookUpEntry(
                     resourceType, resourceId,
-                    [this, alive, resourceType, resourceId, name, redraw, onMatched](const EntryLookupResult& result) {
+                    [this, alive, resourceType, resourceId, name, hooks](const EntryLookupResult& result) {
                         if (!alive.lock())
                         {
                             return;
@@ -539,203 +644,124 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
                         const auto notice = NoticeFor(result, resourceType, name);
                         ShowToast(notice.title, notice.body, notice.error);
 
-                        if (result.found && result.tone && !result.tone->id.empty() && onMatched)
+                        if (result.found && result.tone && !result.tone->id.empty() && hooks.onMatched)
                         {
-                            onMatched(resourceId, result.tone->id);
-                            return;
+                            hooks.onMatched(resourceId, result.tone->id);
                         }
-
-                        if (redraw)
+                        else if (hooks.redraw)
                         {
-                            redraw();
+                            hooks.redraw();
                         }
                     });
 
-                if (redraw)
+                if (hooks.redraw)
                 {
-                    redraw();
+                    hooks.redraw();
                 }
             });
         find->TextSize(11.0f).Enabled(!busy);
-        find->Tooltip(std::string("Match a Tone3000 model with the same ") + what +
-                      ", whatever this file is called, and take its tone's details");
-        column.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
+        find->Tooltip("Find the Tone3000 model with the same content, whatever this file is called, and take its "
+                      "tone's details");
+        head.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }
 
-    if (auto description = r->description; description.find_first_not_of(" \t\r\n") != std::string::npos)
+    // A local entry whose file has gone can be pointed at where it is now.
+    if (r->fileMissing && !library_manager::PathActionLabel({r, resourceType}).empty())
     {
-        auto paragraph = std::make_shared<Paragraph>(mTheme, description, inner, 11.0f);
-        paragraph->Colour(mTheme.TextSecondary());
-        column.push_back(Pad(0, 0, 0, 8, paragraph));
+        auto locate = std::make_shared<Button>(mTheme, "Locate file\xE2\x80\xA6", [this, resourceType, resourceId] {
+            mSession.Commands().BrowseLibraryResourcePath(resourceType, resourceId);
+        });
+        locate->TextSize(11.0f);
+        locate->Tooltip("The file is not where it was. Choose where it is now.");
+        head.push_back(Pad(0, 0, 0, 8, Row({locate, Stretch()})));
     }
 
-    const DetailsTable table{mTheme, column, inner, labelWidth};
-    const auto row = [&table](const std::string& label, Ptr value) { table.Add(label, std::move(value)); };
-    const auto valueText = [&table](const std::string& value, float less = 0.0f) { return table.Value(value, less); };
-
-    row("ID", valueText(r->id));
-
-    if (const auto path = r->filePath; !path.empty())
-    {
-        auto copy = std::make_shared<Button>(
-            mTheme, "Copy",
-            [this, path] {
-                el::set_clipboard({{"text/plain", path}});
-                ShowToast("Path copied", path, false);
-            },
-            Button::Style::Flat);
-        copy->TextSize(10.5f).FaceHeight(18.0f);
-        auto reveal = std::make_shared<Button>(
-            mTheme, "Folder",
-            [this, path] { mSession.Commands().RevealFileInFolder(path); },
-            Button::Style::Flat);
-        reveal->TextSize(10.5f).FaceHeight(18.0f);
-        reveal->Tooltip("Show in Explorer / Finder");
-        row("File Path",
-            Row({el::share(el::align_top(el::hold_any(FixedWidth(50, FixedHeight(20, copy))))), HGap(4),
-                 el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, reveal))))), HGap(6),
-                 valueText(path, 114.0f)}));
-    }
-
-    if (r->fileSizeBytes > 0)
-    {
-        const std::string storageNote = r->inAppData ? " (App Data)" : " (Local Disk)";
-        row("File Size", valueText(FormatBytes(r->fileSizeBytes) + storageNote));
-    }
-
-    if (!r->usedBy.empty())
-    {
-        std::string usedLine;
-        for (const auto& u : r->usedBy)
-        {
-            usedLine += (usedLine.empty() ? "" : ", ") + u;
-        }
-        if (r->usedByCount > static_cast<int>(r->usedBy.size()))
-        {
-            usedLine += " (+" + std::to_string(r->usedByCount - static_cast<int>(r->usedBy.size())) + " more)";
-        }
-        row("Used By", valueText(usedLine));
-    }
-
-    if (const auto tags = ResourceTags(*r); !tags.empty())
-    {
-        std::string joined;
-
-        for (const auto& t : tags)
-        {
-            joined += (joined.empty() ? "" : ", ") + t;
-        }
-
-        row("Tags", valueText(joined));
-    }
-
-    for (const auto& [key, value] : metadata.items())
-    {
-        auto shown = MetadataValue(value);
-
-        if (shown.empty() || (!toneId.empty() && key == "imageUrl"))
-        {
-            continue;
-        }
-
-        if (key == "contentHash")
-        {
-            const auto colon = shown.find(':');
-            shown = shown.substr(0, colon == std::string::npos ? 12 : colon + 13) + "\xE2\x80\xA6";
-        }
-        else if (key == "tone3000MatchedBy" && shown == "contentHash")
-        {
-            shown = "Found by content hash";
-        }
-
-        row(MetadataLabel(key), valueText(shown));
-    }
-
-    // .resource-browser-item-details-panel: the row's own face, under a rule.
-    auto body = Pad(12, 8, 12, 10, Col(column));
-    return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+    return BuildDetailsPanel(subject, width, hooks, std::move(head));
 }
 
-Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const nlohmann::json* tone, float width)
+Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const nlohmann::json* tone, float width,
+                                  DetailsHooks hooks)
 {
+    namespace mi = guitarfx::uiclient::models_irs;
+    const auto* entry = mi::LibraryEntryOf(mState, file);
+    DetailsSubject subject;
+    subject.key = "file:" + file.path;
+    subject.type = file.resourceType;
+    subject.name = mi::ListedName(file);
+    subject.kind = mi::RowKind(file.resourceType, entry != nullptr ? entry->category : std::string());
+    subject.path = file.path;
+    subject.fileThere = file.indexStatus != "missing" && file.indexStatus != "offline";
+    subject.size = file.sizeBytes > 0 ? FormatBytes(file.sizeBytes) : std::string();
+    subject.tags = mi::FolderRowFacts(file, entry).tags;
+    subject.otherLocations = file.otherLocations;
+    subject.metadata = file.metadata.is_object() ? file.metadata : nlohmann::json::object();
+
+    if (entry != nullptr)
+    {
+        subject.usedBy = entry->usedBy;
+        subject.usedByCount = entry->usedByCount;
+    }
+
+    // What a lookup found, or what the index kept of an earlier one, says which tone it is.
+    const nlohmann::json* matched = tone != nullptr && tone->is_object() && mi::IsToneMatched(*tone) ? tone : nullptr;
+
+    if (matched == nullptr && file.externalMetadata.is_object() && mi::IsToneMatched(file.externalMetadata))
+    {
+        matched = &file.externalMetadata;
+    }
+
     const float inner = std::max(200.0f, width - 24.0f);
-    const float labelWidth = std::min(160.0f, inner * 0.3f);
-    std::vector<Ptr> column;
+    std::vector<Ptr> head;
 
-    if (tone != nullptr)
+    if (matched != nullptr)
     {
-        AppendToneCard(column, *tone, inner);
+        AppendToneCard(head, *matched, inner, false, hooks.onOpenTone);
+    }
+    else if (IsFeatureEnabled(mState, Feature::Tone3000) && subject.fileThere && FolderToneLookup::CanLookUp(file))
+    {
+        const bool busy = mSession.FolderLookup().Running();
+        auto find = std::make_shared<Button>(
+            mTheme, busy ? "Identifying on Tone3000\xE2\x80\xA6" : "Identify on Tone3000",
+            [this, file, hooks, alive = std::weak_ptr<bool>(mAlive)] {
+                const auto again = [this, hooks, alive] {
+                    if (!alive.lock())
+                    {
+                        return;
+                    }
+
+                    if (hooks.redraw)
+                    {
+                        hooks.redraw();
+                    }
+                    else
+                    {
+                        Mark(kPage);
+                    }
+                };
+                mSession.FolderLookup().Start(
+                    {file}, again, [this, again, alive](const FolderToneLookup::Summary& summary) {
+                        if (!alive.lock())
+                        {
+                            return;
+                        }
+
+                        if (!summary.error.empty())
+                        {
+                            ShowToast("Could not identify it", summary.error, true);
+                        }
+                        else if (summary.found == 0)
+                        {
+                            ShowToast("Not found on Tone3000", "No Tone3000 model has the same content.", false);
+                        }
+
+                        again();
+                    });
+            });
+        find->TextSize(11.0f).Enabled(!busy);
+        head.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }
 
-    const DetailsTable table{mTheme, column, inner, labelWidth};
-    auto copy = std::make_shared<Button>(
-        mTheme, "Copy",
-        [this, path = file.path] {
-            el::set_clipboard({{"text/plain", path}});
-            ShowToast("Path copied", path, false);
-        },
-        Button::Style::Flat);
-    copy->TextSize(10.5f).FaceHeight(18.0f);
-    auto reveal = std::make_shared<Button>(
-        mTheme, "Folder",
-        [this, path = file.path] { mSession.Commands().RevealFileInFolder(path); },
-        Button::Style::Flat);
-    reveal->TextSize(10.5f).FaceHeight(18.0f);
-    reveal->Tooltip("Show in Explorer / Finder");
-    table.Add("File Path",
-              Row({el::share(el::align_top(el::hold_any(FixedWidth(50, FixedHeight(20, copy))))), HGap(4),
-                   el::share(el::align_top(el::hold_any(FixedWidth(54, FixedHeight(20, reveal))))), HGap(6),
-                   table.Value(file.path, 114.0f)}));
-
-    if (file.sizeBytes > 0)
-    {
-        table.Add("Size", table.Value(FormatBytes(file.sizeBytes)));
-    }
-
-    if (!file.otherLocations.empty())
-    {
-        std::vector<Ptr> copies;
-        for (const auto& loc : file.otherLocations)
-        {
-            auto showCopy = std::make_shared<Button>(
-                mTheme, "Folder", [this, loc] { mSession.Commands().RevealFileInFolder(loc); }, Button::Style::Flat);
-            showCopy->TextSize(10.0f).FaceHeight(18.0f);
-            copies.push_back(Row({el::share(el::align_top(el::hold_any(FixedWidth(52, FixedHeight(20, showCopy))))),
-                                  HGap(6), table.Value(loc, 58.0f)}));
-            copies.push_back(VGap(2));
-        }
-        table.Add("Other Copies", Col(std::move(copies)));
-    }
-
-    if (!file.tags.empty())
-    {
-        std::string joined;
-        for (const auto& t : file.tags)
-        {
-            joined += (joined.empty() ? "" : ", ") + t;
-        }
-        table.Add("Tags", table.Value(joined));
-    }
-
-    if (file.metadata.is_object())
-    {
-        // A key whose label another took already (architecture and architectureVersion) is
-        // spelt out instead.
-        std::set<std::string> used;
-
-        for (const auto& [key, value] : file.metadata.items())
-        {
-            if (const auto shown = MetadataValue(value); !shown.empty())
-            {
-                auto label = MetadataLabel(key);
-                label = used.insert(label).second ? label : SpacedLabel(key);
-                table.Add(label, table.Value(shown));
-            }
-        }
-    }
-
-    auto body = Pad(12, 8, 12, 10, Col(column));
-    return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+    return BuildDetailsPanel(subject, width, hooks, std::move(head));
 }
 
 void Shell::ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId,
@@ -790,20 +816,20 @@ void Shell::EditLibraryResource(const std::string& resourceType, const std::stri
 
     if (provider == "built-in" || provider == "builtin" || provider == "factory")
     {
-        ShowToast("Edit unavailable", "Built-in resources cannot be edited.", false);
+        ShowToast("Built-in", "Built-in models and IRs cannot be edited.", false);
         return;
     }
 
     const auto name = TrimmedText(r->name);
     const auto category = TrimmedText(r->category);
     const auto shownName = name.empty() ? r->id : name;
+    // The category is shown and saved as it is: one left empty stays empty.
     OpenResourceEditor(
-        anchor, resourceType, shownName, category.empty() ? std::string("Local") : category, ResourceTags(*r),
+        anchor, resourceType, shownName, category, ResourceTags(*r),
         [this, resourceType, resourceId](std::string name, std::string category, std::vector<std::string> tags) {
             name = name.empty() ? resourceId : name;
-            mSession.Commands().UpdateLibraryResource(resourceType, resourceId, name,
-                                                      category.empty() ? std::string("Uncategorized") : category, tags);
-            ShowToast("Resource updated", name, false);
+            mSession.Commands().UpdateLibraryResource(resourceType, resourceId, name, category, tags);
+            ShowToast("Saved", name, false);
         },
         library_manager::SuggestTagsForItem(mState, {r, resourceType}, shownName, ResourceTags(*r)));
 }
@@ -820,8 +846,8 @@ std::vector<std::string> Shell::SuggestFolderFileTags(const std::string& name, c
     if (end != std::string::npos && end > 0)
     {
         const auto start = path.find_last_of("/\\", end - 1);
-        subject.folder = path.substr(start == std::string::npos ? 0 : start + 1,
-                                     end - (start == std::string::npos ? 0 : start + 1));
+        subject.folder =
+            path.substr(start == std::string::npos ? 0 : start + 1, end - (start == std::string::npos ? 0 : start + 1));
     }
 
     return library_manager::SuggestTags(subject, library_manager::KnownTags(mState));
@@ -860,24 +886,7 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     auto save = std::make_shared<Button>(
         mTheme, "Save",
         [this, fields, onSave] {
-            std::vector<std::string> tags;
-            std::string text = fields->tags->get_utf8();
-            std::replace(text.begin(), text.end(), ';', ',');
-            std::size_t at = 0;
-
-            while (at <= text.size())
-            {
-                const auto end = std::min(text.find(',', at), text.size());
-                const auto tag = TrimmedText(text.substr(at, end - at));
-
-                if (!tag.empty() && !HasTag(tags, tag))
-                {
-                    tags.push_back(tag);
-                }
-
-                at = end + 1;
-            }
-
+            auto tags = guitarfx::uiclient::models_irs::ParseTagList(fields->tags->get_utf8());
             auto name = TrimmedText(fields->name->get_utf8());
             auto category = TrimmedText(fields->category->get_utf8());
             CloseDropdown();
@@ -891,8 +900,9 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     save->MinWidth(80);
     auto cancel = std::make_shared<Button>(mTheme, "Cancel", [this] { CloseDropdown(); }, Button::Style::Plain);
     cancel->MinWidth(80);
-    auto heading = std::make_shared<Text>(mTheme, "Edit resource", 13.0f, Weight::SemiBold);
-    std::vector<Ptr> column{FixedHeight(26, heading), VGap(4), field("Name", "Resource name", name, fields->name),
+    auto heading =
+        std::make_shared<Text>(mTheme, resourceType == "ir" ? "Edit IR" : "Edit model", 13.0f, Weight::SemiBold);
+    std::vector<Ptr> column{FixedHeight(26, heading), VGap(4), field("Name", "Name", name, fields->name),
                             field("Category", "Category", category, fields->category)};
     float height = 26.0f + 4.0f + 2.0f * 58.0f;
 
@@ -916,21 +926,19 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
         height += 28.0f;
     }
 
-    column.push_back(field("Tags", "Comma-separated tags", tagText, fields->tags));
+    column.push_back(field("Tags", "Tags, separated by commas", tagText, fields->tags));
 
     if (!suggestedTags.empty())
     {
         // What it could be tagged with: a click adds one to the tags, nothing is saved until Save.
-        auto suggested = MakeSuggestedTags(mTheme, mSession.View(), std::move(suggestedTags), 336.0f,
-                                           mTheme.TextSecondary(), [fields](const std::string& tag) {
-                                               auto text = fields->tags->get_utf8();
-                                               const auto last = text.find_last_not_of(" \t");
-                                               const bool open = last == std::string::npos || text[last] == ',';
-                                               fields->tags->set_text(
-                                                   text +
-                                                   (open ? (text.empty() || text.back() == ' ' ? "" : " ") : ", ") +
-                                                   tag);
-                                           });
+        auto suggested = MakeSuggestedTags(
+            mTheme, mSession.View(), std::move(suggestedTags), 336.0f, mTheme.TextSecondary(),
+            [fields](const std::string& tag) {
+                auto text = fields->tags->get_utf8();
+                const auto last = text.find_last_not_of(" \t");
+                const bool open = last == std::string::npos || text[last] == ',';
+                fields->tags->set_text(text + (open ? (text.empty() || text.back() == ' ' ? "" : " ") : ", ") + tag);
+            });
         column.push_back(Pad(0, -4, 0, 6, FixedHeight(suggested.height, suggested.slot)));
         height += suggested.height + 2.0f;
     }
@@ -960,6 +968,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
     const auto looseKey = [](const std::string& raw) {
         std::string out;
+
         for (unsigned char c : raw)
         {
             if (std::isalnum(c))
@@ -967,6 +976,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                 out.push_back(static_cast<char>(std::tolower(c)));
             }
         }
+
         return out;
     };
 
@@ -976,8 +986,9 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
         {
             return;
         }
-        const auto allCounts = st->adapter.getTagCounts ? st->adapter.getTagCounts()
-                                                        : std::vector<std::pair<std::string, int>>{};
+
+        const auto allCounts =
+            st->adapter.getTagCounts ? st->adapter.getTagCounts() : std::vector<std::pair<std::string, int>>{};
         const std::string qLower = Lower(st->query);
 
         std::vector<Ptr> rows;
@@ -986,36 +997,45 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
         if (qLower.empty())
         {
             std::map<std::string, std::vector<std::pair<std::string, int>>> buckets;
+
             for (const auto& entry : allCounts)
             {
                 const auto k = looseKey(entry.first);
+
                 if (!k.empty())
                 {
                     buckets[k].push_back(entry);
                 }
             }
+
             int shownGroups = 0;
+
             for (const auto& [k, grp] : buckets)
             {
                 if (grp.size() < 2 || shownGroups >= 3)
                 {
                     continue;
                 }
+
                 const auto& canonical = grp.front();
                 std::vector<std::string> others;
                 std::string summary = "\"" + canonical.first + "\" (" + std::to_string(canonical.second) + ")";
+
                 for (std::size_t i = 1; i < grp.size(); ++i)
                 {
                     summary += " \xC2\xB7 \"" + grp[i].first + "\" (" + std::to_string(grp[i].second) + ")";
+
                     if (!st->adapter.isBuiltInTag || !st->adapter.isBuiltInTag(grp[i].first))
                     {
                         others.push_back(grp[i].first);
                     }
                 }
+
                 if (others.empty())
                 {
                     continue;
                 }
+
                 ++shownGroups;
                 auto lbl = std::make_shared<Text>(mTheme, "Similar: " + summary, 10.5f);
                 lbl->Colour(mTheme.TextSecondary());
@@ -1029,6 +1049,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                                 st->adapter.onRenameTag(src, target);
                             }
                         }
+
                         (*refill)();
                     },
                     Button::Style::Flat);
@@ -1038,6 +1059,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                     Pad(8, 4, 8, 4, FixedHeight(26, Row({Stretch(Middle(lbl), 1.0), HGap(8), Middle(mergeBtn)})))));
                 rows.push_back(VGap(4));
             }
+
             if (shownGroups > 0)
             {
                 rows.push_back(VGap(4));
@@ -1045,20 +1067,22 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
         }
 
         int shown = 0;
+
         for (const auto& [tag, count] : allCounts)
         {
             if (!qLower.empty() && Lower(tag).find(qLower) == std::string::npos)
             {
                 continue;
             }
+
             ++shown;
             const bool active = st->adapter.isFilterActive && st->adapter.isFilterActive(tag);
             const bool builtIn = st->adapter.isBuiltInTag && st->adapter.isBuiltInTag(tag);
 
             auto nameLbl = std::make_shared<Text>(mTheme, tag, 12.0f, Weight::Medium);
             nameLbl->Colour(active ? mTheme.Accent() : mTheme.Text());
-            auto countLbl = std::make_shared<Text>(
-                mTheme, std::to_string(count) + (count == 1 ? " item" : " items"), 10.5f);
+            auto countLbl =
+                std::make_shared<Text>(mTheme, std::to_string(count) + (count == 1 ? " item" : " items"), 10.5f);
             countLbl->Colour(mTheme.TextMuted());
 
             auto filterBtn = std::make_shared<Button>(
@@ -1068,12 +1092,14 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                     {
                         st->adapter.onToggleFilter(tag);
                     }
+
                     (*refill)();
                 },
                 Button::Style::Flat);
             filterBtn->Selected(active).TextSize(10.5f);
 
             std::vector<Ptr> actions{Middle(filterBtn)};
+
             if (builtIn)
             {
                 auto lockLbl = std::make_shared<Text>(mTheme, "Built-in", 10.5f);
@@ -1088,17 +1114,20 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                     [this, st, refill, tag, count] {
                         PromptOptions opts;
                         opts.placeholder = "New tag name (enter an existing tag to merge)";
-                        PostPrompt("Rename / Merge \"" + tag + "\" (" + std::to_string(count) + ")", tag, "Apply",
-                                   opts, [st, refill, tag](const std::string& entered) {
+                        PostPrompt("Rename / Merge \"" + tag + "\" (" + std::to_string(count) + ")", tag, "Apply", opts,
+                                   [st, refill, tag](const std::string& entered) {
                                        const auto next = TrimmedText(entered);
+
                                        if (next.empty() || next == tag)
                                        {
                                            return;
                                        }
+
                                        if (st->adapter.onRenameTag)
                                        {
                                            st->adapter.onRenameTag(tag, next);
                                        }
+
                                        (*refill)();
                                    });
                     },
@@ -1116,6 +1145,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                                         {
                                             st->adapter.onDeleteTag(tag);
                                         }
+
                                         (*refill)();
                                     });
                     },
@@ -1158,6 +1188,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
     st->listSlot = MakeSlot();
     std::vector<Ptr> bodyCols;
+
     if (!st->adapter.subtitle.empty())
     {
         auto sub = std::make_shared<Paragraph>(mTheme, st->adapter.subtitle, 520.0f, 11.0f);
@@ -1165,6 +1196,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
         bodyCols.push_back(Row({el::share(el::hold_any(sub)), Stretch()}));
         bodyCols.push_back(VGap(8));
     }
+
     bodyCols.push_back(FixedHeight(
         32, Over(PadXY(10, 0, Middle(st->searchElement)), el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)))));
     bodyCols.push_back(VGap(8));
@@ -1177,6 +1209,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
             {
                 st->adapter.onClearFilters();
             }
+
             (*refill)();
         },
         false);

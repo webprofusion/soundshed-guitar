@@ -77,8 +77,8 @@ class UiSession
         return *mTones;
     }
 
-    /// The resource browser Folder tab's "Look up details" and what it found, kept for the session
-    /// (core/src/uiclient/FolderToneLookup.h).
+    /// "Identify on Tone3000" (the Models & IRs page's, and the slot dialog's Folder tab's) and what it found, kept for
+    /// the session (core/src/uiclient/FolderToneLookup.h).
     [[nodiscard]] guitarfx::uiclient::FolderToneLookup& FolderLookup()
     {
         if (!mFolderLookup)

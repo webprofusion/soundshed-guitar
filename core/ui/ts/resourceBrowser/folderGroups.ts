@@ -1,6 +1,6 @@
 /**
- * The Folder tab's tones: files in one folder that a lookup ("Look up details", or a single
- * file's "Find on Tone3000") or their library entries say came from the same tone, drawn as one
+ * The Folder tab's tones: files in one folder that "Identify on Tone3000" (for the list or for
+ * one file) or their library entries say came from the same tone, drawn as one
  * collapsible group with the tone's picture, creator and how many of its models are here, as the
  * Library tab groups a pack (libraryPacks.ts) and the Tone3000 tab draws a tone.
  *

@@ -51,6 +51,7 @@ instead of scrolling one enormous one:
 | `controller/PluginControllerScenes.cpp`         | The active preset's scenes: select, add, rename, move, remove |
 | `controller/PluginControllerSignalPath.cpp`     | Node graph shape: add, remove, reorder; composite edit target |
 | `controller/PluginControllerResources.cpp`      | Resource library: import, edit, delete, usage index   |
+| `controller/PluginControllerLocalIndex.cpp`     | Folder index messages: `queryLocalIndex` (paged search), entry edits, remove missing |
 | `controller/PluginControllerCustomEffects.cpp`  | Blends, custom effects, composites                    |
 | `controller/PluginControllerRiffs.cpp`          | Riff capture (recorded by `RiffRecorder`, the looper's recorder with playback off), editing, playback, library index |
 | `controller/PluginControllerBroadcast.cpp`      | `BroadcastState` and the `Send*ToUI` pushes           |

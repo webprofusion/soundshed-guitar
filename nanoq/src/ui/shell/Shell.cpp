@@ -4,6 +4,7 @@
 #include "dsp/EffectGuids.h"
 #include "ui/debug/DrawProbe.h"
 #include "ui/input/SystemPreferences.h"
+#include "ui/library/ModelsIrsPage.h"
 #include "ui/shell/ShellIcons.h"
 #include "ui/widgets/Tooltip.h"
 #include "ui/widgets/ControlSkin.h"
@@ -131,85 +132,78 @@ void Shell::Subscribe()
     // pads for it.
     on(Topic::Setlists, kPage);
     on(Topic::Catalog, kChain | kPage);
-    // Settings shows the library only in its Library section, and refills just that list there:
-    // a rebuild would take the search box's focus and the page's scroll (and every row asks
-    // whether it is in use, each answer a Resources change).
-    mSubscriptions.push_back(client.Subscribe(Topic::Resources, [this] {
+    // Models & IRs refills its own regions (ModelsIrsPage.h): a rebuild would take the search
+    // box's focus and the list's scroll (and every row asks whether it is in use, each answer a
+    // Resources change).
+    const auto onModelsIrs = [this] {
+        return mModelsIrs && mPage == Page::Tones && mTonesSection == TonesSection::ModelsIrs;
+    };
+    mSubscriptions.push_back(client.Subscribe(Topic::Resources, [this, onModelsIrs] {
         Mark(kChain);
+        // A file starred before it was in the library is starred once its entry is there.
+        ResolvePendingResourceStars();
 
-        if ((mPage == Page::Settings && mSettingsSection == SettingsSection::Library) ||
-            (mPage == Page::Tones && mTonesSection == TonesSection::Resources))
+        if (onModelsIrs())
         {
-            RefreshLibraryResults();
+            mModelsIrs->LibraryChanged();
         }
         else if (mPage != Page::Settings)
         {
             Mark(kPage);
         }
+        else if (mSettingsSection == SettingsSection::Library && mLibraryManager.advancedResults)
+        {
+            // Settings lists the blends and composites in its Library section, and refills just
+            // that list: a rebuild would take the search box's focus and the page's scroll.
+            Fill(*mLibraryManager.advancedResults, BuildLibraryAdvancedResults(mLibraryManager.textWidth));
+            mSession.View().layout();
+            mSession.View().refresh();
+        }
     }));
     // An audition is of one node of one preset: it is over, saying nothing, once either has gone.
-    // The library's rows say which models and IRs are in the chain (ACTIVE): they are drawn again
-    // when those change. (The folder list holds the same number in its page's signature.)
-    mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this] {
+    // The rows say which models and IRs are in the chain (In use): they are made again when
+    // those change.
+    mSubscriptions.push_back(client.Subscribe(Topic::ActivePreset, [this, onModelsIrs] {
         (void)LiveAudition();
 
         if (const auto stamp = ChainResourceStamp(); stamp != mChainResourceStamp)
         {
             mChainResourceStamp = stamp;
 
-            if (mPage == Page::Tones && ResolveTonesSection(mTonesSection) == TonesSection::Resources)
+            if (onModelsIrs())
             {
-                RefreshLibraryResults();
+                mModelsIrs->ChainChanged();
             }
         }
     }));
-    // The saved filters are a setting too (resources.savedFilters): their row is rebuilt with the
-    // page when one is saved or deleted, here or in the web UI.
-    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
-        const auto it = mState.appSettings.find(guitarfx::uiclient::library_manager::kSavedFiltersSetting);
-        const std::size_t stamp = it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump());
+    // The saved filters, the stars and the saved folders are settings: the page follows them
+    // when one changes, here or in the web UI, and only then.
+    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this, onModelsIrs] {
+        std::size_t stamp = 0;
 
-        if (stamp != mSavedFiltersStamp)
+        for (const char* key : {guitarfx::uiclient::library_manager::kSavedFiltersSetting, "resources.favorites",
+                                "resources.folderBrowser.roots", "resources.library.groupPacks"})
         {
-            mSavedFiltersStamp = stamp;
-
-            if (mPage == Page::Tones && mTonesSection == TonesSection::Resources)
-            {
-                Mark(kPage);
-            }
+            const auto it = mState.appSettings.find(key);
+            stamp = stamp * 31 + (it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump()));
         }
-    }));
-    // A resource's star is a setting (resources.favorites), which redraws no page of its own:
-    // the lists that draw stars follow it, and only when it is the stars that changed.
-    mSubscriptions.push_back(client.Subscribe(Topic::Session, [this] {
-        const auto it = mState.appSettings.find("resources.favorites");
-        const std::size_t stamp = it == mState.appSettings.end() ? 0 : std::hash<std::string>{}(it->dump());
 
-        if (stamp == mFavouritesStamp)
+        if (stamp == mSavedFiltersStamp)
         {
             return;
         }
 
-        mFavouritesStamp = stamp;
+        mSavedFiltersStamp = stamp;
 
-        if (mPage != Page::Tones)
+        if (onModelsIrs())
         {
-            return;
-        }
-
-        if (mTonesSection == TonesSection::Resources)
-        {
-            RefreshLibraryResults();
-        }
-        else if (mTonesSection == TonesSection::Folders)
-        {
-            Mark(kPage); // rebuilt as its signature follows the stars (TonesFoldersSignature)
+            mModelsIrs->SettingsChanged();
         }
     }));
-    mSubscriptions.push_back(client.Subscribe(Topic::ResourceFolders, [this] {
-        if (mPage == Page::Tones && mTonesSection == TonesSection::Folders)
+    mSubscriptions.push_back(client.Subscribe(Topic::ResourceFolders, [this, onModelsIrs] {
+        if (onModelsIrs())
         {
-            OnTonesFoldersUpdated();
+            mModelsIrs->FoldersChanged();
         }
     }));
     on(Topic::Tones, kPage);

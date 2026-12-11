@@ -7,6 +7,8 @@
 
 #include "ui/shell/Shell.h"
 
+#include "ui/library/ModelsIrsPage.h"
+
 #include "uiclient/NodeLabels.h"
 #include "util/PathEncoding.h"
 
@@ -56,7 +58,8 @@ std::string UpperAscii(std::string text)
 std::string Trimmed(const std::string& text)
 {
     const auto first = text.find_first_not_of(" \t\r\n");
-    return first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+    return first == std::string::npos ? std::string()
+                                      : text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 } // namespace
 
@@ -79,9 +82,10 @@ Shell::AuditionSession* Shell::LiveAudition()
     return &*mAudition;
 }
 
-void Shell::AuditionResource(const ResourceChainDrag& item, AuditionSteps steps)
+void Shell::AuditionResource(const ResourceChainDrag& item, AuditionSteps steps,
+                             std::optional<std::pair<std::string, ResourceDropSlot>> explicitTarget)
 {
-    const auto target = FindResourceLoadTarget(item.resourceType);
+    const auto target = explicitTarget ? explicitTarget : FindResourceLoadTarget(item.resourceType);
 
     if (!target)
     {
@@ -228,9 +232,8 @@ void Shell::KeepAudition()
     // Only now does a file from a folder go into the library.
     if (item.kind == ResourceChainDrag::Kind::FolderFile && item.resourceId.empty() && !item.filePath.empty())
     {
-        mSession.Commands().SaveLocalLibraryResource(
-            item.resourceType, item.filePath, item.name, item.metadata, kept.nodeId, kept.slot.resourceIndex,
-            item.category.empty() ? (item.resourceType == "ir" ? "cab" : "Local") : item.category, item.tags);
+        mSession.Commands().SaveLocalLibraryResource(item.resourceType, item.filePath, item.name, item.metadata,
+                                                     kept.nodeId, kept.slot.resourceIndex, item.category, item.tags);
         NoteChainEdit();
         Mark(kChain | kPage);
     }
@@ -308,11 +311,11 @@ void Shell::RefreshAuditionRows()
         return;
     }
 
-    // The library refills its rows in place; the folder list is rebuilt with its page, whose
-    // signature holds what is being listened to.
-    if (ResolveTonesSection(mTonesSection) == TonesSection::Resources)
+    // Models & IRs draws its rows again (each reads whether it is the one being listened to);
+    // the other lists are rebuilt with their page.
+    if (ResolveTonesSection(mTonesSection) == TonesSection::ModelsIrs && mModelsIrs)
     {
-        RefreshLibraryResults();
+        mModelsIrs->RedrawRows();
     }
     else
     {
@@ -350,7 +353,14 @@ bool Shell::AuditionKey(const el::key_info& k)
         return false;
     }
 
-    if (LiveAudition() == nullptr)
+    auto* live = LiveAudition();
+
+    if (live == nullptr)
+    {
+        return false;
+    }
+
+    if ((k.key == key_code::up || k.key == key_code::down) && !live->steps.item)
     {
         return false;
     }
@@ -455,15 +465,17 @@ void Shell::ShowAuditionBar()
     const float nameWidth = MeasureTextWidth(current.name, Font(Weight::SemiBold).size(13.0f)) + 4.0f;
     const float textWidth = std::clamp(std::max(labelWidth, nameWidth), 60.0f, std::max(60.0f, room - fixed));
 
-    std::vector<Ptr> cells{FixedWidth(8, Middle(std::make_shared<AuditionDot>(mTheme.Accent()))), HGap(10),
-                           FixedWidth(textWidth, Middle(Col({FixedHeight(13, label), VGap(2), FixedHeight(17, name)})))};
+    std::vector<Ptr> cells{
+        FixedWidth(8, Middle(std::make_shared<AuditionDot>(mTheme.Accent()))), HGap(10),
+        FixedWidth(textWidth, Middle(Col({FixedHeight(13, label), VGap(2), FixedHeight(17, name)})))};
     cells.insert(cells.end(), tail.begin(), tail.end());
 
     auto bar = FixedWidth(fixed + textWidth,
                           Over(Pad(14, 8, 10, 8, FixedHeight(32, Row(cells))),
                                el::share(Surface(mTheme.Elevated(), mTheme.Accent().opacity(0.55f), 24.0f))));
     // At the foot of the window, centred, over the footer bar, on every page.
-    mAuditionBar = el::share(el::align_bottom(el::align_center(el::margin({0.0f, 0.0f, 0.0f, 62.0f}, el::hold_any(bar)))));
+    mAuditionBar =
+        el::share(el::align_bottom(el::align_center(el::margin({0.0f, 0.0f, 0.0f, 62.0f}, el::hold_any(bar)))));
     mSession.View().add(mAuditionBar, false);
     mSession.View().refresh();
 }

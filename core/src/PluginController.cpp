@@ -84,17 +84,31 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
     mResourceFolderScanner = std::make_unique<ResourceFolderScanner>(sendToUI, mResourceLibrary, &mLocalIndex);
     mResourceFolderScanner->RegisterMessageHandlers(mMessageHandlers);
     mLocalFolderIndexer = std::make_unique<LocalFolderIndexer>(
-        sendToUI, mLocalIndex, mHost.IsStandalone(), [this]() -> std::vector<IndexedFolderRoot> {
+        sendToUI, mLocalIndex, mHost.IsStandalone(),
+        [this]() -> std::vector<IndexedFolderRoot> {
             if (!mAppSettings.is_object())
             {
                 return {};
             }
+
             const auto it = mAppSettings.find("resources.folderBrowser.roots");
+
             if (it == mAppSettings.end())
             {
                 return {};
             }
+
             return LocalFolderIndexer::ParseRootsFromSetting(*it);
+        },
+        [this](const storage::LocalIndexPruneResult& pruned) {
+            mHost.RunOnMainThread([this, alive = std::weak_ptr<const bool>(mAliveForPostedTasks), pruned]() {
+                if (alive.expired())
+                {
+                    return;
+                }
+
+                HealReferencesFromLocalIndex(pruned);
+            });
         });
     mLocalFolderIndexer->RegisterMessageHandlers(mMessageHandlers);
     mResourceThumbnails = std::make_unique<ResourceThumbnailService>(sendToUI, mResourceLibrary);
@@ -146,58 +160,63 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                                mHost.BrowseFileAsync(BrowseFileType::TablatureFile, "Open Tablature", std::move(done));
                            },
                            [this]() -> storage::JsonStore& { return Store(); }, sendToUI, onError});
-    mTone3000OAuth = std::make_unique<Tone3000OAuthService>(
-        Tone3000OAuthService::Callbacks{
-            [this](std::function<void()> fn) {
-                std::weak_ptr<const bool> alive = mAliveForPostedTasks;
-                mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
-                    if (!alive.expired() && fn)
-                    {
-                        fn();
-                    }
-                });
-            },
-            sendToUI,
-            [this](const std::string& line) { AppendSessionLog(line); },
-            [this](const std::string& key) -> std::optional<nlohmann::json> {
-                if (mAppSettings.is_object() && mAppSettings.contains(key))
+    mTone3000OAuth = std::make_unique<Tone3000OAuthService>(Tone3000OAuthService::Callbacks{
+        [this](std::function<void()> fn) {
+            std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+            mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+                if (!alive.expired() && fn)
                 {
-                    return mAppSettings[key];
+                    fn();
                 }
-                return std::nullopt;
-            },
-            [this](const net::Tone3000OAuthTokens& tokens, const std::string& username) {
-                if (!mAppSettings.is_object())
-                {
-                    mAppSettings = nlohmann::json::object();
-                }
-                mAppSettings[controller_detail::kTone3000OAuthAccessTokenSettingKey] = tokens.accessToken;
-                if (!tokens.refreshToken.empty())
-                {
-                    mAppSettings[controller_detail::kTone3000OAuthRefreshTokenSettingKey] = tokens.refreshToken;
-                }
-                mAppSettings[controller_detail::kTone3000OAuthExpiresAtSettingKey] = tokens.expiresAtMs;
-                if (!username.empty())
-                {
-                    mAppSettings[controller_detail::kTone3000OAuthUsernameSettingKey] = username;
-                }
+            });
+        },
+        sendToUI,
+        [this](const std::string& line) { AppendSessionLog(line); },
+        [this](const std::string& key) -> std::optional<nlohmann::json> {
+            if (mAppSettings.is_object() && mAppSettings.contains(key))
+            {
+                return mAppSettings[key];
+            }
+
+            return std::nullopt;
+        },
+        [this](const net::Tone3000OAuthTokens& tokens, const std::string& username) {
+            if (!mAppSettings.is_object())
+            {
+                mAppSettings = nlohmann::json::object();
+            }
+
+            mAppSettings[controller_detail::kTone3000OAuthAccessTokenSettingKey] = tokens.accessToken;
+
+            if (!tokens.refreshToken.empty())
+            {
+                mAppSettings[controller_detail::kTone3000OAuthRefreshTokenSettingKey] = tokens.refreshToken;
+            }
+
+            mAppSettings[controller_detail::kTone3000OAuthExpiresAtSettingKey] = tokens.expiresAtMs;
+
+            if (!username.empty())
+            {
+                mAppSettings[controller_detail::kTone3000OAuthUsernameSettingKey] = username;
+            }
+
+            SaveAppSettings();
+            nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
+            SendMessageToUI(syncMsg.dump());
+        },
+        [this]() {
+            if (mAppSettings.is_object())
+            {
+                mAppSettings.erase(controller_detail::kTone3000OAuthAccessTokenSettingKey);
+                mAppSettings.erase(controller_detail::kTone3000OAuthRefreshTokenSettingKey);
+                mAppSettings.erase(controller_detail::kTone3000OAuthExpiresAtSettingKey);
+                mAppSettings.erase(controller_detail::kTone3000OAuthUsernameSettingKey);
                 SaveAppSettings();
                 nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
                 SendMessageToUI(syncMsg.dump());
-            },
-            [this]() {
-                if (mAppSettings.is_object())
-                {
-                    mAppSettings.erase(controller_detail::kTone3000OAuthAccessTokenSettingKey);
-                    mAppSettings.erase(controller_detail::kTone3000OAuthRefreshTokenSettingKey);
-                    mAppSettings.erase(controller_detail::kTone3000OAuthExpiresAtSettingKey);
-                    mAppSettings.erase(controller_detail::kTone3000OAuthUsernameSettingKey);
-                    SaveAppSettings();
-                    nlohmann::json syncMsg = {{"type", "sharedSyncState"}, {"appSettings", mAppSettings}};
-                    SendMessageToUI(syncMsg.dump());
-                }
-            },
-        });
+            }
+        },
+    });
     mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);
 }
@@ -228,6 +247,7 @@ PluginController::~PluginController()
     // SendMessageToUI, so they must stop while the members it reaches into are still
     // alive, not part-way through member teardown.
     mResourceFolderScanner->Shutdown();
+
     if (mLocalFolderIndexer)
     {
         mLocalFolderIndexer->Shutdown();
@@ -261,17 +281,22 @@ void PluginController::ScheduleLocalFolderIndexFromSettings()
     {
         return;
     }
+
     if (!mAppSettings.is_object())
     {
         return;
     }
+
     const auto it = mAppSettings.find("resources.folderBrowser.roots");
+
     if (it == mAppSettings.end() || !it->is_array())
     {
         return;
     }
+
     auto roots = LocalFolderIndexer::ParseRootsFromSetting(*it);
-    if (!roots.empty())
+
+    if (!roots.empty() || LocalIndex().GetStats().totalEntries > 0)
     {
         (void)LocalIndex();
         mLocalFolderIndexer->RequestIndexRoots(std::move(roots));
@@ -543,15 +568,15 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
         {
             switch (mPresetMixer.GetInputChannel())
             {
-                case MultiPresetMixer::kInputChannelRight:
-                    fold = RiffRecorder::InputFold::Right;
-                    break;
-                case MultiPresetMixer::kInputChannelSum:
-                    fold = RiffRecorder::InputFold::Sum;
-                    break;
-                default:
-                    fold = RiffRecorder::InputFold::Left;
-                    break;
+            case MultiPresetMixer::kInputChannelRight:
+                fold = RiffRecorder::InputFold::Right;
+                break;
+            case MultiPresetMixer::kInputChannelSum:
+                fold = RiffRecorder::InputFold::Sum;
+                break;
+            default:
+                fold = RiffRecorder::InputFold::Left;
+                break;
             }
         }
         else if (mPresetMixer.IsDualMono() && mPresetMixer.GetOutputChannelCount() < 2)
@@ -893,10 +918,12 @@ void PluginController::DrainControlSurfaceRequests()
             StepPresetDirect(request.value);
             break;
         case Kind::Tuner:
+
             if (mTuner)
             {
                 mTuner->SetEnabled(request.value != 0);
             }
+
             break;
         }
     }

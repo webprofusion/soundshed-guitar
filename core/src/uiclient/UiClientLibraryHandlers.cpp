@@ -5,6 +5,7 @@
 
 #include "uiclient/UiClient.h"
 #include "uiclient/FolderToneLookup.h"
+#include "uiclient/ModelsIrs.h"
 #include "uiclient/ResourceThumbnails.h"
 #include "uiclient/ToneSharing.h"
 
@@ -18,6 +19,64 @@
 
 namespace guitarfx::uiclient
 {
+namespace
+{
+/// One file of a folder listing or of an index query's page: the two replies carry the same rows.
+ResourceFolderListing::File FolderFileFrom(const nlohmann::json& f)
+{
+    ResourceFolderListing::File file;
+    file.name = f.value("name", "");
+    file.path = f.value("path", "");
+    file.resourceType = f.value("resourceType", "");
+    file.displayName = f.value("displayName", "");
+    file.category = f.value("category", "");
+    file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
+    file.mtimeNs = f.value("mtimeNs", std::int64_t{0});
+    file.inLibrary = f.value("alreadyInLibrary", false);
+    file.libraryId = f.value("libraryId", "");
+    file.libraryCrossRef = f.value("libraryCrossRef", false);
+    file.indexEntryId = f.value("indexEntryId", "");
+    file.contentHash = f.value("contentHash", "");
+    file.indexStatus = f.value("indexStatus", "");
+    file.duplicateCount = f.value("duplicateCount", 0);
+    file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
+
+    if (const auto othersIt = f.find("otherLocations"); othersIt != f.end() && othersIt->is_array())
+    {
+        for (const auto& o : *othersIt)
+        {
+            if (o.is_string() && !o.get<std::string>().empty())
+            {
+                file.otherLocations.push_back(o.get<std::string>());
+            }
+        }
+    }
+
+    if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
+    {
+        file.externalMetadata = *ext;
+    }
+
+    if (const auto tagsIt = f.find("tags"); tagsIt != f.end() && tagsIt->is_array())
+    {
+        for (const auto& t : *tagsIt)
+        {
+            if (t.is_string() && !t.get<std::string>().empty())
+            {
+                file.tags.push_back(t.get<std::string>());
+            }
+        }
+    }
+
+    if (const auto meta = f.find("metadata"); meta != f.end() && meta->is_object())
+    {
+        file.metadata = *meta;
+    }
+
+    return file;
+}
+} // namespace
+
 void UiClient::RegisterLibraryHandlers()
 {
     On("effectCatalog", [this](const nlohmann::json& m) {
@@ -81,7 +140,9 @@ void UiClient::RegisterLibraryHandlers()
         entry.type = type;
         entry.name = m.value("name", entry.name.empty() ? id : entry.name);
         entry.filePath = m.value("filePath", entry.filePath);
-        entry.fileMissing = false;
+        // An import has just written or found the file. An edit (answered with this message too)
+        // says whether it is there.
+        entry.fileMissing = m.value("fileMissing", false);
 
         if (const auto requestId = m.value("requestId", ""); !requestId.empty())
         {
@@ -124,54 +185,7 @@ void UiClient::RegisterLibraryHandlers()
                 continue;
             }
 
-            ResourceFolderListing::File file;
-            file.name = f.value("name", "");
-            file.path = f.value("path", "");
-            file.resourceType = f.value("resourceType", "");
-            file.displayName = f.value("displayName", "");
-            file.category = f.value("category", "");
-            file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
-            file.mtimeNs = f.value("mtimeNs", std::int64_t{0});
-            file.inLibrary = f.value("alreadyInLibrary", false);
-            file.libraryId = f.value("libraryId", "");
-            file.libraryCrossRef = f.value("libraryCrossRef", false);
-            file.indexEntryId = f.value("indexEntryId", "");
-            file.contentHash = f.value("contentHash", "");
-            file.indexStatus = f.value("indexStatus", "");
-            file.duplicateCount = f.value("duplicateCount", 0);
-            file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
-            if (const auto othersIt = f.find("otherLocations"); othersIt != f.end() && othersIt->is_array())
-            {
-                for (const auto& o : *othersIt)
-                {
-                    if (o.is_string() && !o.get<std::string>().empty())
-                    {
-                        file.otherLocations.push_back(o.get<std::string>());
-                    }
-                }
-            }
-
-            if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
-            {
-                file.externalMetadata = *ext;
-            }
-            if (const auto tagsIt = f.find("tags"); tagsIt != f.end() && tagsIt->is_array())
-            {
-                for (const auto& t : *tagsIt)
-                {
-                    if (t.is_string() && !t.get<std::string>().empty())
-                    {
-                        file.tags.push_back(t.get<std::string>());
-                    }
-                }
-            }
-
-            if (const auto meta = f.find("metadata"); meta != f.end() && meta->is_object())
-            {
-                file.metadata = *meta;
-            }
-
-            listing.files.push_back(std::move(file));
+            listing.files.push_back(FolderFileFrom(f));
         }
 
         mState.resourceFolder = std::move(listing);
@@ -232,6 +246,7 @@ void UiClient::RegisterLibraryHandlers()
         st.scanned = m.value("scanned", std::int64_t{0});
         st.hashed = m.value("hashed", std::int64_t{0});
         st.skipped = m.value("skipped", std::int64_t{0});
+
         if (const auto stats = m.find("stats"); stats != m.end() && stats->is_object())
         {
             st.totalEntries = stats->value("totalEntries", std::int64_t{0});
@@ -240,6 +255,7 @@ void UiClient::RegisterLibraryHandlers()
             st.missingLocations = stats->value("missingLocations", std::int64_t{0});
             st.duplicateEntries = stats->value("duplicateEntries", std::int64_t{0});
         }
+
         mState.localIndex = st;
         Notify(Topic::ResourceFolders);
     });
@@ -251,6 +267,10 @@ void UiClient::RegisterLibraryHandlers()
         res.folderPath = m.value("folderPath", "");
         res.status = m.value("status", "");
         res.duplicatesOnly = m.value("duplicatesOnly", false);
+        // An engine that pages says how many match in all; one that does not sends everything.
+        res.total = m.contains("total") && m["total"].is_number_integer() ? m["total"].get<int>() : -1;
+        res.offset = m.value("offset", 0);
+        res.hasMore = res.total >= 0 && m.value("hasMore", false);
 
         for (const auto& f : m.value("files", nlohmann::json::array()))
         {
@@ -258,51 +278,8 @@ void UiClient::RegisterLibraryHandlers()
             {
                 continue;
             }
-            ResourceFolderListing::File file;
-            file.name = f.value("name", "");
-            file.path = f.value("path", "");
-            file.resourceType = f.value("resourceType", "");
-            file.displayName = f.value("displayName", "");
-            file.category = f.value("category", "");
-            file.sizeBytes = f.value("sizeBytes", std::int64_t{0});
-            file.mtimeNs = f.value("mtimeNs", std::int64_t{0});
-            file.inLibrary = f.value("alreadyInLibrary", false);
-            file.libraryId = f.value("libraryId", "");
-            file.libraryCrossRef = f.value("libraryCrossRef", false);
-            file.indexEntryId = f.value("indexEntryId", "");
-            file.contentHash = f.value("contentHash", "");
-            file.indexStatus = f.value("indexStatus", "");
-            file.duplicateCount = f.value("duplicateCount", 0);
-            file.movedOrHasOtherCopy = f.value("movedOrHasOtherCopy", false);
-            if (const auto othersIt = f.find("otherLocations"); othersIt != f.end() && othersIt->is_array())
-            {
-                for (const auto& o : *othersIt)
-                {
-                    if (o.is_string() && !o.get<std::string>().empty())
-                    {
-                        file.otherLocations.push_back(o.get<std::string>());
-                    }
-                }
-            }
-            if (const auto ext = f.find("externalMetadata"); ext != f.end() && ext->is_object())
-            {
-                file.externalMetadata = *ext;
-            }
-            if (const auto tagsIt = f.find("tags"); tagsIt != f.end() && tagsIt->is_array())
-            {
-                for (const auto& t : *tagsIt)
-                {
-                    if (t.is_string() && !t.get<std::string>().empty())
-                    {
-                        file.tags.push_back(t.get<std::string>());
-                    }
-                }
-            }
-            if (const auto meta = f.find("metadata"); meta != f.end() && meta->is_object())
-            {
-                file.metadata = *meta;
-            }
-            res.files.push_back(std::move(file));
+
+            res.files.push_back(FolderFileFrom(f));
         }
 
         if (const auto tc = m.find("tagCounts"); tc != m.end() && tc->is_array())
@@ -488,6 +465,22 @@ void UiClient::RegisterLibraryHandlers()
 
     On("libraryExportFailed", [this](const nlohmann::json& m) {
         PostNotification({Notification::Kind::Error, "Library export failed", m.value("message", "")});
+    });
+
+    // What a delete, a bulk delete or "Remove unused" did: kept for the page that asked, which
+    // says it (models_irs::CleanupResultText).
+    On("resourceCleanupResult", [this](const nlohmann::json& m) {
+        auto& result = MutableState().resourceCleanup;
+        result.requested = m.value("requested", 0);
+        result.removed = m.value("removed", 0);
+        result.skipped = m.value("skipped", 0);
+        result.skippedUsed = m.value("skippedUsed", 0);
+        ++result.serial;
+        PostNotification({Notification::Kind::Info,
+                          models_irs::CleanupResultText(result.removed, result.skipped, result.skippedUsed),
+                          {}});
+        // The engine already broadcasts the updated library before sending resourceCleanupResult.
+        Notify(Topic::Resources);
     });
 
     On("resourceDeleteFailed", [this](const nlohmann::json& m) {

@@ -1,20 +1,15 @@
 /**
- * Content-aware superpowers shared by Tones → Local Folders and the Effect Resource
- * Picker's Folder tab: clickable breadcrumbs, rich search across metadata/tags/Tone3000,
- * sorting, Local Index Tag Manager, and bulk tag/import/blend actions.
+ * What the folder views share (the slot dialog's Folder tab and the Models & IRs page):
+ * clickable breadcrumbs, search across a file's metadata, tags and Tone3000 details, sorting,
+ * the tag manager for files in folders, and the payloads a file is handed on with.
  */
 
 import { postMessage } from "../bridge.js";
 import { showNotification } from "../notifications.js";
-import type { ResourceItemDragPayload, ResourceStepSource } from "../signalPath/resourceItemDragEvents.js";
-import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
-import { showBulkTagModal } from "./bulkTagModal.js";
 import { folderFileLibraryMatch, folderFileTone3000Details, getFolderFileTags, type FolderRowState } from "./folderRows.js";
-import { getAllLibraryTagSuggestions } from "./libraryTagActions.js";
-import { countTags, normalizeTagKey, type TagCountEntry } from "./tagBar.js";
+import { normalizeTagKey, type TagCountEntry } from "./tagBar.js";
 import { openTagManagerModal } from "./tagManagerModal.js";
-import { suggestTagsForMany } from "./tagSuggestions.js";
 import type { FolderListingFile } from "./types.js";
 
 export type FolderSortMode = "name" | "modified" | "size" | "library";
@@ -174,8 +169,8 @@ export function openLocalFolderTagManager(options: {
 }): void {
   const { getTagCounts, activeTags, onFiltersChanged, onTagsMutated } = options;
   openTagManagerModal({
-    title: "Manage Local Folder Tags",
-    subtitle: "Tags are persisted by content hash in your Local Index and stay synced with Resource Library.",
+    title: "Manage tags",
+    subtitle: "Tags on the files in your folders. A tag stays with its file when the file is moved or renamed, and is shared with its library entry.",
     getTagCounts,
     getActiveTags: () => activeTags,
     onToggleFilter: (tag) => {
@@ -203,7 +198,7 @@ export function openLocalFolderTagManager(options: {
         }
       }
       onTagsMutated();
-      showNotification("Tag updated", `Renamed "${oldTag}" → "${newTag}" across indexed local files.`);
+      showNotification("Tag renamed", `"${oldTag}" is now "${newTag}" on the files in your folders.`);
     },
     onDeleteTag: (tag) => {
       postMessage({
@@ -218,111 +213,9 @@ export function openLocalFolderTagManager(options: {
         }
       }
       onTagsMutated();
-      showNotification("Tag deleted", `Removed "${tag}" from indexed local files.`);
+      showNotification("Tag deleted", `"${tag}" was removed from the files in your folders.`);
     },
   });
-}
-
-export async function runFolderBulkAddTags(
-  files: FolderListingFile[],
-  extraTagSuggestions: string[],
-  onDone: () => void,
-): Promise<void> {
-  if (!files.length) return;
-  const tags = await showBulkTagModal({
-    title: "Add Tags to Local Files",
-    description: `Tag ${files.length} selected local file${files.length === 1 ? "" : "s"} in your Local Index (survives moves/renames).`,
-    confirmLabel: "Add Tags",
-    placeholder: "Type or pick tags…",
-    suggestions: getAllLibraryTagSuggestions(extraTagSuggestions),
-    suggested: suggestTagsForMany(
-      files.map((f) => ({
-        name: f.displayName?.trim() || f.name,
-        folder: f.path.split(/[\\/]/).slice(-2, -1)[0] ?? "",
-        tags: getFolderFileTags(f),
-      })),
-      getAllLibraryTagSuggestions(extraTagSuggestions),
-    ),
-  });
-  if (!tags || !tags.length) return;
-
-  postMessage({
-    type: "batchUpdateLocalIndexEntries",
-    updates: files.map((f) => ({
-      entryId: f.indexEntryId ?? "",
-      filePath: f.path,
-      resourceType: f.resourceType,
-      addTags: tags,
-    })),
-  });
-  showNotification("Tags added", `Added ${tags.map((t) => `"${t}"`).join(", ")} to ${files.length} file${files.length === 1 ? "" : "s"}.`);
-  onDone();
-}
-
-export async function runFolderBulkRemoveTags(
-  files: FolderListingFile[],
-  onDone: () => void,
-): Promise<void> {
-  if (!files.length) return;
-  const present = countTags(files.map((f) => getFolderFileTags(f))).map((e) => e.tag);
-  if (!present.length) {
-    showNotification("Remove tags", "None of the selected files have tags.");
-    return;
-  }
-  const tags = await showBulkTagModal({
-    title: "Remove Tags from Local Files",
-    description: `Choose tags to remove from ${files.length} selected local file${files.length === 1 ? "" : "s"}.`,
-    confirmLabel: "Remove Tags",
-    placeholder: "Pick tags to remove…",
-    suggestions: present,
-    restrictToSuggestions: true,
-  });
-  if (!tags || !tags.length) return;
-
-  postMessage({
-    type: "batchUpdateLocalIndexEntries",
-    updates: files.map((f) => ({
-      entryId: f.indexEntryId ?? "",
-      filePath: f.path,
-      resourceType: f.resourceType,
-      removeTags: tags,
-    })),
-  });
-  showNotification("Tags removed", `Removed ${tags.map((t) => `"${t}"`).join(", ")} from ${files.length} file${files.length === 1 ? "" : "s"}.`);
-  onDone();
-}
-
-export function runFolderBulkImport(
-  files: FolderListingFile[],
-  buildPayload: (file: FolderListingFile) => Record<string, unknown>,
-  onDone: () => void,
-): void {
-  const toImport = files.filter((f) => !folderFileLibraryMatch(f).inLibrary && f.indexStatus !== "missing" && f.indexStatus !== "offline");
-  if (!toImport.length) {
-    showNotification("Import to Library", "All selected files are already in your Resource Library.");
-    return;
-  }
-  for (const f of toImport) {
-    postMessage(buildPayload(f));
-  }
-  showNotification("Imported to Library", `Added ${toImport.length} local file reference${toImport.length === 1 ? "" : "s"} to Resource Library.`);
-  onDone();
-}
-
-/** Collects library resource IDs for selected NAM files (importing any not yet in library is left explicit). */
-export function collectSelectedFolderNamLibraryIds(files: FolderListingFile[]): { ids: string[]; unimportedCount: number } {
-  const ids: string[] = [];
-  let unimportedCount = 0;
-  for (const f of files) {
-    if (f.resourceType !== "nam") continue;
-    const match = folderFileLibraryMatch(f);
-    if (match.inLibrary && match.id && uiState.resourceLibrary.nam?.some((r) => r.id === match.id)) {
-      ids.push(match.id);
-    } else {
-      unimportedCount += 1;
-    }
-  }
-  return { ids, unimportedCount };
 }
 
 export function folderFileTitle(file: FolderListingFile | undefined, path: string): string {
@@ -380,28 +273,53 @@ export function sendLocalIndexEdit(
   file.displayName = values.name.trim();
   file.category = values.category.trim();
   file.tags = [...values.tags];
-  showNotification("Local file updated", values.name.trim() || file.name);
+  showNotification("Saved", values.name.trim() || file.name);
 }
 
-/** Lets the audition bar step through a folder's files, in the order the list shows them. */
-export function folderStepSource(
-  listedFiles: () => FolderListingFile[],
-  payloadFor: (path: string) => ResourceItemDragPayload | null,
-): ResourceStepSource {
-  const candidates = (current: ResourceItemDragPayload): FolderListingFile[] =>
-    listedFiles().filter((f) => f.resourceType === current.resourceType && f.indexStatus !== "missing" && f.indexStatus !== "offline");
-  const indexIn = (list: FolderListingFile[], current: ResourceItemDragPayload): number =>
-    current.kind === "folder" ? list.findIndex((f) => f.path === current.filePath) : -1;
+export const FOLDER_INDEX_PAGE_SIZE = 200;
+
+/**
+ * The Folder tab's `queryLocalIndex` request for one page. The engine filters, sorts and counts;
+ * a copies view asks for every location of one file, wherever it is.
+ */
+export function folderIndexQuery(options: {
+  scope: FolderSearchScope;
+  status: FolderStatusFilter;
+  sort: FolderSortMode;
+  folderPath: string;
+  query: string;
+  resourceType: string;
+  tags: string[];
+  copiesOfHash: string;
+  offset: number;
+  requestId: string;
+}): Record<string, unknown> {
+  const page = { offset: options.offset, limit: FOLDER_INDEX_PAGE_SIZE, requestId: options.requestId };
+  if (options.copiesOfHash) {
+    return { type: "queryLocalIndex", scope: "all", folderPath: "", query: "", resourceType: options.resourceType, contentHash: options.copiesOfHash, ...page };
+  }
+  const { scope, status, sort } = options;
   return {
-    step(current, direction) {
-      const list = candidates(current);
-      const next = list[indexIn(list, current) + direction];
-      return next ? payloadFor(next.path) : null;
-    },
-    position(current) {
-      const list = candidates(current);
-      const index = indexIn(list, current);
-      return index < 0 ? null : { index, total: list.length };
-    },
+    type: "queryLocalIndex",
+    scope: scope === "folder" ? "subfolders" : scope,
+    folderPath: scope === "all" ? "" : options.folderPath,
+    query: options.query.trim(),
+    resourceType: options.resourceType,
+    status: status === "missing" || status === "offline" ? status : "",
+    duplicatesOnly: status === "duplicates",
+    library: status === "in-library" ? "in" : status === "not-in-library" ? "notIn" : "",
+    favorites: status === "favorites",
+    tags: options.tags,
+    sort: sort === "modified" || sort === "size" ? sort : "name",
+    sortDescending: sort === "modified" || sort === "size",
+    ...page,
   };
+}
+
+/** The tag counts an index reply carries, as the tag bar wants them. */
+export function indexReplyTagCounts(raw: unknown): Array<{ tag: string; count: number }> {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((pair): pair is [string, number] => Array.isArray(pair) && typeof pair[0] === "string")
+    .map(([tag, count]) => ({ tag, count: Number(count) || 0 }));
 }

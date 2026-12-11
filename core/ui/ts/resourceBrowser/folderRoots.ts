@@ -70,6 +70,35 @@ export function getActiveRoot(): FolderRoot | null {
   return roots.find((r) => r.id === activeId) ?? roots[0];
 }
 
+/** The saved folder at `path`, added under `name` if it is not one yet. */
+export function addFolderRoot(path: string, name: string): { root: FolderRoot; added: boolean } {
+  const roots = getFolderRoots();
+  const existing = roots.find((root) => normalizeFolderPath(root.path) === normalizeFolderPath(path));
+  if (existing) return { root: existing, added: false };
+  const root: FolderRoot = { id: `folder-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, label: name.trim() || path, path };
+  setFolderRoots([...roots, root]);
+  return { root, added: true };
+}
+
+/**
+ * Takes a folder off the list, with every place remembered inside it. Its files stay on disk.
+ * Returns the folders that are left.
+ */
+export function removeFolderRoot(rootId: string): FolderRoot[] {
+  const roots = getFolderRoots().filter((root) => root.id !== rootId);
+  setFolderRoots(roots);
+  clearSessionFolderLocationsForRoot(rootId);
+  const without = (map: Record<string, FolderLocation>): Record<string, FolderLocation> | null => {
+    const kept = Object.fromEntries(Object.entries(map).filter(([, location]) => location.rootId !== rootId));
+    return Object.keys(kept).length === Object.keys(map).length ? null : kept;
+  };
+  const last = without(getFolderLastLocations());
+  if (last) setFolderLastLocations(last);
+  const defaults = without(getFolderDefaultLocations());
+  if (defaults) setFolderDefaultLocations(defaults);
+  return roots;
+}
+
 export function getFolderLastLocations(): Record<string, FolderLocation> {
   return parseLocationMap(uiState.appSettings?.[FOLDER_LAST_LOCATIONS_SETTING]);
 }

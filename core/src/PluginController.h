@@ -1135,6 +1135,10 @@ class PluginController
     void OpenLocalResourceIndex() const;
     /// Standalone-only: queues a lightweight incremental background index over configured folder roots.
     void ScheduleLocalFolderIndexFromSettings();
+    /// Message thread: heals library resources, stored/active presets, effect presets, and
+    /// global chain references whose paths pointed into removed folders or missing files when
+    /// a surviving copy is present in `LocalIndex()`.
+    void HealReferencesFromLocalIndex(const storage::LocalIndexPruneResult& pruned);
     /// Directory that resource file paths are stored relative to.
     [[nodiscard]] std::filesystem::path ResolveResourcesRoot() const;
 

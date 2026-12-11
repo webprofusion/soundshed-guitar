@@ -79,6 +79,7 @@ bool Expect(bool cond, const std::string& msg)
     {
         std::cerr << "FAIL: " << msg << "\n";
     }
+
     return cond;
 }
 
@@ -110,6 +111,7 @@ void WriteMinimalWav(const fs::path& filePath, std::int16_t sampleVal)
     out.write(reinterpret_cast<const char*>(&bitsPerSample), 2);
     out.write("data", 4);
     out.write(reinterpret_cast<const char*>(&dataSize), 4);
+
     for (int i = 0; i < 4; ++i)
     {
         out.write(reinterpret_cast<const char*>(&sampleVal), 2);
@@ -126,6 +128,7 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
 
     storage::LocalResourceIndex index;
     std::string err;
+
     if (!Expect(index.Open(dbPath, err), "Open local-index.db failed: " + err))
     {
         return false;
@@ -136,21 +139,25 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     indexer.IndexRootsSynchronously(roots);
 
     auto stats = index.GetStats();
+
     if (!Expect(stats.totalEntries == 1 && stats.presentLocations == 1, "Expected 1 indexed present entry"))
     {
         return false;
     }
 
     auto entry = index.FindByPath(util::PathToUtf8(irOrig));
+
     if (!Expect(entry.has_value() && storage::IsLocalIndexId(entry->id), "Expected FindByPath hit with idx: ID"))
     {
         return false;
     }
+
     const std::string entryId = entry->id;
     const std::string contentHash = entry->contentHash;
 
     // Persist external Tone 3000 metadata on this entry.
     const nlohmann::json extMeta = {{"provider", "tone3000"}, {"toneTitle", "Vintage 4x12"}, {"creatorName", "Tester"}};
+
     if (!Expect(index.UpdateExternalMetadata(contentHash, extMeta), "UpdateExternalMetadata failed"))
     {
         return false;
@@ -163,6 +170,7 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     indexer.IndexRootsSynchronously(roots);
 
     auto resolved = index.ResolvePresentPathByIdOrHash(entryId);
+
     if (!Expect(resolved.has_value() && storage::NormalizeIndexPath(*resolved) == storage::NormalizeIndexPath(irMoved),
                 "Move-tolerant resolve did not follow moved file"))
     {
@@ -176,6 +184,7 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     indexer.IndexRootsSynchronously(roots);
 
     stats = index.GetStats();
+
     if (!Expect(stats.totalEntries == 1 && stats.duplicateEntries == 1 && stats.presentLocations == 2,
                 "Expected 1 duplicate entry with 2 present locations"))
     {
@@ -185,6 +194,7 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     // Simulate an unplugged removable drive: point root-1 at a non-existent folder.
     indexer.IndexRootsSynchronously({{"root-1", tmp.path / "unplugged_drive"}});
     stats = index.GetStats();
+
     if (!Expect(stats.offlineLocations == 2 && stats.presentLocations == 0,
                 "Expected 2 offline locations when root is unmounted"))
     {
@@ -196,6 +206,7 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     fs::remove(irDup);
     indexer.IndexRootsSynchronously(roots);
     stats = index.GetStats();
+
     if (!Expect(stats.totalEntries == 1 && stats.presentLocations == 0 && stats.missingLocations >= 2,
                 "Semi-permanent guarantee failed: missing files must remain in index"))
     {
@@ -204,11 +215,14 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
 
     // Reopen DB and verify external metadata survived!
     index.Close();
+
     if (!Expect(index.Open(dbPath, err), "Reopen local-index.db failed: " + err))
     {
         return false;
     }
+
     auto reloaded = index.FindById(entryId);
+
     if (!Expect(reloaded.has_value() && reloaded->externalMetadata.value("toneTitle", "") == "Vintage 4x12",
                 "External metadata did not persist across DB reopen"))
     {
@@ -220,7 +234,9 @@ bool TestMoveDuplicateOfflineAndSemiPermanent()
     {
         return false;
     }
+
     stats = index.GetStats();
+
     if (!Expect(stats.totalEntries == 0, "Expected 0 entries after manual RemoveEntry"))
     {
         return false;
@@ -234,15 +250,16 @@ bool TestStandaloneOnlyMaintenanceGate()
     TempDir tmp;
     storage::LocalResourceIndex index;
     std::string err;
+
     if (!Expect(index.Open(tmp.path / "local-index.db", err), "Open failed"))
     {
         return false;
     }
 
     std::vector<nlohmann::json> emitted;
-    LocalFolderIndexer pluginIndexer(
-        [&](const std::string& raw) { emitted.push_back(nlohmann::json::parse(raw)); }, index,
-        /*allowBackgroundMaintenance=*/false);
+    LocalFolderIndexer pluginIndexer([&](const std::string& raw) { emitted.push_back(nlohmann::json::parse(raw)); },
+                                     index,
+                                     /*allowBackgroundMaintenance=*/false);
 
     if (!Expect(!pluginIndexer.IsMaintenanceAllowed(), "Plugin indexer must disable background maintenance"))
     {
@@ -283,14 +300,17 @@ bool TestPluginControllerMoveTolerantResolve()
     const fs::path controllerIndexPath = fsHelper.ResolveSettingsDirectory() / "local-index.db";
     storage::LocalResourceIndex helperIndex;
     std::string err;
+
     if (!Expect(helperIndex.Open(controllerIndexPath, err), "Open sandbox index failed: " + err))
     {
         return false;
     }
+
     LocalFolderIndexer indexer({}, helperIndex, true);
     indexer.IndexRootsSynchronously({{"r1", rootDir}});
 
     auto entry = helperIndex.FindByPath(util::PathToUtf8(origPath));
+
     if (!Expect(entry.has_value(), "Expected indexed entry for Original.wav"))
     {
         return false;
@@ -308,6 +328,7 @@ bool TestPluginControllerMoveTolerantResolve()
     idxRef.resourceType = "ir";
     idxRef.resourceId = entry->id;
     auto resolvedIdx = controller.ResolveResourceRef(idxRef);
+
     if (!Expect(resolvedIdx.has_value() &&
                     storage::NormalizeIndexPath(*resolvedIdx) == storage::NormalizeIndexPath(movedPath),
                 "PluginController::ResolveResourceRef failed for idx: ref"))
@@ -320,6 +341,7 @@ bool TestPluginControllerMoveTolerantResolve()
     stalePathRef.resourceType = "ir";
     stalePathRef.filePath = origPath;
     auto resolvedStale = controller.ResolveResourceRef(stalePathRef);
+
     if (!Expect(resolvedStale.has_value() &&
                     storage::NormalizeIndexPath(*resolvedStale) == storage::NormalizeIndexPath(movedPath),
                 "PluginController::ResolveResourceRef failed to heal moved direct filePath"))
@@ -343,12 +365,15 @@ int main(int argc, char** argv)
 
         storage::LocalResourceIndex index;
         std::string err;
+
         if (!index.Open(dbPath, err))
         {
             std::cerr << "Open failed: " << err << "\n";
             return 1;
         }
+
         std::vector<IndexedFolderRoot> roots;
+
         for (int i = 2; i < argc; ++i)
         {
             roots.push_back({"bench-" + std::to_string(i - 1), fs::path(argv[i])});
@@ -382,16 +407,21 @@ int main(int argc, char** argv)
 
     int failures = 0;
     std::cout << "[1] TestMoveDuplicateOfflineAndSemiPermanent...\n" << std::flush;
+
     if (!TestMoveDuplicateOfflineAndSemiPermanent())
     {
         ++failures;
     }
+
     std::cout << "[2] TestStandaloneOnlyMaintenanceGate...\n" << std::flush;
+
     if (!TestStandaloneOnlyMaintenanceGate())
     {
         ++failures;
     }
+
     std::cout << "[3] TestPluginControllerMoveTolerantResolve...\n" << std::flush;
+
     if (!TestPluginControllerMoveTolerantResolve())
     {
         ++failures;
@@ -411,6 +441,7 @@ int main(int argc, char** argv)
 
         storage::LocalResourceIndex index;
         std::string err;
+
         if (!Expect(index.Open(dbPath, err), "Open for search test failed: " + err))
         {
             ++failures;
@@ -422,6 +453,7 @@ int main(int argc, char** argv)
 
             const auto e1 = index.FindByPath(util::PathToUtf8(f1));
             const auto e2 = index.FindByPath(util::PathToUtf8(f2));
+
             if (!Expect(e1.has_value() && e2.has_value(), "Expected both indexed entries"))
             {
                 ++failures;
@@ -432,6 +464,7 @@ int main(int argc, char** argv)
                 index.UpdateEntryTags(e2->id, {"British", "Cab"});
 
                 const auto tagCounts = index.GetTagCounts({}, {});
+
                 if (!Expect(!tagCounts.empty() && tagCounts.front().first == "British" && tagCounts.front().second == 2,
                             "Expected British (2) as top tag"))
                 {
@@ -439,18 +472,23 @@ int main(int argc, char** argv)
                 }
 
                 const auto byTag = index.SearchEntries({}, {}, {}, {}, false, {"Crunch"}, 100);
+
                 if (!Expect(byTag.size() == 1 && byTag.front().id == e1->id, "SearchEntries tag filter failed"))
                 {
                     ++failures;
                 }
 
-                const auto byPrefix = index.SearchEntries(util::PathToUtf8(rootDir / "Cabs"), {}, {}, {}, false, {}, 100);
-                if (!Expect(byPrefix.size() == 1 && byPrefix.front().id == e2->id, "SearchEntries prefix filter failed"))
+                const auto byPrefix =
+                    index.SearchEntries(util::PathToUtf8(rootDir / "Cabs"), {}, {}, {}, false, {}, 100);
+
+                if (!Expect(byPrefix.size() == 1 && byPrefix.front().id == e2->id,
+                            "SearchEntries prefix filter failed"))
                 {
                     ++failures;
                 }
 
                 const auto dups = index.SearchEntries({}, {}, {}, {}, true, {}, 100);
+
                 if (!Expect(dups.size() == 1 && dups.front().id == e2->id, "SearchEntries duplicates filter failed"))
                 {
                     ++failures;
@@ -460,12 +498,16 @@ int main(int argc, char** argv)
                 index.RenameOrDeleteTag("British", "UK");
                 index.RenameOrDeleteTag("Crunch", "");
                 const auto afterRename = index.GetTagCounts({}, {});
-                if (!Expect(!afterRename.empty() && afterRename.front().first == "UK" && afterRename.front().second == 2,
+
+                if (!Expect(!afterRename.empty() && afterRename.front().first == "UK" &&
+                                afterRename.front().second == 2,
                             "RenameOrDeleteTag rename failed"))
                 {
                     ++failures;
                 }
+
                 const auto afterDelete = index.SearchEntries({}, {}, {}, {}, false, {"Crunch"}, 100);
+
                 if (!Expect(afterDelete.empty(), "RenameOrDeleteTag delete failed"))
                 {
                     ++failures;
@@ -476,17 +518,120 @@ int main(int argc, char** argv)
                 fs::remove(f1, ec);
                 indexer.IndexRootsSynchronously({{"r1", rootDir}});
                 const auto missingBefore = index.SearchEntries({}, {}, {}, "missing", false, {}, 100);
+
                 if (!Expect(missingBefore.size() == 1, "Expected 1 missing entry before prune"))
                 {
                     ++failures;
                 }
+
                 const int pruned = index.RemoveMissingLocations();
                 const auto missingAfter = index.SearchEntries({}, {}, {}, "missing", false, {}, 100);
+
                 if (!Expect(pruned == 1 && missingAfter.empty(), "RemoveMissingLocations failed"))
                 {
                     ++failures;
                 }
             }
+
+            index.Close();
+        }
+    }
+
+    // 5. Removing a configured folder root prunes obsolete alternative paths, preserves offline
+    //    active roots, transfers ownership when a nested child root is removed, and clears all
+    //    entries when the last root is removed.
+    std::cout << "TestRemovedRootPruning...\n" << std::flush;
+    {
+        TempDir tmp;
+        const fs::path dbPath = tmp.path / "local-index.db";
+        const fs::path rootA = tmp.path / "tests";
+        const fs::path rootB = tmp.path / "othertests";
+        const fs::path childA = rootA / "sub";
+        const fs::path irA = rootA / "test.wav";
+        const fs::path irB = rootB / "test.wav";
+        const fs::path onlyB = rootB / "only_b.wav";
+        const fs::path nestedIr = childA / "nested.wav";
+
+        WriteMinimalWav(irA, 321);
+        fs::create_directories(rootB);
+        fs::copy_file(irA, irB);
+        WriteMinimalWav(onlyB, 654);
+        WriteMinimalWav(nestedIr, 987);
+
+        storage::LocalResourceIndex index;
+        std::string err;
+
+        if (!Expect(index.Open(dbPath, err), "Open prune_roots DB failed: " + err))
+        {
+            ++failures;
+        }
+        else
+        {
+            LocalFolderIndexer indexer({}, index, true);
+            const std::vector<IndexedFolderRoot> initialRoots = {
+                {"root-a", rootA}, {"root-b", rootB}, {"root-sub", childA}};
+            indexer.IndexRootsSynchronously(initialRoots);
+
+            auto stats = index.GetStats();
+
+            if (!Expect(stats.totalEntries == 3 && stats.presentLocations == 4 && stats.duplicateEntries == 1,
+                        "Expected 3 entries, 4 locations, 1 duplicate before removing root-b"))
+            {
+                ++failures;
+            }
+
+            // Remove root-b and root-sub (keeping root-a, which still encloses nested.wav).
+            // Note irB still exists on disk; removing root-b must still drop its alternative path.
+            const auto pruned = indexer.IndexRootsSynchronously({{"root-a", rootA}});
+            const std::string normA = storage::NormalizeIndexPath(irA);
+            const std::string normB = storage::NormalizeIndexPath(irB);
+            const std::string normOnlyB = storage::NormalizeIndexPath(onlyB);
+
+            if (!Expect(pruned.removedLocations == 2 && pruned.removedEntries == 1,
+                        "Expected 2 removed locations (irB + onlyB) and 1 orphan entry removed"))
+            {
+                ++failures;
+            }
+
+            if (!Expect(pruned.relocationsByNormalizedPath.count(normB) == 1 &&
+                            storage::NormalizeIndexPath(pruned.relocationsByNormalizedPath.at(normB)) == normA,
+                        "Expected relocation from removed root-b copy to surviving root-a copy"))
+            {
+                ++failures;
+            }
+
+            if (!Expect(pruned.removedNormalizedPaths.count(normOnlyB) == 1 &&
+                            pruned.relocationsByNormalizedPath.count(normOnlyB) == 0,
+                        "Unique file in removed root should be marked removed with no relocation"))
+            {
+                ++failures;
+            }
+
+            stats = index.GetStats();
+            const auto remaining = index.FindByPath(util::PathToUtf8(irA));
+            const auto goneB = index.FindByPath(util::PathToUtf8(irB));
+            const auto nested = index.FindByPath(util::PathToUtf8(nestedIr));
+
+            if (!Expect(stats.totalEntries == 2 && stats.presentLocations == 2 && stats.duplicateEntries == 0 &&
+                            remaining.has_value() && remaining->locations.size() == 1 && !goneB.has_value() &&
+                            nested.has_value() && nested->locations.size() == 1 &&
+                            nested->locations.front().rootId == "root-a",
+                        "Expected single remaining reference for test.wav and root-a ownership for nested.wav"))
+            {
+                ++failures;
+            }
+
+            // Removing the last root clears the remaining indexed locations.
+            const auto cleared = indexer.IndexRootsSynchronously({});
+            stats = index.GetStats();
+
+            if (!Expect(cleared.removedLocations == 2 && cleared.removedEntries == 2 && stats.totalEntries == 0 &&
+                            stats.presentLocations == 0,
+                        "Removing the last root should prune all remaining entries"))
+            {
+                ++failures;
+            }
+
             index.Close();
         }
     }
@@ -495,5 +640,6 @@ int main(int argc, char** argv)
     {
         std::cout << "LocalResourceIndexTests: ALL PASSED\n" << std::flush;
     }
+
     return failures;
 }

@@ -7,7 +7,7 @@
         <div class="modal-body">
           <!-- Tab buttons -->
           <div class="resource-browser-tabs">
-            <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">Resource Library</button>
+            <button class="resource-browser-tab-btn tab-btn tab-btn-underline active" data-tab="library" type="button">Library</button>
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline" data-tab="folder" type="button">Folder</button>
             <button class="resource-browser-tab-btn tab-btn tab-btn-underline resource-browser-tab-btn--tone3000" data-tab="tone3000" type="button">Tone 3000</button>
             <a class="resource-browser-tone3000-brand" id="resource-browser-tone3000-brand" href="https://www.tone3000.com" target="_blank" rel="noopener noreferrer" title="Visit TONE3000" hidden>
@@ -20,7 +20,6 @@
           <div class="resource-browser-tab-panel active" data-tab-panel="library">
             <div class="resource-browser-filters">
               <input type="text" id="resource-browser-library-search" placeholder="Search models…" />
-              <button class="btn btn-primary" id="resource-browser-library-search-btn" type="button">Search</button>
               <select id="resource-browser-library-category">
                 <option value="all">All Categories</option>
               </select>
@@ -40,10 +39,10 @@
                 <span class="resource-browser-icon" style="--icon-url: url('/images/icons/group-models.svg')" aria-hidden="true"></span>
               </button>
               <div class="resource-browser-library-nav" aria-label="Browse selected resource">
-                <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-prev" type="button" title="Previous resource" aria-label="Previous resource" disabled>
+                <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-prev" type="button" title="Previous" aria-label="Previous in the list" disabled>
                   <span class="resource-browser-icon" style="--icon-url: url('/images/icons/chevron-left.svg')" aria-hidden="true"></span>
                 </button>
-                <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-next" type="button" title="Next resource" aria-label="Next resource" disabled>
+                <button class="resource-browser-toolbar-icon-btn" id="resource-browser-library-next" type="button" title="Next" aria-label="Next in the list" disabled>
                   <span class="resource-browser-icon" style="--icon-url: url('/images/icons/chevron-right.svg')" aria-hidden="true"></span>
                 </button>
               </div>
@@ -59,7 +58,7 @@
               <select id="resource-browser-folder-root" title="Saved folders">
                 <option value="">No folder selected</option>
               </select>
-              <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-remove" type="button" title="Remove this folder from the list (its files stay on disk)" aria-label="Remove folder">
+              <button class="resource-browser-toolbar-icon-btn" id="resource-browser-folder-remove" type="button" title="Remove this folder from the list (its files stay on disk)" aria-label="Remove from list">
                 <span class="resource-browser-icon" style="--icon-url: url('/images/icons/trash.svg')" aria-hidden="true"></span>
               </button>
               <button class="btn btn-secondary" id="resource-browser-folder-add" type="button" title="Add a folder">Add Folder…</button>
@@ -70,10 +69,10 @@
               </select>
               <input type="text" id="resource-browser-folder-search" placeholder="Search files, gear, tags…" />
               <select id="resource-browser-folder-sort" aria-label="Sort folder files">
-                <option value="name" selected>Sort: Name</option>
-                <option value="modified">Sort: Modified</option>
-                <option value="size">Sort: Size</option>
-                <option value="library">Sort: In Library</option>
+                <option value="name" selected>Sort: Name (A–Z)</option>
+                <option value="modified">Sort: Newest first</option>
+                <option value="size">Sort: Largest first</option>
+                <option value="library">Sort: In library first</option>
               </select>
             </div>
             <div class="resource-browser-folder-breadcrumb">
@@ -89,7 +88,7 @@
               <span id="resource-browser-folder-path" class="resource-browser-folder-path"></span>
               <div id="resource-browser-folder-status" class="resource-browser-status"></div>
               <button class="btn btn-secondary" id="resource-browser-folder-lookup" type="button" hidden
-                      title="Find out who made the files listed here and which tone they belong to, ten files at a time">Look up details</button>
+                      title="Looks the files listed here up on Tone3000 by their content, ten at a time">Identify on Tone3000</button>
             </div>
             <div class="resource-browser-tag-filter-bar preset-tag-filter-bar" id="resource-browser-folder-tag-filters"></div>
             <div id="resource-browser-folder-list" class="results results--compact resource-browser-list resource-browser-folder-list" tabindex="0"></div>
@@ -158,11 +157,11 @@
     <div id="resource-browser-edit-popover" class="resource-browser-edit-popover" hidden>
       <div class="resource-browser-edit-popover-card" role="dialog" aria-modal="true" aria-labelledby="resource-browser-edit-title">
         <div class="resource-browser-edit-popover-header">
-          <h4 id="resource-browser-edit-title">Edit resource</h4>
+          <h4 id="resource-browser-edit-title">Edit</h4>
         </div>
         <div class="resource-browser-edit-popover-body">
           <label for="resource-browser-edit-name">Name</label>
-          <input id="resource-browser-edit-name" type="text" placeholder="Resource name" />
+          <input id="resource-browser-edit-name" type="text" placeholder="Name" />
           <label for="resource-browser-edit-category">Category</label>
           <input id="resource-browser-edit-category" type="text" placeholder="Category" />
           <datalist id="resource-browser-ir-categories"><option value="cab"></option><option value="reverb"></option></datalist>

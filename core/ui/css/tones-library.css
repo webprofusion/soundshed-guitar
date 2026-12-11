@@ -1,114 +1,413 @@
-/* Tones → Resource Library and Local Folders: what the two pages do differently from the
-   model browser's lists they are built from (css/modals/resource-browser.css). */
+/* Tones → Models & IRs (tonesPanel/models/): the rail, the one toolbar, the chips and path rows,
+   the list and the docked bulk bar. The rows themselves are the model browser's
+   (css/modals/resource-browser.css); what this page does differently from the dialog is here. */
 
-/* The browser's modal caps its lists at 400px; a page gives them all the height it has. */
-.tones-resources-results,
-.tones-folders-list {
-  max-height: none;
+#tones-tab-models {
+  container-type: inline-size;
+}
+
+.models-shell {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 14px;
   min-height: 0;
 }
 
-/* ── Bulk bar ──
-   Ticking a row must not move the rows: the bar floats over the foot of the list, and
-   the list keeps room under its last row for it. */
-.tones-resources-shell,
-.tones-folders-shell {
-  position: relative;
+/* ── Rail ── */
+.models-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 10px;
+  border-right: 1px solid var(--border-medium);
+  scrollbar-width: thin;
 }
 
-.tones-resources-shell .tones-bulk-bar,
-.tones-folders-shell .tones-library-bulk-bar {
-  position: absolute;
-  right: 14px;
-  bottom: 10px;
-  left: 14px;
-  z-index: 6;
+.models-rail-heading {
+  margin: 8px 0 2px;
+  padding: 0 8px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.models-rail-heading:first-child {
+  margin-top: 0;
+}
+
+.models-rail-row {
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+}
+
+.models-rail-btn {
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, var(--border-browser));
-  border-radius: var(--radius-lg, var(--radius-md));
-  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-secondary));
-  box-shadow: var(--shadow-xl, var(--shadow-md));
-  animation: tones-bulk-bar-in 0.14s ease-out;
-}
-
-.tones-resources-shell .tones-bulk-bar[hidden],
-.tones-folders-shell .tones-library-bulk-bar[hidden] {
-  display: none;
-}
-
-.tones-library-bulk-count {
-  margin-right: auto;
-  color: var(--modal-text);
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
 }
 
-.tones-resources-shell:has(.tones-bulk-bar:not([hidden])) .tones-resources-results,
-.tones-folders-shell:has(.tones-library-bulk-bar:not([hidden])) .tones-folders-list {
-  padding-bottom: 64px;
+.models-rail-btn:hover,
+.models-rail-btn:focus-visible {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  outline: none;
 }
 
-@keyframes tones-bulk-bar-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+.models-rail-row.is-active .models-rail-btn {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+  color: var(--text-primary);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tones-resources-shell .tones-bulk-bar,
-  .tones-folders-shell .tones-library-bulk-bar {
-    animation: none;
+.models-rail-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.models-rail-count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.models-rail-mark {
+  flex: none;
+  color: var(--color-warning);
+  font-size: 11px;
+}
+
+.models-rail-side {
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.models-rail-row:hover .models-rail-side,
+.models-rail-row:focus-within .models-rail-side,
+.models-rail-row.is-active .models-rail-side {
+  opacity: 0.7;
+}
+
+.models-rail-side:hover,
+.models-rail-side:focus-visible {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  opacity: 1;
+  outline: none;
+}
+
+@media (hover: none) {
+  .models-rail-side {
+    opacity: 0.7;
   }
 }
 
-/* ── Status row ── */
-.tones-resources-status-row {
-  min-height: 24px;
+.models-rail-add {
+  color: var(--text-muted);
 }
 
-.tones-select-all-label,
-.tones-library-select-all-label {
+/* ── Main column ── */
+.models-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.models-toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.models-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.models-menu-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 180px;
+}
+
+.models-menu-btn::after {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid currentColor;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  content: "";
+  opacity: 0.6;
+}
+
+.models-menu-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.models-menu-btn.is-set,
+.models-fav-btn[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  color: var(--text-primary);
+}
+
+.models-fav-btn[aria-pressed="true"] {
+  color: var(--color-preset-favorite);
+}
+
+.models-fav-btn,
+.models-tools-btn {
+  min-width: 34px;
+  padding-inline: 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.models-count-badge {
+  flex: none;
+  min-width: 16px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--bg-primary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.models-count-badge[hidden] {
+  display: none;
+}
+
+.models-count {
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The rail's stand-in, shown only while the rail is folded away. */
+.models-source-btn {
+  display: none;
+}
+
+/* ── Chips row ── */
+.models-chips,
+.models-path {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.models-chips[hidden],
+.models-path[hidden],
+.models-bulk[hidden] {
+  display: none;
+}
+
+.models-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, var(--border-browser));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--text-primary);
+  font-size: 11.5px;
+}
+
+.models-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.models-chip-remove {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1;
   cursor: pointer;
 }
 
-.tones-resources-status-row .equipment-library-summary {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1;
+.models-chip-remove:hover,
+.models-chip-remove:focus-visible {
+  background: var(--bg-browser-hover);
+  color: var(--text-primary);
+  outline: none;
 }
 
-/* ── Rows ──
-   In the browser a row's actions wait for a hover. On a page that leaves every row looking
-   inert, so they are always drawn, quietly, and come up to full strength on the row in use. */
+.models-link-btn {
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.models-link-btn:hover,
+.models-link-btn:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+/* ── Path row ── */
+.models-up-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding-inline: 8px;
+  font-size: 11.5px;
+}
+
+.models-crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.models-problems {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.models-problem {
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 55%, var(--border-browser));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.models-problem[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
+
+/* ── List ──
+   The dialog caps its lists at 400px; a page gives the list all the height it has. */
+.models-list {
+  position: relative;
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.models-list:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
+  outline-offset: -1px;
+}
+
+.models-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 16px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.models-empty p {
+  max-width: 420px;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.models-list-foot {
+  padding: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* In the dialog a row's actions wait for a hover. On a page that leaves every row looking inert,
+   so they are always drawn, quietly, and come up to full strength on the row in use. */
 @media (hover: hover) {
-  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn {
+  .models-list .resource-browser-item-actions > .resource-browser-action-icon-btn {
     opacity: 0.5;
   }
 
-  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item:hover .resource-browser-item-actions > .resource-browser-action-icon-btn,
-  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item:focus-within .resource-browser-item-actions > .resource-browser-action-icon-btn,
-  :is(.tones-resources-results, .tones-folders-list) .is-details-expanded .resource-browser-item-actions > .resource-browser-action-icon-btn,
-  :is(.tones-resources-results, .tones-folders-list) .is-kbd-focused .resource-browser-item-actions > .resource-browser-action-icon-btn,
-  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn.is-active {
+  .models-list .resource-browser-item:hover .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  .models-list .resource-browser-item:focus-within .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  .models-list .is-details-expanded .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  .models-list .is-kbd-focused .resource-browser-item-actions > .resource-browser-action-icon-btn,
+  .models-list .resource-browser-item-actions > .resource-browser-action-icon-btn.is-active {
     opacity: 1;
   }
 
-  :is(.tones-resources-results, .tones-folders-list) .resource-browser-item-actions > .resource-browser-action-icon-btn:disabled {
+  .models-list .resource-browser-item-actions > .resource-browser-action-icon-btn:disabled {
     opacity: 0.2;
   }
 }
 
 /* A row with no tone picture says what it is, in place of an empty box. */
-:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder {
+.models-list .resource-browser-item-thumb.is-placeholder {
   display: grid;
   place-items: center;
   border: 1px solid var(--border-browser);
@@ -119,105 +418,346 @@
   letter-spacing: 0.06em;
 }
 
-:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder::after {
+.models-list .resource-browser-item-thumb.is-placeholder::after {
   content: attr(data-kind);
 }
 
-:is(.tones-resources-results, .tones-folders-list) .resource-browser-item-thumb.is-placeholder[data-kind="IR"] {
-  background: color-mix(in srgb, var(--color-info, #4a90d9) 10%, var(--bg-browser-input));
-  color: color-mix(in srgb, var(--color-info, #4a90d9) 80%, var(--modal-text-secondary));
+.models-list .resource-browser-item-thumb.is-placeholder[data-kind="IR"] {
+  background: color-mix(in srgb, var(--color-info) 10%, var(--bg-browser-input));
+  color: color-mix(in srgb, var(--color-info) 80%, var(--modal-text-secondary));
 }
 
-/* The keyboard's row, and the row whose file is in the chain now. */
-.tones-resources-results .resource-browser-item-row.is-kbd-focused {
+/* One highlight for the keyboard's row; a ticked row is tinted instead. The two can be told apart. */
+.resource-browser-item.is-kbd-focused,
+.models-pack-row.is-kbd-focused {
   outline: 1px solid var(--color-accent);
   outline-offset: -1px;
+}
+
+.models-list .resource-browser-item.is-checked {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+
+/* The row carries the box, so the header and its menu button read as one row whose right edge
+   and ⋯ line up with the model rows around it. Reserve the checkbox column on non-selectable
+   pack headers and directory rows so thumbnails and icons never shift horizontally. */
+.models-pack-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: var(--radius-md);
+  background: var(--rb-row-bg);
+}
+
+.models-pack-row:hover {
   background: var(--bg-browser-hover);
 }
 
-/* ── Saved filters ──
-   A row of named filters over the tag chips; it only takes room once there is one to show
-   or a filter on screen that could be saved. */
-.tones-saved-filters {
+.models-pack-row > .resource-browser-pack-header,
+.models-pack-row > .resource-browser-pack-header:hover {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 36px;
+  background: transparent;
+}
+
+.models-list .resource-browser-folder-dir-row {
+  padding-left: 36px;
+}
+
+.models-pack-row > .resource-row-menu-btn {
+  flex: none;
+}
+
+/* Expanded group contents: indent clearly under the pack header with a left guide bar,
+   matching the grouped resource picker. */
+.models-list .resource-browser-library-entry.is-group-member,
+.models-pack-tabs-entry,
+.models-pack-details-entry {
+  padding-left: var(--rb-group-indent, 24px);
+}
+
+.models-list .resource-browser-library-entry.is-group-member > .resource-browser-item-row,
+.models-list .resource-browser-library-entry.is-group-member > .resource-browser-item-details-panel,
+.models-pack-tabs-entry > .resource-browser-tone-section-tabs,
+.models-pack-details-entry > .resource-browser-pack-details-panel {
+  box-shadow: inset 2px 0 0 var(--border-browser);
+}
+
+.models-pack-tabs-entry > .resource-browser-tone-section-tabs {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--rb-row-bg);
+}
+
+.models-pack-details-entry > .resource-browser-pack-details-panel {
+  padding: 10px 12px;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--rb-row-bg);
+}
+
+/* ── Bulk bar ──
+   A row of the layout under the list: it neither floats over rows nor pushes the list down. */
+.models-bulk {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, var(--border-browser));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--bg-secondary));
 }
 
-.tones-saved-filters[hidden] {
-  display: none;
+.models-bulk-count {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.tones-saved-filters-label {
-  color: var(--text-muted);
+.models-bulk-spacer {
+  flex: 1 1 auto;
+}
+
+.models-bulk .btn {
+  padding-block: 4px;
+}
+
+/* ── Popovers (Tags, Filters) ── */
+.models-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  max-height: min(440px, calc(100vh - 16px));
+  padding: 10px;
+}
+
+.models-popover-search {
+  padding: 6px 8px;
+  border: 1px solid var(--modal-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-browser-input);
+  color: var(--modal-text);
+  font-size: 12px;
+}
+
+.models-popover-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.models-popover-empty {
+  padding: 10px 8px;
+  color: var(--modal-text-muted);
+  font-size: 11.5px;
+}
+
+.models-popover-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.models-popover-group > legend {
+  padding: 0;
+  color: var(--modal-text-muted);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.tones-saved-filter {
-  display: inline-flex;
-  align-items: stretch;
-  overflow: hidden;
-  border: 1px solid var(--border-browser);
+.models-popover-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.models-choice {
+  padding: 3px 9px;
+  border: 1px solid var(--modal-border);
   border-radius: var(--radius-pill);
-  background: var(--bg-browser-input);
-}
-
-.tones-saved-filter.is-active {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 18%, var(--bg-browser-input));
-}
-
-.tones-saved-filter button {
-  border: none;
   background: transparent;
+  color: var(--modal-text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.models-choice[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+
+.models-choice:focus-visible {
+  outline: 1px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.models-popover-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--modal-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.models-popover-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--modal-border);
+}
+
+/* ── Details ── */
+.models-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.models-details-all > summary {
   color: var(--text-secondary);
   font-size: 11.5px;
   cursor: pointer;
 }
 
-.tones-saved-filter-apply {
-  max-width: 220px;
-  overflow: hidden;
-  padding: 3px 4px 3px 10px;
-  text-overflow: ellipsis;
+.models-list .resource-browser-item-title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.models-list .resource-browser-item-meta {
+  display: block;
+  gap: 0;
+  margin-top: 2px;
+  color: var(--modal-text-muted);
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.models-list .resource-browser-badge {
+  height: 15px;
+  font-size: 9.5px;
+  opacity: 0.85;
+}
+
+.resource-row-creator,
+.resource-row-folder {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.resource-row-creator:hover,
+.resource-row-creator:focus-visible,
+.resource-row-folder:hover,
+.resource-row-folder:focus-visible {
+  color: var(--color-primary);
+  text-decoration: underline;
+  outline: none;
+}
+
+.resource-row-in-library {
+  align-self: center;
+  padding-inline: 4px;
+  color: var(--text-muted);
+  font-size: 10.5px;
   white-space: nowrap;
 }
 
-.tones-saved-filter.is-active .tones-saved-filter-apply,
-.tones-saved-filter button:hover,
-.tones-saved-filter button:focus-visible {
-  color: var(--text-primary);
-  outline: none;
-}
-
-.tones-saved-filter-delete {
-  padding: 3px 8px 3px 4px;
-  opacity: 0.45;
-}
-
-.tones-saved-filter-delete:hover,
-.tones-saved-filter-delete:focus-visible {
-  opacity: 1;
-}
-
-.tones-saved-filter-add {
-  padding: 3px 10px;
-  border: 1px dashed color-mix(in srgb, var(--color-primary) 55%, var(--border-medium));
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11.5px;
+.resource-row-check,
+.models-popover-check input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin: 0 1px 0 0;
+  border: 1px solid var(--border-browser-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
   cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
 
-.tones-saved-filter-add:hover,
-.tones-saved-filter-add:focus-visible {
-  border-style: solid;
-  background: color-mix(in srgb, var(--color-primary) 16%, transparent);
-  color: var(--text-primary);
-  outline: none;
+.resource-row-check:hover:not(:disabled),
+.models-popover-check:hover input[type="checkbox"]:not(:disabled) {
+  border-color: var(--color-primary);
 }
+
+.resource-row-check:checked,
+.models-popover-check input[type="checkbox"]:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.resource-row-check:checked::after,
+.models-popover-check input[type="checkbox"]:checked::after {
+  width: 4px;
+  height: 8px;
+  margin-top: -1px;
+  border-right: 2px solid var(--bg-input);
+  border-bottom: 2px solid var(--bg-input);
+  content: "";
+  transform: rotate(42deg);
+}
+
+.resource-row-check:focus-visible,
+.models-popover-check input[type="checkbox"]:focus-visible {
+  outline: 1.5px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.resource-row-check:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+[data-resource-drag-item] { cursor: grab; }
+[data-resource-drag-item]:active { cursor: grabbing; }
+
+/* ── Tags dialog (bulk) ── */
+.models-tags-current { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
+.models-tag-toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.models-tag-toggle-mark { font-size: 9px; opacity: 0.6; }
+.models-tag-toggle.is-partial { border-style: dashed; opacity: 0.8; }
+.models-tag-toggle.is-removed { text-decoration: line-through; opacity: 0.45; }
+.models-tag-toggle:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 1px; }
+
+/* ── Narrow: the rail folds into one button at the start of the toolbar ── */
+@container (max-width: 860px) {
+  .models-shell {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@container (max-width: 660px) {
+  .models-shell { grid-template-columns: minmax(0, 1fr); }
+  .models-rail { display: none; }
+  .models-source-btn { display: inline-flex; }
+}
+
+html[data-density="compact"] .models-shell { grid-template-columns: minmax(0, 1fr); }
+html[data-density="compact"] .models-rail { display: none; }
+html[data-density="compact"] .models-source-btn { display: inline-flex; }
+html[data-density="compact"] .models-search { flex-basis: 120px; }

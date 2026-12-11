@@ -289,6 +289,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     }
 
     std::map<std::string, std::string> libraryIdByHash;
+
     for (auto& entry : libraryHashes)
     {
         if (!entry.first.empty())
@@ -306,14 +307,18 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         const storage::LocalIndexLocation* loc = nullptr;
         int presentCount = 0;
     };
+
     std::vector<storage::LocalIndexEntry> folderIndexEntries;
     std::map<std::string, IndexedLocView> indexedByNormPath;
+
     if (mLocalIndex && mLocalIndex->IsOpen())
     {
         folderIndexEntries = mLocalIndex->GetEntriesInFolder(util::PathToUtf8(dir));
+
         for (const auto& entry : folderIndexEntries)
         {
             int presentCount = 0;
+
             for (const auto& l : entry.locations)
             {
                 if (l.status == "present")
@@ -321,6 +326,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
                     ++presentCount;
                 }
             }
+
             for (const auto& l : entry.locations)
             {
                 indexedByNormPath[l.normalizedPath] = IndexedLocView{&entry, &l, presentCount};
@@ -368,6 +374,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
     }
 
     std::set<std::string> seenIndexNormPaths;
+
     for (; it != std::filesystem::directory_iterator(); it.increment(ec))
     {
         if (ec)
@@ -441,6 +448,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         // Enrich from local-index.db when available (avoids Phase 2 header re-parse
         // and surfaces persisted Tone 3000 metadata, duplicate counts, and hash cross-refs).
         bool usedIndexedMeta = false;
+
         if (const auto idxIt = indexedByNormPath.find(indexNormPath); idxIt != indexedByNormPath.end())
         {
             const auto* entry = idxIt->second.entry;
@@ -448,18 +456,22 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
             file["indexEntryId"] = entry->id;
             file["contentHash"] = entry->contentHash;
             file["indexStatus"] = "present";
-            if (!entry->displayName.empty())
+
+            if (auto shownName = storage::DisplayNameForLocation(*entry, *loc); !shownName.empty())
             {
-                file["displayName"] = entry->displayName;
+                file["displayName"] = std::move(shownName);
             }
+
             if (!entry->category.empty())
             {
                 file["category"] = entry->category;
             }
+
             if (idxIt->second.presentCount > 1)
             {
                 file["duplicateCount"] = idxIt->second.presentCount;
                 nlohmann::json others = nlohmann::json::array();
+
                 for (const auto& ol : entry->locations)
                 {
                     if (ol.status == "present" && ol.normalizedPath != indexNormPath)
@@ -467,31 +479,35 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
                         others.push_back(ol.displayPath);
                     }
                 }
+
                 if (!others.empty())
                 {
                     file["otherLocations"] = std::move(others);
                 }
             }
+
             if (entry->externalMetadata.is_object() && !entry->externalMetadata.empty())
             {
                 file["externalMetadata"] = entry->externalMetadata;
             }
+
             if (!entry->tags.empty())
             {
                 file["tags"] = entry->tags;
             }
+
             // Cross-reference ResourceLibrary by contentHash even when the imported copy
             // lives in a different path under resources/.
             if (!file.value("alreadyInLibrary", false))
             {
-                if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash);
-                    hashLibIt != libraryIdByHash.end())
+                if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash); hashLibIt != libraryIdByHash.end())
                 {
                     file["alreadyInLibrary"] = true;
                     file["libraryId"] = hashLibIt->second;
                     file["libraryCrossRef"] = true;
                 }
             }
+
             if (!sec && loc->sizeBytes == static_cast<std::int64_t>(sizeBytes) && entry->fileMetadata.is_object() &&
                 !entry->fileMetadata.empty())
             {
@@ -508,24 +524,28 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
             file["metadataPending"] = true;
             pendingMetadata.push_back({entryPath, resourceType});
         }
+
         files.push_back(std::move(file));
     }
 
     // Surface semi-permanent missing/offline indexed files that used to live in this folder
     // so users can inspect their persisted metadata or manually remove them from the index.
     const std::string normDirPrefix = storage::NormalizeIndexPath(dir) + "/";
+
     for (const auto& [normLocPath, view] : indexedByNormPath)
     {
         if (seenIndexNormPaths.contains(normLocPath))
         {
             continue;
         }
+
         // Only include direct children of this folder.
         if (normLocPath.rfind(normDirPrefix, 0) != 0 ||
             normLocPath.find('/', normDirPrefix.size()) != std::string::npos)
         {
             continue;
         }
+
         const auto* entry = view.entry;
         const auto* loc = view.loc;
         nlohmann::json ghost;
@@ -534,36 +554,45 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         ghost["resourceType"] = entry->resourceType;
         ghost["sizeBytes"] = static_cast<std::uint64_t>(std::max<std::int64_t>(0, loc->sizeBytes));
         ghost["mtimeNs"] = loc->mtimeNs;
-        if (!entry->displayName.empty())
+
+        if (const auto displayName = storage::DisplayNameForLocation(*entry, *loc); !displayName.empty())
         {
-            ghost["displayName"] = entry->displayName;
+            ghost["displayName"] = displayName;
         }
+
         if (!entry->category.empty())
         {
             ghost["category"] = entry->category;
         }
+
         ghost["alreadyInLibrary"] = false;
+
         if (const auto hashLibIt = libraryIdByHash.find(entry->contentHash); hashLibIt != libraryIdByHash.end())
         {
             ghost["alreadyInLibrary"] = true;
             ghost["libraryId"] = hashLibIt->second;
             ghost["libraryCrossRef"] = true;
         }
+
         ghost["indexEntryId"] = entry->id;
         ghost["contentHash"] = entry->contentHash;
         ghost["indexStatus"] = (loc->status == "offline") ? "offline" : "missing";
+
         if (view.presentCount > 0)
         {
             ghost["movedOrHasOtherCopy"] = true;
         }
+
         if (entry->externalMetadata.is_object() && !entry->externalMetadata.empty())
         {
             ghost["externalMetadata"] = entry->externalMetadata;
         }
+
         if (!entry->tags.empty())
         {
             ghost["tags"] = entry->tags;
         }
+
         ghost["metadata"] = entry->fileMetadata.is_object() ? entry->fileMetadata : nlohmann::json::object();
         ghost["metadataPending"] = false;
         files.push_back(std::move(ghost));

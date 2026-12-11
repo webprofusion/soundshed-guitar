@@ -17,6 +17,7 @@
 #include "controller/internal/IrResourceCategory.h"
 #include "controller/internal/NamResourceMetadata.h"
 #include "controller/internal/PresetArchiveSupport.h"
+#include "controller/internal/ResourceTagSupport.h"
 #include "models/ContentHash.h"
 #include "presets/PresetStorage.h"
 #include "resources/PluginPathUtils.h"
@@ -1531,15 +1532,18 @@ void PluginController::HandleUpdateLibraryResourceRequest(const nlohmann::json& 
     if (payload.contains("tags") && LocalIndex().IsOpen())
     {
         std::optional<storage::LocalIndexEntry> idxEntry;
+
         if (const auto ch = updated.metadata.find(kContentHashMetadataKey);
             ch != updated.metadata.end() && !ch->second.empty())
         {
             idxEntry = LocalIndex().FindByContentHash(ch->second);
         }
+
         if (!idxEntry && !updated.filePath.empty())
         {
             idxEntry = LocalIndex().FindByPath(util::PathToUtf8(updated.filePath));
         }
+
         if (idxEntry)
         {
             LocalIndex().UpdateEntryTags(idxEntry->id, updated.tags);
@@ -1548,142 +1552,19 @@ void PluginController::HandleUpdateLibraryResourceRequest(const nlohmann::json& 
 
     BroadcastState();
     TouchSharedSyncState({"resourceLibrary"});
-    SendMessageToUI(nlohmann::json{{"type", "resourceImported"},
-                                   {"resourceType", updated.type},
-                                   {"id", updated.id},
-                                   {"name", updated.name},
-                                   {"filePath", util::PathToUtf8(updated.filePath)}}
-                        .dump());
+    // An edit is answered as an import is, so say whether the file is there: a client that took
+    // every `resourceImported` to mean "the file exists" showed an entry whose file is missing
+    // as present after a rename.
+    const bool fileMissing = updated.filePath.empty() || !util::PathExists(updated.filePath);
+    SendMessageToUI(nlohmann::json{
+        {"type", "resourceImported"},
+        {"resourceType", updated.type},
+        {"id", updated.id},
+        {"name", updated.name},
+        {"filePath", util::PathToUtf8(updated.filePath)},
+        {"fileMissing",
+         fileMissing}}.dump());
 }
-
-namespace
-{
-std::string NormalizeTagKey(const std::string& raw)
-{
-    std::string out;
-    bool inSpace = false;
-    for (const char c : raw)
-    {
-        if (std::isspace(static_cast<unsigned char>(c)))
-        {
-            inSpace = true;
-            continue;
-        }
-        if (inSpace && !out.empty())
-        {
-            out += ' ';
-        }
-        inSpace = false;
-        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
-}
-
-std::string TrimWhitespace(const std::string& raw)
-{
-    const auto first = raw.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos)
-    {
-        return {};
-    }
-    return raw.substr(first, raw.find_last_not_of(" \t\r\n") - first + 1);
-}
-
-std::vector<std::string> CollectEffectiveTags(const LibraryResource& res)
-{
-    std::vector<std::string> out;
-    std::unordered_set<std::string> seen;
-    const auto push = [&](const std::string& raw) {
-        const auto t = TrimWhitespace(raw);
-        const auto norm = NormalizeTagKey(t);
-        if (!norm.empty() && seen.insert(norm).second)
-        {
-            out.push_back(t);
-        }
-    };
-    for (const auto& t : res.tags)
-    {
-        push(t);
-    }
-    if (const auto it = res.metadata.find("tags"); it != res.metadata.end() && !it->second.empty())
-    {
-        std::string cur;
-        for (const char c : it->second)
-        {
-            if (c == ',' || c == ';' || c == '/' || c == '|')
-            {
-                push(cur);
-                cur.clear();
-            }
-            else
-            {
-                cur += c;
-            }
-        }
-        push(cur);
-    }
-    return out;
-}
-
-bool ReplaceOrRemoveTag(std::vector<std::string>& tags, const std::string& oldTag, const std::string& newTag)
-{
-    const std::string targetNorm = NormalizeTagKey(oldTag);
-    if (targetNorm.empty())
-    {
-        return false;
-    }
-    const std::string rep = TrimWhitespace(newTag);
-    const std::string repNorm = NormalizeTagKey(rep);
-    std::vector<std::string> next;
-    std::unordered_set<std::string> seen;
-    bool changed = false;
-    for (const auto& raw : tags)
-    {
-        const auto t = TrimWhitespace(raw);
-        const auto norm = NormalizeTagKey(t);
-        if (norm.empty())
-        {
-            continue;
-        }
-        if (norm == targetNorm)
-        {
-            changed = true;
-            if (!rep.empty() && seen.insert(repNorm).second)
-            {
-                next.push_back(rep);
-            }
-            continue;
-        }
-        if (seen.insert(norm).second)
-        {
-            next.push_back(t);
-        }
-    }
-    if (changed)
-    {
-        tags = std::move(next);
-    }
-    return changed;
-}
-
-bool IsBuiltInLibraryResource(const LibraryResource& res)
-{
-    auto provIt = res.metadata.find("provider");
-    if (provIt == res.metadata.end())
-    {
-        provIt = res.metadata.find("source");
-    }
-    if (provIt != res.metadata.end())
-    {
-        std::string p = NormalizeTagKey(provIt->second);
-        if (p == "built-in" || p == "builtin" || p == "factory")
-        {
-            return true;
-        }
-    }
-    return false;
-}
-} // namespace
 
 void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::json& payload)
 {
@@ -1692,11 +1573,13 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
     // 1. Library-wide tag rename/merge or delete
     const bool hasRenameTag = payload.contains("renameTag") && payload["renameTag"].is_object();
     const bool hasDeleteTag = payload.contains("deleteTag") && payload["deleteTag"].is_string();
+
     if (hasRenameTag || hasDeleteTag)
     {
         const std::string oldTag = hasRenameTag ? payload["renameTag"].value("from", std::string())
                                                 : payload.value("deleteTag", std::string());
         const std::string newTag = hasRenameTag ? payload["renameTag"].value("to", std::string()) : std::string();
+
         if (!TrimWhitespace(oldTag).empty())
         {
             for (const auto& res : mResourceLibrary.GetAllResources())
@@ -1705,7 +1588,9 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
                 {
                     continue;
                 }
+
                 auto tags = CollectEffectiveTags(res);
+
                 if (ReplaceOrRemoveTag(tags, oldTag, newTag))
                 {
                     LibraryResource updated = res;
@@ -1716,6 +1601,7 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
                     ++updatedCount;
                 }
             }
+
             if (payload.value("syncLocalIndex", true) && LocalIndex().IsOpen())
             {
                 LocalIndex().RenameOrDeleteTag(oldTag, newTag);
@@ -1732,13 +1618,17 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
             {
                 continue;
             }
+
             const std::string resourceType = item.value("resourceType", std::string());
             const std::string resourceId = item.value("resourceId", std::string());
+
             if (resourceType.empty() || resourceId.empty())
             {
                 continue;
             }
+
             auto existing = mResourceLibrary.LookupResource(resourceType, resourceId);
+
             if (!existing || IsBuiltInLibraryResource(*existing))
             {
                 continue;
@@ -1750,6 +1640,7 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
             if (item.contains("name") && item["name"].is_string())
             {
                 const std::string nextName = TrimWhitespace(item["name"].get<std::string>());
+
                 if (!nextName.empty() && nextName != updated.name)
                 {
                     updated.name = nextName;
@@ -1760,6 +1651,7 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
             if (item.contains("category") && item["category"].is_string())
             {
                 const std::string nextCat = TrimWhitespace(item["category"].get<std::string>());
+
                 if (updated.type != "ir")
                 {
                     if (!nextCat.empty() && nextCat != updated.category)
@@ -1780,36 +1672,50 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
 
             bool tagsChanged = false;
             auto tags = CollectEffectiveTags(updated);
+
             if (item.contains("tags") && item["tags"].is_array())
             {
                 tags.clear();
                 std::unordered_set<std::string> seen;
+
                 for (const auto& v : item["tags"])
                 {
                     if (!v.is_string())
+                    {
                         continue;
+                    }
+
                     const auto t = TrimWhitespace(v.get<std::string>());
                     const auto norm = NormalizeTagKey(t);
+
                     if (!norm.empty() && seen.insert(norm).second)
                     {
                         tags.push_back(t);
                     }
                 }
+
                 tagsChanged = true;
             }
+
             if (item.contains("addTags") && item["addTags"].is_array())
             {
                 std::unordered_set<std::string> seen;
+
                 for (const auto& t : tags)
                 {
                     seen.insert(NormalizeTagKey(t));
                 }
+
                 for (const auto& v : item["addTags"])
                 {
                     if (!v.is_string())
+                    {
                         continue;
+                    }
+
                     const auto t = TrimWhitespace(v.get<std::string>());
                     const auto norm = NormalizeTagKey(t);
+
                     if (!norm.empty() && seen.insert(norm).second)
                     {
                         tags.push_back(t);
@@ -1817,12 +1723,16 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
                     }
                 }
             }
+
             if (item.contains("removeTags") && item["removeTags"].is_array())
             {
                 for (const auto& v : item["removeTags"])
                 {
                     if (!v.is_string())
+                    {
                         continue;
+                    }
+
                     if (ReplaceOrRemoveTag(tags, v.get<std::string>(), {}))
                     {
                         tagsChanged = true;
@@ -1841,23 +1751,28 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
             {
                 mResourceLibrary.UpdateResource(resourceType, resourceId, updated);
                 AppendUserLibraryResource(updated);
+
                 if (tagsChanged && LocalIndex().IsOpen())
                 {
                     std::optional<storage::LocalIndexEntry> idxEntry;
+
                     if (const auto ch = updated.metadata.find(kContentHashMetadataKey);
                         ch != updated.metadata.end() && !ch->second.empty())
                     {
                         idxEntry = LocalIndex().FindByContentHash(ch->second);
                     }
+
                     if (!idxEntry && !updated.filePath.empty())
                     {
                         idxEntry = LocalIndex().FindByPath(util::PathToUtf8(updated.filePath));
                     }
+
                     if (idxEntry)
                     {
                         LocalIndex().UpdateEntryTags(idxEntry->id, updated.tags);
                     }
                 }
+
                 ++updatedCount;
             }
         }
@@ -1870,525 +1785,21 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
     }
 }
 
-void PluginController::HandleQueryLocalIndexRequest(const nlohmann::json& payload)
-{
-    const std::string requestId = payload.value("requestId", std::string());
-    const std::string scope = payload.value("scope", std::string("all"));
-    const std::string folderPath = payload.value("folderPath", std::string());
-    const std::string query = payload.value("query", std::string());
-    const std::string resourceType = payload.value("resourceType", std::string("all"));
-    const std::string statusFilter = payload.value("status", std::string());
-    const bool duplicatesOnly = payload.value("duplicatesOnly", false);
-    const int limit = std::clamp(payload.value("limit", 500), 1, 2000);
-
-    std::vector<std::string> requiredTags;
-    if (payload.contains("tags") && payload["tags"].is_array())
-    {
-        for (const auto& t : payload["tags"])
-        {
-            if (t.is_string() && !t.get<std::string>().empty())
-            {
-                requiredTags.push_back(t.get<std::string>());
-            }
-        }
-    }
-
-    const std::string prefix = (scope == "subfolders" && !folderPath.empty()) ? folderPath : std::string();
-
-    nlohmann::json filesJson = nlohmann::json::array();
-    nlohmann::json tagCountsJson = nlohmann::json::array();
-
-    if (LocalIndex().IsOpen())
-    {
-        std::unordered_map<std::string, std::string> libByPath;
-        for (const auto& [p, id] : mResourceLibrary.GetResourcePathIndex())
-        {
-            libByPath.emplace(storage::NormalizeIndexPath(p), id);
-        }
-        std::unordered_map<std::string, std::string> libByHash;
-        for (const auto& [h, id] : mResourceLibrary.GetResourceContentHashIndex())
-        {
-            if (!h.empty())
-            {
-                libByHash.emplace(h, id);
-            }
-        }
-
-        const auto entries =
-            LocalIndex().SearchEntries(prefix, query, resourceType, statusFilter, duplicatesOnly, requiredTags, limit);
-        const std::string normPrefix = prefix.empty() ? std::string() : storage::NormalizeIndexPath(prefix);
-
-        for (const auto& entry : entries)
-        {
-            int presentCount = 0;
-            for (const auto& l : entry.locations)
-            {
-                if (l.status == "present")
-                {
-                    ++presentCount;
-                }
-            }
-
-            // Pick the primary location matching the requested status/prefix.
-            const storage::LocalIndexLocation* primary = nullptr;
-            for (const auto& l : entry.locations)
-            {
-                if (!normPrefix.empty() && l.normalizedPath.rfind(normPrefix + "/", 0) != 0 &&
-                    l.normalizedPath != normPrefix)
-                {
-                    continue;
-                }
-                if (!statusFilter.empty() && l.status != statusFilter)
-                {
-                    continue;
-                }
-                primary = &l;
-                break;
-            }
-            if (primary == nullptr && !entry.locations.empty())
-            {
-                primary = &entry.locations.front();
-            }
-            if (primary == nullptr)
-            {
-                continue;
-            }
-
-            nlohmann::json file;
-            file["name"] = primary->fileName;
-            file["path"] = primary->displayPath;
-            file["resourceType"] = entry.resourceType;
-            file["sizeBytes"] = static_cast<std::uint64_t>(std::max<std::int64_t>(0, primary->sizeBytes));
-            file["mtimeNs"] = primary->mtimeNs;
-            file["indexEntryId"] = entry.id;
-            file["contentHash"] = entry.contentHash;
-            file["indexStatus"] = primary->status;
-            if (!entry.displayName.empty())
-            {
-                file["displayName"] = entry.displayName;
-            }
-            if (!entry.category.empty())
-            {
-                file["category"] = entry.category;
-            }
-            if (presentCount > 1)
-            {
-                file["duplicateCount"] = presentCount;
-            }
-            if (primary->status == "missing" && presentCount > 0)
-            {
-                file["movedOrHasOtherCopy"] = true;
-            }
-
-            nlohmann::json others = nlohmann::json::array();
-            for (const auto& l : entry.locations)
-            {
-                if (l.normalizedPath != primary->normalizedPath)
-                {
-                    others.push_back(l.displayPath);
-                }
-            }
-            if (!others.empty())
-            {
-                file["otherLocations"] = std::move(others);
-            }
-
-            if (entry.externalMetadata.is_object() && !entry.externalMetadata.empty())
-            {
-                file["externalMetadata"] = entry.externalMetadata;
-            }
-            if (!entry.tags.empty())
-            {
-                file["tags"] = entry.tags;
-            }
-            file["metadata"] = entry.fileMetadata.is_object() ? entry.fileMetadata : nlohmann::json::object();
-            file["metadataPending"] = false;
-
-            const auto pathIt = libByPath.find(primary->normalizedPath);
-            if (pathIt != libByPath.end())
-            {
-                file["alreadyInLibrary"] = true;
-                file["libraryId"] = pathIt->second;
-            }
-            else if (const auto hashIt = libByHash.find(entry.contentHash); hashIt != libByHash.end())
-            {
-                file["alreadyInLibrary"] = true;
-                file["libraryId"] = hashIt->second;
-                file["libraryCrossRef"] = true;
-            }
-            else
-            {
-                file["alreadyInLibrary"] = false;
-            }
-
-            filesJson.push_back(std::move(file));
-        }
-
-        for (const auto& [tag, count] : LocalIndex().GetTagCounts(prefix, resourceType))
-        {
-            tagCountsJson.push_back(nlohmann::json::array({tag, count}));
-        }
-    }
-
-    nlohmann::json msg{
-        {"type", "localIndexResults"},
-        {"requestId", requestId},
-        {"scope", scope},
-        {"folderPath", folderPath},
-        {"status", statusFilter},
-        {"duplicatesOnly", duplicatesOnly},
-        {"files", std::move(filesJson)},
-        {"tagCounts", std::move(tagCountsJson)},
-    };
-    SendMessageToUI(msg.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
-}
-
-void PluginController::HandleUpdateLocalIndexEntryRequest(const nlohmann::json& payload)
-{
-    if (!LocalIndex().IsOpen())
-    {
-        return;
-    }
-
-    const std::string entryId = payload.value("entryId", std::string());
-    const std::string contentHash = payload.value("contentHash", std::string());
-    const std::string filePath = payload.value("filePath", std::string());
-    const std::string resourceType = payload.value("resourceType", std::string());
-
-    std::optional<storage::LocalIndexEntry> entry;
-    if (!entryId.empty())
-    {
-        entry = LocalIndex().FindById(entryId);
-    }
-    if (!entry && !contentHash.empty())
-    {
-        entry = LocalIndex().FindByContentHash(contentHash);
-    }
-    if (!entry && !filePath.empty())
-    {
-        entry = LocalIndex().FindByPath(filePath);
-    }
-
-    // If the file hasn't been indexed yet, hash & upsert it on demand so tagging always works.
-    if (!entry && !filePath.empty() && (resourceType == "nam" || resourceType == "ir"))
-    {
-        const auto p = util::PathFromUtf8(filePath);
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(p, ec) && !ec)
-        {
-            if (auto computedHash = ContentHashOfFile(resourceType, p); computedHash && !computedHash->empty())
-            {
-                storage::IndexedFileUpsert upsert;
-                upsert.contentHash = *computedHash;
-                upsert.resourceType = resourceType;
-                upsert.displayPath = filePath;
-                upsert.fileName = util::PathToUtf8(p.filename());
-                upsert.defaultDisplayName = util::PathToUtf8(p.stem());
-                upsert.sizeBytes = static_cast<std::int64_t>(std::filesystem::file_size(p, ec));
-                const auto upsertedId = LocalIndex().UpsertFile(upsert);
-                if (!upsertedId.empty())
-                {
-                    entry = LocalIndex().FindById(upsertedId);
-                }
-            }
-        }
-    }
-
-    if (!entry)
-    {
-        return;
-    }
-
-    const std::string nextName = payload.contains("name") && payload["name"].is_string()
-                                     ? TrimWhitespace(payload["name"].get<std::string>())
-                                     : entry->displayName;
-    const std::string nextCategory = payload.contains("category") && payload["category"].is_string()
-                                         ? TrimWhitespace(payload["category"].get<std::string>())
-                                         : entry->category;
-    std::vector<std::string> nextTags = entry->tags;
-    if (payload.contains("tags") && payload["tags"].is_array())
-    {
-        nextTags.clear();
-        std::unordered_set<std::string> seen;
-        for (const auto& t : payload["tags"])
-        {
-            if (!t.is_string())
-                continue;
-            const auto trimmed = TrimWhitespace(t.get<std::string>());
-            const auto norm = NormalizeTagKey(trimmed);
-            if (!norm.empty() && seen.insert(norm).second)
-            {
-                nextTags.push_back(trimmed);
-            }
-        }
-    }
-
-    LocalIndex().UpdateUserMetadata(entry->id, nextName, nextCategory, nextTags, entry->userMetadata);
-
-    // Sync to any matching ResourceLibrary entries (by content hash or path) so both views agree.
-    bool libChanged = false;
-    const std::string normFilePath = filePath.empty() ? std::string() : storage::NormalizeIndexPath(filePath);
-    for (const auto& res : mResourceLibrary.GetAllResources())
-    {
-        if (IsBuiltInLibraryResource(res))
-        {
-            continue;
-        }
-        const auto chIt = res.metadata.find(kContentHashMetadataKey);
-        const bool hashMatch = chIt != res.metadata.end() && !entry->contentHash.empty() && chIt->second == entry->contentHash;
-        const bool pathMatch = !normFilePath.empty() && !res.filePath.empty() &&
-                               storage::NormalizeIndexPath(res.filePath) == normFilePath;
-        if (!hashMatch && !pathMatch)
-        {
-            continue;
-        }
-        LibraryResource updated = res;
-        if (!nextName.empty())
-        {
-            updated.name = nextName;
-        }
-        if (!nextCategory.empty())
-        {
-            if (updated.type != "ir")
-            {
-                updated.category = nextCategory;
-            }
-            else if (auto mapped = MapToIrLibraryCategory(nextCategory))
-            {
-                updated.category = *mapped;
-            }
-        }
-        updated.tags = nextTags;
-        updated.metadata.erase("tags");
-        mResourceLibrary.UpdateResource(updated.type, updated.id, updated);
-        AppendUserLibraryResource(updated);
-        libChanged = true;
-    }
-
-    if (libChanged)
-    {
-        TouchSharedSyncState({"resourceLibrary"});
-        SendResourceLibraryToUI(false);
-    }
-
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
-        {"type", "localIndexStatus"},
-        {"maintenanceAvailable", mHost.IsStandalone()},
-        {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
-        {"scanned", 0},
-        {"hashed", 0},
-        {"skipped", 0},
-        {"stats",
-         {{"totalEntries", stats.totalEntries},
-          {"presentLocations", stats.presentLocations},
-          {"offlineLocations", stats.offlineLocations},
-          {"missingLocations", stats.missingLocations},
-          {"duplicateEntries", stats.duplicateEntries}}},
-    }
-                        .dump());
-}
-
-void PluginController::HandleBatchUpdateLocalIndexEntriesRequest(const nlohmann::json& payload)
-{
-    if (!LocalIndex().IsOpen())
-    {
-        return;
-    }
-
-    bool libChanged = false;
-    const bool hasRenameTag = payload.contains("renameTag") && payload["renameTag"].is_object();
-    const bool hasDeleteTag = payload.contains("deleteTag") && payload["deleteTag"].is_string();
-    if (hasRenameTag || hasDeleteTag)
-    {
-        const std::string oldTag = hasRenameTag ? payload["renameTag"].value("from", std::string())
-                                                : payload.value("deleteTag", std::string());
-        const std::string newTag = hasRenameTag ? payload["renameTag"].value("to", std::string()) : std::string();
-        if (!TrimWhitespace(oldTag).empty())
-        {
-            LocalIndex().RenameOrDeleteTag(oldTag, newTag);
-            if (payload.value("syncResourceLibrary", true))
-            {
-                for (const auto& res : mResourceLibrary.GetAllResources())
-                {
-                    if (IsBuiltInLibraryResource(res))
-                        continue;
-                    auto tags = CollectEffectiveTags(res);
-                    if (ReplaceOrRemoveTag(tags, oldTag, newTag))
-                    {
-                        LibraryResource updated = res;
-                        updated.tags = std::move(tags);
-                        updated.metadata.erase("tags");
-                        mResourceLibrary.UpdateResource(updated.type, updated.id, updated);
-                        AppendUserLibraryResource(updated);
-                        libChanged = true;
-                    }
-                }
-            }
-        }
-    }
-
-    if (payload.contains("updates") && payload["updates"].is_array())
-    {
-        for (const auto& item : payload["updates"])
-        {
-            if (!item.is_object())
-                continue;
-            const std::string entryId = item.value("entryId", std::string());
-            const std::string filePath = item.value("filePath", std::string());
-            const std::string resourceType = item.value("resourceType", std::string());
-
-            std::optional<storage::LocalIndexEntry> entry;
-            if (!entryId.empty())
-            {
-                entry = LocalIndex().FindById(entryId);
-            }
-            if (!entry && !filePath.empty())
-            {
-                entry = LocalIndex().FindByPath(filePath);
-            }
-            if (!entry && !filePath.empty() && (resourceType == "nam" || resourceType == "ir"))
-            {
-                const auto p = util::PathFromUtf8(filePath);
-                std::error_code ec;
-                if (std::filesystem::is_regular_file(p, ec) && !ec)
-                {
-                    if (auto ch = ContentHashOfFile(resourceType, p); ch && !ch->empty())
-                    {
-                        storage::IndexedFileUpsert upsert;
-                        upsert.contentHash = *ch;
-                        upsert.resourceType = resourceType;
-                        upsert.displayPath = filePath;
-                        upsert.fileName = util::PathToUtf8(p.filename());
-                        upsert.defaultDisplayName = util::PathToUtf8(p.stem());
-                        upsert.sizeBytes = static_cast<std::int64_t>(std::filesystem::file_size(p, ec));
-                        const auto upId = LocalIndex().UpsertFile(upsert);
-                        if (!upId.empty())
-                        {
-                            entry = LocalIndex().FindById(upId);
-                        }
-                    }
-                }
-            }
-            if (!entry)
-                continue;
-
-            auto tags = entry->tags;
-            bool changed = false;
-            if (item.contains("addTags") && item["addTags"].is_array())
-            {
-                std::unordered_set<std::string> seen;
-                for (const auto& t : tags)
-                    seen.insert(NormalizeTagKey(t));
-                for (const auto& v : item["addTags"])
-                {
-                    if (!v.is_string())
-                        continue;
-                    const auto t = TrimWhitespace(v.get<std::string>());
-                    const auto norm = NormalizeTagKey(t);
-                    if (!norm.empty() && seen.insert(norm).second)
-                    {
-                        tags.push_back(t);
-                        changed = true;
-                    }
-                }
-            }
-            if (item.contains("removeTags") && item["removeTags"].is_array())
-            {
-                for (const auto& v : item["removeTags"])
-                {
-                    if (!v.is_string())
-                        continue;
-                    if (ReplaceOrRemoveTag(tags, v.get<std::string>(), {}))
-                    {
-                        changed = true;
-                    }
-                }
-            }
-            if (changed)
-            {
-                LocalIndex().UpdateEntryTags(entry->id, tags);
-                for (const auto& res : mResourceLibrary.GetAllResources())
-                {
-                    if (IsBuiltInLibraryResource(res))
-                        continue;
-                    const auto chIt = res.metadata.find(kContentHashMetadataKey);
-                    if (chIt != res.metadata.end() && !entry->contentHash.empty() && chIt->second == entry->contentHash)
-                    {
-                        LibraryResource updated = res;
-                        updated.tags = tags;
-                        updated.metadata.erase("tags");
-                        mResourceLibrary.UpdateResource(updated.type, updated.id, updated);
-                        AppendUserLibraryResource(updated);
-                        libChanged = true;
-                    }
-                }
-            }
-        }
-    }
-
-    if (libChanged)
-    {
-        TouchSharedSyncState({"resourceLibrary"});
-        SendResourceLibraryToUI(false);
-    }
-
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
-        {"type", "localIndexStatus"},
-        {"maintenanceAvailable", mHost.IsStandalone()},
-        {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
-        {"scanned", 0},
-        {"hashed", 0},
-        {"skipped", 0},
-        {"stats",
-         {{"totalEntries", stats.totalEntries},
-          {"presentLocations", stats.presentLocations},
-          {"offlineLocations", stats.offlineLocations},
-          {"missingLocations", stats.missingLocations},
-          {"duplicateEntries", stats.duplicateEntries}}},
-    }
-                        .dump());
-}
-
-void PluginController::HandleRemoveMissingLocalIndexEntriesRequest()
-{
-    if (!LocalIndex().IsOpen())
-    {
-        return;
-    }
-    const int removed = LocalIndex().RemoveMissingLocations();
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
-        {"type", "localIndexStatus"},
-        {"maintenanceAvailable", mHost.IsStandalone()},
-        {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
-        {"scanned", 0},
-        {"hashed", 0},
-        {"skipped", 0},
-        {"removedMissing", removed},
-        {"stats",
-         {{"totalEntries", stats.totalEntries},
-          {"presentLocations", stats.presentLocations},
-          {"offlineLocations", stats.offlineLocations},
-          {"missingLocations", stats.missingLocations},
-          {"duplicateEntries", stats.duplicateEntries}}},
-    }
-                        .dump());
-}
-
 void PluginController::HandleRevealFileInFolderRequest(const nlohmann::json& payload)
 {
     const std::string rawPath = payload.value("path", std::string());
+
     if (rawPath.empty())
     {
         return;
     }
+
     const std::filesystem::path target = util::PathFromUtf8(rawPath);
     std::error_code ec;
     const bool exists = std::filesystem::exists(target, ec) && !ec;
     const std::filesystem::path parent = target.parent_path();
     const bool parentExists = !parent.empty() && std::filesystem::exists(parent, ec) && !ec;
+
     if (!exists && !parentExists)
     {
         ReportErrorToUI("Reveal in Folder", "File or folder does not exist on disk.");
@@ -2396,6 +1807,7 @@ void PluginController::HandleRevealFileInFolderRequest(const nlohmann::json& pay
     }
 
 #ifdef _WIN32
+
     if (exists && !std::filesystem::is_directory(target, ec))
     {
         const std::wstring args = L"/select,\"" + target.wstring() + L"\"";
@@ -2406,8 +1818,10 @@ void PluginController::HandleRevealFileInFolderRequest(const nlohmann::json& pay
         const std::filesystem::path openDir = exists ? target : parent;
         ::ShellExecuteW(nullptr, L"open", openDir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
+
 #elif defined(__APPLE__)
     const std::string pUtf8 = util::PathToUtf8(exists ? target : parent);
+
     if (::fork() == 0)
     {
         if (exists && !std::filesystem::is_directory(target, ec))
@@ -2418,16 +1832,20 @@ void PluginController::HandleRevealFileInFolderRequest(const nlohmann::json& pay
         {
             ::execlp("open", "open", pUtf8.c_str(), static_cast<char*>(nullptr));
         }
+
         ::_exit(127);
     }
+
 #else
-    const std::string dirUtf8 = util::PathToUtf8(
-        (exists && std::filesystem::is_directory(target, ec)) ? target : parent);
+    const std::string dirUtf8 =
+        util::PathToUtf8((exists && std::filesystem::is_directory(target, ec)) ? target : parent);
+
     if (::fork() == 0)
     {
         ::execlp("xdg-open", "xdg-open", dirUtf8.c_str(), static_cast<char*>(nullptr));
         ::_exit(127);
     }
+
 #endif
 }
 
@@ -3062,10 +2480,12 @@ std::optional<std::filesystem::path> PluginController::ResolveResourceRef(const 
     if (!ref.filePath.empty())
     {
         std::error_code ec;
+
         if (std::filesystem::exists(ref.filePath, ec) && !ec)
         {
             return ref.filePath;
         }
+
         if (const auto entry = LocalIndex().FindByPath(util::PathToUtf8(ref.filePath)))
         {
             if (auto resolved = LocalIndex().ResolvePresentPathByIdOrHash(entry->contentHash))
@@ -3073,6 +2493,7 @@ std::optional<std::filesystem::path> PluginController::ResolveResourceRef(const 
                 return resolved;
             }
         }
+
         return ref.filePath;
     }
 

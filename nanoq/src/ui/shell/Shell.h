@@ -156,9 +156,16 @@ class RunTabView;
 class ProgressionTabView;
 class NodeCard;               // NodeCard.h
 struct ResourceBrowserMemory; // ResourceBrowser.cpp
-class Connector;              // ChainWires.h
-struct LayoutEditorState;     // LayoutEditor.h
-class LayoutEditorCanvas;     // LayoutEditor.h
+class ModelsIrsPage;          // library/ModelsIrsPage.h
+
+namespace resource_browser
+{
+class ResourceRow; // library/ResourceRow.h
+struct RowSpec;    // library/ResourceRow.h
+} // namespace resource_browser
+class Connector;          // ChainWires.h
+struct LayoutEditorState; // LayoutEditor.h
+class LayoutEditorCanvas; // LayoutEditor.h
 
 namespace chain
 {
@@ -462,6 +469,7 @@ class Shell
     void DragCard(const std::string& nodeId, el::point from, el::point to, bool done);
     /// What lies under `to` in the chain for a drop: a card (not `except`'s), else a cable.
     [[nodiscard]] guitarfx::uiclient::NodeDropTarget DropTargetAt(el::point to, const std::string& except);
+
     /// An effect dragged out of the FX Library: lights where it would land, and adds it there when
     /// let go.
     // ChainDrag.cpp: dragging a node card, an FX library item, or an individual resource onto the chain.
@@ -470,6 +478,7 @@ class Shell
         int resourceIndex = 0;
         std::string exposedResourceId;
     };
+
     struct ResourceChainDrag
     {
         enum class Kind
@@ -490,6 +499,7 @@ class Shell
         guitarfx::uiclient::tone3000::Tone tone;
         guitarfx::uiclient::tone3000::Model model;
     };
+
     [[nodiscard]] std::optional<ResourceDropSlot> ResourceDropSlotForNode(const std::string& nodeId,
                                                                           const std::string& resourceType) const;
     void DragResourceToChain(const ResourceChainDrag& drag, el::point to, bool done);
@@ -510,6 +520,7 @@ class Shell
         std::vector<std::string> keys;
         std::function<std::optional<ResourceChainDrag>(std::size_t index)> item;
     };
+
     struct AuditionSession
     {
         std::string presetId, nodeId, nodeLabel, resourceType;
@@ -519,9 +530,11 @@ class Shell
         ResourceChainDrag current;
         AuditionSteps steps;
     };
-    /// Loads `item` for a listen, into the node being auditioned or the one a click would load.
-    /// A file not in the library plays from where it is; it is added only when kept.
-    void AuditionResource(const ResourceChainDrag& item, AuditionSteps steps = {});
+
+    /// Loads `item` for a listen, into `explicitTarget`, the node being auditioned, or the one a
+    /// click would load. A file not in the library plays from where it is; it is added only when kept.
+    void AuditionResource(const ResourceChainDrag& item, AuditionSteps steps = {},
+                          std::optional<std::pair<std::string, ResourceDropSlot>> explicitTarget = std::nullopt);
     /// The session, if the preset it began in is still loaded and its node is still there;
     /// otherwise it is over, and null.
     AuditionSession* LiveAudition();
@@ -1036,22 +1049,52 @@ class Shell
         Mine // My Content: the account's own presets and packs
     };
     /// The Tones tab's sections, as the web UI's (tonesPanel/tabs.ts): Community Presets
-    /// (tone sharing, the sections above), Your Presets, Tone 3000, Resource Library, and Local
-    /// Folders. Community follows Tone Sharing, Tone 3000 its own, Resource Library its own;
-    /// Your Presets and Local Folders are always there.
+    /// (tone sharing, the sections above), Your Presets, Tone 3000, and Models & IRs (the library
+    /// and the saved folders as one page). Community follows Tone Sharing, Tone 3000 its own;
+    /// Your Presets and Models & IRs are always there.
     enum class TonesSection
     {
         Community,
         Local,
         Tone3000,
-        Resources,
-        Folders
+        ModelsIrs
     };
     Ptr BuildTonesPage();
-    Ptr BuildTonesResources();
-    Ptr BuildTonesFolders();
-    [[nodiscard]] std::string TonesFoldersSignature() const;
-    void OnTonesFoldersUpdated();
+    /// Opens Tones > Models & IRs: on the library, or (`folders`) on the saved folders. What a
+    /// link to either of the two tabs it replaced comes to.
+    void OpenModelsIrs(bool folders);
+
+    // Tones > Models & IRs (library/ModelsIrsPage.h): a part of the shell with its own state,
+    // made the first time the page is shown.
+    friend class ModelsIrsPage;
+    std::shared_ptr<ModelsIrsPage> mModelsIrs;
+    [[nodiscard]] ModelsIrsPage& ModelsIrs();
+
+    // ResourceRows.cpp: the one row a model or an IR is listed as (library/ResourceRow.h), on
+    // the Models & IRs page and in a slot's dialog, and what its actions and its menu do.
+    [[nodiscard]] std::shared_ptr<resource_browser::ResourceRow> MakeResourceRow(const resource_browser::RowSpec& spec);
+    /// The row's menu, which is also its right-click menu: Edit, Add to library, Show in folder,
+    /// Copy path, then Delete or Remove from index.
+    void OpenResourceRowMenu(const resource_browser::RowSpec& spec, el::rect anchor);
+    /// Makes a folder file a library entry, and says so (unless `quiet`: one of several, said
+    /// once by what added them); with `favourite` it is starred once it is there.
+    void AddFolderFileToLibrary(const guitarfx::uiclient::ResourceFolderListing::File& file,
+                                const nlohmann::json* toneDetails, bool favourite, bool quiet = false);
+    /// The category a folder file is filed under when it is added: an IR is a cab; a model takes
+    /// its own, else the name of the folder it lies in (the web UI's folderFilePayload).
+    [[nodiscard]] static std::string FolderImportCategory(const guitarfx::uiclient::ResourceFolderListing::File& file);
+    /// Stars the files added with `favourite` whose entries have arrived.
+    void ResolvePendingResourceStars();
+    std::set<std::string> mPendingResourceStars; // their comparable paths
+    /// Asks, then deletes library entries (type, id); the engine's answer says what it did.
+    void ConfirmDeleteLibraryEntries(std::vector<std::pair<std::string, std::string>> entries, const std::string& name,
+                                     el::rect anchor);
+    /// A toolbar's drop-down button: what is chosen and a caret, lit when it is not the default,
+    /// with `count` as a badge. `onOpen` is told where the button is, for its list to hang from.
+    [[nodiscard]] Ptr ToolSelect(const std::string& label, bool chosen, std::function<void(el::rect anchor)> onOpen,
+                                 int count = 0, const std::string& tooltip = {});
+    /// The key of the details panel whose "All metadata" is open; none is, to begin with.
+    std::string mDetailsMetadataOpen;
     [[nodiscard]] bool TonesSectionOn(TonesSection section) const;
     /// The section to show for `wanted`: itself if it is on, else the first that is.
     [[nodiscard]] TonesSection ResolveTonesSection(TonesSection wanted) const;
@@ -1309,21 +1352,34 @@ class Shell
     guitarfx::uiclient::Tone3000ResultsCache mResourceBrowserT3Cache;
     int mResourceBrowserT3FavInvalidation = 0;
     std::set<std::string> mResourceBrowserLookedUpHashes;
-    /// A library row's menu: details, rename, recategorise, copy the path, delete.
-    void OpenLibraryResourceMenu(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
-    /// A library row's details under it (libraryDetails.ts): its Tone3000 card, a way to its
-    /// tone (`onOpenTone`, when given), Match on Tone3000 (`redraw` draws the panel again as its
-    /// lookup starts and ends; `onMatched` reveals the matched model in its group), its
-    /// description, id, file, tags and metadata.
-    [[nodiscard]] Ptr LibraryDetailsPanel(
-        const std::string& resourceType, const std::string& resourceId, float width, std::function<void()> onOpenTone,
-        std::function<void()> redraw = {},
-        std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched = {});
+
+    /// What a details panel is given besides what it shows.
+    struct DetailsHooks
+    {
+        std::function<void()> onOpenTone; // to its tone on the Tone 3000 tab, where that can be had
+        /// The list draws the panel again: a lookup started or ended, or All metadata was opened.
+        std::function<void()> redraw;
+        std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched;
+        std::function<void()> onEditTags; // "Edit tags" beside its tags, where the list has a tags dialog
+    };
+
+    /// A library row's details under it: the curated facts first (its tone's picture, name, kind,
+    /// path, size, what uses it, tags, then the capture's own), one Tone3000 action ("Open on
+    /// Tone3000" when matched, else "Identify on Tone3000"), and everything else as stored under a
+    /// closed "All metadata".
+    [[nodiscard]] Ptr LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
+                                          DetailsHooks hooks = {});
+    struct DetailsSubject; // ResourceMenus.cpp
+    /// The panel both kinds of row share: `column` holds what stands first (the tone and its action).
+    [[nodiscard]] Ptr BuildDetailsPanel(const DetailsSubject& subject, float width, const DetailsHooks& hooks,
+                                        std::vector<Ptr> column);
     /// The Details tab inside an expanded Library pack group: pack-level Tone3000 card, link to
     /// Tone 3000, description, and shared metadata/tags.
     [[nodiscard]] Ptr LibraryPackDetailsPanel(const std::string& resourceType,
                                               const std::vector<std::string>& memberIds, float width,
                                               std::function<void()> onOpenTone = {});
+    [[nodiscard]] Ptr LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std::string>>& members,
+                                              float width, std::function<void()> onOpenTone = {}, float indent = 16.0f);
     /// A library entry's name, category and tags (the web UI's row edit dialog).
     void EditLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
     /// The Edit resource popover over `anchor`: name, category (an IR's offering cab and reverb) and
@@ -1337,15 +1393,18 @@ class Shell
     /// Tags a file in a folder could carry, from its name, the folder it is in and its tags.
     [[nodiscard]] std::vector<std::string> SuggestFolderFileTags(const std::string& name, const std::string& path,
                                                                  const std::vector<std::string>& tags) const;
-    /// A Folder tab file's details under its row (renderFolderFileDetails): the Tone3000 card for
-    /// the tone it matched (`tone`, may be null), its path, size and metadata.
+    /// A folder file's details under its row, laid out as a library entry's: the tone it matched
+    /// (`tone`, may be null), its path, size, other copies, tags and the capture's facts.
     [[nodiscard]] Ptr FolderFileDetailsPanel(const guitarfx::uiclient::ResourceFolderListing::File& file,
-                                             const nlohmann::json* tone, float width);
-    /// The Tone3000 card (tone3000Card.ts) for a tone's metadata, added to a details column.
-    void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel = false);
+                                             const nlohmann::json* tone, float width, DetailsHooks hooks = {});
+    /// The Tone3000 card (tone3000Card.ts) for a tone's metadata, added to a details column, with
+    /// its one action, "Open on Tone3000": `onOpen` when given, else the tone's page on the web.
+    void AppendToneCard(std::vector<Ptr>& column, const nlohmann::json& metadata, float inner, bool packLevel = false,
+                        std::function<void()> onOpen = {});
     /// Asks before deleting a library entry; one in use is refused, saying where.
     void ConfirmDeleteLibraryResource(const std::string& resourceType, const std::string& resourceId, el::rect anchor);
-    /// Shared Manage Tags dialog (used by Tones -> Resource Library, Local Folders, and Effect Picker).
+
+    /// Shared Manage Tags dialog (used by Tones > Models & IRs, the slot dialog and the effect picker).
     struct TagManagerAdapter
     {
         std::string title = "Manage Tags";
@@ -1358,6 +1417,7 @@ class Shell
         std::function<void(const std::string& oldTag, const std::string& newTag)> onRenameTag;
         std::function<void(const std::string& tag)> onDeleteTag;
     };
+
     void OpenTagManagerDialog(TagManagerAdapter adapter);
 
     /// A one-line prompt on the drop-down layer, so it stacks over a dialog.
@@ -1382,49 +1442,19 @@ class Shell
     /// A row of tabs inside a section; `tab` is the one shown, and a click shows another.
     [[nodiscard]] Ptr BuildSettingsTabs(std::initializer_list<const char*> labels, int& tab);
 
-    // LibrarySection.cpp: Settings > Library's Resource Library manager and Advanced tabs, as the web UI's.
+    // LibrarySection.cpp: Settings > Library's Advanced tabs (composites, blends, layouts), as the web UI's.
     struct LibraryManagerUi
     {
-        guitarfx::uiclient::library_manager::Filter filter;
-        std::shared_ptr<el::basic_input_box> searchBox; // kept, with its focus, across rebuilds
-        Ptr searchElement;
-        SlotPtr results; // refilled alone by the search and the library's changes
-        SlotPtr summary; // the row over them (select all, the count, Filters & cleanup), filled with them
-        SlotPtr saved;   // the saved filters' row, refilled as the search is typed
-        std::weak_ptr<ScrollAnchor> scroll; // the list in its scroller: a rebuilt page stays where it was
         std::string advancedQuery;
         std::shared_ptr<el::basic_input_box> advancedSearchBox;
         Ptr advancedSearchElement;
         SlotPtr advancedResults;
         float textWidth = 600.0f;
-        std::string cleanupScope = "all";
-        bool moreFilters = false;
-        std::size_t shownRows = 60;
-        bool refillPosted = false;
-        std::set<std::string> expandedGroups;
-        std::map<std::string, int> packTabs; // packKey -> 0 (Models) | 1 (Details)
-        std::string expandedDetailsKey;
-        std::set<std::string> selectedKeys;
-
-        /// A filter, the search or the view changed: the first page of rows again, from the top.
-        void ResetView(std::size_t rows)
-        {
-            shownRows = rows;
-
-            if (const auto anchor = scroll.lock())
-            {
-                anchor->StartAt(0.0f);
-            }
-        }
     };
 
     LibraryManagerUi mLibraryManager;
-    /// The saved filters' row (LibraryManager.h SavedFilter): a chip each, and "+ Save this
-    /// filter" while what is on screen matches none. Nothing with no saved filter and none on.
-    [[nodiscard]] Ptr BuildSavedFilterRow();
-    /// Puts `filter` in force (a saved one, or none): the search box, the selects and the list.
-    void ApplyLibraryFilter(guitarfx::uiclient::library_manager::Filter filter);
-    std::size_t mSavedFiltersStamp = 0; // of the setting, so the page follows a save or a delete
+    /// Of the settings Models & IRs draws (saved filters, stars, saved folders, pack grouping).
+    std::size_t mSavedFiltersStamp = 0;
     int mCompositeEditorTab = 0; // 0 = Signal Chain, 1 = Properties & Exposed
     void StartNewComposite();
     void OpenCompositeForEdit(const std::string& id);
@@ -1435,17 +1465,8 @@ class Shell
     void OpenCompositeLayoutDesigner();
     [[nodiscard]] Ptr BuildMainEffectView();
     [[nodiscard]] Ptr BuildCompositeEditorView(float textWidth);
-    /// With `ownScroll` the filters stay put and the list scrolls under them; without, the
-    /// caller scrolls the whole section (a window too short for both).
-    [[nodiscard]] Ptr BuildLibrarySection(float textWidth, bool ownScroll);
-    [[nodiscard]] Ptr BuildLibraryResults(float textWidth);
     [[nodiscard]] Ptr BuildLibraryAdvancedSection(float textWidth);
     [[nodiscard]] Ptr BuildLibraryAdvancedResults(float textWidth);
-    /// The library or what uses it changed: the results again, once per burst.
-    void RefreshLibraryResults();
-    /// "Show more": more rows under the ones shown, which stay where they are.
-    void ShowMoreLibraryRows(std::size_t more);
-    std::size_t mFavouritesStamp = 0; // the starred resources last drawn (Subscribe)
     bool mSettingsLibraryShown = false; // whether the Settings page was built with Library listed
 
     // DspPerformance.cpp: Settings → DSP Performance's live figures (the web UI's views.ts and
@@ -1723,8 +1744,6 @@ class Shell
     // Tone 3000: what the browser shows, and the hour's results (TonesTone3000.cpp).
     struct Tone3000Browse;
     std::shared_ptr<Tone3000Browse> mT3;
-    struct TonesFoldersState;
-    std::shared_ptr<TonesFoldersState> mTonesFolders;
     RemoteImages mRemoteImages;
     std::unique_ptr<LayoutImages> mLayoutImages; // the custom layouts' pictures
 

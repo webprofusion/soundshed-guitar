@@ -34,7 +34,7 @@ let session: AuditionSession | null = null;
 let bar: HTMLElement | null = null;
 let rowWatcher: MutationObserver | null = null;
 
-const LISTS = ".tones-resources-results, .tones-folders-list";
+const LISTS = ".models-list";
 const ROW_CLASS = "is-auditioning";
 
 /** Marks the row being listened to, in whichever Tones list shows it, and keeps it in view. */
@@ -94,7 +94,24 @@ export async function auditionResource(payload: ResourceItemDragPayload, steps?:
     showNotification("No compatible node", `Add a ${needed} node to the signal chain first.`);
     return;
   }
+  await auditionInto(target, payload, steps);
+}
 
+type AuditionTarget = NonNullable<ReturnType<typeof findResourceLoadTarget>>;
+
+/**
+ * A row dropped on a node. A folder file that is not in the library is auditioned there, as ▶
+ * would have it: played by its path, and added only on Keep. Anything else just loads.
+ */
+export async function dropResourceOnNode(payload: ResourceItemDragPayload, node: AuditionTarget["node"], slot: NodeResourceDropSlot): Promise<void> {
+  if (isUnimportedFile(payload)) {
+    await auditionInto({ node, slot }, payload);
+    return;
+  }
+  await applyResourceItemDropToNode(payload, node.id, slot);
+}
+
+async function auditionInto(target: AuditionTarget, payload: ResourceItemDragPayload, steps?: ResourceStepSource): Promise<void> {
   const live = liveSession();
   if (live && live.nodeId === target.node.id && live.slot.resourceIndex === target.slot.resourceIndex) {
     live.steps = steps ?? live.steps;
@@ -178,11 +195,11 @@ function handleKeyDown(event: KeyboardEvent): void {
   // Typing, a dialog, or a control elsewhere in the app keeps its own keys.
   if (target?.closest("input, textarea, select, [contenteditable], [role='slider'], .modal, [class*='popover']")) return;
   const inReach = !target || target === document.body
-    || Boolean(target.closest(`#${BAR_ID}, .tones-resources-shell, .tones-folders-shell`));
+    || Boolean(target.closest(`#${BAR_ID}, .models-shell`));
   if (!inReach) return;
 
   const onButton = target?.tagName === "BUTTON";
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && session.steps) {
     stepAudition(event.key === "ArrowDown" ? 1 : -1);
   } else if (event.key === "Enter" && !onButton) {
     void keepAudition();
