@@ -90,7 +90,7 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
 
     std::vector<Action> actions;
     std::function<void(bool range)> onTick; // `range`: Shift was held
-    std::function<void()> onClick, onDouble, onStar;
+    std::function<void()> onClick, onDouble, onActivate, onStar;
     std::function<void(el::rect row)> onMenu;
     std::function<void(const std::string& tag)> onTag;
     std::function<void()> onCreator;
@@ -123,12 +123,12 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
 
     bool Activate(const el::rect&) override
     {
-        return RunFromCopy(onDouble ? onDouble : onClick);
+        return RunFromCopy(onActivate ? onActivate : (onDouble ? onDouble : onClick));
     }
 
     bool wants_focus() const override
     {
-        return FocusWanted(onClick || onDouble);
+        return FocusWanted(onClick || onDouble || onActivate);
     }
 
     void begin_focus(focus_request) override
@@ -708,9 +708,9 @@ struct RowSpec
     std::function<bool()> ticked, highlighted;
     std::function<void(bool range)> onTick;
     std::function<void()> onClick;   // pick mode: preview. The page: moves the highlight here
-    std::function<void()> onListen;  // the play button; on the page also Enter and a double click
+    std::function<void()> onListen;  // the play button; on the page also Enter
     std::function<void()> onConfirm; // pick mode: Enter and a double click
-    std::function<void()> onDetails; // the details button
+    std::function<void()> onDetails; // the details button; on the page also a double click
     std::function<void()> onInUse;   // the "In use" badge: opens details on the Used by tab
     std::function<void(const std::string& tag)> onTag;
     std::function<void(const std::string& creator)> onCreator;

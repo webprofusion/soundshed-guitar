@@ -72,30 +72,32 @@ describe("Folder tab: look up details and tone groups", () => {
     uiState.tone3000Session = null;
   });
 
-  it("looks up ten files a click, fetches each tone once, and skips files already looked up", async () => {
-    const files = Array.from({ length: 12 }, (_, index) => file(index));
-    const urls = serveTones(new Map([[0, 10], [1, 10], [2, 10], [3, 20], [11, 10]]));
+  it("looks up fifty files a click, fetches each tone once, and skips files already looked up", async () => {
+    const batch = folderTone3000.FOLDER_LOOKUP_BATCH;
+    expect(batch).toBe(50);
+    const files = Array.from({ length: batch + 2 }, (_, index) => file(index));
+    const urls = serveTones(new Map([[0, 10], [1, 10], [2, 10], [3, 20], [batch + 1, 10]]));
     const progress: Array<[number, number]> = [];
 
     const first = await folderTone3000.lookUpFolderFiles(files, (done, total) => progress.push([done, total]));
-    expect(first).toEqual({ found: 4, looked: 10, remaining: 2 });
-    expect(progress[0]).toEqual([0, 10]);
-    expect(progress.at(-1)).toEqual([10, 10]);
-    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(10);
+    expect(first).toEqual({ found: 4, looked: batch, remaining: 2 });
+    expect(progress[0]).toEqual([0, batch]);
+    expect(progress.at(-1)).toEqual([batch, batch]);
+    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(batch);
     expect(urls.filter((url) => url.endsWith("tones/10"))).toHaveLength(1);
     // The engine is not asked to hash a file whose hash is already known.
     expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "hashResourceFile" }));
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(showNotification).toHaveBeenCalledWith("Details found", "4 of 10 files matched a published tone. Click again for the next 2.");
-    expect(files.filter(folderTone3000.needsFolderLookup).map((entry) => entry.name)).toEqual(["capture 10.nam", "capture 11.nam"]);
+    expect(showNotification).toHaveBeenCalledWith("Details found", `4 of ${batch} files matched a published tone. Click again for the next 2.`);
+    expect(files.filter(folderTone3000.needsFolderLookup).map((entry) => entry.name)).toEqual([`capture ${batch}.nam`, `capture ${batch + 1}.nam`]);
 
     const second = await folderTone3000.lookUpFolderFiles(files, () => {});
     expect(second).toEqual({ found: 1, looked: 2, remaining: 0 });
-    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(12);
+    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(batch + 2);
     expect(files.some(folderTone3000.needsFolderLookup)).toBe(false);
     // Nothing left: a further click asks nothing.
     expect(await folderTone3000.lookUpFolderFiles(files, () => {})).toEqual({ found: 0, looked: 0, remaining: 0 });
-    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(12);
+    expect(urls.filter((url) => url.endsWith("models/lookup"))).toHaveLength(batch + 2);
   });
 
   it("stops at the first failed lookup and says so once", async () => {
@@ -112,29 +114,30 @@ describe("Folder tab: look up details and tone groups", () => {
   });
 
   it("groups files sharing a tone at the first one's place, and a later match joins the group", async () => {
-    const files = Array.from({ length: 12 }, (_, index) => file(index));
-    serveTones(new Map([[1, 10], [4, 10], [3, 20], [11, 10]]));
+    const batch = folderTone3000.FOLDER_LOOKUP_BATCH;
+    const files = Array.from({ length: batch + 2 }, (_, index) => file(index));
+    serveTones(new Map([[1, 10], [4, 10], [3, 20], [batch + 1, 10]]));
     await folderTone3000.lookUpFolderFiles(files, () => {});
 
     let items = groupFolderFiles(files, (entry) => details(entry.path));
-    expect(items.map((item) => (item.kind === "file" ? item.file.name : `group ${item.group.key} x${item.group.files.length}`))).toEqual([
+    expect(items.slice(0, 5).map((item) => (item.kind === "file" ? item.file.name : `group ${item.group.key} x${item.group.files.length}`))).toEqual([
       "capture 0.nam",
       "group tone:10 x2",
       "capture 2.nam",
       // Tone 20 has one file here: a plain row.
       "capture 3.nam",
-      "capture 5.nam", "capture 6.nam", "capture 7.nam", "capture 8.nam", "capture 9.nam", "capture 10.nam", "capture 11.nam",
+      "capture 5.nam",
     ]);
 
-    // The second click matches capture 11 to tone 10: it joins the group shown, not a new one.
+    // The second click matches the overflow file to tone 10: it joins the group shown, not a new one.
     await folderTone3000.lookUpFolderFiles(files, () => {});
     items = groupFolderFiles(files, (entry) => details(entry.path));
     const group = items.find((item) => item.kind === "group");
-    expect(group?.kind === "group" && group.group.files.map((entry) => entry.name)).toEqual(["capture 1.nam", "capture 4.nam", "capture 11.nam"]);
+    expect(group?.kind === "group" && group.group.files.map((entry) => entry.name)).toEqual(["capture 1.nam", "capture 4.nam", `capture ${batch + 1}.nam`]);
     expect(items.filter((item) => item.kind === "group")).toHaveLength(1);
     // Next/prev walks a group's files together.
     expect(folderFilesInListOrder(items).slice(0, 5).map((entry) => entry.name))
-      .toEqual(["capture 0.nam", "capture 1.nam", "capture 4.nam", "capture 11.nam", "capture 2.nam"]);
+      .toEqual(["capture 0.nam", "capture 1.nam", "capture 4.nam", `capture ${batch + 1}.nam`, "capture 2.nam"]);
   });
 
   it("draws a group closed unless opened, searched or holding the selection, with creator and count", () => {

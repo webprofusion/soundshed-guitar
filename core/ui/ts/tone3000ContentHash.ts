@@ -25,13 +25,14 @@ export interface Tone3000ContentHashMatch {
   others: number;
 }
 
-/** Providers whose rows a match may re-attribute: a local file, or a Tone3000 model whose ids moved. */
-const MATCHABLE_PROVIDERS = new Set(["", "local", "tone3000"]);
+/** Providers whose rows a match may re-attribute: local/imported files or a Tone3000 model whose ids moved. */
+const MATCHABLE_PROVIDERS = new Set(["", "local", "tone3000", "presetarchive"]);
 
 /** Whether the library row can be looked up on Tone3000 by its content hash. */
 export function canLookUpOnTone3000(resource: LibraryResource | undefined): boolean {
   const metadata = resource?.metadata ?? {};
-  return isContentHash(metadata.contentHash) && MATCHABLE_PROVIDERS.has(metadata.provider?.trim() ?? "");
+  const provider = (metadata.provider?.trim() ?? "").toLowerCase();
+  return isContentHash(metadata.contentHash) && MATCHABLE_PROVIDERS.has(provider);
 }
 
 /**

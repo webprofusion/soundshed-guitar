@@ -558,7 +558,8 @@ std::shared_ptr<ResourceRow> Shell::MakeResourceRow(const RowSpec& spec)
 
     // ── Clicks and keys ──
     row->onClick = spec.onClick;
-    row->onDouble = spec.pick ? spec.onConfirm : (available ? spec.onListen : std::function<void()>());
+    row->onDouble = spec.pick ? spec.onConfirm : spec.onDetails;
+    row->onActivate = spec.pick ? spec.onConfirm : (available ? spec.onListen : std::function<void()>());
 
     if (spec.onTag)
     {

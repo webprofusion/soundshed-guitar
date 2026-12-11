@@ -10,8 +10,8 @@
  * rescan, and is written into the library entry when the file is in the library, or carried into
  * the import when the file is added later (`folderFileTone3000Metadata`).
  *
- * "Identify on Tone3000" (`lookUpFolderFiles`) does the same for the listed files, ten at a time; the
- * Folder tab then groups the files that share a tone (folderGroups.ts).
+ * "Identify on Tone3000" (`lookUpFolderFiles`) does the same for the listed files, up to 50 at a
+ * time; the Folder tab then groups the files that share a tone (folderGroups.ts).
  */
 
 import { postMessage } from "../bridge.js";
@@ -161,7 +161,7 @@ export async function lookUpFolderFileOnTone3000(
 }
 
 /** The most files one "Identify on Tone3000" looks up; the rest wait for the next click. */
-export const FOLDER_LOOKUP_BATCH = 10;
+export const FOLDER_LOOKUP_BATCH = 50;
 
 /**
  * Whether the batch would look this file up: one whose content can be looked up, that has no
@@ -215,7 +215,7 @@ export async function lookUpFolderFiles(
           found += 1;
         }
       } catch (error) {
-        // No network, or the service refused: stop rather than fail the same way ten times.
+        // No network, or the service refused: stop rather than fail the same way for every file.
         failure = error instanceof Error ? error.message : String(error);
         break;
       }

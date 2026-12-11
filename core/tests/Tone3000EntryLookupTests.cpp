@@ -213,11 +213,14 @@ LibraryResource Entry(const std::string& id, nlohmann::json metadata)
 
 void TestWhichEntriesCanBeLookedUp()
 {
+    Expect(FolderToneLookup::kBatch == 50, "Tone3000 batch lookup handles up to 50 files per batch");
     Expect(FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", kHash}})), "a local file with a hash");
     Expect(FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", kIrHash}, {"provider", " local "}})),
            "an IR whose provider is local");
     Expect(FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", kHash}, {"provider", "tone3000"}})),
            "a Tone3000 model, whose ids may have moved");
+    Expect(FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", kHash}, {"provider", "presetArchive"}})),
+           "a model bundled in a shared preset archive");
     Expect(!FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", kHash}, {"provider", "built-in"}})),
            "not another provider's");
     Expect(!FolderToneLookup::CanLookUpEntry(Entry("a", {{"contentHash", "nam-content-v1:abc"}})),

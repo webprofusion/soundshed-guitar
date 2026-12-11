@@ -262,7 +262,7 @@ bool FolderToneLookup::NeedsLookup(const FolderFile& file) const
 }
 
 void FolderToneLookup::Start(const std::vector<FolderFile>& files, std::function<void()> onChange,
-                             std::function<void(const Summary&)> onFinished)
+                             std::function<void(const Summary&)> onFinished, bool force)
 {
     if (mRunning)
     {
@@ -274,7 +274,7 @@ void FolderToneLookup::Start(const std::vector<FolderFile>& files, std::function
 
     for (const auto& file : files)
     {
-        if (NeedsLookup(file))
+        if (force ? CanLookUp(file) : NeedsLookup(file))
         {
             ++wanted;
 
@@ -577,9 +577,11 @@ void FolderToneLookup::Matched(const Match& match)
 
 bool FolderToneLookup::CanLookUpEntry(const LibraryResource& resource)
 {
-    const auto provider = Trim(Str(resource.metadata, "provider"));
+    auto provider = Trim(Str(resource.metadata, "provider"));
+    std::transform(provider.begin(), provider.end(), provider.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return IsContentHash(Str(resource.metadata, kContentHashMetadataKey)) &&
-           (provider.empty() || provider == "local" || provider == "tone3000");
+           (provider.empty() || provider == "local" || provider == "tone3000" || provider == "presetarchive");
 }
 
 bool FolderToneLookup::LookingUpEntry(const std::string& resourceType, const std::string& resourceId) const

@@ -877,20 +877,23 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
     subject.tags = ResourceTags(*r);
     subject.metadata = r->metadata.is_object() ? r->metadata : nlohmann::json::object();
 
-    // One Tone3000 action: its tone when it is matched, else the lookup that would match it.
+    // Tone3000 actions: tone card when matched, plus content-hash lookup whenever available.
     const float inner = std::max(200.0f, width - 24.0f);
     std::vector<Ptr> head;
+    const bool matched = mi::IsToneMatched(subject.metadata);
 
-    if (mi::IsToneMatched(subject.metadata))
+    if (matched)
     {
         AppendToneCard(head, subject.metadata, inner, false, hooks.onOpenTone);
     }
-    else if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
+
+    if (IsFeatureEnabled(mState, Feature::Tone3000) && FolderToneLookup::CanLookUpEntry(*r))
     {
         const bool busy = mSession.FolderLookup().LookingUpEntry(resourceType, resourceId);
+        const std::string label =
+            busy ? "Looking up on Tone3000\xE2\x80\xA6" : (matched ? "Look up on Tone3000" : "Identify on Tone3000");
         auto find = std::make_shared<Button>(
-            mTheme, busy ? "Identifying on Tone3000\xE2\x80\xA6" : "Identify on Tone3000",
-            [this, resourceType, resourceId, hooks, alive = std::weak_ptr<bool>(mAlive)] {
+            mTheme, label, [this, resourceType, resourceId, hooks, alive = std::weak_ptr<bool>(mAlive)] {
                 const auto* entry = mState.FindLibraryResource(resourceType, resourceId);
                 const auto name = entry != nullptr ? entry->name : resourceId;
                 mSession.FolderLookup().LookUpEntry(
@@ -985,46 +988,49 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
     {
         AppendToneCard(head, *matched, inner, false, hooks.onOpenTone);
     }
-    else if (IsFeatureEnabled(mState, Feature::Tone3000) && subject.fileThere && FolderToneLookup::CanLookUp(file))
+
+    if (IsFeatureEnabled(mState, Feature::Tone3000) && subject.fileThere && FolderToneLookup::CanLookUp(file))
     {
         const bool busy = mSession.FolderLookup().Running();
-        auto find = std::make_shared<Button>(
-            mTheme, busy ? "Identifying on Tone3000\xE2\x80\xA6" : "Identify on Tone3000",
-            [this, file, hooks, alive = std::weak_ptr<bool>(mAlive)] {
-                const auto again = [this, hooks, alive] {
+        const std::string label = busy ? "Looking up on Tone3000\xE2\x80\xA6"
+                                       : (matched != nullptr ? "Look up on Tone3000" : "Identify on Tone3000");
+        auto find = std::make_shared<Button>(mTheme, label, [this, file, hooks, alive = std::weak_ptr<bool>(mAlive)] {
+            const auto again = [this, hooks, alive] {
+                if (!alive.lock())
+                {
+                    return;
+                }
+
+                if (hooks.redraw)
+                {
+                    hooks.redraw();
+                }
+                else
+                {
+                    Mark(kPage);
+                }
+            };
+            mSession.FolderLookup().Start(
+                {file}, again,
+                [this, again, alive](const FolderToneLookup::Summary& summary) {
                     if (!alive.lock())
                     {
                         return;
                     }
 
-                    if (hooks.redraw)
+                    if (!summary.error.empty())
                     {
-                        hooks.redraw();
+                        ShowToast("Could not identify it", summary.error, true);
                     }
-                    else
+                    else if (summary.found == 0)
                     {
-                        Mark(kPage);
+                        ShowToast("Not found on Tone3000", "No Tone3000 model has the same content.", false);
                     }
-                };
-                mSession.FolderLookup().Start(
-                    {file}, again, [this, again, alive](const FolderToneLookup::Summary& summary) {
-                        if (!alive.lock())
-                        {
-                            return;
-                        }
 
-                        if (!summary.error.empty())
-                        {
-                            ShowToast("Could not identify it", summary.error, true);
-                        }
-                        else if (summary.found == 0)
-                        {
-                            ShowToast("Not found on Tone3000", "No Tone3000 model has the same content.", false);
-                        }
-
-                        again();
-                    });
-            });
+                    again();
+                },
+                true);
+        });
         find->TextSize(11.0f).Enabled(!busy);
         head.push_back(Pad(0, 0, 0, 8, Row({find, Stretch()})));
     }

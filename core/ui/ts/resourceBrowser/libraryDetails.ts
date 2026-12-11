@@ -4,8 +4,8 @@
  * First the facts worth reading: what it is, where it is (with "Show in folder" and "Copy path"),
  * its size, which presets use it, its tags, then the capture's own facts (creator, gear, tone
  * type, architecture, sample rate, date). Everything else the file or the library holds about it
- * sits behind a closed "All metadata". One Tone3000 action at most: "Open on Tone3000" for a
- * model that has a tone there, "Identify on Tone3000" (by content hash) for one that has not.
+ * sits behind a closed "All metadata". Tone3000 actions offer "Open on Tone3000" when matched and
+ * "Identify on Tone3000" / "Look up on Tone3000" (by content hash) whenever lookup is available.
  */
 
 import { htmlAttrs, htmlText, type HtmlAttrs } from "../htmlBuild.js";
@@ -148,8 +148,12 @@ interface DetailsParts {
   description?: string;
   /** The Tone3000 tone's own details, drawn as its card. */
   cardMetadata?: Record<string, string>;
-  /** "open", "identify" or nothing: never more than one. */
-  tone3000: "open" | "identify" | "";
+  /** Offer "Open on Tone3000" for a matched tone. */
+  canOpenTone3000: boolean;
+  /** Offer content-hash lookup on Tone3000. */
+  canIdentifyTone3000: boolean;
+  /** True when the entry/file already has Tone3000 tone details. */
+  tone3000Matched: boolean;
   isIr: boolean;
   /** "All metadata" is open: a list that redraws as it scrolls has to be told. */
   allOpen?: boolean;
@@ -221,15 +225,18 @@ function renderDetails(parts: DetailsParts): string {
     ? `<details${htmlAttrs({ class: "models-details-all", open: Boolean(parts.allOpen) })}><summary>All metadata</summary><table class="resource-browser-details-table"><tbody>${rest.join("")}</tbody></table></details>`
     : "";
 
-  let action = "";
-  if (parts.tone3000 === "open") {
-    action = `<button${htmlAttrs({ class: "resource-browser-details-tone3000-btn", type: "button", ...parts.target, title: "Open this tone on the Tone 3000 tab, with the rest of its models" })}>Open on Tone3000</button>`;
-  } else if (parts.tone3000 === "identify") {
-    action = `<button${htmlAttrs({ class: "resource-browser-details-tone3000-lookup-btn", type: "button", ...parts.target, title: `Find the Tone3000 model with the same ${parts.isIr ? "samples" : "weights"}, whatever this file is called, and take its tone's details` })}>Identify on Tone3000</button>`;
+  const actions: string[] = [];
+  if (parts.canOpenTone3000) {
+    actions.push(`<button${htmlAttrs({ class: "resource-browser-details-tone3000-btn", type: "button", ...parts.target, title: "Open this tone on the Tone 3000 tab, with the rest of its models" })}>Open on Tone3000</button>`);
   }
+  if (parts.canIdentifyTone3000) {
+    const label = parts.tone3000Matched ? "Look up on Tone3000" : "Identify on Tone3000";
+    actions.push(`<button${htmlAttrs({ class: "resource-browser-details-tone3000-lookup-btn", type: "button", ...parts.target, title: `Find the Tone3000 model with the same ${parts.isIr ? "samples" : "weights"}, whatever this file is called, and take its tone's details` })}>${label}</button>`);
+  }
+  const action = actions.join("");
 
   return `<div class="resource-browser-item-details-panel">${tabBar}`
-    + `${showCard ? renderTone3000Card(parts.cardMetadata, { inAppOpen: parts.tone3000 === "open" }) : ""}`
+    + `${showCard ? renderTone3000Card(parts.cardMetadata, { inAppOpen: parts.canOpenTone3000 }) : ""}`
     + `${parts.description ? `<p class="resource-browser-details-description">${htmlText(parts.description)}</p>` : ""}`
     + `<table class="resource-browser-details-table"><tbody>${rows.join("")}</tbody></table>`
     + `${action ? `<div class="models-details-actions">${action}</div>` : ""}${all}</div>`;
@@ -291,7 +298,9 @@ export function renderLibraryItemDetailsPanel(res: LibraryResource, options: Lib
     id: res.id,
     description: (res.description ?? "").trim(),
     cardMetadata: metadata,
-    tone3000: options.tone3000Title ? "open" : options.tone3000Lookup ? "identify" : "",
+    canOpenTone3000: Boolean(options.tone3000Title),
+    canIdentifyTone3000: Boolean(options.tone3000Lookup),
+    tone3000Matched: Boolean(options.tone3000Title || metadata.toneId),
     isIr: Boolean(metadata.contentHash?.startsWith("ir-")),
     allOpen: options.allOpen,
   });
@@ -333,7 +342,9 @@ export function renderFileDetailsPanel(file: FolderListingFile, options: FileDet
     creator: getResourceCreator({ metadata: { ...(options.tone3000 ?? {}), ...metadata } }),
     metadata,
     cardMetadata: options.tone3000,
-    tone3000: matched ? (options.canOpenTone ? "open" : "") : options.canIdentify ? "identify" : "",
+    canOpenTone3000: matched && Boolean(options.canOpenTone),
+    canIdentifyTone3000: Boolean(options.canIdentify),
+    tone3000Matched: matched,
     isIr: file.resourceType === "ir",
     allOpen: options.allOpen,
   });

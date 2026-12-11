@@ -148,6 +148,13 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
     const payload = rowPayload(row);
     if (payload) dispatchResourceItemQuickLoad(payload, steps);
   };
+  const toggleDetails = (row: ResourceRow): void => {
+    virtualList.forgetMeasurement(row.key);
+    if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);
+    state.expandedKey = state.expandedKey === row.key ? null : row.key;
+    state.expandedTab = "details";
+    host.redrawRows();
+  };
 
   // ── The keyboard's row ──
   function highlight(key: string | null, reveal: boolean): void {
@@ -224,16 +231,7 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
         toggleRowFavourite(row);
         host.draw();
       } else if (action === "details") {
-        virtualList.forgetMeasurement(row.key);
-        if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);
-        if (state.expandedKey === row.key) {
-          state.expandedKey = null;
-          state.expandedTab = "details";
-        } else {
-          state.expandedKey = row.key;
-          state.expandedTab = "details";
-        }
-        host.redrawRows();
+        toggleDetails(row);
       } else if (action === "used-by") {
         virtualList.forgetMeasurement(row.key);
         if (state.expandedKey) virtualList.forgetMeasurement(state.expandedKey);
@@ -356,7 +354,7 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest("button, a, input, select, summary, .resource-browser-item-details-panel")) return;
     const row = rowAt(target);
-    if (row) listen(row);
+    if (row) toggleDetails(row);
   });
 
   list.addEventListener("contextmenu", (event) => {

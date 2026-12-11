@@ -109,7 +109,7 @@ class FolderToneLookup
 {
   public:
     /// The most files one "Identify on Tone3000" looks up; the rest wait for the next.
-    static constexpr std::size_t kBatch = 10;
+    static constexpr std::size_t kBatch = 50;
 
     /// How a batch ended, for the UI's notification.
     struct Summary
@@ -151,10 +151,11 @@ class FolderToneLookup
         return mBatch.size();
     }
 
-    /// Looks up the first kBatch of `files` that need it. `onChange` runs after each file (a match
+    /// Looks up the first kBatch of `files` that need it (or every lookable file when `force` is
+    /// true, for an explicit single-file details re-lookup). `onChange` runs after each file (a match
     /// regroups the list); `onFinished` once, at the end. Does nothing while a batch runs.
     void Start(const std::vector<FolderFile>& files, std::function<void()> onChange,
-               std::function<void(const Summary&)> onFinished);
+               std::function<void(const Summary&)> onFinished, bool force = false);
 
     /// Whether "Find on Tone3000" can look the entry up (canLookUpOnTone3000): a valid content hash
     /// on its metadata, and a provider that a match may re-attribute (none, "local", "tone3000").
