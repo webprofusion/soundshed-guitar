@@ -9,7 +9,7 @@
 // - Folder: the folders the user added (the web UI's setting, so both products share them),
 //   listed by the engine (listResourceFolder). A file is heard where it is; OK adds it to the
 //   library in place (saveLocalLibraryResource), or picks the library entry it already is.
-//   "Identify on Tone3000" finds which Tone3000 tone listed files come from, ten a time, and files of
+//   "Identify on Tone3000" finds which Tone3000 tone listed files come from, up to 50 at a time, and files of
 //   one tone are drawn as one group (uiclient/FolderToneLookup.h).
 // - Tone 3000: a search by gear, sort and architecture; a tone opens to its models; Select
 //   downloads one, stores it in the library and loads it (ToneService::ImportTone3000).
@@ -1152,7 +1152,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return std::string(b->role.gear == "space" ? "reverb" : "cab");
         }
 
-        if (!b->role.gear.empty())
+        // "full-rig" is only a browse hint when a preset has no cab IR yet: do not stamp it
+        // onto a local capture that did not declare itself a full rig.
+        if (!b->role.gear.empty() && b->role.gear != "full-rig")
         {
             return b->role.gear;
         }

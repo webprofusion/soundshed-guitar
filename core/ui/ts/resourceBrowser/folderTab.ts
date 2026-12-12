@@ -983,10 +983,11 @@ export class FolderTab {
     this.confirmFolderSelection(path);
   }
 
-  /** The category of the slot being filled ("cab", "pedal"), or "" when it asks for none. A folder's name is never one. */
+  /** The category of the slot being filled ("cab", "reverb", "pedal"), or "" when it should fall back to the file/folder. */
   private slotCategory(resourceType: ResourceType): string {
     const options = this.host.getOptions();
-    return resourceType === "ir" || options?.tone3000CategoryFilter ? this.host.resolveDefaultImportCategory("") : "";
+    const gear = options?.tone3000CategoryFilter;
+    return resourceType === "ir" || (gear && gear !== "full-rig") ? this.host.resolveDefaultImportCategory("") : "";
   }
 
   buildFolderImportPayload(

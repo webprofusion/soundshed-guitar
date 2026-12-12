@@ -157,11 +157,22 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
   };
 
   // ── The keyboard's row ──
+  function applyHighlightClass(key: string | null): void {
+    list.querySelectorAll<HTMLElement>(".is-kbd-focused").forEach((element) => element.classList.remove("is-kbd-focused"));
+    if (!key) return;
+    list.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"] > .resource-browser-item`)?.classList.add("is-kbd-focused");
+  }
+
   function highlight(key: string | null, reveal: boolean): void {
     state.highlightKey = key;
     const index = key ? virtualList.indexOfKey(key) : -1;
-    if (reveal && index >= 0) virtualList.scrollToIndex(index);
-    else host.redrawRows();
+    if (reveal && index >= 0) {
+      virtualList.scrollToIndex(index);
+      return;
+    }
+    // Toggle the highlight class in place rather than redrawing innerHTML: replacing the row DOM
+    // between the two clicks of a double click detaches the target so Chromium never fires dblclick.
+    applyHighlightClass(key);
   }
 
   // ── Selection ──
@@ -335,7 +346,9 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
 
     const dir = target.closest<HTMLElement>('[data-kind="dir"]');
     if (dir?.dataset.path) return host.openFolder(dir.dataset.path);
-    if (row && !target.closest(".resource-browser-item-details-panel")) highlight(row.key, false);
+    if (row && !target.closest(".resource-browser-item-details-panel") && (event as MouseEvent).detail <= 1) {
+      highlight(row.key, false);
+    }
   });
 
   // "All metadata" is remembered, so a redraw while scrolling does not close it.

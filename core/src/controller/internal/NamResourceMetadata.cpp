@@ -397,30 +397,31 @@ std::optional<std::string> MapToLibraryCategory(const std::string& rawCategory)
     }
 
     // The trainer's gear types (amp, pedal, pedal_amp, amp_cab, amp_pedal_cab, preamp, studio)
-    // arrive here with '_' already turned into '-'.
-    if (category == "amp" || category == "pedal-amp")
+    // arrive here with '_' already turned into '-'; plural folder names ("Amps", "Pedals", ...) map too.
+    if (category == "amp" || category == "amps" || category == "pedal-amp")
     {
         return std::string{"amp"};
     }
 
-    if (category == "preamp" || category == "outboard" || category == "studio")
+    if (category == "preamp" || category == "preamps" || category == "outboard" || category == "studio")
     {
         return std::string{"preamp"};
     }
 
-    if (category == "pedal" || category == "stomp" || category == "stompbox" || category == "effect" ||
-        category == "fx")
+    if (category == "pedal" || category == "pedals" || category == "stomp" || category == "stompbox" ||
+        category == "effect" || category == "fx")
     {
         return std::string{"pedal"};
     }
 
-    if (category == "cab" || category == "cabinet" || category == "ir")
+    if (category == "cab" || category == "cabs" || category == "cabinet" || category == "cabinets" || category == "ir")
     {
         return std::string{"cab"};
     }
 
-    if (category == "full-rig" || category == "fullrig" || category == "amp-cab" || category == "ampcab" ||
-        category == "amp+cab" || category == "amp-and-cab" || category == "amp-pedal-cab")
+    if (category == "full-rig" || category == "full-rigs" || category == "fullrig" || category == "fullrigs" ||
+        category == "amp-cab" || category == "ampcab" || category == "amp+cab" || category == "amp-and-cab" ||
+        category == "amp-pedal-cab")
     {
         return std::string{"full-rig"};
     }

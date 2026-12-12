@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../ts/bridge.js", () => ({ postMessage: vi.fn() }));
+vi.mock("../ts/bridge.js", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), postMessage: vi.fn() }));
 
 import { renderLibraryItemDetailsPanel } from "../ts/resourceBrowser/libraryDetails.js";
 import {
@@ -14,6 +14,8 @@ import {
   rowFromLibraryResource, rowLibraryId, type ResourceRowContext,
 } from "../ts/resourceBrowser/resourceRow.js";
 import { packEntries, renderEntry } from "../ts/tonesPanel/models/list.js";
+import { bindRowEvents } from "../ts/tonesPanel/models/rowEvents.js";
+import type { ModelsPageHost, PageState } from "../ts/tonesPanel/models/pageState.js";
 import type { FolderListingFile } from "../ts/resourceBrowser/types.js";
 import type { LibraryResource } from "../ts/types.js";
 
@@ -333,5 +335,66 @@ describe("drawing a row", () => {
     // Without activeTab (slot picker), no tab strip is drawn.
     const pickerDetails = dom(renderLibraryItemDetailsPanel(usedEntry));
     expect(pickerDetails.querySelector(".resource-browser-details-tabs")).toBeNull();
+  });
+
+  it("highlights a row in place on click so a double click toggles expanded details without detaching the row", () => {
+    const first = rowFromLibraryResource(entry({ id: "amp-1", name: "First Amp" }), "nam", context());
+    const second = rowFromLibraryResource(entry({ id: "amp-2", name: "Second Amp" }), "nam", context());
+    const list = document.createElement("div");
+    const bulk = document.createElement("div");
+    list.innerHTML = renderResourceRow(first, { mode: "page" }) + renderResourceRow(second, { mode: "page" });
+
+    const state: PageState = {
+      source: { group: "library", id: "all" },
+      filter: { query: "", type: "all", category: "all", creator: "", source: "all", architecture: "all", usage: "all", status: "all", tags: [], favouritesOnly: false, sort: "name", copiesOf: null },
+      folderPath: "",
+      selected: new Set(),
+      anchorKey: null,
+      highlightKey: null,
+      expandedKey: null,
+      expandedTab: "details",
+      allMetadataKey: null,
+      packSections: new Map(),
+      entries: [],
+      rows: [first, second],
+      mode: "library",
+      tagCounts: [],
+      kindOptions: [],
+    };
+    const redrawRows = vi.fn();
+    const forgetMeasurement = vi.fn();
+    const host: ModelsPageHost = {
+      state,
+      virtualList: { indexOfKey: () => -1, scrollToIndex: vi.fn(), forgetMeasurement, queueWindowRender: vi.fn(), distanceFromEnd: () => 9999 } as never,
+      draw: vi.fn(),
+      redrawRows,
+      reload: vi.fn(),
+      setFilter: vi.fn(),
+      clearFilters: vi.fn(),
+      openFolder: vi.fn(),
+      addFolder: vi.fn(),
+      togglePack: vi.fn(),
+      nextPage: vi.fn(),
+    };
+    if (!globalThis.CSS?.escape) {
+      vi.stubGlobal("CSS", { escape: (value: string) => value.replace(/["\\]/g, "\\$&") });
+    }
+    bindRowEvents(list, bulk, host);
+
+    const rowEl = list.querySelector<HTMLElement>(`[data-row-key="${first.key}"] > .resource-browser-item`)!;
+    rowEl.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    // Highlight updates in place without redrawing innerHTML (which would break dblclick).
+    expect(redrawRows).not.toHaveBeenCalled();
+    expect(rowEl.classList.contains("is-kbd-focused")).toBe(true);
+    expect(list.contains(rowEl)).toBe(true);
+
+    rowEl.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    rowEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+    expect(state.expandedKey).toBe(first.key);
+    expect(redrawRows).toHaveBeenCalledTimes(1);
+
+    // Double-clicking again collapses the details panel.
+    rowEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+    expect(state.expandedKey).toBeNull();
   });
 });

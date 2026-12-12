@@ -615,9 +615,11 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
         if (!files.empty())
         {
             const auto batch = std::min<std::size_t>(files.size(), FolderToneLookup::kBatch);
-            MenuItem identify{"Identify on Tone3000 (next " + std::to_string(batch) + " of " +
-                                  mi::Grouped(static_cast<std::int64_t>(files.size())) + ")",
-                              false, false, later([this] { IdentifyOnTone3000(FilesToIdentify()); })};
+            const auto totalText = mi::Grouped(static_cast<std::int64_t>(files.size()));
+            const std::string label =
+                files.size() > batch ? "Identify on Tone3000 (next " + std::to_string(batch) + " of " + totalText + ")"
+                                     : "Identify on Tone3000 (" + totalText + ")";
+            MenuItem identify{label, false, false, later([this] { IdentifyOnTone3000(FilesToIdentify()); })};
             identify.disabled = s.mSession.FolderLookup().Running();
             identify.tooltip = "Find the Tone3000 models these files are, by their content";
             items.push_back(std::move(identify));

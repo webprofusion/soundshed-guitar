@@ -11,6 +11,7 @@
 import { postMessage } from "./bridge.js";
 import { showNotification } from "./notifications.js";
 import type { ResourceType } from "./resourceBrowser/types.js";
+import { normalizeNamGearCategory } from "./signalPath/chainRules.js";
 import { uiState } from "./state.js";
 import type { Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { chooseContentHashMatch, fetchTone3000Tone, isContentHash, lookupTone3000ModelsByContentHash } from "./tone3000.js";
@@ -107,6 +108,12 @@ export function withTone3000Match(existing: Record<string, string>, match: Tone3
 export function applyTone3000Match(resourceType: string, resource: LibraryResource, match: Tone3000ContentHashMatch): void {
   const metadata = withTone3000Match(resource.metadata ?? {}, match);
   resource.metadata = metadata;
+  if (resourceType === "nam") {
+    const matchedCategory = normalizeNamGearCategory(metadata.tone3000Category || metadata.gear || "");
+    if (matchedCategory) {
+      resource.category = matchedCategory;
+    }
+  }
   postMessage({
     type: "updateLibraryResource",
     resourceType,

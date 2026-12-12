@@ -129,16 +129,18 @@ describe("Tone3000 content hash lookup", () => {
     });
   });
 
-  it("saves a match with updateLibraryResource, metadata and all", () => {
-    const row = localRow();
+  it("saves a match with updateLibraryResource, updating metadata and NAM category from Tone3000 gear", () => {
+    const row = { ...localRow(), category: "full-rig" };
     applyTone3000Match("nam", row, { tone: tone(57741, "Vox"), model: model(579453, 57741), others: 0 });
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "updateLibraryResource",
       resourceType: "nam",
       resourceId: "local-1",
+      category: "amp",
       metadata: expect.objectContaining({ toneId: "57741", contentHash: HASH }),
     }));
     expect(row.metadata.toneId).toBe("57741");
+    expect(row.category).toBe("amp");
   });
 
   it("offers the lookup for local, presetArchive, and Tone3000 rows with a content hash", () => {

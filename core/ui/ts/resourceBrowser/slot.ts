@@ -37,14 +37,19 @@ export function slotTone3000IrGear(options: SlotOptions): string {
 }
 
 /// What an import made from this browser is filed under. An IR goes to the slot it was
-/// picked for. A NAM capture's own metadata wins over this in the engine, so the slot's
-/// gear only matters for a capture that does not say what it is.
+/// picked for. For NAM captures, "full-rig" is only a browse hint when a preset has no cab IR
+/// yet, so it is not stamped onto a local capture that did not declare itself a full rig.
 export function slotImportCategory(options: SlotOptions | null, fallback: string): string {
   if (options?.resourceType === "ir") {
     return irSlotCategory(options);
   }
 
-  return options?.tone3000CategoryFilter ?? (fallback.trim() || "Local");
+  const gear = options?.tone3000CategoryFilter;
+  if (gear && gear !== "full-rig") {
+    return gear;
+  }
+
+  return fallback.trim() || "Local";
 }
 
 /// Remembered filters and Tone3000 results are per slot, so the reverb picker never

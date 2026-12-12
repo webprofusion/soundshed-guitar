@@ -1182,6 +1182,10 @@ bool TestNamGearTypesMapToLibraryCategories()
         {"amp_pedal_cab", "full-rig"},
         {"preamp", "preamp"},
         {"studio", "preamp"},
+        {"Amps", "amp"},
+        {"Pedals", "pedal"},
+        {"Preamps", "preamp"},
+        {"Full Rigs", "full-rig"},
     };
 
     bool ok = true;
@@ -1207,6 +1211,80 @@ bool TestNamGearTypesMapToLibraryCategories()
     }
 
     return ok;
+}
+
+bool TestTone3000MetadataUpdateResolvesCategory()
+{
+    const fs::path sandbox = MakeCleanupSandbox("t3k-category-update");
+    const SandboxGuard guard{sandbox};
+    std::error_code ec;
+    fs::create_directories(sandbox / "external", ec);
+
+    const fs::path namPath = sandbox / "external" / "Mesa.nam";
+    WriteNamFile(namPath, "Mesa", "");
+
+    TestHost host(sandbox);
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+
+    // Save initially as "full-rig" (simulating an older import without gear_type metadata).
+    controller.HandleUIMessage(nlohmann::json{{"type", "saveLocalLibraryResource"},
+                                              {"resourceType", "nam"},
+                                              {"name", "Mesa"},
+                                              {"category", "full-rig"},
+                                              {"filePath", guitarfx::util::PathToUtf8(namPath)}}
+                                   .dump());
+
+    std::string resourceId;
+
+    for (const auto& r : controller.GetResourceLibrary().GetAllResources())
+    {
+        if (r.type == "nam" && r.name == "Mesa")
+        {
+            resourceId = r.id;
+            break;
+        }
+    }
+
+    if (resourceId.empty())
+    {
+        std::cerr << "Failed to find saved Mesa resource\n";
+        return false;
+    }
+
+    // Tone3000 lookup updates metadata with gear/tone3000Category="amp" without changing category:
+    // the engine must re-resolve category from "full-rig" to "amp".
+    controller.HandleUIMessage(
+        nlohmann::json{{"type", "updateLibraryResource"},
+                       {"resourceType", "nam"},
+                       {"resourceId", resourceId},
+                       {"metadata", {{"provider", "tone3000"}, {"gear", "amp"}, {"tone3000Category", "amp"}}}}
+            .dump());
+
+    auto afterMatch = controller.GetResourceLibrary().LookupResource("nam", resourceId);
+
+    if (!afterMatch || afterMatch->category != "amp")
+    {
+        std::cerr << "Expected category 'amp' after Tone3000 metadata update, got '"
+                  << (afterMatch ? afterMatch->category : "<missing>") << "'\n";
+        return false;
+    }
+
+    // An explicit user category edit still wins over metadata.
+    controller.HandleUIMessage(nlohmann::json{
+        {"type", "updateLibraryResource"}, {"resourceType", "nam"}, {"resourceId", resourceId}, {"category", "pedal"}}
+                                   .dump());
+
+    auto afterManual = controller.GetResourceLibrary().LookupResource("nam", resourceId);
+
+    if (!afterManual || afterManual->category != "pedal")
+    {
+        std::cerr << "Expected explicit manual category 'pedal' to be preserved, got '"
+                  << (afterManual ? afterManual->category : "<missing>") << "'\n";
+        return false;
+    }
+
+    return true;
 }
 } // namespace
 
@@ -1241,6 +1319,7 @@ int main()
     run("Delete reads stored presets fresh, not the usage index", TestDeleteReadsStoredPresetsFresh());
     run("Startup backfills NAM metadata once and saves it", TestStartupBackfillsNamMetadataOnce());
     run("NAM gear types map to library categories", TestNamGearTypesMapToLibraryCategories());
+    run("Tone3000 metadata update resolves NAM category", TestTone3000MetadataUpdateResolvesCategory());
 
     std::cout << "\nResource library delete workflow tests: " << passed << " passed, " << failed << " failed\n";
     return failed == 0 ? 0 : 1;

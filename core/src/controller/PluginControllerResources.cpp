@@ -1443,6 +1443,19 @@ void PluginController::HandleUpdateLibraryResourceRequest(const nlohmann::json& 
             updated.metadata["provider"] =
                 existing->metadata.contains("provider") ? existing->metadata.at("provider") : kLocalResourceProvider;
         }
+
+        // Re-resolve a NAM model's category when metadata updates (e.g. Identify on Tone3000
+        // adding gear/tone3000Category), unless the caller explicitly changed category.
+        if (updated.type == "nam")
+        {
+            const bool explicitCategoryEdit =
+                payload.contains("category") && payload.value("category", updated.category) != existing->category;
+
+            if (!explicitCategoryEdit)
+            {
+                updated.category = ResolveResourceLibraryCategory(updated, updated.category);
+            }
+        }
     }
 
     if (payload.contains("filePath"))
