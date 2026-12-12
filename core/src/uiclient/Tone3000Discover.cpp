@@ -343,6 +343,8 @@ std::string Tone3000BackLabel(const tone3000::Tone* previous, Tone3000Mode mode,
     {
     case Tone3000Mode::Discover:
         return "Back to Discover";
+    case Tone3000Mode::Audio:
+        return "Back to audio matches";
     case Tone3000Mode::Favourites:
         return "Back to favourites";
     default:

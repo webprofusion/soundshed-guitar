@@ -112,6 +112,36 @@ struct Model
     std::string size;         // standard, lite, feather, nano, custom, or empty
 };
 
+/// Tone2Vec audio embedding response (`POST /api/v1/embeddings`).
+struct AudioEmbedding
+{
+    std::string model;
+    std::string metric;
+    int dimensions = 0;
+    std::vector<double> embedding;
+    bool paired = false;
+    double seconds = 0.0;
+};
+
+/// One nearest-neighbour match from `POST /api/v1/models/similar`.
+struct SimilarModel
+{
+    double similarity = 0.0;
+    Model model;
+    Tone tone;
+};
+
+/// Query parameters for `POST /api/v1/models/similar`: set either `embedding` or `modelId`.
+struct SimilarRequest
+{
+    std::vector<double> embedding;
+    std::string modelId;
+    int limit = 20;
+    double minTrendingScore = -1.0;
+    std::vector<std::string> gear;
+    bool verified = false;
+};
+
 template <typename T> struct Page
 {
     std::vector<T> items;
@@ -142,6 +172,11 @@ template <typename T> struct Page
 [[nodiscard]] std::string FavoritesPath(int page, int pageSize = kSearchPageSize);
 /// PUT to favourite a tone, DELETE to unfavourite it; always user-scoped on the official API.
 [[nodiscard]] std::string FavoritePath(const std::string& toneId);
+/// Tone2Vec embedding endpoints.
+[[nodiscard]] std::string ModelEmbeddingPath(const std::string& modelId);
+[[nodiscard]] std::string UploadsPath();
+[[nodiscard]] std::string EmbeddingsPath();
+[[nodiscard]] std::string SimilarModelsPath();
 [[nodiscard]] std::string Url(const std::string& path);
 /// A path on Tone3000's own API.
 [[nodiscard]] std::string OfficialUrl(const std::string& path);
@@ -160,6 +195,12 @@ template <typename T> struct Page
 void ParseToneListing(const nlohmann::json& json, Tone& tone);
 /// The creators `users` answers with; one without a username is left out.
 [[nodiscard]] Page<User> ParseUsers(const nlohmann::json& body);
+/// Parses `POST /api/v1/embeddings` into an `AudioEmbedding` (nullopt when no vector is present).
+[[nodiscard]] std::optional<AudioEmbedding> ParseAudioEmbedding(const nlohmann::json& body);
+/// Parses `POST /api/v1/models/similar` into nearest-first `SimilarModel` matches.
+[[nodiscard]] std::vector<SimilarModel> ParseSimilarModels(const nlohmann::json& body);
+/// Cosine similarity in [0, 1] formatted as "91% match" (empty when non-finite).
+[[nodiscard]] std::string FormatSimilarityPercent(double similarity);
 
 /// The capture a tone is ("amp+cab" for a full rig), recorded with an import.
 [[nodiscard]] std::string CaptureScope(const std::string& gear);

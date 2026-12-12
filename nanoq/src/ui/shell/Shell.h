@@ -1123,6 +1123,12 @@ class Shell
     void BrowseTone3000(int page, bool refresh);
     /// Imports every model of a tone into the library (the card's Import).
     void ImportTone3000Tone(const guitarfx::uiclient::tone3000::Tone& tone);
+    /// Imports a single matched model from Tone3000 into the library (By Audio card's Import Match).
+    void ImportTone3000Model(const guitarfx::uiclient::tone3000::Tone& tone,
+                             const guitarfx::uiclient::tone3000::Model& model);
+    /// Switches to By Audio mode and searches for A2 captures similar to `model`.
+    void FindSimilarTone3000Model(const guitarfx::uiclient::tone3000::Tone& tone,
+                                  const guitarfx::uiclient::tone3000::Model& model);
     /// Discover, Search or Favourites; the same one again closes a tone page open over it.
     void SetTone3000Mode(guitarfx::uiclient::Tone3000Mode mode);
     /// Search kept to one creator's tones (Discover's creators, a tone page's "See all").

@@ -151,9 +151,9 @@ class ToneService
         const std::string& presetId, const PresetPublishMeta& meta,
         std::function<void(const std::optional<tones::Tone>& item, bool updatedExisting, const std::string& error)>
             callback);
-    void UpdatePresetItem(const std::string& itemId, const std::string& presetId, const PresetPublishMeta& meta,
-                          std::function<void(const std::optional<tones::Tone>& item, const std::string& error)>
-                              callback);
+    void UpdatePresetItem(
+        const std::string& itemId, const std::string& presetId, const PresetPublishMeta& meta,
+        std::function<void(const std::optional<tones::Tone>& item, const std::string& error)> callback);
     void PublishItem(const std::string& itemId, std::function<void(bool ok, bool live, const std::string& error)> cb);
     void AddItemToExistingPack(const std::string& packId, const std::string& itemId,
                                std::function<void(bool ok, const std::string& error)> callback);
@@ -257,16 +257,19 @@ class ToneService
     /// Signed-in player's Tone3000 favourite status (cached for 1 hour; user-scoped OAuth).
     [[nodiscard]] bool IsTone3000Favorited(const std::string& toneId) const;
     [[nodiscard]] bool IsTone3000FavoritePending(const std::string& toneId) const;
+
     /// Bumped whenever the cached favourite ID set or pending state changes.
     [[nodiscard]] int Tone3000FavoritesVersion() const noexcept
     {
         return mT3FavoritesVersion;
     }
+
     /// Bumped when a toggle succeeds or OAuth disconnects, so views can drop cached Favourites pages.
     [[nodiscard]] int Tone3000FavoritesInvalidationVersion() const noexcept
     {
         return mT3FavoritesInvalidationVersion;
     }
+
     void EnsureTone3000FavoritesLoaded(bool force = false);
     void RecordTone3000FavoritePage(const std::vector<tone3000::Tone>& tones, int page, int totalPages);
     void ToggleTone3000Favorite(const tone3000::Tone& tone, std::function<void(bool favorited)> onDone = {});
@@ -284,24 +287,40 @@ class ToneService
     using DownloadCallback = std::function<void(const std::string& base64, const std::string& error)>;
     void DownloadTone3000(const tone3000::Model& model, const std::string& resourceType, DownloadCallback callback);
 
+    // ── Tone3000 Tone2Vec (ToneServiceAudioSearch.cpp) ──────────────────────────
+    using AudioEmbedCallback =
+        std::function<void(const std::optional<tone3000::AudioEmbedding>& embedding, const std::string& error)>;
+    using SimilarModelsCallback =
+        std::function<void(const std::vector<tone3000::SimilarModel>& matches, const std::string& error)>;
+    /// Uploads a mono 48 kHz 24-bit WAV snippet (`POST /uploads` -> direct presigned `PUT` -> `POST /embeddings`)
+    /// using hybrid auth (user OAuth directly when signed in, Soundshed proxy fallback when signed out).
+    void Tone3000EmbedAudioWav(const std::string& wavBytes, const std::string& filename,
+                               std::function<void(const std::string& stage)> onStage, AudioEmbedCallback callback);
+    /// Finds nearest-neighbour A2 NAM models via `POST /models/similar` (by embedding vector or model ID).
+    void Tone3000FindSimilar(const tone3000::SimilarRequest& request, SimilarModelsCallback callback);
+
     /// Public Tone3000 traffic always goes through the Soundshed relay.
     [[nodiscard]] bool Tone3000UsesRelay() const;
     /// Always false now that public traffic routes through the Soundshed relay.
     [[nodiscard]] bool Tone3000NeedsKey() const;
     /// True when the player has signed in to Tone3000 via OAuth (unlocks Favourites).
     [[nodiscard]] bool Tone3000SignedIn() const;
+
     /// True while a browser OAuth sign-in is waiting for the loopback callback.
     [[nodiscard]] bool Tone3000SignInPending() const
     {
         return mT3OAuthPending;
     }
+
     /// Signed-in Tone3000 username, or empty if not signed in / unknown.
     [[nodiscard]] std::string Tone3000Username() const;
+
     /// Last OAuth error message (cleared on next sign-in or disconnect).
     [[nodiscard]] const std::string& Tone3000OAuthError() const
     {
         return mT3OAuthError;
     }
+
     void StartTone3000SignIn();
     void CancelTone3000SignIn();
     void SignOutTone3000();
@@ -342,6 +361,9 @@ class ToneService
                             std::function<void(const std::string& token, const std::string& error)> done);
     void Tone3000DirectRequest(const std::string& method, const std::string& url, BytesCallback done);
     void Tone3000DirectGet(const std::string& url, BytesCallback done);
+    /// Hybrid JSON POST for Tone2Vec endpoints: prefers user OAuth directly against Tone3000 when
+    /// signed in (refreshing on 401), falling back to the Soundshed proxy when signed out.
+    void Tone3000HybridPost(const std::string& officialUrl, const std::string& jsonBody, BytesCallback done);
     void ClearTone3000FavoritesCache(bool invalidatePages);
     void OnTone3000OAuthStatusMessage(const nlohmann::json& msg);
     void OnTone3000OAuthRefreshedMessage(const nlohmann::json& msg);

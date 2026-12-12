@@ -409,6 +409,66 @@ std::vector<std::uint8_t> Encode32BitFloatWav(std::span<const std::vector<float>
     return EncodeInterleavedWav(channels, sampleRate, true);
 }
 
+std::vector<std::uint8_t> EncodeMono24BitWav(const std::vector<float>& samples, int sampleRate)
+{
+    if (samples.empty() || sampleRate <= 0)
+    {
+        return {};
+    }
+
+    constexpr std::uint16_t kNumChannels = 1;
+    constexpr std::uint16_t kBitsPerSample = 24;
+    constexpr std::uint16_t kBlockAlign = kNumChannels * (kBitsPerSample / 8);
+    constexpr std::uint32_t kHeaderSize = 44u;
+
+    const auto frameCount = static_cast<std::uint32_t>(samples.size());
+    const std::uint32_t dataSize = frameCount * kBlockAlign;
+
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(static_cast<std::size_t>(kHeaderSize) + dataSize);
+
+    const auto pushChars = [&bytes](const char* data, std::size_t count) {
+        bytes.insert(bytes.end(), data, data + count);
+    };
+    const auto pushU16 = [&bytes](std::uint16_t value) {
+        bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+    };
+    const auto pushU32 = [&bytes](std::uint32_t value) {
+        bytes.push_back(static_cast<std::uint8_t>(value & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
+        bytes.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
+    };
+
+    pushChars("RIFF", 4);
+    pushU32(kHeaderSize - 8u + dataSize);
+    pushChars("WAVE", 4);
+    pushChars("fmt ", 4);
+    pushU32(16u);
+    pushU16(kWavFormatPcm);
+    pushU16(kNumChannels);
+    pushU32(static_cast<std::uint32_t>(sampleRate));
+    pushU32(static_cast<std::uint32_t>(sampleRate) * kBlockAlign);
+    pushU16(kBlockAlign);
+    pushU16(kBitsPerSample);
+    pushChars("data", 4);
+    pushU32(dataSize);
+
+    for (const float raw : samples)
+    {
+        const float finite = IsFinite(raw) ? raw : 0.0f;
+        const float clamped = std::clamp(finite, -1.0f, 1.0f);
+        const long scaled = clamped < 0.0f ? std::lround(clamped * 8388608.0f) : std::lround(clamped * 8388607.0f);
+        const std::int32_t int24 = static_cast<std::int32_t>(std::clamp<long>(scaled, -8388608L, 8388607L));
+        bytes.push_back(static_cast<std::uint8_t>(int24 & 0xFF));
+        bytes.push_back(static_cast<std::uint8_t>((int24 >> 8) & 0xFF));
+        bytes.push_back(static_cast<std::uint8_t>((int24 >> 16) & 0xFF));
+    }
+
+    return bytes;
+}
+
 bool WriteStereo16BitWav(const std::filesystem::path& path, const std::vector<float>& left,
                          const std::vector<float>& right, int sampleRate)
 {

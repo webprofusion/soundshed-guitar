@@ -20,6 +20,7 @@
 namespace nanoq::ui
 {
 namespace t3 = guitarfx::uiclient::tone3000;
+struct Tone3000AudioSearchState;
 
 /// One tone as a page of its own: the stack the tab shows over its list holds these.
 struct Tone3000TonePage
@@ -90,6 +91,7 @@ struct Shell::Tone3000Browse
     std::map<std::string, std::pair<std::size_t, std::size_t>> importing;
 
     Tone3000DiscoverView discover;
+    std::shared_ptr<Tone3000AudioSearchState> audio;
     /// The tone pages open, the one showing last; Back pops one.
     std::vector<std::shared_ptr<Tone3000TonePage>> pages;
     std::weak_ptr<el::port_base> pageScroll;
@@ -99,6 +101,11 @@ struct Shell::Tone3000Browse
     [[nodiscard]] bool Favourites() const
     {
         return mode == guitarfx::uiclient::Tone3000Mode::Favourites;
+    }
+
+    [[nodiscard]] bool Audio() const
+    {
+        return mode == guitarfx::uiclient::Tone3000Mode::Audio;
     }
 };
 

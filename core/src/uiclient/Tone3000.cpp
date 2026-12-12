@@ -1,6 +1,7 @@
 #include "uiclient/Tone3000.h"
 
 #include "controller/internal/PresetArchiveSupport.h"
+#include "dsp/FiniteCheck.h"
 #include "models/ContentHash.h"
 #include "uiclient/ToneSharing.h"
 #include "util/PathEncoding.h"
@@ -148,6 +149,26 @@ std::string FavoritePath(const std::string& toneId)
     return "/tones/" + tones::EncodeQueryValue(toneId) + "/favorite";
 }
 
+std::string ModelEmbeddingPath(const std::string& modelId)
+{
+    return "/models/" + tones::EncodeQueryValue(modelId) + "/embedding";
+}
+
+std::string UploadsPath()
+{
+    return "/uploads";
+}
+
+std::string EmbeddingsPath()
+{
+    return "/embeddings";
+}
+
+std::string SimilarModelsPath()
+{
+    return "/models/similar";
+}
+
 std::string ModelsPath(const std::string& toneId, int page, const std::string& architecture, int pageSize)
 {
     std::string path = "/models?tone_id=" + tones::EncodeQueryValue(toneId) +
@@ -196,10 +217,12 @@ namespace
 std::string TrimmedString(const nlohmann::json& appSettings, const char* key)
 {
     const auto it = appSettings.find(key);
+
     if (it == appSettings.end() || !it->is_string())
     {
         return {};
     }
+
     const auto& raw = it->get_ref<const std::string&>();
     const auto first = raw.find_first_not_of(" \t\r\n");
     return first == std::string::npos ? std::string() : raw.substr(first, raw.find_last_not_of(" \t\r\n") - first + 1);
@@ -235,30 +258,37 @@ bool IsSignedIn(const nlohmann::json& appSettings)
 bool IsUserScopedUrl(const std::string& url)
 {
     static constexpr std::string_view kOfficialApi = "https://www.tone3000.com/api/v1/";
+
     if (url.rfind(kOfficialApi, 0) != 0)
     {
         return false;
     }
+
     const std::string_view rest(url.data() + kOfficialApi.size(), url.size() - kOfficialApi.size());
+
     if (rest.rfind("tones/favorited", 0) == 0 || rest.rfind("tones/downloaded", 0) == 0 ||
         rest.rfind("tones/created", 0) == 0 || rest.rfind("users/me", 0) == 0)
     {
         return true;
     }
+
     // PUT/DELETE /tones/<id>/favorite
     if (rest.rfind("tones/", 0) == 0)
     {
         const auto afterTones = rest.substr(6);
         const auto slash = afterTones.find('/');
+
         if (slash != std::string_view::npos && slash > 0)
         {
             const auto tail = afterTones.substr(slash + 1);
+
             if (tail == "favorite" || tail.rfind("favorite?", 0) == 0 || tail.rfind("favorite/", 0) == 0)
             {
                 return true;
             }
         }
     }
+
     return false;
 }
 
@@ -353,19 +383,77 @@ Page<Tone> ParseTones(const nlohmann::json& body)
     return ParsePage<Tone>(body, ParseTone);
 }
 
+namespace
+{
+Model ParseModelObject(const nlohmann::json& m)
+{
+    Model model;
+    model.id = Text(m, "id");
+    model.name = Text(m, "name");
+    model.modelUrl = Text(m, "model_url");
+    model.toneId = Text(m, "tone_id");
+    model.architecture = Text(m, "architecture_version");
+    model.contentHash = Text(m, "content_hash");
+    model.size = Text(m, "size");
+    return model;
+}
+} // namespace
+
 Page<Model> ParseModels(const nlohmann::json& body)
 {
-    return ParsePage<Model>(body, [](const nlohmann::json& m) {
-        Model model;
-        model.id = Text(m, "id");
-        model.name = Text(m, "name");
-        model.modelUrl = Text(m, "model_url");
-        model.toneId = Text(m, "tone_id");
-        model.architecture = Text(m, "architecture_version");
-        model.contentHash = Text(m, "content_hash");
-        model.size = Text(m, "size");
-        return model;
-    });
+    return ParsePage<Model>(body, ParseModelObject);
+}
+
+std::vector<SimilarModel> ParseSimilarModels(const nlohmann::json& body)
+{
+    std::vector<SimilarModel> results;
+    const nlohmann::json* list = &body;
+
+    if (body.is_object())
+    {
+        const auto it = body.find("data");
+
+        if (it == body.end() || !it->is_array())
+        {
+            return results;
+        }
+
+        list = &*it;
+    }
+
+    if (!list->is_array())
+    {
+        return results;
+    }
+
+    for (const auto& entry : *list)
+    {
+        if (!entry.is_object())
+        {
+            continue;
+        }
+
+        const auto modelIt = entry.find("model");
+        const auto toneIt = entry.find("tone");
+
+        if (modelIt == entry.end() || !modelIt->is_object() || toneIt == entry.end() || !toneIt->is_object())
+        {
+            continue;
+        }
+
+        SimilarModel match;
+
+        if (const auto simIt = entry.find("similarity"); simIt != entry.end() && simIt->is_number())
+        {
+            match.similarity = simIt->get<double>();
+        }
+
+        match.model = ParseModelObject(*modelIt);
+        match.tone = ParseTone(*toneIt);
+        results.push_back(std::move(match));
+    }
+
+    return results;
 }
 
 std::string CaptureScope(const std::string& gear)

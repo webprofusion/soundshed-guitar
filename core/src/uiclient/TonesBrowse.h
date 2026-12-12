@@ -157,11 +157,12 @@ class Tone3000ResultsCache
 // As the web UI's tone3000DiscoverModel.ts and tone3000TonePageModel.ts: what Discover shows and
 // how long it keeps it, the labels both views write, and the cache a tone page's two rows share.
 
-/// The tab's three views: Discover (the default), Search and Favourites.
+/// The tab's four views: Discover (the default), Search, By Audio (Tone2Vec) and Favourites.
 enum class Tone3000Mode
 {
     Discover,
     Search,
+    Audio,
     Favourites
 };
 

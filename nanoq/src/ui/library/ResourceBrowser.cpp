@@ -19,6 +19,7 @@
 
 #include "ui/library/ResourceBrowserParts.h"
 #include "ui/library/ResourceRow.h"
+#include "ui/library/Tone3000AudioPanel.h"
 #include "ui/widgets/VirtualList.h"
 
 #include "dsp/EffectGuids.h"
@@ -193,9 +194,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         std::optional<t3::Model> t3HearingModel;
         std::vector<t3::Model> t3Models;
         bool t3ModelsLoading = false;
-        int t3ModelsGeneration = 0;       // bumped by an architecture change: older model lists are dropped
-        std::string t3ModelsError;        // why the open tone's models could not be listed
-        bool t3Favourites = false;        // Browse | Favourites
+        int t3ModelsGeneration = 0; // bumped by an architecture change: older model lists are dropped
+        std::string t3ModelsError;  // why the open tone's models could not be listed
+        bool t3Favourites = false;  // Browse | Favourites
+        bool t3AudioMode = false;   // Browse | By Audio | Favourites (NAM only)
+        std::shared_ptr<Tone3000AudioSearchState> t3Audio = std::make_shared<Tone3000AudioSearchState>();
         std::string t3Section = "models"; // the open tone's Models | Details
         bool t3HearingLoading = false;    // the heard model's download still on its way
         std::string t3BulkTone;           // the tone Import All is working through
@@ -295,6 +298,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
     b->t3Models = memory->t3Models;
     b->t3Favourites = memory->t3Favourites;
     b->t3FetchedAt = memory->t3FetchedAt;
+
+    if (resourceType == "nam")
+    {
+        b->t3Audio->SetDefaultGear(b->t3Gear);
+    }
 
     // The library opens on the slot's category (the reverb IR on reverbs, Neural FX on pedals),
     // or on everything when the library has none; on the chosen entry's own when it is elsewhere.
@@ -2146,7 +2154,78 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
     b->searchTone3000 = search;
 
-    const auto tone3000List = [this, b, memory, preview, refillList, canListFavourites]() -> Ptr {
+    const auto makeAudioHost = [this, b]() -> Tone3000AudioPanelHost {
+        const float listWidth = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f;
+        return Tone3000AudioPanelHost{
+            mTheme,
+            mIcons,
+            mSession,
+            mAlive,
+            listWidth,
+            [this](std::function<void(const std::filesystem::path&)> onPicked) {
+                FileDialogRequest req;
+                req.save = false;
+                req.type = guitarfx::BrowseFileType::AudioFile;
+                req.title = "Choose Audio File";
+                req.done = [onPicked = std::move(onPicked)](const guitarfx::BrowseFileResult& res) {
+                    if (res.success && !res.path.empty() && onPicked)
+                    {
+                        onPicked(res.path);
+                    }
+                };
+                OpenFilePicker(std::move(req));
+            },
+            [this](el::rect anchor, std::vector<MenuItem> items, float width) {
+                OpenDropdown(anchor, std::move(items), width);
+            },
+            [weak = b->self] {
+                if (const auto st = weak.lock(); st && st->open)
+                {
+                    if (st->t3AudioMode)
+                    {
+                        st->t3Tones.clear();
+
+                        for (const auto& match : st->t3Audio->results)
+                        {
+                            st->t3Tones.push_back(match.tone);
+                        }
+                    }
+
+                    if (st->fillControls)
+                    {
+                        st->fillControls();
+                    }
+
+                    if (st->fillList)
+                    {
+                        st->fillList();
+                    }
+
+                    if (st->fillFooter)
+                    {
+                        st->fillFooter();
+                    }
+                }
+            },
+        };
+    };
+
+    const auto startSimilarFromModel = [this, b, makeAudioHost](const t3::Tone& tone, const t3::Model& model) {
+        if (b->resourceType != "nam")
+        {
+            return;
+        }
+
+        b->t3AudioMode = true;
+        b->t3Favourites = false;
+        b->t3Open.clear();
+        b->t3Tones.clear();
+        auto host = makeAudioHost();
+        StartTone3000SimilarModelSearch(b->t3Audio, host, tone, model);
+    };
+
+    const auto tone3000List = [this, b, memory, preview, refillList, canListFavourites,
+                               startSimilarFromModel]() -> Ptr {
         std::vector<Ptr> rows;
         const auto message = [this](const std::string& text, el::color colour) {
             auto t = std::make_shared<Text>(mTheme, text, 12.0f);
@@ -2154,43 +2233,63 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             return FixedHeight(60, t);
         };
 
-        // The web UI's states (.resource-browser-empty).
-        if (b->t3Favourites && !canListFavourites())
+        if (b->t3AudioMode)
         {
-            const bool pending = mSession.Tones().Tone3000SignInPending();
-            auto signInBtn = std::make_shared<Button>(
-                mTheme, pending ? "Waiting for browser..." : "Sign in with Tone3000",
-                [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
-            signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!pending);
-            return Col({message("Sign in with your Tone3000 account to view your favourites.", mTheme.TextMuted()),
-                        FixedHeight(36, Row({Stretch(), Middle(FixedHeight(32, signInBtn)), Stretch()}))});
-        }
+            if (b->t3Audio->busy && b->t3Audio->results.empty())
+            {
+                return message(b->t3Audio->status.empty() ? "Matching\xE2\x80\xA6" : b->t3Audio->status,
+                               mTheme.TextMuted());
+            }
 
-        if (mSession.Tones().Tone3000NeedsKey())
-        {
-            return message("Add a Tone3000 API key in Settings to browse.", mTheme.TextMuted());
+            if (b->t3Audio->results.empty())
+            {
+                return message("Choose an audio file above and select a 2\xE2\x80\x93"
+                               "60 s snippet, or click the wave "
+                               "icon on any A2 model.",
+                               mTheme.TextMuted());
+            }
         }
-
-        if (b->t3LookingUp)
+        else
         {
-            return message("Looking up model on Tone3000...", mTheme.TextMuted());
-        }
+            // The web UI's states (.resource-browser-empty).
+            if (b->t3Favourites && !canListFavourites())
+            {
+                const bool pending = mSession.Tones().Tone3000SignInPending();
+                auto signInBtn = std::make_shared<Button>(
+                    mTheme, pending ? "Waiting for browser..." : "Sign in with Tone3000",
+                    [this] { mSession.Tones().StartTone3000SignIn(); }, Button::Style::Primary);
+                signInBtn->MinWidth(180).TextSize(metrics::kSmallText).Enabled(!pending);
+                return Col({message("Sign in with your Tone3000 account to view your favourites.", mTheme.TextMuted()),
+                            FixedHeight(36, Row({Stretch(), Middle(FixedHeight(32, signInBtn)), Stretch()}))});
+            }
 
-        if (b->t3Loading)
-        {
-            return message("Loading...", mTheme.TextMuted());
-        }
+            if (mSession.Tones().Tone3000NeedsKey())
+            {
+                return message("Add a Tone3000 API key in Settings to browse.", mTheme.TextMuted());
+            }
 
-        if (!b->t3Error.empty())
-        {
-            return message("Error: " + b->t3Error, mTheme.Error());
-        }
+            if (b->t3LookingUp)
+            {
+                return message("Looking up model on Tone3000...", mTheme.TextMuted());
+            }
 
-        if (b->t3Tones.empty())
-        {
-            return message(b->t3Favourites ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
-                                           : "No tones found. Try a different search.",
-                           mTheme.TextMuted());
+            if (b->t3Loading)
+            {
+                return message("Loading...", mTheme.TextMuted());
+            }
+
+            if (!b->t3Error.empty())
+            {
+                return message("Error: " + b->t3Error, mTheme.Error());
+            }
+
+            if (b->t3Tones.empty())
+            {
+                return message(b->t3Favourites
+                                   ? "No favourite tones found. Favourite them on Tone3000 first, then refresh."
+                                   : "No tones found. Try a different search.",
+                               mTheme.TextMuted());
+            }
         }
 
         const float listWidth = std::min(944.0f, ViewSize().x - 16.0f) - 32.0f - 10.0f;
@@ -2299,14 +2398,94 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
             refillList();
         };
 
+        const auto appendModelRow = [&](const t3::Tone& tone, const t3::Model& model) {
+            auto modelRow =
+                std::make_shared<BrowserRow>(mTheme, mIcons, model.name, FormatArchitectureBadge(model.architecture));
+            modelRow->indent = true;
+            const auto* imported = t3::FindImported(mState, b->resourceType, model);
+            const bool hearing = b->t3Hearing == model.id;
+            const auto importedId = imported != nullptr ? imported->id : std::string();
+            modelRow->selected = hearing || (!importedId.empty() && importedId == b->selectedId);
+
+            if (mSession.Tones().IsImporting(model.id))
+            {
+                modelRow->note = "Importing...";
+            }
+            else if (hearing)
+            {
+                modelRow->note = b->t3HearingLoading ? "Loading..." : "Playing";
+                modelRow->noteColour = b->t3HearingLoading ? el::color{} : mTheme.Accent();
+            }
+            else if (imported != nullptr)
+            {
+                modelRow->note = "In library";
+                modelRow->noteColour = mTheme.Success();
+            }
+
+            // A click hears it (from the library when it is there); a click on the one
+            // loading or playing does nothing, its preview button stops it.
+            const auto listen = [b, preview, refillList, hear, tone, model, importedId] {
+                if (b->t3Hearing == model.id)
+                {
+                    return;
+                }
+
+                if (!importedId.empty())
+                {
+                    preview(importedId, {});
+                    refillList();
+                    return;
+                }
+
+                hear(tone, model);
+            };
+            modelRow->onClick = listen;
+            modelRow->onDouble = [take, tone, model] { take(tone, model); };
+
+            if (b->resourceType == "nam" && model.architecture == "2")
+            {
+                modelRow->actions.push_back(
+                    {"wave", [startSimilarFromModel, tone, model](el::rect) { startSimilarFromModel(tone, model); }});
+            }
+
+            modelRow->actions.push_back({hearing && !b->t3HearingLoading ? "ui-stop" : "ui-play",
+                                         [b, listen, stopHearing, id = model.id](el::rect) {
+                                             if (b->t3Hearing == id)
+                                             {
+                                                 if (!b->t3HearingLoading)
+                                                 {
+                                                     stopHearing();
+                                                 }
+
+                                                 return;
+                                             }
+
+                                             listen();
+                                         }});
+            modelRow->button = "Select";
+            modelRow->onButton = [take, tone, model] { take(tone, model); };
+            rows.push_back(modelRow);
+        };
+
         for (const auto& tone : b->t3Tones)
         {
             const bool open = b->t3Open == tone.id;
             const auto* models = open && !b->t3ModelsLoading && b->t3ModelsError.empty() ? &b->t3Models : nullptr;
-            // Who, how many, how popular; a favourite's gear (favourites span every gear); then
+            const t3::SimilarModel* similarMatch = nullptr;
+
+            if (b->t3AudioMode)
+            {
+                if (const auto it = b->t3Audio->matchByToneId.find(tone.id); it != b->t3Audio->matchByToneId.end())
+                {
+                    similarMatch = &it->second;
+                }
+            }
+
+            // Who, how many, how popular; a favourite's or audio match's gear (they span every gear); then
             // how much of it is in the library (.resource-browser-tone-imported).
-            auto line = t3::ToneMetaLine(tone, b->resourceType,
-                                         models != nullptr ? static_cast<int>(models->size()) : -1, b->t3Favourites);
+            auto line =
+                t3::ToneMetaLine(tone, b->resourceType, models != nullptr ? static_cast<int>(models->size()) : -1,
+                                 b->t3Favourites || b->t3AudioMode);
 
             if (const auto badge = t3::ToneImportedBadge(mState, b->resourceType, tone, models); !badge.empty())
             {
@@ -2317,7 +2496,17 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 std::make_shared<BrowserRow>(mTheme, mIcons, tone.title.empty() ? "Untitled Tone" : tone.title, line);
             row->picture = [this, url = tone.imageUrl] { return RemoteImage(url); };
             row->pictureSlot = true; // .resource-browser-tone-image, or its placeholder
-            row->note = open ? "\xE2\x96\xB4" : "\xE2\x96\xBE";
+
+            if (similarMatch != nullptr)
+            {
+                row->note =
+                    t3::FormatSimilarityPercent(similarMatch->similarity) + (open ? " \xE2\x96\xB4" : " \xE2\x96\xBE");
+                row->noteColour = mTheme.Accent();
+            }
+            else
+            {
+                row->note = open ? "\xE2\x96\xB4" : "\xE2\x96\xBE";
+            }
 
             if (mSession.Tones().Tone3000SignedIn())
             {
@@ -2378,6 +2567,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             if (!open)
             {
+                if (similarMatch != nullptr)
+                {
+                    appendModelRow(similarMatch->tone, similarMatch->model);
+                }
+
                 continue;
             }
 
@@ -2546,98 +2740,95 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
 
             for (const auto& model : b->t3Models)
             {
-                auto modelRow = std::make_shared<BrowserRow>(mTheme, mIcons, model.name,
-                                                             FormatArchitectureBadge(model.architecture));
-                modelRow->indent = true;
-                const auto* imported = t3::FindImported(mState, b->resourceType, model);
-                const bool hearing = b->t3Hearing == model.id;
-                const auto importedId = imported != nullptr ? imported->id : std::string();
-                modelRow->selected = hearing || (!importedId.empty() && importedId == b->selectedId);
-
-                if (mSession.Tones().IsImporting(model.id))
-                {
-                    modelRow->note = "Importing...";
-                }
-                else if (hearing)
-                {
-                    modelRow->note = b->t3HearingLoading ? "Loading..." : "Playing";
-                    modelRow->noteColour = b->t3HearingLoading ? el::color{} : mTheme.Accent();
-                }
-                else if (imported != nullptr)
-                {
-                    modelRow->note = "In library";
-                    modelRow->noteColour = mTheme.Success();
-                }
-
-                // A click hears it (from the library when it is there); a click on the one
-                // loading or playing does nothing, its preview button stops it.
-                const auto listen = [b, preview, refillList, hear, tone, model, importedId] {
-                    if (b->t3Hearing == model.id)
-                    {
-                        return;
-                    }
-
-                    if (!importedId.empty())
-                    {
-                        preview(importedId, {});
-                        refillList();
-                        return;
-                    }
-
-                    hear(tone, model);
-                };
-                modelRow->onClick = listen;
-                modelRow->onDouble = [take, tone, model] { take(tone, model); };
-                modelRow->actions.push_back({hearing && !b->t3HearingLoading ? "ui-stop" : "ui-play",
-                                             [b, listen, stopHearing, id = model.id](el::rect) {
-                                                 if (b->t3Hearing == id)
-                                                 {
-                                                     if (!b->t3HearingLoading)
-                                                     {
-                                                         stopHearing();
-                                                     }
-
-                                                     return;
-                                                 }
-
-                                                 listen();
-                                             }});
-                modelRow->button = "Select";
-                modelRow->onButton = [take, tone, model] { take(tone, model); };
-                rows.push_back(modelRow);
+                appendModelRow(tone, model);
             }
         }
 
         return Col(rows);
     };
 
-    const auto tone3000Controls = [this, b, search, canListFavourites]() -> Ptr {
-        // Browse | Favourites (.resource-browser-tone3000-mode-tabs); favourites need no filters.
-        auto mode = std::make_shared<Segmented>(mTheme, std::vector<std::string>{"Browse", "Favourites"});
-        mode->Select(b->t3Favourites ? 1 : 0);
-        mode->Tooltip(1, canListFavourites() ? "Show your Tone3000 favourites"
-                                             : "Sign in with Tone3000 to view your favourites");
-        mode->onSelect = [this, b, search](int index) {
-            if ((index == 1) == b->t3Favourites)
+    const auto tone3000Controls = [this, b, search, canListFavourites, makeAudioHost]() -> Ptr {
+        const bool isNam = b->resourceType == "nam";
+
+        if (!isNam && b->t3AudioMode)
+        {
+            b->t3AudioMode = false;
+        }
+
+        std::vector<std::string> modeLabels = isNam ? std::vector<std::string>{"Browse", "By Audio", "Favourites"}
+                                                    : std::vector<std::string>{"Browse", "Favourites"};
+        const int favIndex = isNam ? 2 : 1;
+        const int currentIndex = b->t3AudioMode ? 1 : (b->t3Favourites ? favIndex : 0);
+        const float modeWidth = isNam ? 256.0f : 170.0f;
+
+        auto mode = std::make_shared<Segmented>(mTheme, std::move(modeLabels));
+        mode->Select(currentIndex);
+
+        if (isNam)
+        {
+            mode->Tooltip(1, "Match a guitar audio snippet against Tone3000 A2 captures");
+        }
+
+        mode->Tooltip(favIndex, canListFavourites() ? "Show your Tone3000 favourites"
+                                                    : "Sign in with Tone3000 to view your favourites");
+        mode->onSelect = [this, b, search, isNam, favIndex](int index) {
+            const bool nextAudio = isNam && index == 1;
+            const bool nextFav = index == favIndex;
+
+            if (nextAudio == b->t3AudioMode && nextFav == b->t3Favourites)
             {
                 return;
             }
 
-            b->t3Favourites = index == 1;
+            b->t3AudioMode = nextAudio;
+            b->t3Favourites = nextFav;
+            b->t3Open.clear();
+
             // Refilled once this click is over: the switch is in the row the refill replaces.
             mSession.View().post([weak = b->self, search] {
                 if (const auto st = weak.lock(); st && st->fillControls)
                 {
-                    st->fillControls();
-                    search(1, false);
+                    if (st->t3AudioMode)
+                    {
+                        st->t3Tones.clear();
+
+                        for (const auto& match : st->t3Audio->results)
+                        {
+                            st->t3Tones.push_back(match.tone);
+                        }
+
+                        st->fillControls();
+
+                        if (st->fillList)
+                        {
+                            st->fillList();
+                        }
+
+                        if (st->fillFooter)
+                        {
+                            st->fillFooter();
+                        }
+                    }
+                    else
+                    {
+                        st->fillControls();
+                        search(1, false);
+                    }
                 }
             });
         };
 
+        if (b->t3AudioMode)
+        {
+            b->t3ControlsTwoRows = false;
+            return Col({FixedHeight(30, Row({FixedWidth(modeWidth, mode), Stretch()})), VGap(8),
+                        BuildTone3000AudioPanel(b->t3Audio, makeAudioHost())});
+        }
+
         if (b->t3Favourites)
         {
             b->t3ControlsTwoRows = false;
-            return Row({FixedWidth(170, mode), Stretch()});
+            return Row({FixedWidth(modeWidth, mode), Stretch()});
         }
 
         if (!b->t3Box)
@@ -2855,7 +3046,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                        : b->tab == Tab::Folder ? folderControls()
                                                : tone3000Controls();
         const float library = (b->controlsTwoRows ? 34.0f + 6.0f + 30.0f : 34.0f) + (b->tagBar ? 6.0f + 28.0f : 0.0f);
-        const float t3Height = b->t3ControlsTwoRows && !b->t3Favourites ? 66.0f : 30.0f;
+        const float t3Height = b->t3AudioMode ? 30.0f + 8.0f + Tone3000AudioPanelHeight(*b->t3Audio)
+                                              : (b->t3ControlsTwoRows && !b->t3Favourites ? 66.0f : 30.0f);
         const float height = b->tab == Tab::Folder ? 68.0f : b->tab == Tab::Library ? library : t3Height;
         Fill(*b->controls, FixedHeight(height, content));
         mSession.View().layout();
@@ -2881,7 +3073,7 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
         // keeping Refresh reachable even on an empty favourites list.
         const bool blockedT3 = (b->t3Favourites && !canListFavourites()) || mSession.Tones().Tone3000NeedsKey();
 
-        if (b->tab == Tab::Tone3000 && !blockedT3)
+        if (b->tab == Tab::Tone3000 && !blockedT3 && !b->t3AudioMode)
         {
             std::vector<Ptr> pagerRow;
 

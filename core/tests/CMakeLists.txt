@@ -216,6 +216,7 @@ set(TEST_SOURCES
     WahEnvelopeTests.cpp
     WahLegacyMigrationTests.cpp
     Tone3000OAuthTests.cpp
+    Tone3000AudioSearchTests.cpp
 )
 
 if(GUITARFX_CORE_ENABLE_WASM_EFFECTS)
@@ -389,6 +390,7 @@ target_link_libraries(FolderToneGroupTests PRIVATE SoundshedUiClient)
 # A library entry's Find on Tone3000 and a tone's models of one architecture (FolderToneLookup.h, ToneService).
 target_link_libraries(Tone3000EntryLookupTests PRIVATE SoundshedUiClient)
 target_link_libraries(Tone3000OAuthTests PRIVATE SoundshedUiClient)
+target_link_libraries(Tone3000AudioSearchTests PRIVATE SoundshedUiClient)
 # Settings > Library's tag chips (uiclient/LibraryManager.h), against libraryData.ts.
 target_link_libraries(LibraryManagerTagTests PRIVATE SoundshedUiClient)
 # What Tones > Models & IRs works out before it draws (uiclient/ModelsIrs.h).
