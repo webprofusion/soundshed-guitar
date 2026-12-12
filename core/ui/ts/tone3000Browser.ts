@@ -426,15 +426,6 @@ export function initTone3000Browser(): void {
         syncBrowseModeUi();
         return;
       }
-      const similarButton = target.closest(".tone3000-similar-btn") as HTMLButtonElement | null;
-      if (similarButton) {
-        const toneId = similarButton.dataset.toneId ?? "";
-        const match = audioMatchByToneId.get(toneId);
-        if (match) {
-          openSimilarModelSearch(match.tone, match.model);
-        }
-        return;
-      }
       const button = target.closest(".tone3000-import-btn") as HTMLButtonElement | null;
       if (!button) return;
 
@@ -925,9 +916,6 @@ function renderResults(tones: Tone3000Tone[]): void {
           + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
           + `${favorited ? "♥" : "♡"}</button>`
         : "";
-      const similarButton = matched
-        ? `<button class="tone3000-similar-btn" data-tone-id="${escapeHtml(toneId)}" type="button" title="Find tones similar to this A2 capture">Similar</button>`
-        : "";
 
       return `
         <div class="results-item tone3000-item" data-resource-drag-item="true" data-tone-id="${escapeHtml(toneId)}">
@@ -951,7 +939,6 @@ function renderResults(tones: Tone3000Tone[]): void {
           </div>
           <div class="results-item-actions tone3000-item-actions">
             ${favButton}
-            ${similarButton}
             <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">Details</button>
             <button class="tone3000-import-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${buttonLabel}</button>
           </div>

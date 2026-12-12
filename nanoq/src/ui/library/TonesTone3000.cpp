@@ -1091,8 +1091,8 @@ Ptr Shell::BuildTonesTone3000()
                                                                    modelLabel);
 
                     const bool signedIn = OwnKey(service);
-                    const float extraButtons = (signedIn ? 36.0f : 0.0f) + 36.0f; // fav + similar wave button
-                    const float buttonWidth = (cardWidth - 20.0f - extraButtons - 6.0f) * 0.5f;
+                    const float buttonWidth =
+                        signedIn ? (cardWidth - 20.0f - 30.0f - 12.0f) * 0.5f : (cardWidth - 20.0f - 6.0f) * 0.5f;
 
                     auto details = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Boxed);
                     details->Size(buttonWidth, 30).Label("Details", 10.5f);
@@ -1125,13 +1125,6 @@ Ptr Shell::BuildTonesTone3000()
                         actionButtons.push_back(HGap(6));
                     }
 
-                    auto similar = std::make_shared<IconButton>(mTheme, mIcons, "wave", IconButton::Look::Boxed);
-                    similar->Size(30, 30).IconSize(14);
-                    similar->Tooltip("Find tones similar to this A2 capture");
-                    similar->AccessName("Find similar to " + modelLabel);
-                    similar->onClick = [this, tone, model] { FindSimilarTone3000Model(tone, model); };
-                    actionButtons.push_back(similar);
-                    actionButtons.push_back(HGap(6));
                     actionButtons.push_back(details);
                     actionButtons.push_back(HGap(6));
                     actionButtons.push_back(import);
