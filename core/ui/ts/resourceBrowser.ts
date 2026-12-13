@@ -1,65 +1,90 @@
 /**
  * Resource Browser Modal
  *
- * Enhanced modal for selecting NAM models and IR cabs with:
- * - Resource Library tab (existing library items)
- * - Folder tab (browsing the filesystem, in ./resourceBrowser/folderTab.ts)
- * - Tone3000 tab (browse and preview remote items)
- * - Preview/temporary loading before import
+ * Modal for selecting NAM models and IRs for an effect slot with:
+ * - Consolidated Library tab (Models & IRs layout with Library and Folders sources,
+ *   aggregated Category and Tags selectors, in-place preview, and pick-mode rows)
+ * - Tone3000 tab (browse, By Audio, and favourites with remote preview/import)
  */
-import { postMessage, sendResourceFavorite } from "./bridge.js";
+
 import { recordAppSetting } from "./appSettingsStore.js";
+import { postMessage, sendResourceFavorite } from "./bridge.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, Features, isFeatureEnabled } from "./featureFlags.js";
 import { showNotification } from "./notifications.js";
-import { openPopupMenu } from "./popupMenu.js";
 import { ResourceEditPopover, type EditPopoverOptions } from "./resourceBrowser/editPopover.js";
-import { FolderTab } from "./resourceBrowser/folderTab.js";
-import { folderFileLibraryMatch } from "./resourceBrowser/folderRows.js";
-import { getResourceCreator, getResourceLibraryFacets, getResourceTags, isDoubleClickExempt, isSecondClickOfDouble, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint } from "./resourceBrowser/helpers.js";
-import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
-import { LibraryPackGrouping } from "./resourceBrowser/libraryPacks.js";
+import { getResourceCreator, getResourceTags, normalizeFilterValue, normalizeNamArchitectureBadge, resolveLibraryCategoryFromHint } from "./resourceBrowser/helpers.js";
 import { NavigationLists } from "./resourceBrowser/navigationListing.js";
-import { copyLibraryResourcePath, renderLibraryItemDetailsPanel, renderLibraryPackDetailsPanel } from "./resourceBrowser/libraryDetails.js";
-import { openResourceLibraryTagManager } from "./resourceBrowser/libraryTagActions.js";
-import { countTags, renderCompactTagBar } from "./resourceBrowser/tagBar.js";
-import { resourceRowMenu, renderResourceRow, rowFromLibraryResource, type ResourceRowContext } from "./resourceBrowser/resourceRow.js";
-import { copyPath, deleteRows, revealPath } from "./resourceBrowser/rowActions.js";
-import { getActiveChainResources } from "./settings/resourceUsage.js";
+import { PickerLibraryView } from "./resourceBrowser/pickerLibraryView.js";
+import { DEFAULT_RESOURCE_CONTEXT_KEY, RESOURCE_FAVORITES_SETTING } from "./resourceBrowser/settings.js";
 import { TONE3000_IR_GEAR_OPTIONS, slotImportCategory, slotLibraryCategoryHint, slotStateKey, slotTitle, slotTone3000IrGear } from "./resourceBrowser/slot.js";
 import { tone3000PreviewPayload } from "./resourceBrowser/tone3000Navigation.js";
 import { Tone3000Tab } from "./resourceBrowser/tone3000Tab.js";
-import type { LibraryFilterSnapshot, NavigationCacheOptions, PersistedResourceBrowserState, PreviewLoadingState, PreviewState, ResourceBrowserOptions, ResourceBrowserTab, ResourceImportedDetail, ResourceNavigationResult, ResourceNavigationState, ResourceType } from "./resourceBrowser/types.js";
+import type {
+  LibraryFilterSnapshot, NavigationCacheOptions, PersistedResourceBrowserState, PreviewLoadingState,
+  PreviewState, ResourceBrowserOptions, ResourceBrowserTab, ResourceImportedDetail, ResourceNavigationResult,
+  ResourceNavigationState, ResourceType,
+} from "./resourceBrowser/types.js";
 import { deduplicateResourcesByHashAndPath, resolveResourceIdAlias } from "./resourceDedup.js";
 import { uiState } from "./state.js";
 import { isTone3000AuthReady, tone3000AuthenticatedFetch } from "./tone3000.js";
-import type { Tone3000Architecture } from "./tone3000ApiTypes.js";
+import type { Tone3000Architecture, Tone3000Tone } from "./tone3000ApiTypes.js";
+import { canLookUpOnTone3000 } from "./tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "./tone3000Shared.js";
-import { canLookUpOnTone3000, lookUpOnTone3000 } from "./tone3000ContentHash.js";
+import { sameCategory } from "./tonesPanel/models/model.js";
 import type { LibraryResource } from "./types.js";
 import { escapeHtml, findResourceById } from "./utils.js";
 
 export type { ResourceNavigationResult } from "./resourceBrowser/types.js";
 
 export class ResourceBrowserModal {
-  /**
-   * The Folder tab, which owns its own DOM and listing state.
-   *
-   * It is handed an adapter of closures rather than this modal, so the members
-   * it needs stay private to this class — the adapter is built inside it.
-   */
-  private readonly folderTab: FolderTab;
+  /** Consolidated Library + Folders view (Models & IRs layout in pick mode). */
+  readonly libraryView: PickerLibraryView;
 
-  /** The Tone3000 tab, on the same terms as the Folder tab. */
+  /** The Tone3000 tab. */
   private readonly tone3000Tab: Tone3000Tab;
 
   /** Each slot's next/prev list as rows, for the lists drawn beside the slots. */
   readonly navigationLists: NavigationLists;
 
   constructor() {
+    this.libraryView = new PickerLibraryView({
+      getOptions: () => this.options,
+      isModalOpen: () => this.modal?.style.display === "flex",
+      isLibraryTabActive: () => this.activeTab === "library",
+      getSelectedResourceId: () => this.selectedResourceId,
+      setSelectedResourceId: (id) => { this.selectedResourceId = id; },
+      setLibraryPreviewActive: (active) => { this.libraryPreviewActive = active; },
+      previewLibraryResource: (id) => this.previewLibraryResource(id),
+      cancelTone3000Preview: () => { if (this.previewState?.active) this.cancelPreview(); },
+      confirmSelection: () => this.confirmSelection(),
+      closeModal: () => this.close(),
+      isResourceFavorite: (id) => this.isResourceFavorite(id),
+      setResourceFavorite: (id, fav) => this.setResourceFavorite(id, fav),
+      openEditPopover: (id, type) => this.editPopover.open(id, type),
+      openEditPopoverForValues: (opts) => this.editPopover.openForValues(opts),
+      resolveDefaultImportCategory: (fallback) => this.resolveDefaultImportCategory(fallback),
+      openTone3000Source: (tone, arch, res) => this.openTone3000FromLibrary(tone, arch, res),
+      updateSelectButtonState: () => this.updateSelectButtonState(),
+      saveState: () => this.saveCurrentStateForResourceType(),
+      rememberNavigationView: (contextKey, view) => this.lastNavigationViewByContext.set(contextKey, view),
+      recordLibraryNavigation: (type, category, hint, navState, aliasById) => {
+        this.libraryResourceAliases.set(type, aliasById);
+        const contextKey = this.libraryView.folders.folderContextKey;
+        const cacheKey = this.buildLibraryNavigationCacheKey(type, category, contextKey);
+        this.libraryNavigationStates.set(cacheKey, navState);
+        const hintCacheKey = this.buildLibraryNavigationCacheKey(type, hint, contextKey);
+        if (hintCacheKey !== cacheKey) this.libraryNavigationStates.set(hintCacheKey, navState);
+        this.dispatchLibraryNavigationCacheUpdated(type, category);
+      },
+      stepSelection: (offset) => this.navigateSelection(offset),
+      canStep: (offset) => Boolean(this.adjacentForCurrentMode(offset)),
+      browseForFile: () => this.browseForLibraryFile(),
+    });
+
     this.tone3000Tab = new Tone3000Tab({
       getOptions: () => this.options,
       getSelectedArchitecture: () => this.getSelectedArchitecture(),
-      getContextKey: () => this.folderTab.folderContextKey,
+      getContextKey: () => this.libraryView.folders.folderContextKey,
       rememberNavigationView: (contextKey, view) => this.lastNavigationViewByContext.set(contextKey, view),
       getNavigationView: (contextKey) => this.lastNavigationViewByContext.get(contextKey),
       getPreviewState: () => this.previewState,
@@ -72,30 +97,16 @@ export class ResourceBrowserModal {
       renderFavoritesPrompt: () => this.renderFavoritesPrompt(),
       saveState: () => this.saveCurrentStateForResourceType(),
     });
-    this.folderTab = new FolderTab({
-      getOptions: () => this.options,
-      setLibraryPreviewActive: (active) => {
-        this.libraryPreviewActive = active;
-      },
-      closeModal: () => this.close(),
-      isResourceFavorite: (resourceId) => this.isResourceFavorite(resourceId),
-      setResourceFavorite: (resourceId, isFavorite) => this.setResourceFavorite(resourceId, isFavorite),
-      renderLibraryList: () => this.renderLibraryList(),
-      openEditPopover: (resourceId, resourceType) => this.editPopover.open(resourceId, resourceType),
-      openEditPopoverForValues: (options) => this.editPopover.openForValues(options),
-      resolveDefaultImportCategory: (fallbackCategory) => this.resolveDefaultImportCategory(fallbackCategory),
-      updateSelectButtonState: () => this.updateSelectButtonState(),
-      rememberNavigationView: (contextKey, view) => this.lastNavigationViewByContext.set(contextKey, view),
-      isActive: () => this.modal?.style.display === "flex" && this.activeTab === "folder",
+
+    this.navigationLists = new NavigationLists({
+      views: this.lastNavigationViewByContext,
+      folderStates: this.libraryView.folders.folderNavigationStates,
+      navigator: this.tone3000Tab.navigation,
+      getLibraryState: (type, options) => this.getOrBuildLibraryNavigationState(type, options),
     });
-    this.navigationLists = new NavigationLists({ views: this.lastNavigationViewByContext, folderStates: this.folderTab.folderNavigationStates,
-      navigator: this.tone3000Tab.navigation, getLibraryState: (type, options) => this.getOrBuildLibraryNavigationState(type, options) });
   }
 
-  /**
-   * Whether the node prev/next controls should keep walking a Tone3000 result
-   * set. Forwarded from the Tone3000 tab, which owns that state.
-   */
+  /** Whether the node prev/next controls should keep walking a Tone3000 result set. */
   isTone3000NavigationActive(resourceType: ResourceType, options?: NavigationCacheOptions): boolean {
     return this.tone3000Tab.navigation.isTone3000NavigationActive(resourceType, options);
   }
@@ -113,11 +124,11 @@ export class ResourceBrowserModal {
   private initialized = false;
   private options: ResourceBrowserOptions | null = null;
   private previewState: PreviewState | null = null;
-  private originalResourceId: string = ""; // Track original for revert on cancel
+  private originalResourceId = "";
   private libraryPreviewActive = false;
-  private expandedLibraryItemId: string | null = null;
-  
-  // DOM elements
+  private selectedResourceId = "";
+
+  // Modal chrome DOM
   private modal: HTMLElement | null = null;
   private title: HTMLElement | null = null;
   private closeBtn: HTMLButtonElement | null = null;
@@ -125,152 +136,61 @@ export class ResourceBrowserModal {
   private selectBtn: HTMLButtonElement | null = null;
   private footerHint: HTMLElement | null = null;
   private defaultFooterHint = "";
-  private readonly editPopover = new ResourceEditPopover({
-    buildFolderImportPayload: (path, resourceType, values) => this.folderTab.buildFolderImportPayload(path, resourceType, values),
-    folderFileDisplayName: (path) => this.folderTab.folderFileDisplayName(path),
-  });
-  
-  // Tab elements
   private tabsContainer: HTMLElement | null = null;
   private tone3000BrandLink: HTMLElement | null = null;
   private tabButtons: HTMLButtonElement[] = [];
   private tabPanels: HTMLElement[] = [];
   private activeTab: ResourceBrowserTab = "library";
-  
-  // Library tab elements
-  private librarySearch: HTMLInputElement | null = null;
-  private libraryCategory: HTMLSelectElement | null = null;
-  private libraryArchitecture: HTMLSelectElement | null = null;
-  private libraryCreator: HTMLSelectElement | null = null;
-  private libraryTagFilterBar: HTMLElement | null = null;
-  private libraryFavoritesAllBtn: HTMLButtonElement | null = null;
-  private libraryFavoritesOnlyBtn: HTMLButtonElement | null = null;
-  private libraryFavoritesOnly = false;
-  private readonly packGrouping = new LibraryPackGrouping(() => this.renderLibraryList());
-  private libraryNavPrevBtn: HTMLButtonElement | null = null;
-  private libraryNavNextBtn: HTMLButtonElement | null = null;
-  private libraryBrowseBtn: HTMLButtonElement | null = null;
-  private libraryList: HTMLElement | null = null;
-  private selectedResourceId: string = "";
-  private libraryCreatorFilter = "all";
-  private libraryArchitectureFilter = "all";
-  private libraryTagFilters: Set<string> = new Set();
 
-  // Per-type cache so preloads for different resource types don't clobber each other.
-  private libraryNavigationStates: Map<string, ResourceNavigationState> = new Map();
-  private pendingLibraryNavigationRefreshes: Map<string, number> = new Map();
-  private libraryResourceAliases: Map<string, Map<string, string>> = new Map(); // Maps resourceType -> (aliasId -> canonicalId)
-  private lastNavigationViewByContext: Map<string, "library" | "folder" | "tone3000"> = new Map();
+  private readonly editPopover = new ResourceEditPopover({
+    buildFolderImportPayload: (path, resourceType, values) => this.libraryView.folders.buildFolderImportPayload(path, resourceType, values),
+    folderFileDisplayName: (path) => this.libraryView.folders.folderFileDisplayName(path),
+  });
+
+  // Per-slot navigation & state caches
+  private libraryNavigationStates = new Map<string, ResourceNavigationState>();
+  private pendingLibraryNavigationRefreshes = new Map<string, number>();
+  private libraryResourceAliases = new Map<string, Map<string, string>>();
+  private lastNavigationViewByContext = new Map<string, "library" | "folder" | "tone3000">();
   private previewLoading: PreviewLoadingState | null = null;
   private tone3000SelectInFlight = false;
-  /// Per slot (slotStateKey), not per resource type: the cab and reverb pickers both browse IRs.
-  private persistedStateBySlot: Map<string, PersistedResourceBrowserState> = new Map();
-  private resourceUsageInfo: Map<string, { inUse: boolean; presetName?: string }> = new Map();
-  private requestedUsageKeys: Set<string> = new Set();
-  private usageObserver: IntersectionObserver | null = null;
+  private persistedStateBySlot = new Map<string, PersistedResourceBrowserState>();
+  private previewSequence = 0;
 
   private handleResourceImportedEvent = (event: Event): void => {
     const detail = (event as CustomEvent<ResourceImportedDetail>).detail;
-    if (!this.options || !this.modal || this.modal.style.display !== "flex") {
+    if (!this.options || !this.modal || this.modal.style.display !== "flex") return;
+
+    if (this.libraryView.folders.handleResourceImported(detail)) {
       return;
-    }
-
-    const importedNorm = (detail?.filePath ?? "").replace(/\\/g, "/").toLowerCase();
-    const importedId = (detail?.id ?? "").trim();
-    if (importedId && importedNorm && this.folderTab.folderListing) {
-      const file = this.folderTab.folderListing.files.find((entry) => entry.path.replace(/\\/g, "/").toLowerCase() === importedNorm);
-      if (file) {
-        file.alreadyInLibrary = true;
-        file.libraryId = importedId;
-      }
-    }
-    if (importedId && importedNorm && this.folderTab.pendingFolderFavoritePaths.has(importedNorm)) {
-      this.setResourceFavorite(importedId, true);
-      this.folderTab.pendingFolderFavoritePaths.delete(importedNorm);
-      if (this.folderTab.folderListing) {
-        const file = this.folderTab.folderListing.files.find((entry) => entry.path.replace(/\\/g, "/").toLowerCase() === importedNorm);
-        if (file) {
-          file.alreadyInLibrary = true;
-          file.libraryId = importedId;
-        }
-      }
-    }
-
-    // Complete a pending folder-tab "Select" once its import lands.
-    if (this.folderTab.pendingFolderSelectPath) {
-      const pendingNorm = this.folderTab.pendingFolderSelectPath.replace(/\\/g, "/").toLowerCase();
-      if (importedId && importedNorm === pendingNorm) {
-        const displayName = this.folderTab.folderFileDisplayName(this.folderTab.pendingFolderSelectPath);
-        this.folderTab.finalizeFolderSelection(importedId, displayName);
-        return;
-      }
-      // Fallback: if the imported path didn't normalize identically, resolve the id
-      // from the (now refreshed) library listing for the pending file.
-      const pendingFile = this.folderTab.folderListing?.files.find(
-        (f) => f.path.replace(/\\/g, "/").toLowerCase() === pendingNorm,
-      );
-      if (pendingFile) {
-        const resolved = folderFileLibraryMatch(pendingFile);
-        if (resolved.inLibrary && resolved.id) {
-          const displayName = this.folderTab.folderFileDisplayName(this.folderTab.pendingFolderSelectPath);
-          this.folderTab.finalizeFolderSelection(resolved.id, displayName);
-          return;
-        }
-      }
-    }
-
-    // The folder tab can import resources of any type, so refresh it regardless
-    // of the node's current resource type.
-    if (this.folderTab.folderList) {
-      this.folderTab.renderFolderList();
     }
 
     const importedType = detail?.resourceType;
-    if (!importedType || importedType !== this.options.resourceType) {
-      return;
-    }
-
-    const resources = uiState.resourceLibrary[importedType] ?? [];
-    const normalizedPath = (detail?.filePath ?? "").trim().replace(/\\/g, "/").toLowerCase();
-    const matchedId = importedId
-      || resources.find((resource) => {
-        const resourcePath = (resource.filePath ?? "").trim().replace(/\\/g, "/").toLowerCase();
-        return normalizedPath.length > 0 && resourcePath === normalizedPath;
-      })?.id
-      || "";
-
-    // Ensure freshly imported local resources are visible even when a category filter is active.
-    if (this.libraryCategory) {
-      const hasAllOption = Array.from(this.libraryCategory.options).some((option) => option.value === "all");
-      if (hasAllOption) {
-        this.libraryCategory.value = "all";
+    if (importedType && importedType === this.options.resourceType && !this.libraryView.isFolderMode()) {
+      const resources = uiState.resourceLibrary[importedType] ?? [];
+      const normalizedPath = (detail?.filePath ?? "").trim().replace(/\\/g, "/").toLowerCase();
+      const matchedId = (detail?.id ?? "").trim()
+        || resources.find((resource) => {
+          const resourcePath = (resource.filePath ?? "").trim().replace(/\\/g, "/").toLowerCase();
+          return normalizedPath.length > 0 && resourcePath === normalizedPath;
+        })?.id
+        || "";
+      // Ensure freshly imported local resources are visible even when a category filter is active.
+      this.libraryView.filter = { ...this.libraryView.filter, category: "all" };
+      if (matchedId) {
+        this.selectedResourceId = matchedId;
+        this.libraryView.draw(false);
+        this.libraryView.scrollSelectedLibraryItemIntoView();
+        this.updateSelectButtonState();
+        this.saveCurrentStateForResourceType();
+        return;
       }
     }
-
-    if (this.libraryArchitecture) {
-      this.libraryArchitecture.disabled = importedType !== "nam";
-      if (importedType !== "nam") {
-        this.libraryArchitecture.value = "all";
-      } else if (!this.libraryArchitecture.value) {
-        this.libraryArchitecture.value = this.libraryArchitectureFilter || "all";
-      }
-    }
-
-    this.renderLibraryList();
-
-    if (matchedId) {
-      this.selectedResourceId = matchedId;
-      this.renderLibraryList();
-      this.scrollSelectedLibraryItemIntoView();
-      this.updateSelectButtonState();
-      this.saveCurrentStateForResourceType();
-    }
+    this.libraryView.draw(false);
   };
 
   private handleResourceRemovedEvent = (event: Event): void => {
-    if (!this.options || !this.modal || this.modal.style.display !== "flex") {
-      return;
-    }
+    if (!this.options || !this.modal || this.modal.style.display !== "flex") return;
     const detail = (event as CustomEvent<{ id?: string; resourceType?: string }>).detail;
     const removedId = (detail?.id ?? "").trim();
     if (removedId) {
@@ -280,51 +200,19 @@ export class ResourceBrowserModal {
         this.updateSelectButtonState();
       }
     }
-    if (this.folderTab.folderList) {
-      this.folderTab.renderFolderList();
-    }
-    this.renderLibraryList();
+    this.libraryView.draw(false);
   };
-
-  private handleUsageInfoEvent = (event: Event): void => {
-    const detail = (event as CustomEvent<{ resourceType?: string; id?: string; inUse?: boolean; presetName?: string }>).detail;
-    const resourceType = (detail?.resourceType ?? "").trim();
-    const resourceId = (detail?.id ?? "").trim();
-    
-    if (!resourceType || !resourceId) {
-      return;
-    }
-
-    const key = `${resourceType}:${resourceId}`;
-    this.resourceUsageInfo.set(key, {
-      inUse: detail.inUse ?? false,
-      presetName: detail.presetName
-    });
-
-  };
-
-  /** What a library row is told about the app around it, for the shared row builder. */
-  private libraryRowContext(): ResourceRowContext {
-    const usedKeys = new Set<string>();
-    this.resourceUsageInfo.forEach((usage, key) => {
-      if (usage.inUse) usedKeys.add(key);
-    });
-    return { isFavourite: (id) => this.isResourceFavorite(id), usedKeys, activeChain: getActiveChainResources() };
-  }
 
   private initialize(): void {
-    if (this.initialized) {
-      return;
-    }
+    if (this.initialized) return;
     this.initialized = true;
-    
-    // Get modal element
+
     this.modal = document.getElementById("resource-browser-modal");
     if (!this.modal) {
       console.warn("ResourceBrowserModal: modal element not found");
       return;
     }
-    
+
     this.title = document.getElementById("resource-browser-title");
     this.closeBtn = document.getElementById("resource-browser-close") as HTMLButtonElement | null;
     this.cancelBtn = document.getElementById("resource-browser-cancel") as HTMLButtonElement | null;
@@ -332,139 +220,31 @@ export class ResourceBrowserModal {
     this.footerHint = this.modal.querySelector(".resource-browser-footer-hint") as HTMLElement | null;
     this.defaultFooterHint = this.footerHint?.textContent ?? "";
 
-    // Tab buttons and panels
     this.tabsContainer = this.modal.querySelector(".resource-browser-tabs") as HTMLElement | null;
     this.tone3000BrandLink = document.getElementById("resource-browser-tone3000-brand");
     this.tabButtons = Array.from(this.modal.querySelectorAll(".resource-browser-tab-btn")) as HTMLButtonElement[];
     this.tabPanels = Array.from(this.modal.querySelectorAll(".resource-browser-tab-panel")) as HTMLElement[];
-    
-    // Library tab elements
-    this.librarySearch = document.getElementById("resource-browser-library-search") as HTMLInputElement | null;
-    this.libraryCategory = document.getElementById("resource-browser-library-category") as HTMLSelectElement | null;
-    this.libraryArchitecture = document.getElementById("resource-browser-library-architecture") as HTMLSelectElement | null;
-    this.libraryCreator = document.getElementById("resource-browser-library-creator") as HTMLSelectElement | null;
-    this.libraryTagFilterBar = document.getElementById("resource-browser-library-tag-filters");
-    this.libraryFavoritesAllBtn = document.getElementById("resource-browser-library-favorites-all") as HTMLButtonElement | null;
-    this.libraryFavoritesOnlyBtn = document.getElementById("resource-browser-library-favorites-only") as HTMLButtonElement | null;
-    this.libraryNavPrevBtn = document.getElementById("resource-browser-library-prev") as HTMLButtonElement | null;
-    this.libraryNavNextBtn = document.getElementById("resource-browser-library-next") as HTMLButtonElement | null;
-    this.libraryBrowseBtn = document.getElementById("resource-browser-library-browse") as HTMLButtonElement | null;
-    this.libraryList = document.getElementById("resource-browser-library-list");
 
-    
-    // Bind events
     this.closeBtn?.addEventListener("click", () => this.close());
     this.cancelBtn?.addEventListener("click", () => this.close());
     this.selectBtn?.addEventListener("click", () => this.confirmSelection());
-    
     this.modal.addEventListener("mousedown", (event) => {
-      if (event.target === this.modal) {
-        this.close();
-      }
+      if (event.target === this.modal) this.close();
     });
-    
-    // Tab switching
+
     this.tabButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const tab = btn.dataset.tab as ResourceBrowserTab | undefined;
-        if (tab) {
-          this.setActiveTab(tab);
-        }
+        if (tab) this.setActiveTab(tab);
+      });
     });
-    });
-    
-    // Library search
-    const runLibrarySearch = (): void => {
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-    };
-    this.librarySearch?.addEventListener("input", runLibrarySearch);
-    this.librarySearch?.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        runLibrarySearch();
-      }
-    });
-    this.libraryCategory?.addEventListener("change", () => {
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-    });
-    this.libraryArchitecture?.addEventListener("change", () => {
-      this.libraryArchitectureFilter = this.libraryArchitecture?.value ?? "all";
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-    });
-    this.libraryCreator?.addEventListener("change", () => {
-      this.libraryCreatorFilter = this.libraryCreator?.value ?? "all";
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-    });
-    this.libraryTagFilterBar?.addEventListener("click", (event) => {
-      const target = event.target as HTMLElement | null;
-      const chip = target?.closest(".preset-tag-filter-chip") as HTMLButtonElement | null;
-      if (!chip) {
-        return;
-      }
-      const tag = chip.dataset.tag ?? "";
-      if (tag === "__manage__") {
-        openResourceLibraryTagManager({
-          getScopedResources: () => {
-            const type = this.options?.resourceType ?? "nam";
-            const cat = this.libraryCategory?.value ?? "all";
-            const list = uiState.resourceLibrary[type] ?? [];
-            return cat === "all" ? list : list.filter((r) => (r.category || "Uncategorized") === cat);
-          },
-          activeTags: this.libraryTagFilters,
-          onFiltersChanged: () => {
-            this.renderLibraryList();
-            this.saveCurrentStateForResourceType();
-          },
-        });
-        return;
-      }
-      if (!tag || tag === "__clear__") {
-        this.libraryTagFilters.clear();
-      } else if (this.libraryTagFilters.has(tag)) {
-        this.libraryTagFilters.delete(tag);
-      } else {
-        this.libraryTagFilters.add(tag);
-      }
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-    });
-    this.libraryFavoritesAllBtn?.addEventListener("click", () => {
-      if (this.libraryFavoritesOnly) {
-        this.libraryFavoritesOnly = false;
-        this.syncLibraryFavoritesUi();
-        this.renderLibraryList();
-        this.saveCurrentStateForResourceType();
-      }
-    });
-    this.libraryFavoritesOnlyBtn?.addEventListener("click", () => {
-      if (!this.libraryFavoritesOnly) {
-        this.libraryFavoritesOnly = true;
-        this.syncLibraryFavoritesUi();
-        this.renderLibraryList();
-        this.saveCurrentStateForResourceType();
-      }
-    });
-    this.libraryNavPrevBtn?.addEventListener("click", () => this.navigateLibrarySelection(-1));
-    this.libraryNavNextBtn?.addEventListener("click", () => this.navigateLibrarySelection(1));
-    this.libraryBrowseBtn?.addEventListener("click", () => this.browseForLibraryFile());
-    
-    // Library item click
-    this.libraryList?.addEventListener("click", (event) => void this.handleLibraryClick(event));
-    this.libraryList?.addEventListener("dblclick", (event) => this.handleLibraryDoubleClick(event));
-    this.libraryList?.addEventListener("contextmenu", (event) => this.handleLibraryContextMenu(event));
 
-    this.folderTab.initialize();
-
+    this.libraryView.initialize();
     this.tone3000Tab.initialize();
 
     document.addEventListener(FEATURE_FLAGS_CHANGED_EVENT, () => this.handleFeatureFlagsChanged());
     document.addEventListener("resource-browser:resource-imported", this.handleResourceImportedEvent as EventListener);
     document.addEventListener("resource-browser:resource-removed", this.handleResourceRemovedEvent as EventListener);
-    document.addEventListener("resource-browser:usage-info", this.handleUsageInfoEvent as EventListener);
     this.syncAvailableTabs();
   }
 
@@ -472,12 +252,15 @@ export class ResourceBrowserModal {
     const isIr = options.resourceType === "ir";
     return {
       activeTab: "library",
+      sourceKey: "library:all",
       librarySearch: "",
       libraryCategory: "all",
       libraryArchitecture: "all",
       libraryCreator: "all",
       libraryTagFilters: [],
       libraryFavoritesOnly: false,
+      librarySort: "name",
+      libraryStatus: "all",
       tone3000Search: "",
       tone3000Category: isIr ? slotTone3000IrGear(options) : (options.tone3000CategoryFilter ?? "amp"),
       tone3000Sort: "popular",
@@ -494,84 +277,18 @@ export class ResourceBrowserModal {
   private getOrCreatePersistedState(options: ResourceBrowserOptions): PersistedResourceBrowserState {
     const key = slotStateKey(options);
     const existing = this.persistedStateBySlot.get(key);
-    if (existing) {
-      return existing;
-    }
+    if (existing) return existing;
     const created = this.createDefaultPersistedState(options);
     this.persistedStateBySlot.set(key, created);
     return created;
   }
 
   private saveCurrentStateForResourceType(): void {
-    if (!this.options) {
-      return;
-    }
-
-    const resourceType = this.options.resourceType;
+    if (!this.options) return;
     const persisted = this.getOrCreatePersistedState(this.options);
     persisted.activeTab = this.activeTab;
-    persisted.librarySearch = this.librarySearch?.value ?? "";
-    persisted.libraryCategory = this.libraryCategory?.value ?? "all";
-    persisted.libraryArchitecture = this.libraryArchitecture?.value ?? this.libraryArchitectureFilter;
-    persisted.libraryCreator = this.libraryCreator?.value ?? this.libraryCreatorFilter;
-    persisted.libraryTagFilters = Array.from(this.libraryTagFilters);
-    persisted.libraryFavoritesOnly = this.libraryFavoritesOnly;
-    this.tone3000Tab.captureTone3000State(persisted, resourceType);
-  }
-
-
-  private restoreStateForResourceType(options: ResourceBrowserOptions): void {
-    const resourceType = options.resourceType;
-    const persisted = this.getOrCreatePersistedState(options);
-
-    if (this.librarySearch) {
-      this.librarySearch.value = persisted.librarySearch;
-      this.librarySearch.placeholder = resourceType === "ir"
-        ? "Search IRs..."
-        : "Search models...";
-    }
-
-    this.tone3000Tab.restoreTone3000Controls(persisted, resourceType);
-
-    if (this.libraryCategory) {
-      const hasOption = Array.from(this.libraryCategory.options).some((option) => option.value === persisted.libraryCategory);
-      this.libraryCategory.value = hasOption ? persisted.libraryCategory : "all";
-    }
-
-    this.libraryArchitectureFilter = persisted.libraryArchitecture ?? "all";
-    if (this.libraryArchitecture) {
-      const hasOption = Array.from(this.libraryArchitecture.options).some((option) => option.value === this.libraryArchitectureFilter);
-      this.libraryArchitecture.value = hasOption ? this.libraryArchitectureFilter : "all";
-      this.libraryArchitecture.disabled = resourceType !== "nam";
-      if (resourceType !== "nam") {
-        this.libraryArchitecture.value = "all";
-      }
-    }
-
-    this.libraryCreatorFilter = persisted.libraryCreator ?? "all";
-    if (this.libraryCreator) {
-      const hasOption = Array.from(this.libraryCreator.options).some((option) => option.value === this.libraryCreatorFilter);
-      this.libraryCreator.value = hasOption ? this.libraryCreatorFilter : "all";
-    }
-
-    this.libraryTagFilters = new Set(Array.isArray(persisted.libraryTagFilters) ? persisted.libraryTagFilters : []);
-
-    this.libraryFavoritesOnly = persisted.libraryFavoritesOnly ?? false;
-    this.syncLibraryFavoritesUi();
-
-    this.activeTab = persisted.activeTab;
-    this.tone3000Tab.restoreTone3000Results(persisted);
-  }
-
-  private syncLibraryFavoritesUi(): void {
-    if (this.libraryFavoritesAllBtn) {
-      this.libraryFavoritesAllBtn.classList.toggle("active", !this.libraryFavoritesOnly);
-      this.libraryFavoritesAllBtn.setAttribute("aria-pressed", !this.libraryFavoritesOnly ? "true" : "false");
-    }
-    if (this.libraryFavoritesOnlyBtn) {
-      this.libraryFavoritesOnlyBtn.classList.toggle("active", this.libraryFavoritesOnly);
-      this.libraryFavoritesOnlyBtn.setAttribute("aria-pressed", this.libraryFavoritesOnly ? "true" : "false");
-    }
+    this.libraryView.capturePersistedState(persisted);
+    this.tone3000Tab.captureTone3000State(persisted, this.options.resourceType);
   }
 
   private renderFavoritesPrompt(): string {
@@ -585,26 +302,8 @@ export class ResourceBrowserModal {
     return slotImportCategory(this.options, fallbackCategory);
   }
 
-  private resolveSelectedResourceCategory(resourceType: ResourceType): string {
-    if (!this.selectedResourceId) {
-      return "";
-    }
-
-    const resources = uiState.resourceLibrary[resourceType] ?? [];
-    const dedupResult = deduplicateResourcesByHashAndPath(resources, {
-      preferredResourceIds: [this.selectedResourceId],
-    });
-    const canonicalId = resolveResourceIdAlias(this.selectedResourceId, dedupResult.aliasById);
-    const selectedResource = findResourceById(dedupResult.deduped, canonicalId)
-      ?? findResourceById(resources, this.selectedResourceId);
-    return (selectedResource?.category ?? "").trim() || "Uncategorized";
-  }
-
   private browseForLibraryFile(): void {
-    if (!this.options?.nodeId) {
-      return;
-    }
-
+    if (!this.options?.nodeId) return;
     postMessage({
       type: "browseNodeResource",
       nodeId: this.options.nodeId,
@@ -615,102 +314,71 @@ export class ResourceBrowserModal {
     });
   }
 
-  private scrollSelectedLibraryItemIntoView(): void {
-    if (!this.libraryList || !this.selectedResourceId) {
-      return;
-    }
-
-    const selectedItem = this.libraryList.querySelector(
-      `.resource-browser-item[data-resource-id="${CSS.escape(this.selectedResourceId)}"]`,
-    ) as HTMLElement | null;
-    selectedItem?.scrollIntoView({ behavior: "instant", block: "center" });
+  private openTone3000FromLibrary(tone: Tone3000Tone, arch?: string, resource?: LibraryResource): void {
+    this.setActiveTab("tone3000", false);
+    void this.tone3000Tab.openSourceTone(tone, arch, resource).then((reason) => this.fallBackToLibrary(reason));
   }
 
-  /// The Tone3000 tone a model came from would not open (refused, failed, or no models left),
-  /// so the model is shown where it can still be used: the Library, selected and in view. A
-  /// remembered search or the Favourites filter that would hide it is cleared.
   private fallBackToLibrary(reason: string | null): void {
-    if (!reason || !this.options) {
-      return;
-    }
+    if (!reason || !this.options) return;
     showNotification("Tone3000 pack unavailable", `${reason} Showing the model in your library instead.`);
     this.setActiveTab("library");
-    this.renderLibraryList();
-    if (this.selectedResourceId && !this.libraryList?.querySelector(".resource-browser-item-row.is-selected")) {
-      if (this.librarySearch) {
-        this.librarySearch.value = "";
-      }
-      this.libraryFavoritesOnly = false;
-      this.syncLibraryFavoritesUi();
-      this.renderLibraryList();
+    this.libraryView.draw(false);
+    if (this.selectedResourceId && !document.querySelector("#resource-browser-library-list .resource-browser-item-row.is-selected")) {
+      this.libraryView.clearFilters();
     }
-    requestAnimationFrame(() => this.scrollSelectedLibraryItemIntoView());
+    requestAnimationFrame(() => this.libraryView.scrollSelectedLibraryItemIntoView());
   }
-  
+
+  private updateTone3000CategoryControls(options: ResourceBrowserOptions): void {
+    const resourceType = options.resourceType;
+    if (this.tone3000Tab.tone3000Category) {
+      if (resourceType === "ir") {
+        this.tone3000Tab.tone3000Category.innerHTML = TONE3000_IR_GEAR_OPTIONS
+          .map((gear) => `<option value="${escapeHtml(gear.value)}">${escapeHtml(gear.label)}</option>`).join("");
+        this.tone3000Tab.tone3000Category.value = slotTone3000IrGear(options);
+        this.tone3000Tab.tone3000Category.disabled = false;
+      } else {
+        this.tone3000Tab.tone3000Category.innerHTML = `
+          <option value="amp" selected>Amps</option>
+          <option value="pedal">Pedals (FX)</option>
+          <option value="preamp">Preamps</option>
+          <option value="full-rig">Full Rigs</option>
+        `;
+        this.tone3000Tab.tone3000Category.value = options.tone3000CategoryFilter ?? "amp";
+        this.tone3000Tab.tone3000Category.disabled = false;
+      }
+    }
+    if (this.tone3000Tab.tone3000Architecture) {
+      const isIr = resourceType === "ir";
+      this.tone3000Tab.tone3000Architecture.disabled = isIr;
+      this.tone3000Tab.tone3000Architecture.value = isIr ? "all" : "2";
+    }
+  }
+
   open(options: ResourceBrowserOptions): void {
     this.initialize();
-    if (!this.modal) {
-      return;
-    }
-    
+    if (!this.modal) return;
+
     this.tone3000Tab.invalidateRequests();
     this.options = options;
     this.selectedResourceId = options.currentId ?? "";
-    this.originalResourceId = options.currentId ?? ""; // Store original for cancel/revert
+    this.originalResourceId = options.currentId ?? "";
     this.previewState = null;
     this.previewLoading = null;
     this.libraryPreviewActive = false;
-    this.folderTab.folderPreviewActive = false;
-    this.folderTab.folderPreviewPath = null;
-    this.folderTab.selectedFolderPath = "";
-    this.folderTab.folderTagFilters.clear();
     this.editPopover.close();
-    this.folderTab.pendingFolderSelectPath = null;
-    this.folderTab.pendingFolderFavoritePaths.clear();
 
-    // Each effect role browses from its own remembered folder, so drop the
-    // in-session path when the picker is opened for a different kind of node.
-    const contextKey = options.contextKey || DEFAULT_RESOURCE_CONTEXT_KEY;
-    if (contextKey !== this.folderTab.folderContextKey) {
-      this.folderTab.folderContextKey = contextKey;
-      this.folderTab.folderCurrentPath = "";
-      this.folderTab.folderListing = null;
-    }
-    this.folderTab.folderListingFallbackAttempted = false;
-    if (this.title) {
-      this.title.textContent = options.title ?? slotTitle(options);
-    }
-    if (this.footerHint) {
-      this.footerHint.textContent = options.hint ?? this.defaultFooterHint;
-    }
-    this.libraryBrowseBtn?.toggleAttribute("hidden", !options.nodeId);
-    this.updateCategoryOptions();
-    this.restoreStateForResourceType(options);
+    if (this.title) this.title.textContent = options.title ?? slotTitle(options);
+    if (this.footerHint) this.footerHint.textContent = options.hint ?? this.defaultFooterHint;
 
-    // Pre-select the library category for the slot, overriding any persisted state: Neural
-    // FX opens on Pedals, the IR Reverb on reverbs. A slot whose category the library does
-    // not have yet opens on everything, never on the category another slot left behind.
-    if (this.libraryCategory) {
-      const categoryHint = slotLibraryCategoryHint(options);
-      const availableCategories = Array.from(this.libraryCategory.options)
-        .map((o) => o.value)
-        .filter((v) => v !== "all");
-      const match = categoryHint
-        ? resolveLibraryCategoryFromHint(categoryHint, availableCategories)
-        : null;
-      if (categoryHint) {
-        this.libraryCategory.value = match ?? "all";
-      }
+    const persisted = this.getOrCreatePersistedState(options);
+    this.updateTone3000CategoryControls(options);
+    this.tone3000Tab.restoreTone3000Controls(persisted, options.resourceType);
+    this.tone3000Tab.restoreTone3000Results(persisted);
+    this.activeTab = persisted.activeTab === "tone3000" ? "tone3000" : "library";
 
-      const selectedCategory = this.resolveSelectedResourceCategory(options.resourceType);
-      if (selectedCategory && this.libraryCategory.value !== "all" && this.libraryCategory.value !== selectedCategory) {
-        const hasSelectedCategory = availableCategories.includes(selectedCategory);
-        this.libraryCategory.value = hasSelectedCategory ? selectedCategory : "all";
-      }
-    }
-    
-    // Render library list
-    this.renderLibraryList();
+    this.libraryView.open(options, persisted);
 
     if (this.tone3000Tab.tone3000List) {
       if (this.tone3000Tab.tone3000Tones.length > 0) {
@@ -728,41 +396,34 @@ export class ResourceBrowserModal {
         : `Page ${this.tone3000Tab.tone3000Page}`;
     }
     this.syncAvailableTabs();
-    
+
     const currentResource = findResourceById(uiState.resourceLibrary[options.resourceType] ?? [], options.currentId ?? "");
     const sourceTone = isFeatureEnabled(Features.Tone3000) ? tone3000ToneFromResource(currentResource) : null;
-    this.setActiveTab(sourceTone ? "tone3000" : (options.initialTab ?? this.activeTab), !sourceTone);
+    const requestedTab: ResourceBrowserTab = options.initialTab === "tone3000"
+      ? "tone3000"
+      : options.initialTab === "folder" || options.initialTab === "library"
+        ? "library"
+        : this.activeTab;
+    this.setActiveTab(sourceTone ? "tone3000" : requestedTab, !sourceTone);
     if (sourceTone) {
-      void this.tone3000Tab.openSourceTone(sourceTone, currentResource?.metadata?.architectureVersion, currentResource).then((reason) => this.fallBackToLibrary(reason));
-    }
-    
-    // Update select button state
-    this.updateSelectButtonState();
-    this.saveCurrentStateForResourceType();
-    
-    this.modal.style.display = "flex";
-    // Scroll the already-selected item into view once the modal is visible
-    requestAnimationFrame(() => this.scrollSelectedLibraryItemIntoView());
-  }
-  
-  close(): void {
-    if (!this.modal) {
-      return;
+      void this.tone3000Tab.openSourceTone(sourceTone, currentResource?.metadata?.architectureVersion, currentResource)
+        .then((reason) => this.fallBackToLibrary(reason));
     }
 
+    this.updateSelectButtonState();
+    this.saveCurrentStateForResourceType();
+    this.modal.style.display = "flex";
+    requestAnimationFrame(() => this.libraryView.scrollSelectedLibraryItemIntoView());
+  }
+
+  close(): void {
+    if (!this.modal) return;
     this.tone3000Tab.invalidateRequests();
-    
-    // Cancel any active Tone3000 preview
-    if (this.previewState?.active) {
-      this.cancelPreview();
-    }
-    
-    // Revert library or folder preview if we changed the node and didn't commit
-    const needLibraryRevert = this.libraryPreviewActive
-      && this.selectedResourceId !== this.originalResourceId;
-    const needFolderRevert = this.folderTab.folderPreviewActive;
-    if (this.options && (needLibraryRevert || needFolderRevert)) {
-      // Revert to original resource using updateNodeResource
+    if (this.previewState?.active) this.cancelPreview();
+
+    const needLibraryRevert = this.libraryPreviewActive && this.selectedResourceId !== this.originalResourceId;
+    const needFolderRevert = this.libraryView.folders.folderPreviewActive;
+    if (this.options?.nodeId && (needLibraryRevert || needFolderRevert)) {
       postMessage({
         type: "updateNodeResource",
         nodeId: this.options.nodeId,
@@ -772,17 +433,9 @@ export class ResourceBrowserModal {
         resourceIndex: this.options.resourceIndex ?? 0,
       });
     }
-    
-    // Clear cached usage info when modal closes
-    this.resourceUsageInfo.clear();
-    this.requestedUsageKeys.clear();
-    this.usageObserver?.disconnect();
-    this.usageObserver = null;
-    
+
     this.libraryPreviewActive = false;
-    this.folderTab.folderPreviewActive = false;
-    this.folderTab.folderPreviewPath = null;
-    this.folderTab.selectedFolderPath = "";
+    this.libraryView.close();
     this.editPopover.close();
     this.modal.style.display = "none";
     this.saveCurrentStateForResourceType();
@@ -790,21 +443,13 @@ export class ResourceBrowserModal {
   }
 
   private handleFeatureFlagsChanged(): void {
-    if (!this.initialized) {
-      return;
-    }
-
+    if (!this.initialized) return;
     if (!isFeatureEnabled(Features.Tone3000)) {
       this.tone3000Tab.invalidateRequests();
-      if (this.previewState?.active) {
-        this.cancelPreview();
-      }
+      if (this.previewState?.active) this.cancelPreview();
       this.previewLoading = null;
-      if (this.tone3000Tab.tone3000Status) {
-        this.tone3000Tab.tone3000Status.textContent = "";
-      }
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
     }
-
     this.syncAvailableTabs();
     this.updateSelectButtonState();
   }
@@ -814,8 +459,7 @@ export class ResourceBrowserModal {
     const tone3000TabButton = this.tabButtons.find((button) => button.dataset.tab === "tone3000") ?? null;
     const tone3000TabPanel = this.tabPanels.find((panel) => panel.dataset.tabPanel === "tone3000") ?? null;
 
-    // The tab bar always offers Library and Folder, so keep it visible.
-    this.tabsContainer?.toggleAttribute("hidden", false);
+    this.tabsContainer?.toggleAttribute("hidden", !tone3000Enabled);
     tone3000TabButton?.toggleAttribute("hidden", !tone3000Enabled);
     tone3000TabPanel?.toggleAttribute("hidden", !tone3000Enabled);
 
@@ -827,30 +471,25 @@ export class ResourceBrowserModal {
     this.tabButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === this.activeTab && !btn.hasAttribute("hidden"));
     });
-
     this.tabPanels.forEach((panel) => {
-      const isActive = panel.dataset.tabPanel === this.activeTab && !panel.hasAttribute("hidden");
-      panel.classList.toggle("active", isActive);
+      panel.classList.toggle("active", panel.dataset.tabPanel === this.activeTab && !panel.hasAttribute("hidden"));
     });
     this.tone3000BrandLink?.toggleAttribute("hidden", !tone3000Enabled || this.activeTab !== "tone3000");
   }
-  
+
   private setActiveTab(tab: ResourceBrowserTab, loadInitialResults = true): void {
-    const resolvedTab = tab === "tone3000" && !isFeatureEnabled(Features.Tone3000) ? "library" : tab;
-    this.activeTab = resolvedTab;
-    
+    const normalized: ResourceBrowserTab = tab === "tone3000" && isFeatureEnabled(Features.Tone3000) ? "tone3000" : "library";
+    this.activeTab = normalized;
+
     this.tabButtons.forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tab === resolvedTab && !btn.hasAttribute("hidden"));
+      btn.classList.toggle("active", btn.dataset.tab === normalized && !btn.hasAttribute("hidden"));
     });
-    
     this.tabPanels.forEach((panel) => {
-      const isActive = panel.dataset.tabPanel === resolvedTab && !panel.hasAttribute("hidden");
-      panel.classList.toggle("active", isActive);
+      panel.classList.toggle("active", panel.dataset.tabPanel === normalized && !panel.hasAttribute("hidden"));
     });
-    this.tone3000BrandLink?.toggleAttribute("hidden", resolvedTab !== "tone3000");
-    
-    // Run initial Tone3000 lookup/search if switching to that tab
-    if (loadInitialResults && resolvedTab === "tone3000") {
+    this.tone3000BrandLink?.toggleAttribute("hidden", normalized !== "tone3000");
+
+    if (loadInitialResults && normalized === "tone3000") {
       const resourceType = this.options?.resourceType ?? "nam";
       const selected = findResourceById(uiState.resourceLibrary[resourceType] ?? [], this.selectedResourceId || this.options?.currentId || "");
       if (selected && !tone3000ToneFromResource(selected) && canLookUpOnTone3000(selected)) {
@@ -864,120 +503,55 @@ export class ResourceBrowserModal {
       }
     }
 
-    if (resolvedTab === "folder") {
-      this.folderTab.initFolderTab();
-    }
-
-    if (resolvedTab === "library") {
-      requestAnimationFrame(() => this.scrollSelectedLibraryItemIntoView());
+    if (normalized === "library") {
+      requestAnimationFrame(() => this.libraryView.scrollSelectedLibraryItemIntoView());
     }
 
     this.updateSelectButtonState();
     this.saveCurrentStateForResourceType();
   }
-  
-  private updateCategoryOptions(): void {
-    const resourceType = this.options?.resourceType ?? "nam";
-    const resources = uiState.resourceLibrary[resourceType] ?? [];
-    const tone3000CategoryFilter = this.options?.tone3000CategoryFilter;
-    const currentCategory = this.libraryCategory?.value ?? "all";
-    
-    // Deduplicate resources first
-    const dedupResult = deduplicateResourcesByHashAndPath(resources, {
-      preferredResourceIds: this.selectedResourceId ? [this.selectedResourceId] : [],
-    });
-    const dedupedResources = dedupResult.deduped;
-    
-    // Collect unique categories
-    const categories = new Set<string>();
-    dedupedResources.forEach((res) => {
-      const cat = (res.category ?? "").trim() || "Uncategorized";
-      categories.add(cat);
-    });
-    
-    const sorted = Array.from(categories).sort();
-    
-    if (this.libraryCategory) {
-      this.libraryCategory.innerHTML = `<option value="all">All Categories</option>` +
-        sorted.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join("");
-      this.libraryCategory.disabled = false;
-      const slotHint = this.options ? slotLibraryCategoryHint(this.options) : undefined;
-      if (currentCategory !== "all" && sorted.includes(currentCategory)) {
-        this.libraryCategory.value = currentCategory;
-      } else {
-        this.libraryCategory.value = (slotHint && resolveLibraryCategoryFromHint(slotHint, sorted)) || "all";
-      }
-    }
-
-    // Tone3000 searches the slot's gear: cab IRs for the cab, rooms for the reverb.
-    if (this.tone3000Tab.tone3000Category) {
-      if (resourceType === "ir" && this.options) {
-        this.tone3000Tab.tone3000Category.innerHTML = TONE3000_IR_GEAR_OPTIONS
-          .map((gear) => `<option value="${escapeHtml(gear.value)}">${escapeHtml(gear.label)}</option>`).join("");
-        this.tone3000Tab.tone3000Category.value = slotTone3000IrGear(this.options);
-        this.tone3000Tab.tone3000Category.disabled = false;
-      } else {
-        this.tone3000Tab.tone3000Category.innerHTML = `
-          <option value="amp" selected>Amps</option>
-          <option value="pedal">Pedals (FX)</option>
-          <option value="preamp">Preamps</option>
-          <option value="full-rig">Full Rigs</option>
-        `;
-        this.tone3000Tab.tone3000Category.value = tone3000CategoryFilter ?? "amp";
-        this.tone3000Tab.tone3000Category.disabled = false;
-      }
-    }
-
-    if (this.tone3000Tab.tone3000Architecture) {
-      const isIr = resourceType === "ir";
-      this.tone3000Tab.tone3000Architecture.disabled = isIr;
-      this.tone3000Tab.tone3000Architecture.value = isIr ? "all" : "2";
-    }
-  }
 
   private getSelectedArchitecture(): Tone3000Architecture | null {
-    if (!this.tone3000Tab.tone3000Architecture || this.options?.resourceType === "ir") {
-      return null;
-    }
+    if (!this.tone3000Tab.tone3000Architecture || this.options?.resourceType === "ir") return null;
     const selected = this.tone3000Tab.tone3000Architecture.value;
-    if (selected === "1" || selected === "2" || selected === "custom") {
-      return selected;
-    }
-    return null;
+    return selected === "1" || selected === "2" || selected === "custom" ? selected : null;
   }
 
   private getLibraryResourceArchitecture(resource: LibraryResource): string {
     const metadata = resource.metadata ?? {};
-    return normalizeNamArchitectureBadge(
-      metadata.architectureVersion
-      || metadata.architecture_version
-      || metadata.architecture
-      || "",
-    );
+    return normalizeNamArchitectureBadge(metadata.architectureVersion || metadata.architecture_version || metadata.architecture || "");
   }
 
   private getLibraryFilterSnapshot(resourceType: ResourceType, options?: NavigationCacheOptions): LibraryFilterSnapshot {
-    const slot: ResourceBrowserOptions = { resourceType, contextKey: options?.contextKey, onSelect: () => {},
+    const slot: ResourceBrowserOptions = {
+      resourceType,
+      contextKey: options?.contextKey,
+      onSelect: () => {},
       libraryCategoryHint: resourceType === "ir" ? options?.categoryHint : undefined,
-      tone3000CategoryFilter: resourceType === "nam" ? options?.categoryHint as ResourceBrowserOptions["tone3000CategoryFilter"] : undefined };
+      tone3000CategoryFilter: resourceType === "nam" ? options?.categoryHint as ResourceBrowserOptions["tone3000CategoryFilter"] : undefined,
+    };
     const persisted = this.getOrCreatePersistedState(slot);
-    // The controls hold the slot the modal was last opened for; another slot's next/prev
-    // filters by what its own browser was left showing.
     if (!this.options || slotStateKey(this.options) !== slotStateKey(slot)) {
-      return { query: persisted.librarySearch.trim().toLowerCase(), category: persisted.libraryCategory, architecture: persisted.libraryArchitecture,
-        creator: persisted.libraryCreator, tags: [...persisted.libraryTagFilters], favoritesOnly: Boolean(persisted.libraryFavoritesOnly) };
+      return {
+        query: persisted.librarySearch.trim().toLowerCase(),
+        category: persisted.libraryCategory,
+        architecture: persisted.libraryArchitecture,
+        creator: persisted.libraryCreator,
+        tags: [...persisted.libraryTagFilters],
+        favoritesOnly: Boolean(persisted.libraryFavoritesOnly),
+      };
     }
+    const filter = this.libraryView.effectiveFilter();
     return {
-      query: (this.librarySearch?.value ?? persisted.librarySearch ?? "").trim().toLowerCase(),
-      category: this.libraryCategory?.value ?? persisted.libraryCategory ?? "all",
-      architecture: this.libraryArchitecture?.value ?? persisted.libraryArchitecture ?? "all",
-      creator: this.libraryCreator?.value ?? persisted.libraryCreator ?? "all",
-      tags: this.libraryTagFilters.size > 0 ? Array.from(this.libraryTagFilters) : [...(persisted.libraryTagFilters ?? [])],
-      favoritesOnly: this.libraryFavoritesOnly,
+      query: filter.query.trim().toLowerCase(),
+      category: filter.category,
+      architecture: filter.architecture,
+      creator: filter.creator || "all",
+      tags: [...filter.tags],
+      favoritesOnly: filter.favouritesOnly,
     };
   }
 
-  /// Per context as well as category: each slot filters by what its own browser was left showing.
   private buildLibraryNavigationCacheKey(resourceType: ResourceType, categoryHint?: string, contextKey?: string): string {
     const normalizedHint = (categoryHint ?? "").trim().toLowerCase();
     return `${normalizedHint ? `${resourceType}:${normalizedHint}` : resourceType}@${contextKey || DEFAULT_RESOURCE_CONTEXT_KEY}`;
@@ -985,588 +559,105 @@ export class ResourceBrowserModal {
 
   private dispatchLibraryNavigationCacheUpdated(resourceType: ResourceType, categoryHint?: string): void {
     document.dispatchEvent(new CustomEvent("resource-browser:navigation-cache-updated", {
-      detail: {
-        resourceType,
-        categoryHint: (categoryHint ?? "").trim().toLowerCase(),
-        view: "library",
-      },
+      detail: { resourceType, categoryHint: (categoryHint ?? "").trim().toLowerCase(), view: "library" },
     }));
   }
 
   private navigationStatesEqual(left: ResourceNavigationState | null | undefined, right: ResourceNavigationState | null | undefined): boolean {
-    if (!left || !right) {
-      return left === right;
-    }
-    if (left.resourceType !== right.resourceType || left.items.length !== right.items.length) {
-      return false;
-    }
-    return left.items.every((item, index) => {
-      const other = right.items[index];
-      return item.resourceId === other.resourceId && item.filePath === other.filePath;
-    });
+    if (!left || !right) return left === right;
+    if (left.resourceType !== right.resourceType || left.items.length !== right.items.length) return false;
+    return left.items.every((item, index) => item.resourceId === right.items[index].resourceId && item.filePath === right.items[index].filePath);
   }
 
   private buildLibraryNavigationState(resourceType: ResourceType, options?: NavigationCacheOptions): ResourceNavigationState {
     const resources = uiState.resourceLibrary[resourceType] ?? [];
     const filters = this.getLibraryFilterSnapshot(resourceType, options);
-    // Deduplicate resources by hash and file path
     const dedupResult = deduplicateResourcesByHashAndPath(resources, {
       preferredResourceIds: this.selectedResourceId ? [this.selectedResourceId] : [],
     });
     this.libraryResourceAliases.set(resourceType, dedupResult.aliasById);
 
     const dedupedResources = dedupResult.deduped;
-    const availableCategories = Array.from(new Set(
-      dedupedResources.map((res) => (res.category ?? "").trim() || "Uncategorized"),
-    ));
+    const availableCategories = Array.from(new Set(dedupedResources.map((res) => (res.category ?? "").trim() || "Uncategorized")));
     const resolvedCategoryHint = options?.categoryHint
       ? (resolveLibraryCategoryFromHint(options.categoryHint, availableCategories) ?? options.categoryHint)
       : "";
     const effectiveCategory = resolvedCategoryHint || filters.category;
 
-    // An entry whose file is not found is listed, marked "Not found", and cannot be chosen.
     let filtered = [...dedupedResources];
-
     if (effectiveCategory !== "all") {
-      filtered = filtered.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === effectiveCategory);
+      filtered = filtered.filter((res) => sameCategory((res.category ?? "").trim() || "Uncategorized", effectiveCategory));
     }
-
     if (resourceType === "nam" && filters.architecture !== "all") {
       filtered = filtered.filter((res) => this.getLibraryResourceArchitecture(res) === filters.architecture);
     }
-
     if (filters.creator !== "all") {
       const creatorFilter = normalizeFilterValue(filters.creator);
       filtered = filtered.filter((res) => normalizeFilterValue(getResourceCreator(res)) === creatorFilter);
     }
-
     if (filters.tags.length > 0) {
       filtered = filtered.filter((res) => {
         const resourceTags = getResourceTags(res).map(normalizeFilterValue);
         return filters.tags.every((tag) => resourceTags.includes(normalizeFilterValue(tag)));
       });
     }
-
     if (filters.favoritesOnly) {
       filtered = filtered.filter((res) => this.isResourceFavorite(res.id));
     }
-
     if (filters.query) {
-      filtered = filtered.filter((res) => {
-        const haystack = [
-          res.name,
-          res.id,
-          res.category,
-          res.description,
-          getResourceCreator(res),
-          ...getResourceTags(res),
-        ].join(" ").toLowerCase();
-        return haystack.includes(filters.query);
-      });
+      filtered = filtered.filter((res) => [
+        res.name, res.id, res.category, res.description, getResourceCreator(res), ...getResourceTags(res),
+      ].join(" ").toLowerCase().includes(filters.query));
     }
 
     filtered.sort((a, b) => {
-      const aFav = this.isResourceFavorite(a.id);
-      const bFav = this.isResourceFavorite(b.id);
-      if (aFav !== bFav) {
-        return aFav ? -1 : 1;
-      }
-      const leftName = (a.name || a.id);
-      const rightName = (b.name || b.id);
-      const byName = leftName.localeCompare(rightName);
-      if (byName !== 0) {
-        return byName;
-      }
-      return (a.filePath ?? "").localeCompare(b.filePath ?? "");
+      const byName = (a.name || a.id).localeCompare(b.name || b.id);
+      return byName !== 0 ? byName : (a.filePath ?? "").localeCompare(b.filePath ?? "");
     });
 
     return {
       resourceType,
-      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).filter((res) => !res.fileMissing).map((res) => ({ resourceId: res.id })),
+      items: this.libraryView.packGrouping.order(filtered, (id) => this.isResourceFavorite(id))
+        .filter((res) => !res.fileMissing)
+        .map((res) => ({ resourceId: res.id })),
     };
   }
 
   public preloadLibraryNavigationCache(resourceType: ResourceType, options?: NavigationCacheOptions): void {
     const categoryHint = options?.categoryHint;
     const cacheKey = this.buildLibraryNavigationCacheKey(resourceType, categoryHint, options?.contextKey);
-    if (this.pendingLibraryNavigationRefreshes.has(cacheKey)) {
-      return;
-    }
+    if (this.pendingLibraryNavigationRefreshes.has(cacheKey)) return;
 
-    const refreshHandle = window.setTimeout(() => {
+    const handle = window.setTimeout(() => {
       this.pendingLibraryNavigationRefreshes.delete(cacheKey);
-
       const state = this.buildLibraryNavigationState(resourceType, options);
       const previous = this.libraryNavigationStates.get(cacheKey) ?? null;
       this.libraryNavigationStates.set(cacheKey, state);
-
       if (!this.navigationStatesEqual(previous, state)) {
         this.dispatchLibraryNavigationCacheUpdated(resourceType, categoryHint);
       }
     }, 0);
-
-    this.pendingLibraryNavigationRefreshes.set(cacheKey, refreshHandle);
+    this.pendingLibraryNavigationRefreshes.set(cacheKey, handle);
   }
-
-  /// Resolves a NAM architecture badge (A1/A2), falling back to the NAM
-  /// top-level "architecture" token (e.g. "WaveNet" -> A1, "SlimmableContainer"
-  /// -> A2) when an explicit version is not present in the metadata.
 
   private isResourceFavorite(resourceId: string): boolean {
     const raw = uiState.appSettings?.[RESOURCE_FAVORITES_SETTING];
-    if (!Array.isArray(raw)) {
-      return false;
-    }
-    return raw.includes(resourceId);
+    return Array.isArray(raw) && raw.includes(resourceId);
   }
 
   private setResourceFavorite(resourceId: string, isFavorite: boolean): void {
-    if (this.isResourceFavorite(resourceId) === isFavorite) {
-      return;
-    }
-
-    // The engine edits the one entry and answers with the whole setting ("appSettingChanged");
-    // the local copy changes now so the star redraws without waiting for it.
+    if (this.isResourceFavorite(resourceId) === isFavorite) return;
     const raw = uiState.appSettings?.[RESOURCE_FAVORITES_SETTING];
     const favorites = Array.isArray(raw) ? raw.filter((val): val is string => typeof val === "string") : [];
     recordAppSetting(RESOURCE_FAVORITES_SETTING, isFavorite ? [...favorites, resourceId] : favorites.filter((id) => id !== resourceId));
     sendResourceFavorite(resourceId, isFavorite);
   }
 
-  private toggleResourceFavorite(resourceId: string): void {
-    this.setResourceFavorite(resourceId, !this.isResourceFavorite(resourceId));
-
-    // Re-render library list to show changes
-    this.renderLibraryList();
-  }
-
-  private renderLibraryFilterFacets(resources: LibraryResource[]): void {
-    const { creators } = getResourceLibraryFacets(resources);
-
-    if (this.libraryCreator) {
-      const currentValue = this.libraryCreatorFilter || "all";
-      this.libraryCreator.innerHTML = [
-        `<option value="all">All Creators</option>`,
-        ...creators.map((creator) => `<option value="${escapeHtml(creator)}">${escapeHtml(creator)}</option>`),
-      ].join("");
-      this.libraryCreator.value = creators.includes(currentValue) ? currentValue : "all";
-      this.libraryCreatorFilter = this.libraryCreator.value;
-    }
-
-    if (this.libraryTagFilterBar) {
-      // Scope tag bar to the active category (so cab pack tags don't leak into reverb IR picker).
-      const category = this.libraryCategory?.value ?? "all";
-      const scoped = category === "all"
-        ? resources
-        : resources.filter((res) => ((res.category ?? "").trim() || "Uncategorized") === category);
-      renderCompactTagBar(this.libraryTagFilterBar, {
-        tagCounts: countTags(scoped.map((res) => getResourceTags(res))),
-        activeTags: this.libraryTagFilters,
-        maxInline: 12,
-        showManageButton: true,
-      });
-    }
-  }
-
-  private renderLibraryList(): void {
-    if (!this.libraryList || !this.options) {
-      return;
-    }
-    
-    const resourceType = this.options.resourceType;
-    const resources = uiState.resourceLibrary[resourceType] ?? [];
-    // Deduplicate resources by hash and file path
-    const dedupResult = deduplicateResourcesByHashAndPath(resources, {
-      preferredResourceIds: this.selectedResourceId ? [this.selectedResourceId] : [],
-    });
-    this.libraryResourceAliases.set(resourceType, dedupResult.aliasById);
-    const dedupedResources = dedupResult.deduped;
-    
-    this.renderLibraryFilterFacets(dedupedResources);
-    const query = (this.librarySearch?.value ?? "").trim().toLowerCase();
-    const category = this.libraryCategory?.value ?? "all";
-    const architecture = this.libraryArchitecture?.value ?? this.libraryArchitectureFilter ?? "all";
-    const creator = this.libraryCreator?.value ?? this.libraryCreatorFilter ?? "all";
-    const currentId = this.selectedResourceId;
-    const activeTags = Array.from(this.libraryTagFilters);
-    
-    // An entry whose file is not found is listed, marked "Not found", and cannot be chosen.
-    let filtered = [...dedupedResources];
-    
-    if (category !== "all") {
-      filtered = filtered.filter((res) => {
-        const cat = (res.category ?? "").trim() || "Uncategorized";
-        return cat === category;
-      });
-    }
-
-    if (resourceType === "nam" && architecture !== "all") {
-      filtered = filtered.filter((res) => this.getLibraryResourceArchitecture(res) === architecture);
-    }
-
-    if (creator !== "all") {
-      const creatorFilter = normalizeFilterValue(creator);
-      filtered = filtered.filter((res) => normalizeFilterValue(getResourceCreator(res)) === creatorFilter);
-    }
-
-    if (activeTags.length > 0) {
-      filtered = filtered.filter((res) => {
-        const resourceTags = getResourceTags(res).map(normalizeFilterValue);
-        return activeTags.every((tag) => resourceTags.includes(normalizeFilterValue(tag)));
-      });
-    }
-
-    if (this.libraryFavoritesOnly) {
-      filtered = filtered.filter((res) => this.isResourceFavorite(res.id));
-    }
-    
-    if (query) {
-      filtered = filtered.filter((res) => {
-        const haystack = [
-          res.name,
-          res.id,
-          res.category,
-          res.description,
-          getResourceCreator(res),
-          ...getResourceTags(res),
-        ].join(" ").toLowerCase();
-        return haystack.includes(query);
-      });
-    }
-    
-    filtered.sort((a, b) => {
-      const aFav = this.isResourceFavorite(a.id);
-      const bFav = this.isResourceFavorite(b.id);
-      if (aFav !== bFav) {
-        return aFav ? -1 : 1;
-      }
-      const leftName = (a.name || a.id);
-      const rightName = (b.name || b.id);
-      const byName = leftName.localeCompare(rightName);
-      if (byName !== 0) {
-        return byName;
-      }
-      return (a.filePath ?? "").localeCompare(b.filePath ?? "");
-    });
-    
-    const navigationState: ResourceNavigationState = {
-      resourceType,
-      items: this.packGrouping.order(filtered, (id) => this.isResourceFavorite(id)).filter((res) => !res.fileMissing).map((res) => ({ resourceId: res.id })),
-    };
-    const cacheKey = this.buildLibraryNavigationCacheKey(resourceType, category, this.folderTab.folderContextKey);
-    this.libraryNavigationStates.set(cacheKey, navigationState);
-    // The caller looks this list up by category *hint* ("amp", "cab"), which the
-    // modal has already resolved to a concrete category ("Amps"). Register under
-    // the hint too so node-panel next/prev sees exactly what the modal is showing.
-    const hint = slotLibraryCategoryHint(this.options);
-    const hintCacheKey = this.buildLibraryNavigationCacheKey(resourceType, hint, this.folderTab.folderContextKey);
-    if (hintCacheKey !== cacheKey) {
-      this.libraryNavigationStates.set(hintCacheKey, navigationState);
-    }
-    this.lastNavigationViewByContext.set(this.folderTab.folderContextKey, "library");
-    this.dispatchLibraryNavigationCacheUpdated(resourceType, category);
-
-    if (!filtered.length) {
-      this.libraryList.innerHTML = dedupedResources.length
-        ? `<div class="results-empty resource-browser-empty">Nothing matches. Clear the search or the filters above.</div>`
-        : `<div class="results-empty resource-browser-empty">Nothing in your library yet. Use the Folder tab to list a folder of yours, or File… to add one file.</div>`;
-      return;
-    }
-
-    // Usage info is queried lazily as items scroll into view (see observeVisibleUsage).
-    const packOptions = { selectedId: resolveResourceIdAlias(currentId, this.libraryResourceAliases.get(resourceType) ?? new Map()), openAll: Boolean(query) || this.libraryFavoritesOnly, isFavorite: (id: string) => this.isResourceFavorite(id), resourceType };
-    const aliasMap = this.libraryResourceAliases.get(resourceType) ?? new Map<string, string>();
-    const resolvedCurrentId = resolveResourceIdAlias(currentId, aliasMap);
-    const rowContext = this.libraryRowContext();
-    const tone3000 = isFeatureEnabled(Features.Tone3000);
-    // The rows are the shared ones (resourceRow.ts) in pick mode: ▶ previews in the slot.
-    this.libraryList.innerHTML = this.packGrouping.render(this.libraryList, filtered, packOptions, (res, titleInPack) => {
-        const expanded = this.expandedLibraryItemId === res.id;
-        return renderResourceRow(rowFromLibraryResource(res, resourceType, rowContext), {
-          mode: "pick",
-          selected: res.id === currentId || res.id === resolvedCurrentId,
-          expanded,
-          detailsHtml: expanded
-            ? renderLibraryItemDetailsPanel(res, {
-              tone3000Title: tone3000 ? tone3000ToneFromResource(res)?.title : undefined,
-              tone3000Lookup: tone3000 && canLookUpOnTone3000(res),
-            })
-            : "",
-          groupMember: titleInPack !== undefined,
-          title: titleInPack,
-          wantedType: resourceType,
-          // The dialog lists one type; the category is left out while the list is filtered to it.
-          hideKind: true,
-          hideCategory: category !== "all",
-        });
-      }, (_pack, items) => {
-        const toneItem = isFeatureEnabled(Features.Tone3000) ? items.find((item) => tone3000ToneFromResource(item)) : undefined;
-        return renderLibraryPackDetailsPanel(items, {
-          tone3000Title: toneItem ? tone3000ToneFromResource(toneItem)?.title : undefined,
-          representativeId: toneItem?.id,
-          resourceType,
-        });
-      });
-
-    this.observeVisibleUsage(resourceType);
-    this.updateLibraryNavigationButtons();
-  }
-
-  // Lazily query "in use" status only for library rows that scroll into view.
-  // Rows in a hidden tab panel (display:none) never intersect, so switching to
-  // the Tone3000 tab triggers zero usage queries until the Library tab is shown.
-  private observeVisibleUsage(resourceType: string): void {
-    if (!this.libraryList) {
-      return;
-    }
-
-    if (typeof IntersectionObserver === "undefined") {
-      // Fallback: query everything (older runtimes only).
-      const rows = this.libraryList.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]");
-      rows.forEach((row) => this.requestUsageForRow(resourceType, row));
-      return;
-    }
-
-    this.usageObserver?.disconnect();
-    this.usageObserver = new IntersectionObserver((entries, observer) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) {
-          continue;
-        }
-        const row = entry.target as HTMLElement;
-        this.requestUsageForRow(resourceType, row);
-        observer.unobserve(row);
-      }
-    });
-
-    const rows = this.libraryList.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]");
-    rows.forEach((row) => this.usageObserver!.observe(row));
-  }
-
-  private requestUsageForRow(resourceType: string, row: HTMLElement): void {
-    const resourceId = row.dataset.resourceId;
-    if (!resourceId) {
-      return;
-    }
-    const key = `${resourceType}:${resourceId}`;
-    if (this.resourceUsageInfo.has(key) || this.requestedUsageKeys.has(key)) {
-      return;
-    }
-    this.requestedUsageKeys.add(key);
-    postMessage({
-      type: "queryResourceUsage",
-      resourceType,
-      resourceId
-    });
-  }
-
-  private async handleLibraryClick(event: Event): Promise<void> {
-    const target = event.target as HTMLElement | null;
-    if (!target) {
-      return;
-    }
-
-    const lookupButton = target.closest(".resource-browser-details-tone3000-lookup-btn") as HTMLButtonElement | null;
-    if (lookupButton) {
-      void lookUpOnTone3000(lookupButton, this.options?.resourceType ?? "nam", (matched) => {
-        if (matched) {
-          this.packGrouping.revealPack(`tone:${matched.toneId}`);
-          this.selectedResourceId = matched.resourceId;
-          this.expandedLibraryItemId = matched.resourceId;
-          this.renderLibraryList();
-          this.scrollSelectedLibraryItemIntoView();
-          return;
-        }
-        this.renderLibraryList();
-      });
-      return;
-    }
-
-    const toneButton = target.closest(".resource-browser-details-tone3000-btn") as HTMLButtonElement | null;
-    if (toneButton) {
-      const resource = findResourceById(uiState.resourceLibrary[this.options?.resourceType ?? "nam"] ?? [], toneButton.dataset.resourceId ?? "");
-      const tone = tone3000ToneFromResource(resource);
-      if (tone && isFeatureEnabled(Features.Tone3000)) {
-        this.setActiveTab("tone3000", false);
-        void this.tone3000Tab.openSourceTone(tone, resource?.metadata?.architectureVersion, resource).then((reason) => this.fallBackToLibrary(reason));
-      }
-      return;
-    }
-
-    // A row's own actions: ★, ℹ and ⋯. ▶ is the row's click, handled below.
-    const rowAction = target.closest<HTMLElement>("[data-row-action]");
-    const rowActionId = rowAction?.closest<HTMLElement>(".resource-browser-item-row")?.dataset.resourceId ?? "";
-    if (rowAction && rowAction.dataset.rowAction !== "listen") {
-      const action = rowAction.dataset.rowAction;
-      if (!rowActionId) return;
-      if (action === "favourite") {
-        this.toggleResourceFavorite(rowActionId);
-      } else if (action === "details") {
-        this.expandedLibraryItemId = this.expandedLibraryItemId === rowActionId ? null : rowActionId;
-        this.renderLibraryList();
-      } else if (action === "menu") {
-        void this.openLibraryRowMenu(rowActionId, rowAction);
-      }
-      return;
-    }
-
-    const creatorBtn = target.closest<HTMLElement>("[data-filter-creator]");
-    if (creatorBtn) {
-      const creator = creatorBtn.dataset.filterCreator ?? "";
-      this.libraryCreatorFilter = creator || "all";
-      if (this.libraryCreator) this.libraryCreator.value = this.libraryCreatorFilter;
-      this.renderLibraryList();
-      this.saveCurrentStateForResourceType();
-      return;
-    }
-
-    const tagFilterBtn = target.closest("[data-filter-tag]") as HTMLElement | null;
-    if (tagFilterBtn) {
-      const tag = tagFilterBtn.dataset.filterTag ?? "";
-      if (tag) {
-        if (this.libraryTagFilters.has(tag)) this.libraryTagFilters.delete(tag);
-        else this.libraryTagFilters.add(tag);
-        this.renderLibraryList();
-        this.saveCurrentStateForResourceType();
-      }
-      return;
-    }
-
-    const revealBtn = target.closest(".resource-browser-reveal-path-btn") as HTMLButtonElement | null;
-    if (revealBtn) {
-      const path = revealBtn.dataset.path ?? "";
-      if (path) postMessage({ type: "revealFileInFolder", path });
-      return;
-    }
-
-    const changePathBtn = target.closest(".resource-browser-change-path-btn") as HTMLButtonElement | null;
-    if (changePathBtn) {
-      const resourceId = changePathBtn.dataset.resourceId ?? "";
-      if (resourceId && this.options?.resourceType) {
-        postMessage({ type: "browseLibraryResourcePath", resourceType: this.options.resourceType, resourceId });
-      }
-      return;
-    }
-
-    const copyPathButton = target.closest(".resource-browser-local-path-copy-btn, .resource-browser-item-copy-path") as HTMLButtonElement | null;
-    if (copyPathButton) {
-      const resourceId = copyPathButton.dataset.resourceId ?? "";
-      if (resourceId) {
-        void copyLibraryResourcePath(uiState.resourceLibrary[this.options?.resourceType ?? "nam"] ?? [], resourceId);
-      }
-      return;
-    }
-
-    const item = target.closest(".resource-browser-item") as HTMLElement | null;
-    if (!item || isSecondClickOfDouble(event)) {
-      return;
-    }
-
-    const resourceId = item.dataset.resourceId ?? "";
-    // An entry whose file is not found cannot be chosen.
-    if (!resourceId || item.closest(".is-unavailable") || target.closest(".resource-browser-item-details-panel")) {
-      return;
-    }
-
-    // Cancel any active Tone3000 preview when selecting from library
-    if (this.previewState?.active) {
-      this.cancelPreview();
-    }
-    
-    this.selectedResourceId = resourceId;
-    this.applyLibrarySelectionHighlight();
-    this.updateSelectButtonState();
-
-    // Immediately preview the library resource
-    this.previewLibraryResource(resourceId);
-  }
-
-  /** The ⋯ menu, which is also the right-click menu: the same one the Models & IRs page shows. */
-  private async openLibraryRowMenu(resourceId: string, anchor: HTMLElement | null, point?: { x: number; y: number }): Promise<void> {
-    const resourceType = this.options?.resourceType;
-    const resource = resourceType ? findResourceById(uiState.resourceLibrary[resourceType] ?? [], resourceId) : undefined;
-    if (!resourceType || !resource) return;
-    const row = rowFromLibraryResource(resource, resourceType, this.libraryRowContext());
-    const items = resourceRowMenu(row);
-    if (!items.length) return;
-    const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
-    if (choice === "edit") this.editPopover.open(resourceId, resourceType);
-    else if (choice === "reveal") revealPath(row.filePath);
-    else if (choice === "copyPath") await copyPath(row.filePath);
-    else if (choice === "delete") await deleteRows([row]);
-  }
-
-  private handleLibraryContextMenu(event: MouseEvent): void {
-    const row = (event.target as Element | null)?.closest<HTMLElement>(".resource-browser-item-row[data-resource-id]");
-    const resourceId = row?.dataset.resourceId ?? "";
-    if (!resourceId) return;
-    event.preventDefault();
-    void this.openLibraryRowMenu(resourceId, null, { x: event.clientX, y: event.clientY });
-  }
-
-  /// Moves the selection highlight without repainting the list. A full render
-  /// would detach the row under the pointer between the two clicks of a double
-  /// click, and a dblclick on a detached row never reaches the delegated
-  /// listener on the list - so the shortcut below would silently never fire.
-  private applyLibrarySelectionHighlight(): void {
-    if (!this.libraryList || !this.options) {
-      return;
-    }
-
-    const aliasMap = this.libraryResourceAliases.get(this.options.resourceType) ?? new Map<string, string>();
-    const resolvedId = resolveResourceIdAlias(this.selectedResourceId, aliasMap);
-    this.libraryList.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]").forEach((row) => {
-      const id = row.dataset.resourceId ?? "";
-      const isSelected = Boolean(id) && (id === this.selectedResourceId || id === resolvedId);
-      row.classList.toggle("is-selected", isSelected);
-      const selectBtn = row.querySelector(".resource-browser-item-select") as HTMLElement | null;
-      selectBtn?.classList.toggle("is-active", isSelected);
-      selectBtn?.setAttribute("aria-pressed", isSelected ? "true" : "false");
-    });
-
-    this.updateLibraryNavigationButtons();
-  }
-
-  /// A double click on a result is "preview it, then take it" - the first click
-  /// of the pair has already selected and previewed, so this only has to commit.
-  private handleLibraryDoubleClick(event: Event): void {
-    const target = event.target as HTMLElement | null;
-    if (!target || !this.options) {
-      return;
-    }
-    if (isDoubleClickExempt(target)) {
-      return;
-    }
-
-    if (target.closest(".is-unavailable")) {
-      return;
-    }
-
-    const item = target.closest(".resource-browser-item") as HTMLElement | null;
-    // Should a render between the two clicks (a library import landing, say)
-    // still replace the row, the event lands on the container instead - but
-    // what the first click selected is the row the user double clicked.
-    const resourceId = item?.dataset.resourceId ?? this.selectedResourceId;
-    if (!resourceId) {
-      return;
-    }
-
-    this.selectedResourceId = resourceId;
-    this.confirmSelection();
-  }
-
   private previewLibraryResource(resourceId: string): void {
-    if (!this.options?.nodeId) {
-      return;
-    }
-    
+    if (!this.options?.nodeId) return;
     this.libraryPreviewActive = true;
-    this.folderTab.folderPreviewActive = false;
-    this.folderTab.folderPreviewPath = null;
-    
-    // Send message to plugin to apply this resource to the node
-    // Use updateNodeResource which is the proper message for changing node resources
-    // Include filePath as empty string to match what sendNodeResourceUpdate does
+    this.libraryView.folders.folderPreviewActive = false;
+    this.libraryView.folders.folderPreviewPath = null;
     postMessage({
       type: "updateNodeResource",
       nodeId: this.options.nodeId,
@@ -1575,15 +666,10 @@ export class ResourceBrowserModal {
       filePath: "",
       resourceIndex: this.options.resourceIndex ?? 0,
     });
-    
-    // Get resource name for the preview notification
-    const resources = uiState.resourceLibrary[this.options.resourceType] ?? [];
-    const resource = findResourceById(resources, resourceId);
-    const displayName = resource?.name || resourceId;
-    showNotification("Previewing", `${displayName} - click OK to confirm`);
+    const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], resourceId);
+    showNotification("Previewing", `${resource?.name || resourceId} - click OK to confirm`);
   }
 
-  /** The Models & IRs page edits through the same popover, without the dialog being open. */
   public openEditResource(resourceId: string, resourceType: ResourceType): void {
     this.editPopover.open(resourceId, resourceType);
   }
@@ -1592,88 +678,44 @@ export class ResourceBrowserModal {
     this.editPopover.openForValues(options);
   }
 
-  /** Bumped by every preview, so a download that is not the latest preview's is dropped. */
-  private previewSequence = 0;
-
   private async startPreview(toneId: string, modelId: string, modelUrl: string): Promise<void> {
-    if (!this.options) {
-      return;
-    }
-
-    // The picker this preview was asked from. The download takes a while: the picker may be closed
-    // by then (options gone), or open for another node (new options), and a newer preview may have
-    // started. The download is then dropped rather than sent to whichever node the picker is on now.
+    if (!this.options) return;
     const options = this.options;
     const sequence = ++this.previewSequence;
     const isStale = (): boolean => this.options !== options || sequence !== this.previewSequence;
-    
-    // The current preview keeps playing while the next one downloads, and is not cancelled here:
-    // the engine replaces it and keeps the node's original for close to restore. Cancelling first
-    // left the node on a deleted temp file that the next preview then took for the original.
+
     if (!isTone3000AuthReady()) {
       showNotification("Preview failed", "No Tone3000 session");
       return;
     }
-    
-    // Update UI to show loading
+
     this.previewLoading = { toneId, modelId };
     this.tone3000Tab.renderTone3000List();
-    if (this.tone3000Tab.tone3000Status) {
-      this.tone3000Tab.tone3000Status.textContent = "Downloading for preview...";
-    }
-    
+    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Downloading for preview...";
+
     try {
-      // Download the model
       const response = await tone3000AuthenticatedFetch(modelUrl);
-      
-      if (!response.ok) {
-        throw new Error(`Download failed: ${response.status}`);
-      }
-      
+      if (!response.ok) throw new Error(`Download failed: ${response.status}`);
       const buffer = await response.arrayBuffer();
-      if (isStale()) {
-        return;
-      }
+      if (isStale()) return;
       const contentType = response.headers.get("content-type") ?? "";
       const isZip = contentType.includes("zip") || modelUrl.toLowerCase().endsWith(".zip");
       const tempResourceId = `preview:tone3000:${toneId}:${modelId}`;
       const resourceType = options.resourceType;
-
-      // With keepAs: kept under Select's id if the editor closes while it plays.
       const tone = this.tone3000Tab.tone3000Tones.find((t) => String(t.id) === toneId);
       const model = this.tone3000Tab.toneModelsCache.get(toneId)?.find((entry) => String(entry.id) === modelId);
       const category = resourceType === "ir" ? slotImportCategory(options, "") : undefined;
       const payload = await tone3000PreviewPayload(tone, modelId, model, buffer, isZip, resourceType, category);
-      if (isStale()) {
-        return;
-      }
-      const { nodeId, resourceIndex } = options;
-      postMessage({ type: "previewRemoteResource", resourceType, tempResourceId, nodeId, resourceIndex, ...payload });
-      
-      this.previewState = {
-        active: true,
-        toneId,
-        modelId,
-        tempFilePath: "",
-        tempResourceId,
-      };
-      
+      if (isStale()) return;
+      postMessage({ type: "previewRemoteResource", resourceType, tempResourceId, nodeId: options.nodeId, resourceIndex: options.resourceIndex, ...payload });
+      this.previewState = { active: true, toneId, modelId, tempFilePath: "", tempResourceId };
       this.tone3000Tab.renderTone3000List();
-      
-      if (this.tone3000Tab.tone3000Status) {
-        this.tone3000Tab.tone3000Status.textContent = "Preview active - playing downloaded model";
-      }
-      
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Preview active - playing downloaded model";
       showNotification("Preview started", "Playing Tone3000 model");
     } catch (error) {
-      if (isStale()) {
-        return;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      showNotification("Preview failed", message);
-      if (this.tone3000Tab.tone3000Status) {
-        this.tone3000Tab.tone3000Status.textContent = "";
-      }
+      if (isStale()) return;
+      showNotification("Preview failed", error instanceof Error ? error.message : String(error));
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
     } finally {
       if (this.previewLoading?.toneId === toneId && this.previewLoading?.modelId === modelId) {
         this.previewLoading = null;
@@ -1681,46 +723,26 @@ export class ResourceBrowserModal {
       }
     }
   }
-  
+
   private cancelPreview(restoreOriginal = true): void {
-    if (!this.previewState?.active || !this.options) {
-      return;
-    }
-    
-    // Send cancel preview message to plugin
+    if (!this.previewState?.active || !this.options) return;
     postMessage({
       type: "cancelPreviewResource",
       nodeId: this.options.nodeId,
       resourceIndex: this.options.resourceIndex,
       restoreOriginal,
     });
-    
     this.previewState = null;
     this.previewLoading = null;
     this.tone3000Tab.renderTone3000List();
-    
-    if (this.tone3000Tab.tone3000Status) {
-      this.tone3000Tab.tone3000Status.textContent = "";
-    }
+    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
   }
-  
-  private async selectAndImportModel(toneId: string, modelId: string, modelUrl: string, modelName: string): Promise<void> {
-    if (!this.options) {
-      return;
-    }
 
-    // As for a preview: the picker this was asked from, which may be closed or open for another
-    // slot by the time the download is in. The import then stops; it used to take the new slot's
-    // resource type (an IR import of .nam bytes) and select into the new node, closing it.
+  private async selectAndImportModel(toneId: string, modelId: string, modelUrl: string, modelName: string): Promise<void> {
+    if (!this.options || this.tone3000SelectInFlight) return;
     const options = this.options;
     const isStale = (): boolean => this.options !== options;
 
-    // Select and a double click on the row can both ask while a download is in; one is enough.
-    if (this.tone3000SelectInFlight) {
-      return;
-    }
-
-    // Already in the library: take that copy without downloading it again, as next/prev does.
     const importedId = this.tone3000Tab.navigation.findImportedTone3000ResourceId(options.resourceType, modelId);
     if (importedId) {
       this.tone3000Tab.navigation.captureTone3000NavigationState();
@@ -1733,123 +755,64 @@ export class ResourceBrowserModal {
       showNotification("Import failed", "No Tone3000 session");
       return;
     }
-    
+
     const tone = this.tone3000Tab.tone3000Tones.find((t) => String(t.id) === toneId);
     if (!tone) {
       showNotification("Import failed", "Tone not found");
       return;
     }
 
-    const modelArchitecture = this.tone3000Tab.toneModelsCache
-      .get(toneId)
-      ?.find((model) => String(model.id) === modelId)
-      ?.architecture_version;
-    
-    if (this.tone3000Tab.tone3000Status) {
-      this.tone3000Tab.tone3000Status.textContent = "Importing...";
-    }
+    const modelArchitecture = this.tone3000Tab.toneModelsCache.get(toneId)?.find((m) => String(m.id) === modelId)?.architecture_version;
+    if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "Importing...";
 
     this.tone3000SelectInFlight = true;
     try {
-      // Download the model
       const response = await tone3000AuthenticatedFetch(modelUrl);
-      
-      if (!response.ok) {
-        throw new Error(`Download failed: ${response.status}`);
-      }
-      
+      if (!response.ok) throw new Error(`Download failed: ${response.status}`);
       const buffer = await response.arrayBuffer();
-      if (isStale()) {
-        return;
-      }
+      if (isStale()) return;
       const contentType = response.headers.get("content-type") ?? "";
       const isZip = contentType.includes("zip") || modelUrl.toLowerCase().endsWith(".zip");
       const resourceType = options.resourceType;
-      
-      // Import the resource
       const resourceId = await this.tone3000Tab.navigation.importTone3000Resource(
-        tone,
-        modelId,
-        modelName,
-        modelArchitecture ?? "",
-        buffer,
-        isZip,
-        resourceType,
+        tone, modelId, modelName, modelArchitecture ?? "", buffer, isZip, resourceType,
         resourceType === "ir" ? slotImportCategory(options, "") : undefined,
       );
-      if (isStale()) {
-        return;
-      }
-      
-      if (this.tone3000Tab.tone3000Status) {
-        this.tone3000Tab.tone3000Status.textContent = "";
-      }
-      
+      if (isStale()) return;
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
       showNotification("Imported", modelName);
-
-      // Hand the result set to next/prev before closing so the node's controls
-      // keep walking the list the user picked from.
       this.tone3000Tab.navigation.captureTone3000NavigationState();
-
-      // Select the imported resource and close
       this.selectedResourceId = resourceId;
       this.confirmSelection();
     } catch (error) {
-      if (isStale()) {
-        return;
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      showNotification("Import failed", message);
-      if (this.tone3000Tab.tone3000Status) {
-        this.tone3000Tab.tone3000Status.textContent = "";
-      }
+      if (isStale()) return;
+      showNotification("Import failed", error instanceof Error ? error.message : String(error));
+      if (this.tone3000Tab.tone3000Status) this.tone3000Tab.tone3000Status.textContent = "";
     } finally {
       this.tone3000SelectInFlight = false;
     }
   }
 
-  
-  
   private updateSelectButtonState(): void {
-    // Tone3000 results are taken with their own per-model select button, so the
-    // double click shortcut - and its hint - only apply to the other two tabs.
-    if (this.footerHint) {
-      this.footerHint.hidden = this.activeTab === "tone3000";
-    }
-
-    if (!this.selectBtn) {
-      return;
-    }
-
-    const hasLibrarySelection = this.activeTab === "library" && Boolean(this.selectedResourceId);
-    const hasFolderSelection = this.activeTab === "folder" && Boolean(this.folderTab.selectedFolderPath);
-    this.selectBtn.disabled = !(hasLibrarySelection || hasFolderSelection);
+    if (this.footerHint) this.footerHint.hidden = this.activeTab === "tone3000";
+    if (!this.selectBtn) return;
+    const inLibraryTab = this.activeTab === "library";
+    const hasSelection = inLibraryTab && (this.libraryView.isFolderMode()
+      ? Boolean(this.libraryView.folders.selectedFolderPath)
+      : Boolean(this.selectedResourceId));
+    this.selectBtn.disabled = !hasSelection;
     this.selectBtn.textContent = "OK";
   }
 
-  /// Returns the library list this context navigates through, building it on
-  /// demand. Next/prev must work before the browser modal has ever been opened,
-  /// so we never rely on the modal having populated the cache first.
-  private getOrBuildLibraryNavigationState(
-    resourceType: ResourceType,
-    options?: NavigationCacheOptions,
-  ): ResourceNavigationState | null {
+  private getOrBuildLibraryNavigationState(resourceType: ResourceType, options?: NavigationCacheOptions): ResourceNavigationState | null {
     const cacheKey = this.buildLibraryNavigationCacheKey(resourceType, options?.categoryHint, options?.contextKey);
     let state = this.libraryNavigationStates.get(cacheKey) ?? null;
     if (!state) {
       state = this.buildLibraryNavigationState(resourceType, options);
       this.libraryNavigationStates.set(cacheKey, state);
     }
-    if (state.items.length) {
-      return state;
-    }
-
-    // A category hint that matches nothing (e.g. a library with no "Reverb" IRs)
-    // would otherwise leave the node with no next/prev at all, so widen to the
-    // full list for that resource type rather than dead-ending.
-    if (!options?.categoryHint) {
-      return null;
-    }
+    if (state.items.length) return state;
+    if (!options?.categoryHint) return null;
     const unfilteredKey = this.buildLibraryNavigationCacheKey(resourceType, undefined, options.contextKey);
     let unfiltered = this.libraryNavigationStates.get(unfilteredKey) ?? null;
     if (!unfiltered) {
@@ -1866,21 +829,14 @@ export class ResourceBrowserModal {
     offset: number,
     options?: NavigationCacheOptions,
   ): ResourceNavigationResult | null {
-    // Folder browsing is remembered per effect role, so an IR Cab node keeps
-    // stepping through the folder it was last browsed from while a NAM Amp node
-    // elsewhere in the graph still steps through its own list.
     const contextKey = options?.contextKey || DEFAULT_RESOURCE_CONTEXT_KEY;
-    const folderState = this.folderTab.folderNavigationStates.get(contextKey) ?? null;
+    const folderState = this.libraryView.folders.folderNavigationStates.get(contextKey) ?? null;
     const usingFolderState = this.lastNavigationViewByContext.get(contextKey) === "folder"
       && folderState?.resourceType === resourceType
       && folderState.items.length > 0;
 
-    const state = usingFolderState
-      ? folderState
-      : this.getOrBuildLibraryNavigationState(resourceType, options);
-    if (!state || state.resourceType !== resourceType || !state.items.length) {
-      return null;
-    }
+    const state = usingFolderState ? folderState : this.getOrBuildLibraryNavigationState(resourceType, options);
+    if (!state || state.resourceType !== resourceType || !state.items.length) return null;
 
     const toResult = (item: ResourceNavigationResult): ResourceNavigationResult => (usingFolderState
       ? { filePath: item.filePath, resourceId: item.resourceId }
@@ -1888,123 +844,62 @@ export class ResourceBrowserModal {
 
     const currentKeys = usingFolderState
       ? [currentFilePath, currentResourceId]
-      : [
-        resolveResourceIdAlias(currentResourceId, this.libraryResourceAliases.get(resourceType) ?? new Map()),
-        currentResourceId,
-        currentFilePath,
-      ];
-    const currentIndex = state.items.findIndex((item) => currentKeys.some((key) => (
-      key
-      && (item.filePath === key || item.resourceId === key)
-    )));
+      : [resolveResourceIdAlias(currentResourceId, this.libraryResourceAliases.get(resourceType) ?? new Map()), currentResourceId, currentFilePath];
+    const currentIndex = state.items.findIndex((item) => currentKeys.some((key) => key && (item.filePath === key || item.resourceId === key)));
 
-    // Nothing loaded yet, or the loaded resource isn't part of this context's
-    // list (missing file, filtered out): enter the list from the matching end.
-    if (currentIndex < 0) {
-      return toResult(offset >= 0 ? state.items[0] : state.items[state.items.length - 1]);
-    }
+    if (currentIndex < 0) return toResult(offset >= 0 ? state.items[0] : state.items[state.items.length - 1]);
+    if (state.items.length < 2) return null;
 
-    if (state.items.length < 2) {
-      return null;
-    }
-
-    // Wrap around so a next/previous is always available.
     const count = state.items.length;
     const nextIndex = (((currentIndex + offset) % count) + count) % count;
-    if (nextIndex === currentIndex) {
-      return null;
-    }
-
-    return toResult(state.items[nextIndex]);
+    return nextIndex === currentIndex ? null : toResult(state.items[nextIndex]);
   }
 
-  /// Navigation options describing the list the modal itself is showing.
-  private currentModalNavigationOptions(): NavigationCacheOptions {
-    return {
-      categoryHint: this.options ? slotLibraryCategoryHint(this.options) : undefined,
-      contextKey: this.folderTab.folderContextKey,
+  private adjacentForCurrentMode(offset: number): ResourceNavigationResult | null {
+    if (!this.options) return null;
+    const navOptions: NavigationCacheOptions = {
+      categoryHint: slotLibraryCategoryHint(this.options),
+      contextKey: this.libraryView.folders.folderContextKey,
     };
-  }
-
-  private updateLibraryNavigationButtons(): void {
-    if (!this.options) {
-      return;
-    }
-
-    const navOptions = this.currentModalNavigationOptions();
-    const prev = this.getAdjacentResourceSelection(this.options.resourceType, this.selectedResourceId, "", -1, navOptions);
-    const next = this.getAdjacentResourceSelection(this.options.resourceType, this.selectedResourceId, "", 1, navOptions);
-
-    if (this.libraryNavPrevBtn) {
-      this.libraryNavPrevBtn.disabled = !prev;
-      this.libraryNavPrevBtn.setAttribute("aria-disabled", prev ? "false" : "true");
-    }
-    if (this.libraryNavNextBtn) {
-      this.libraryNavNextBtn.disabled = !next;
-      this.libraryNavNextBtn.setAttribute("aria-disabled", next ? "false" : "true");
-    }
-  }
-
-  private navigateLibrarySelection(offset: number): void {
-    if (!this.options) {
-      return;
-    }
-
-    const next = this.getAdjacentResourceSelection(
+    return this.getAdjacentResourceSelection(
       this.options.resourceType,
       this.selectedResourceId,
-      "",
+      this.libraryView.folders.selectedFolderPath,
       offset,
-      this.currentModalNavigationOptions(),
+      navOptions,
     );
-    if (!next?.resourceId) {
+  }
+
+  private navigateSelection(offset: number): void {
+    const next = this.adjacentForCurrentMode(offset);
+    if (!next) return;
+    if (this.libraryView.isFolderMode() && next.filePath) {
+      this.libraryView.selectFolderPathAndPreview(next.filePath);
       return;
     }
-
+    if (!next.resourceId) return;
     this.selectedResourceId = next.resourceId;
-    this.renderLibraryList();
+    this.libraryView.draw(false);
     this.updateSelectButtonState();
     this.previewLibraryResource(next.resourceId);
   }
 
-
   private confirmSelection(): void {
-    if (!this.options) {
+    if (!this.options) return;
+    if (this.activeTab === "library" && this.libraryView.isFolderMode()) {
+      const path = this.libraryView.folders.selectedFolderPath;
+      if (path) this.libraryView.folders.confirmFolderSelection(path);
       return;
     }
-
-    if (this.activeTab === "folder") {
-      if (!this.folderTab.selectedFolderPath) {
-        return;
-      }
-      this.folderTab.confirmFolderSelection(this.folderTab.selectedFolderPath);
-      return;
-    }
-
-    if (!this.selectedResourceId) {
-      return;
-    }
-    
-    // Commit current preview without restoring the original resource first.
-    if (this.previewState?.active) {
-      this.cancelPreview(false);
-    }
-    
-    // Mark that we're committing the selection (don't revert on close)
+    if (!this.selectedResourceId) return;
+    if (this.previewState?.active) this.cancelPreview(false);
     this.libraryPreviewActive = false;
     this.originalResourceId = this.selectedResourceId;
-    
-    // Get resource name for notification
-    const resourceType = this.options.resourceType;
-    const resources = uiState.resourceLibrary[resourceType] ?? [];
-    const resource = findResourceById(resources, this.selectedResourceId);
-    const displayName = resource?.name || this.selectedResourceId;
-    
+    const resource = findResourceById(uiState.resourceLibrary[this.options.resourceType] ?? [], this.selectedResourceId);
     this.options.onSelect(this.selectedResourceId);
-    showNotification("Selected", displayName);
+    showNotification("Selected", resource?.name || this.selectedResourceId);
     this.close();
   }
 }
 
-// Singleton instance
 export const resourceBrowserModal = new ResourceBrowserModal();

@@ -108,8 +108,10 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
                 }
 
                 HealReferencesFromLocalIndex(pruned);
+                SendLocalIndexStatusToUI();
             });
-        });
+        },
+        [this]() { SendLocalIndexStatusToUI(); });
     mLocalFolderIndexer->RegisterMessageHandlers(mMessageHandlers);
     mResourceThumbnails = std::make_unique<ResourceThumbnailService>(sendToUI, mResourceLibrary);
     mResourceThumbnails->RegisterMessageHandlers(mMessageHandlers);

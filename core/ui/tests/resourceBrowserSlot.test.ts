@@ -73,7 +73,7 @@ describe("a resource browser opened for an IR slot", () => {
 
   const controls = () => ({
     title: document.getElementById("resource-browser-title")!.textContent,
-    category: document.querySelector<HTMLSelectElement>("#resource-browser-library-category")!.value,
+    category: document.querySelector<HTMLButtonElement>("#resource-browser-kind")!.dataset.category ?? "all",
     gear: document.querySelector<HTMLSelectElement>("#resource-browser-tone3000-category")!.value,
     search: document.querySelector<HTMLInputElement>("#resource-browser-library-search")!,
   });

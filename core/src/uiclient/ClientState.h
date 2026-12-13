@@ -979,6 +979,22 @@ struct ResourceCleanupResult
 
 /// What the engine's input and output can carry ("inputModeChanged"), for the input mode control
 /// (InputMode.h): a mode they cannot deliver is greyed, and a fallback is said.
+struct LocalIndexCategoryCount
+{
+    std::string resourceType; // "nam" | "ir"
+    std::string category;
+    int count = 0;
+};
+
+struct LocalIndexFacets
+{
+    bool known = false;
+    std::vector<LocalIndexCategoryCount> categories;
+    std::vector<std::pair<std::string, int>> tagCounts;
+    std::vector<std::pair<std::string, int>> namTagCounts;
+    std::vector<std::pair<std::string, int>> irTagCounts;
+};
+
 struct LocalIndexStatus
 {
     bool known = false;
@@ -992,6 +1008,7 @@ struct LocalIndexStatus
     std::int64_t offlineLocations = 0;
     std::int64_t missingLocations = 0;
     std::int64_t duplicateEntries = 0;
+    LocalIndexFacets facets;
 };
 
 struct InputCapabilities

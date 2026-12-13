@@ -1627,6 +1627,7 @@ void PluginController::HandleUpdateLibraryResourceRequest(const nlohmann::json& 
 void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::json& payload)
 {
     std::size_t updatedCount = 0;
+    int indexTagUpdatedCount = 0;
 
     // 1. Library-wide tag rename/merge or delete
     const bool hasRenameTag = payload.contains("renameTag") && payload["renameTag"].is_object();
@@ -1662,7 +1663,7 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
 
             if (payload.value("syncLocalIndex", true) && LocalIndex().IsOpen())
             {
-                LocalIndex().RenameOrDeleteTag(oldTag, newTag);
+                indexTagUpdatedCount += LocalIndex().RenameOrDeleteTag(oldTag, newTag);
             }
         }
     }
@@ -1840,6 +1841,10 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
     {
         TouchSharedSyncState({"resourceLibrary"});
         SendResourceLibraryToUI(false);
+    }
+    else if (indexTagUpdatedCount > 0)
+    {
+        SendLocalIndexStatusToUI();
     }
 }
 

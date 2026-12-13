@@ -10,7 +10,7 @@ import { parseTagList, uniqueTags, hasTag } from "../ts/resourceBrowser/tagList.
 import type { ResourceRow } from "../ts/resourceBrowser/resourceRow.js";
 import type { FolderListingFile } from "../ts/resourceBrowser/types.js";
 import {
-  applyIndexReply, buildIndexQuery, buildKindOptions, cleanupResultText, countLabel, EMPTY_FILTER, emptyIndexListing,
+  applyIndexReply, buildIndexQuery, buildKindOptions, buildKindOptionsFromCounts, cleanupResultText, countLabel, EMPTY_FILTER, emptyIndexListing,
   filterChips, filterForGroup, filterLibraryRows, fromSavedFilter, INDEX_PAGE_SIZE, isFilterActive, kindLabelFor, kindMenuItems,
   kindName, parseSourceKey, popoverFilterCount, pruneSelection, rangeKeys, resolveSource, sameCategory, sortRows, sortsFor,
   sourceKey, statusesFor, toggleTag, toSavedFilter, usesIndex, withoutChip, type ModelsFilter, type ModelsSource,
@@ -137,6 +137,35 @@ describe("the Kind list", () => {
     expect(buildKindOptions(rows, false).map((o) => o.label)).toEqual(["All kinds", "Models", "IRs"]);
   });
 
+  it("builds aggregated kind options from counts, both full and scoped to one resource type", () => {
+    const counts = [
+      { resourceType: "nam" as const, category: "Amps", count: 10 },
+      { resourceType: "nam" as const, category: "pedal", count: 4 },
+      { resourceType: "nam" as const, category: "", count: 6 },
+      { resourceType: "ir" as const, category: "cab", count: 7 },
+      { resourceType: "ir" as const, category: "reverb", count: 2 },
+    ];
+    expect(buildKindOptionsFromCounts(counts).map((o) => `${o.indent ? "  " : ""}${o.label} ${o.count}`)).toEqual([
+      "All kinds 29",
+      "Models 20",
+      "  Amps 10",
+      "  Pedals 4",
+      "IRs 9",
+      "  Cabs 7",
+      "  Reverbs 2",
+    ]);
+    expect(buildKindOptionsFromCounts(counts, true, "nam").map((o) => `${o.label} ${o.count}`)).toEqual([
+      "All Categories 20",
+      "Amps 10",
+      "Pedals 4",
+    ]);
+    expect(buildKindOptionsFromCounts(counts, true, "ir").map((o) => `${o.label} ${o.count}`)).toEqual([
+      "All Categories 9",
+      "Cabs 7",
+      "Reverbs 2",
+    ]);
+  });
+
   it("labels the button and ticks the entry in force", () => {
     expect(kindLabelFor(filter())).toBe("All kinds");
     expect(kindLabelFor(filter({ type: "ir" }))).toBe("IRs");
@@ -171,9 +200,9 @@ describe("the filter", () => {
     expect(fromSavedFilter({ ...saved, sort: "nonsense", usage: "nonsense", creator: "all" })).toMatchObject({ sort: "name", status: "all", creator: "" });
   });
 
-  it("drops what the other group of sources cannot show", () => {
+  it("drops what the other group of sources cannot show while preserving category", () => {
     const f = filter({ sort: "creator", status: "unused", source: "local", architecture: "A1", creator: "ann", category: "amp", tags: ["a"], query: "x", copiesOf: { contentHash: "h", resourceType: "nam", name: "n" } });
-    expect(filterForGroup(f, "folders")).toEqual(filter({ tags: ["a"], query: "x" }));
+    expect(filterForGroup(f, "folders")).toEqual(filter({ category: "amp", tags: ["a"], query: "x" }));
     expect(filterForGroup(filter({ status: "not-in-library", sort: "size" }), "library")).toEqual(filter({ sort: "size" }));
     expect(sortsFor("folders")).toEqual(["name", "recent", "size"]);
     expect(statusesFor("library")).toEqual(["all", "used", "unused", "missing"]);
@@ -253,9 +282,10 @@ describe("index listings", () => {
     expect(usesIndex(all, filter())).toBe(true);
     expect(usesIndex(root, filter())).toBe(false);
     expect(usesIndex(root, filter({ type: "ir", sort: "size" }))).toBe(false);
-    for (const over of [{ query: "x" }, { tags: ["a"] }, { status: "not-found" as const }, { favouritesOnly: true }, { copiesOf: { contentHash: "h", resourceType: "nam", name: "n" } }]) {
+    for (const over of [{ query: "x" }, { category: "amp" }, { tags: ["a"] }, { status: "not-found" as const }, { favouritesOnly: true }, { copiesOf: { contentHash: "h", resourceType: "nam", name: "n" } }]) {
       expect(usesIndex(root, filter(over))).toBe(true);
     }
+    expect(buildIndexQuery({ filter: filter({ type: "nam", category: "Amps" }), folderPath: "", offset: 0, requestId: "r1" }).category).toBe("Amps");
     expect(usesIndex({ group: "library", id: "all" }, filter({ query: "x" }))).toBe(false);
   });
 

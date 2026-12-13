@@ -8,7 +8,7 @@
 import type { PopupMenuItem } from "../../popupMenu.js";
 import { compareNames } from "../../resourceBrowser/nameOrder.js";
 import { kindName, type ResourceRow } from "../../resourceBrowser/resourceRow.js";
-import type { FolderListingFile, LocalIndexResultsPayload } from "../../resourceBrowser/types.js";
+import type { FolderListingFile, LocalIndexCategoryCount, LocalIndexResultsPayload } from "../../resourceBrowser/types.js";
 import type { LibraryFilterState } from "../savedFilters.js";
 
 // ── Sources (the rail) ─────────────────────────────────────────────────────────
@@ -155,7 +155,6 @@ export function filterForGroup(filter: ModelsFilter, group: "library" | "folders
     source: group === "library" ? filter.source : "all",
     architecture: group === "library" ? filter.architecture : "all",
     creator: group === "library" ? filter.creator : "",
-    category: group === "library" ? filter.category : "all",
     copiesOf: null,
   };
 }
@@ -262,16 +261,21 @@ export interface KindOption {
 }
 
 /**
- * The Kind list: "All kinds", "Models" and the model categories in the data, "IRs" and the IR
- * categories. A category belongs to the type most of its entries have. Without `withCategories`
- * (a folder source, whose files mostly carry none) only the three top entries.
+ * Builds the Kind list from aggregated `(resourceType, category, count)` rows. When `filterType`
+ * is `"nam"` or `"ir"`, returns `"All Categories"` followed by that type's categories only (used
+ * by single-type effect slot pickers).
  */
-export function buildKindOptions(rows: Array<Pick<ResourceRow, "resourceType" | "category">>, withCategories: boolean): KindOption[] {
+export function buildKindOptionsFromCounts(
+  counts: LocalIndexCategoryCount[],
+  withCategories = true,
+  filterType?: "nam" | "ir",
+): KindOption[] {
   const byType = { nam: 0, ir: 0 };
   const categories = new Map<string, { label: string; spelling: Map<string, number>; nam: number; ir: number }>();
-  for (const row of rows) {
+  for (const row of counts) {
+    if (row.count <= 0) continue;
     const type = row.resourceType === "ir" ? "ir" : "nam";
-    byType[type] += 1;
+    byType[type] += row.count;
     const category = row.category.trim();
     if (!category) continue;
     const label = kindName(category);
@@ -281,30 +285,53 @@ export function buildKindOptions(rows: Array<Pick<ResourceRow, "resourceType" | 
       entry = { label, spelling: new Map(), nam: 0, ir: 0 };
       categories.set(key, entry);
     }
-    entry[type] += 1;
-    entry.spelling.set(category, (entry.spelling.get(category) ?? 0) + 1);
+    entry[type] += row.count;
+    entry.spelling.set(category, (entry.spelling.get(category) ?? 0) + row.count);
   }
 
-  const options: KindOption[] = [{ type: "all", category: "all", label: "All kinds", count: rows.length, indent: false }];
   // The order the kinds are listed in; a custom category follows them, A to Z.
   const order = ["amps", "pedals", "preamps", "full rigs", "cabs", "reverbs"];
   const rank = (label: string): number => {
     const at = order.indexOf(label.toLowerCase());
     return at < 0 ? order.length : at;
   };
-  for (const type of ["nam", "ir"] as const) {
-    options.push({ type, category: "all", label: type === "nam" ? "Models" : "IRs", count: byType[type], indent: false });
-    if (!withCategories) continue;
+  const categoriesForType = (type: "nam" | "ir", indent: boolean): KindOption[] => {
     const owned = [...categories.values()]
       .filter((entry) => (type === "nam" ? entry.nam >= entry.ir : entry.ir > entry.nam))
       .sort((a, b) => rank(a.label) - rank(b.label) || a.label.localeCompare(b.label));
-    for (const entry of owned) {
+    return owned.map((entry) => {
       // The spelling most entries use is the one a saved filter keeps.
       const category = [...entry.spelling.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
-      options.push({ type, category, label: entry.label, count: entry.nam + entry.ir, indent: true });
-    }
+      return { type, category, label: entry.label, count: entry.nam + entry.ir, indent };
+    });
+  };
+
+  if (filterType) {
+    return [
+      { type: filterType, category: "all", label: "All Categories", count: byType[filterType], indent: false },
+      ...(withCategories ? categoriesForType(filterType, false) : []),
+    ];
+  }
+
+  const options: KindOption[] = [
+    { type: "all", category: "all", label: "All kinds", count: byType.nam + byType.ir, indent: false },
+  ];
+  for (const type of ["nam", "ir"] as const) {
+    options.push({ type, category: "all", label: type === "nam" ? "Models" : "IRs", count: byType[type], indent: false });
+    if (withCategories) options.push(...categoriesForType(type, true));
   }
   return options;
+}
+
+/**
+ * The Kind list: "All kinds", "Models" and the model categories in the data, "IRs" and the IR
+ * categories. A category belongs to the type most of its entries have.
+ */
+export function buildKindOptions(rows: Array<Pick<ResourceRow, "resourceType" | "category">>, withCategories: boolean): KindOption[] {
+  return buildKindOptionsFromCounts(
+    rows.map((row) => ({ resourceType: row.resourceType === "ir" ? "ir" : "nam", category: row.category, count: 1 })),
+    withCategories,
+  );
 }
 
 export function kindLabelFor(filter: Pick<ModelsFilter, "type" | "category">): string {
@@ -435,7 +462,7 @@ export function filterFolderFiles(files: FolderListingFile[], filter: ModelsFilt
 export function usesIndex(source: ModelsSource, filter: ModelsFilter): boolean {
   if (source.group !== "folders") return false;
   if (source.id === "all") return true;
-  return Boolean(filter.query.trim()) || filter.tags.length > 0 || filter.status !== "all" || filter.favouritesOnly || filter.copiesOf !== null;
+  return Boolean(filter.query.trim()) || filter.category !== "all" || filter.tags.length > 0 || filter.status !== "all" || filter.favouritesOnly || filter.copiesOf !== null;
 }
 
 export const INDEX_PAGE_SIZE = 200;
@@ -456,6 +483,7 @@ export function buildIndexQuery(options: {
     folderPath: copies ? "" : options.folderPath,
     query: copies ? "" : filter.query.trim(),
     resourceType: copies ? "" : filter.type === "all" ? "" : filter.type,
+    ...(copies || filter.category === "all" ? {} : { category: filter.category }),
     status: copies ? "" : filter.status === "not-found" ? "missing" : filter.status === "offline" ? "offline" : "",
     duplicatesOnly: false,
     tags: copies ? [] : [...filter.tags],

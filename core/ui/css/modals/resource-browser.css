@@ -88,12 +88,35 @@
   display: none;
   flex-direction: column;
   flex: 1;
+  min-height: 0;
   padding: 14px 16px;
   overflow: hidden;
 }
 
 .resource-browser-tab-panel.active {
   display: flex;
+}
+
+.resource-browser-tab-panel[data-tab-panel="library"] {
+  padding: 12px 14px;
+  container-type: inline-size;
+}
+
+.resource-picker-shell {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.resource-picker-file-btn {
+  height: var(--rb-control-height);
+  padding: 0 10px;
+  font-size: 12px;
+  flex: none;
+}
+
+.resource-picker-file-btn[hidden] {
+  display: none;
 }
 
 /* ── Icons ─────────────────────────────────────────────────────────────────── */
@@ -226,6 +249,11 @@
   align-items: center;
   gap: 6px;
   flex: 1 1 420px;
+  min-width: 0;
+}
+
+.resource-browser-tone3000-search-controls select {
+  flex: 0 1 auto;
   min-width: 0;
 }
 

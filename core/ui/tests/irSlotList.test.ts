@@ -55,12 +55,12 @@ function presetWith(node: GraphNode): Preset {
 
 // What the browser remembers per context, seeded as a folder pick would leave it.
 const browser = resourceBrowserModal as unknown as {
-  folderTab: { folderNavigationStates: Map<string, { resourceType: string; items: Array<{ resourceId?: string; filePath?: string }> }> };
+  libraryView: { folders: { folderNavigationStates: Map<string, { resourceType: string; items: Array<{ resourceId?: string; filePath?: string }> }> } };
   lastNavigationViewByContext: Map<string, string>;
 };
 
 function pickedFromFolder(contextKey: string): void {
-  browser.folderTab.folderNavigationStates.set(contextKey, { resourceType: "ir", items: FOLDER.map((filePath) => ({ filePath })) });
+  browser.libraryView.folders.folderNavigationStates.set(contextKey, { resourceType: "ir", items: FOLDER.map((filePath) => ({ filePath })) });
   browser.lastNavigationViewByContext.set(contextKey, "folder");
 }
 
@@ -84,7 +84,7 @@ function click(selector: string): void {
 beforeEach(() => {
   sent = [];
   resetIrSlotListForTests();
-  browser.folderTab.folderNavigationStates.clear();
+  browser.libraryView.folders.folderNavigationStates.clear();
   browser.lastNavigationViewByContext.clear();
   uiState.resourceLibrary = {
     nam: [],

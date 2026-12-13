@@ -58,8 +58,8 @@ bool ModelsIrsPage::IndexView() const
         return false;
     }
 
-    return mSource == Source::AllFolders || !mFilter.query.empty() || !mFilter.tags.empty() || !mFolderStatus.empty() ||
-           mFilter.favoritesOnly || !mCopiesKey.empty();
+    return mSource == Source::AllFolders || !mFilter.query.empty() || mFilter.category != "all" ||
+           !mFilter.tags.empty() || !mFolderStatus.empty() || mFilter.favoritesOnly || !mCopiesKey.empty();
 }
 
 bool ModelsIrsPage::Showing() const
@@ -101,6 +101,7 @@ mi::IndexQuery ModelsIrsPage::WantedQuery() const
     query.folderPath = mSource == Source::Folder ? mFolderPath : std::string();
     query.query = mFilter.query;
     query.type = mFilter.type;
+    query.category = mFilter.category;
     query.status = mFolderStatus;
     query.tags = mFilter.tags;
     query.favourites = mFilter.favoritesOnly;

@@ -156,6 +156,7 @@ class RunTabView;
 class ProgressionTabView;
 class NodeCard;               // NodeCard.h
 struct ResourceBrowserMemory; // ResourceBrowser.cpp
+class PickerLibraryPane;      // library/ResourceBrowserLibrary.h
 class ModelsIrsPage;          // library/ModelsIrsPage.h
 
 namespace resource_browser
@@ -1067,6 +1068,7 @@ class Shell
     // Tones > Models & IRs (library/ModelsIrsPage.h): a part of the shell with its own state,
     // made the first time the page is shown.
     friend class ModelsIrsPage;
+    friend class PickerLibraryPane;
     std::shared_ptr<ModelsIrsPage> mModelsIrs;
     [[nodiscard]] ModelsIrsPage& ModelsIrs();
 

@@ -91,6 +91,19 @@ export interface FolderListingFile {
   metadataPending?: boolean;
 }
 
+export interface LocalIndexCategoryCount {
+  resourceType: ResourceType;
+  category: string;
+  count: number;
+}
+
+export interface LocalIndexFacetsPayload {
+  categories?: LocalIndexCategoryCount[];
+  tagCounts?: Array<[string, number]>;
+  namTagCounts?: Array<[string, number]>;
+  irTagCounts?: Array<[string, number]>;
+}
+
 export interface LocalIndexStatusPayload {
   maintenanceAvailable?: boolean;
   running?: boolean;
@@ -105,6 +118,7 @@ export interface LocalIndexStatusPayload {
     missingLocations?: number;
     duplicateEntries?: number;
   };
+  facets?: LocalIndexFacetsPayload;
 }
 
 export interface ResourceUseItem {
@@ -165,12 +179,15 @@ export type FolderVirtualEntry =
 
 export interface PersistedResourceBrowserState {
   activeTab: ResourceBrowserTab;
+  sourceKey?: string;
   librarySearch: string;
   libraryCategory: string;
   libraryArchitecture: string;
   libraryCreator: string;
   libraryTagFilters: string[];
   libraryFavoritesOnly?: boolean;
+  librarySort?: "name" | "recent" | "size" | "creator" | "used";
+  libraryStatus?: "all" | "used" | "unused" | "missing" | "in-library" | "not-in-library" | "not-found" | "offline";
   tone3000Search: string;
   tone3000Category: string;
   tone3000Sort: string;

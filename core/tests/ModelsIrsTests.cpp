@@ -535,6 +535,66 @@ void TestUsedByItemsParsing()
                fallback.usedByItems[1].name == "Dual Amp",
            "falls back to legacy usedBy labels when usedByItems is absent");
 }
+
+void TestAggregatedFacetsAndCategoryQuery()
+{
+    ClientState state;
+    LibraryResource amp;
+    amp.id = "lib-amp";
+    amp.type = "nam";
+    amp.name = "Plexi";
+    amp.category = "Amps";
+    amp.tags = {"crunch"};
+    LibraryResource cab;
+    cab.id = "lib-cab";
+    cab.type = "ir";
+    cab.name = "V30";
+    cab.category = "cab";
+    cab.tags = {"4x12"};
+    state.resources["nam"] = {amp};
+    state.resources["ir"] = {cab};
+
+    // Fallback before localIndexStatus arrives: computed from Library.
+    const auto fallbackKinds = mi::AggregatedKindOptions(state);
+    Expect(fallbackKinds.size() == 5 && fallbackKinds[0].count == 2, "fallback aggregated kinds use library");
+    const auto fallbackNamTags = mi::AggregatedTagCounts(state, "nam");
+    Expect(fallbackNamTags.size() == 1 && fallbackNamTags[0].first == "crunch", "fallback nam tags use library");
+
+    // Once engine facets arrive, both Models & IRs and single-type pickers use the aggregated set.
+    state.localIndex.facets.known = true;
+    state.localIndex.facets.categories = {
+        {"nam", "Amps", 12}, {"nam", "pedal", 3}, {"nam", "", 5}, {"ir", "cab", 7}, {"ir", "reverb", 2},
+    };
+    state.localIndex.facets.tagCounts = {{"crunch", 9}, {"4x12", 4}, {"ambient", 2}};
+    state.localIndex.facets.namTagCounts = {{"crunch", 9}};
+    state.localIndex.facets.irTagCounts = {{"4x12", 4}, {"ambient", 2}};
+
+    const auto allKinds = mi::AggregatedKindOptions(state);
+    Expect(allKinds.size() == 7 && allKinds[0].label == "All kinds" && allKinds[0].count == 29,
+           "aggregated all kinds total matches");
+    Expect(allKinds[1].label == "Models" && allKinds[1].count == 20, "aggregated Models total matches");
+    Expect(allKinds[2].label == "Amps" && allKinds[2].count == 12 && allKinds[2].indent, "aggregated Amps count");
+    Expect(allKinds[4].label == "IRs" && allKinds[4].count == 9, "aggregated IRs total matches");
+
+    const auto namOnly = mi::AggregatedKindOptions(state, "nam");
+    Expect(namOnly.size() == 3 && namOnly[0].label == "All Categories" && namOnly[0].count == 20 &&
+               namOnly[1].label == "Amps" && !namOnly[1].indent && namOnly[2].label == "Pedals",
+           "single-type nam aggregated kinds");
+    const auto irOnly = mi::AggregatedKindOptions(state, "ir");
+    Expect(irOnly.size() == 3 && irOnly[0].label == "All Categories" && irOnly[0].count == 9 &&
+               irOnly[1].label == "Cabs" && irOnly[2].label == "Reverbs",
+           "single-type ir aggregated kinds");
+
+    Expect(mi::AggregatedTagCounts(state).size() == 3, "aggregated all tags");
+    Expect(mi::AggregatedTagCounts(state, "nam").size() == 1, "aggregated nam tags");
+    Expect(mi::AggregatedTagCounts(state, "ir").size() == 2, "aggregated ir tags");
+
+    mi::IndexQuery q;
+    q.type = "nam";
+    q.category = "Amps";
+    const auto req = mi::IndexRequest(q, "req-1", 0);
+    Expect(req.value("category", std::string()) == "Amps", "IndexRequest carries category filter");
+}
 } // namespace
 
 int main()
@@ -550,6 +610,7 @@ int main()
     TestCleanupAndChain();
     TestReviewRegressions();
     TestUsedByItemsParsing();
+    TestAggregatedFacetsAndCategoryQuery();
 
     if (gFailures == 0)
     {

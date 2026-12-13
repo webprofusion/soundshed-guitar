@@ -18,14 +18,12 @@ import {
   addFolderRoot, getActiveRootId, getFolderLastLocations, getFolderRoots, isPathWithinRoot, normalizeFolderPath,
   rememberFolderLocation, removeFolderRoot, setActiveRootId,
 } from "../../resourceBrowser/folderRoots.js";
-import { getFolderFileTags } from "../../resourceBrowser/folderRows.js";
-import { openLocalFolderTagManager, renderClickableBreadcrumbs } from "../../resourceBrowser/folderSuperpowers.js";
+import { renderClickableBreadcrumbs } from "../../resourceBrowser/folderSuperpowers.js";
 import { isPackGroupingEnabled } from "../../resourceBrowser/libraryPacks.js";
 import { openResourceLibraryTagManager } from "../../resourceBrowser/libraryTagActions.js";
 import { isRowAvailable } from "../../resourceBrowser/resourceRow.js";
 import { confirmRemoveFolder } from "../../resourceBrowser/rowActions.js";
 import { LIBRARY_GROUP_PACKS_SETTING } from "../../resourceBrowser/settings.js";
-import { countTags } from "../../resourceBrowser/tagBar.js";
 import type { FolderRoot } from "../../resourceBrowser/types.js";
 import { VirtualList } from "../../resourceBrowser/virtualList.js";
 import { importDroppedLibraryFiles } from "../../settings/libraryActions.js";
@@ -34,15 +32,15 @@ import { uiState } from "../../state.js";
 import { readSavedLibraryFilters, withSavedLibraryFilter, writeSavedLibraryFilters } from "../savedFilters.js";
 import { bulkModel } from "./bulk.js";
 import {
-  bindModelsData, clearFolderListing, clearIndexListing, favouriteIds, fileRows, folderView, indexListing, libraryRows,
-  localIndexStatus, readRowWorld, requestFolderListing, requestIndexListing, requestLocalIndexStatus, requestNextIndexPage,
-  type ModelsDataChange,
+  aggregatedFacets, bindModelsData, clearFolderListing, clearIndexListing, favouriteIds, fileRows, folderView, indexListing,
+  libraryRows, localIndexStatus, readRowWorld, requestFolderListing, requestIndexListing, requestLocalIndexStatus,
+  requestNextIndexPage, type ModelsDataChange,
 } from "./data.js";
 import { estimateEntryHeight, listedRows, packEntries, renderEntry, rowEntries, type ListEntry } from "./list.js";
 import {
-  buildKindOptions, countLabel, EMPTY_FILTER, filterChips, filterFolderFiles, filterForGroup, filterLibraryRows, fromSavedFilter,
-  isFilterActive, kindLabelFor, kindMenuItems, parseSourceKey, popoverFilterCount, pruneSelection, resolveSource, sameSource,
-  SORT_LABELS, sortRows, sortsFor, sourceKey, toggleTag, toSavedFilter, usesIndex, withoutChip,
+  buildKindOptionsFromCounts, countLabel, EMPTY_FILTER, filterChips, filterFolderFiles, filterForGroup, filterLibraryRows,
+  fromSavedFilter, isFilterActive, kindLabelFor, kindMenuItems, parseSourceKey, popoverFilterCount, pruneSelection,
+  resolveSource, sameSource, SORT_LABELS, sortRows, sortsFor, sourceKey, toggleTag, toSavedFilter, usesIndex, withoutChip,
   type ModelsFilter, type ModelsSort, type ModelsSource,
 } from "./model.js";
 import type { PageState } from "./pageState.js";
@@ -158,14 +156,19 @@ interface Listing {
   message: string;
 }
 
+function syncAggregatedSelectors(): void {
+  const facets = aggregatedFacets();
+  state.kindOptions = buildKindOptionsFromCounts(facets.categories, true);
+  state.tagCounts = facets.tagCounts;
+}
+
 function listLibrary(): Listing {
   const filter = effectiveFilter();
   const world = readRowWorld();
   const all = libraryRows(world);
   const visible = sortRows(filterLibraryRows(all, filter, world), filter.sort, world);
   state.mode = "library";
-  state.kindOptions = buildKindOptions(all, true);
-  state.tagCounts = countTags(filterLibraryRows(all, { ...filter, tags: [] }, world).map((row) => row.tags));
+  syncAggregatedSelectors();
   const grouped = isPackGroupingEnabled() && !filter.copiesOf;
   return {
     entries: grouped ? packEntries(visible, (key) => packToggles.get(key), Boolean(filter.query.trim()), filter.sort === "name", (key) => state.packSections.get(key)) : rowEntries(visible),
@@ -179,16 +182,13 @@ function listLibrary(): Listing {
 function listDirectory(): Listing {
   const folder = folderView();
   state.mode = "directory";
+  syncAggregatedSelectors();
   const listing = folder.listing;
   if (!listing) {
-    state.kindOptions = buildKindOptions([], false);
-    state.tagCounts = [];
     return { entries: [], shown: 0, total: 0, empty: folder.error ? "error" : "loading", message: folder.error };
   }
   const files = filterFolderFiles(listing.files, state.filter);
   const rows = fileRows(files, readRowWorld());
-  state.kindOptions = buildKindOptions(listing.files.map((file) => ({ resourceType: file.resourceType, category: "" })), false);
-  state.tagCounts = countTags(listing.files.map((file) => getFolderFileTags(file)));
   const entries: ListEntry[] = [
     ...listing.dirs.map((dir): ListEntry => ({ key: `dir:${dir.path}`, kind: "dir", dir })),
     ...rowEntries(rows),
@@ -209,9 +209,7 @@ function listIndex(): Listing {
   const listing = indexListing();
   const folder = activeFolder();
   state.mode = "index";
-  // The index does not say how many of each kind there are.
-  state.kindOptions = buildKindOptions([], false).map((option) => ({ ...option, count: -1 }));
-  state.tagCounts = listing?.tagCounts ?? [];
+  syncAggregatedSelectors();
   const everything = localIndexStatus().stats?.totalEntries;
   if (!listing || (listing.loading && !listing.files.length)) {
     return { entries: [], shown: 0, total: 0, empty: "loading", message: "" };
@@ -583,21 +581,12 @@ async function openSortMenu(): Promise<void> {
 
 function manageTags(): void {
   const active = new Set(state.filter.tags);
-  const apply = (): void => setFilter({ tags: Array.from(active) });
-  if (state.source.group === "library") {
-    openResourceLibraryTagManager({
-      getScopedResources: () => [...(uiState.resourceLibrary.nam ?? []), ...(uiState.resourceLibrary.ir ?? [])],
-      activeTags: active,
-      onFiltersChanged: apply,
-    });
-  } else {
-    openLocalFolderTagManager({
-      getTagCounts: () => state.tagCounts,
-      activeTags: active,
-      onFiltersChanged: apply,
-      onTagsMutated: () => load(false),
-    });
-  }
+  openResourceLibraryTagManager({
+    getScopedResources: () => [...(uiState.resourceLibrary.nam ?? []), ...(uiState.resourceLibrary.ir ?? [])],
+    getTagCounts: () => aggregatedFacets().tagCounts,
+    activeTags: active,
+    onFiltersChanged: () => setFilter({ tags: Array.from(active) }),
+  });
 }
 
 async function saveFilters(): Promise<void> {

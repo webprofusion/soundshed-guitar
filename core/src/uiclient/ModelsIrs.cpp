@@ -309,7 +309,7 @@ std::string KindLabel(const std::string& category)
         return "Pedals";
     }
 
-    if (key == "preamp" || key == "preamps" || key == "outboard")
+    if (key == "preamp" || key == "preamps" || key == "preamplifier" || key == "preamplifiers" || key == "outboard")
     {
         return "Preamps";
     }
@@ -319,12 +319,13 @@ std::string KindLabel(const std::string& category)
         return "Full rigs";
     }
 
-    if (key == "cab" || key == "cabs" || key == "cabinet" || key == "cabinets")
+    if (key == "cab" || key == "cabs" || key == "cabinet" || key == "cabinets" || key == "cabir" || key == "cabirs" ||
+        key == "cabinetir" || key == "cabinetirs")
     {
         return "Cabs";
     }
 
-    if (key == "reverb" || key == "reverbs")
+    if (key == "reverb" || key == "reverbs" || key == "reverbir" || key == "reverbirs")
     {
         return "Reverbs";
     }
@@ -344,7 +345,8 @@ std::string RowKind(const std::string& type, const std::string& category)
     return label.empty() ? noun : noun + " \xC2\xB7 " + label;
 }
 
-std::vector<KindOption> KindOptions(const std::vector<lm::Item>& items)
+std::vector<KindOption> KindOptionsFromCounts(const std::vector<LocalIndexCategoryCount>& rows,
+                                              const std::string& filterType)
 {
     struct Counts
     {
@@ -358,17 +360,22 @@ std::vector<KindOption> KindOptions(const std::vector<lm::Item>& items)
     int models = 0;
     int irs = 0;
 
-    for (const auto& item : items)
+    for (const auto& entry : rows)
     {
-        const bool ir = item.type == "ir";
-
-        if (!ir && item.type != "nam")
+        if (entry.count <= 0)
         {
             continue;
         }
 
-        (ir ? irs : models) += 1;
-        const auto written = Trim(item.resource->category);
+        const bool ir = entry.resourceType == "ir";
+
+        if (!ir && entry.resourceType != "nam")
+        {
+            continue;
+        }
+
+        (ir ? irs : models) += entry.count;
+        const auto written = Trim(entry.category);
 
         if (written.empty())
         {
@@ -383,11 +390,63 @@ std::vector<KindOption> KindOptions(const std::vector<lm::Item>& items)
             counts.label = label;
         }
 
-        counts.spellings[written] += 1;
-        (ir ? counts.ir : counts.nam) += 1;
+        counts.spellings[written] += entry.count;
+        (ir ? counts.ir : counts.nam) += entry.count;
     }
 
+    const auto sortedUnder = [&](const char* type, bool wantIr, bool indent) {
+        std::vector<KindOption> under;
+
+        for (const auto& [key, counts] : categories)
+        {
+            const bool isIr = counts.ir > counts.nam;
+
+            if (isIr != wantIr)
+            {
+                continue;
+            }
+
+            const int n = wantIr ? counts.ir : counts.nam;
+
+            if (n <= 0)
+            {
+                continue;
+            }
+
+            std::string chosen;
+            int best = -1;
+
+            for (const auto& [spelling, seen] : counts.spellings)
+            {
+                if (seen > best)
+                {
+                    chosen = spelling;
+                    best = seen;
+                }
+            }
+
+            under.push_back({counts.label, type, chosen, n, indent});
+        }
+
+        std::stable_sort(under.begin(), under.end(), [](const KindOption& a, const KindOption& b) {
+            const int ra = KindRank(a.category);
+            const int rb = KindRank(b.category);
+            return ra != rb ? ra < rb : Lower(a.label) < Lower(b.label);
+        });
+        return under;
+    };
+
     std::vector<KindOption> out;
+
+    if (filterType == "nam" || filterType == "ir")
+    {
+        const bool wantIr = filterType == "ir";
+        out.push_back({"All Categories", filterType, "all", wantIr ? irs : models, false});
+        auto under = sortedUnder(wantIr ? "ir" : "nam", wantIr, false);
+        out.insert(out.end(), under.begin(), under.end());
+        return out;
+    }
+
     out.push_back({"All kinds", "all", "all", models + irs, false});
 
     const auto addType = [&](const char* label, const char* type, int count, bool wantIr) {
@@ -397,42 +456,29 @@ std::vector<KindOption> KindOptions(const std::vector<lm::Item>& items)
         }
 
         out.push_back({label, type, "all", count, false});
-        std::vector<KindOption> under;
-
-        for (const auto& [key, counts] : categories)
-        {
-            // A category belongs to the type most of its entries have (a tie is a model's).
-            const bool isIr = counts.ir > counts.nam;
-
-            if (isIr == wantIr)
-            {
-                std::string chosen;
-                int best = -1;
-
-                for (const auto& [spelling, seen] : counts.spellings)
-                {
-                    if (seen > best)
-                    {
-                        chosen = spelling;
-                        best = seen;
-                    }
-                }
-
-                under.push_back({counts.label, type, chosen, wantIr ? counts.ir : counts.nam, true});
-            }
-        }
-
-        std::stable_sort(under.begin(), under.end(), [](const KindOption& a, const KindOption& b) {
-            const int ra = KindRank(a.category);
-            const int rb = KindRank(b.category);
-            return ra != rb ? ra < rb : Lower(a.label) < Lower(b.label);
-        });
+        auto under = sortedUnder(type, wantIr, true);
         out.insert(out.end(), under.begin(), under.end());
     };
 
     addType("Models", "nam", models, false);
     addType("IRs", "ir", irs, true);
     return out;
+}
+
+std::vector<KindOption> KindOptions(const std::vector<lm::Item>& items)
+{
+    std::vector<LocalIndexCategoryCount> counts;
+    counts.reserve(items.size());
+
+    for (const auto& item : items)
+    {
+        if (item.type == "nam" || item.type == "ir")
+        {
+            counts.push_back({item.type, item.resource->category, 1});
+        }
+    }
+
+    return KindOptionsFromCounts(counts);
 }
 
 std::vector<lm::Item> ModelsAndIrs(std::vector<lm::Item> items)

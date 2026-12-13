@@ -133,6 +133,17 @@ struct ContentHashCrossRef
     nlohmann::json externalMetadata = nlohmann::json::object();
 };
 
+/// One library entry's facet-relevant facts (category and effective tags), used to aggregate
+/// Kind/Tag facets across ResourceLibrary and LocalResourceIndex without double counting, and to
+/// let index queries match categories and tags set on a file's library entry.
+struct LocalIndexLibraryEntryInfo
+{
+    std::string id;
+    std::string resourceType; // "nam" | "ir"
+    std::string category;
+    std::vector<std::string> tags;
+};
+
 /// What the caller knows of the resource library, for telling which indexed files are in it.
 struct LocalIndexLibraryLookup
 {
@@ -142,6 +153,27 @@ struct LocalIndexLibraryLookup
     std::unordered_map<std::string, std::string> idByContentHash;
     /// Library ids the user has starred.
     std::unordered_set<std::string> favoriteIds;
+    /// All "nam" and "ir" library entries, for aggregated facets and category/tag matching.
+    std::vector<LocalIndexLibraryEntryInfo> entries;
+    /// Library id -> index in `entries`.
+    std::unordered_map<std::string, std::size_t> entryIndexById;
+};
+
+struct LocalIndexCategoryCount
+{
+    std::string resourceType; // "nam" | "ir"
+    std::string category;
+    int count = 0;
+};
+
+/// Aggregated Kind and Tag counts across the ResourceLibrary and LocalResourceIndex, with entries
+/// present in both counted once and their category/tags merged.
+struct LocalIndexFacets
+{
+    std::vector<LocalIndexCategoryCount> categories;
+    std::vector<std::pair<std::string, int>> tagCounts;
+    std::vector<std::pair<std::string, int>> namTagCounts;
+    std::vector<std::pair<std::string, int>> irTagCounts;
 };
 
 enum class LocalIndexLibraryFilter
@@ -168,6 +200,8 @@ struct LocalIndexQuery
     std::string text;
     /// "nam" | "ir"; empty or "all" for both.
     std::string resourceType;
+    /// Category / kind filter (e.g. "amp", "Amps", "cab", "reverb", custom); empty or "all" for any.
+    std::string category;
     /// "present" | "offline" | "missing": entries with a location in that state. Empty for any.
     std::string statusFilter;
     /// Only entries present at two or more locations.
@@ -280,6 +314,9 @@ class LocalResourceIndex
     /// sorted by count descending then tag name ascending.
     [[nodiscard]] std::vector<std::pair<std::string, int>> GetTagCounts(const std::string& folderPrefix = {},
                                                                         const std::string& resourceType = {}) const;
+    /// Returns aggregated category and tag counts across `library` and every indexed entry,
+    /// deduplicating entries that appear in both by content hash or normalised path.
+    [[nodiscard]] LocalIndexFacets GetAggregatedFacets(const LocalIndexLibraryLookup& library) const;
     /// Map of contentHash -> cross-reference summary (present/offline/missing counts & Tone3000 metadata).
     [[nodiscard]] std::map<std::string, ContentHashCrossRef> GetContentHashCrossRefs() const;
     [[nodiscard]] LocalIndexStats GetStats() const;

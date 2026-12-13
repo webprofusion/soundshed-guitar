@@ -162,10 +162,9 @@ describe("folder tab default controls and scroll restoration", () => {
     const browser = new ResourceBrowserModal();
     browser.open(cabSlot);
 
-    // Switch to Cab root and navigate to a subfolder, then mark it as default for Cab IRs.
-    const rootSelect = document.getElementById("resource-browser-folder-root") as HTMLSelectElement;
-    rootSelect.value = "r-cabs";
-    rootSelect.dispatchEvent(new Event("change"));
+    // Switch to Cab root in the consolidated rail and navigate to a subfolder, then mark it as default for Cab IRs.
+    const cabRootBtn = document.querySelector<HTMLButtonElement>('#resource-browser-rail [data-source="folders:root:r-cabs"]')!;
+    cabRootBtn.click();
 
     dispatchListing({
       path: "D:/IRs/Cabs/Mesa",
@@ -216,6 +215,7 @@ describe("folder tab default controls and scroll restoration", () => {
   it("restores scroll position and highlights the exited subfolder when navigating Up", () => {
     const browser = new ResourceBrowserModal();
     browser.open(cabSlot);
+    document.querySelector<HTMLButtonElement>('#resource-browser-rail [data-source="folders:root:r-cabs"]')!.click();
 
     const manyDirs = Array.from({ length: 60 }, (_, index) => ({
       name: `Brand ${String(index + 1).padStart(2, "0")}`,
@@ -230,12 +230,12 @@ describe("folder tab default controls and scroll restoration", () => {
       files: [],
     });
 
-    const listEl = document.getElementById("resource-browser-folder-list") as HTMLElement;
+    const listEl = document.getElementById("resource-browser-library-list") as HTMLElement;
     // Simulate scrolling down to row ~25 (25 * 38px = 950px) and clicking Brand 26.
     listEl.scrollTop = 950;
     listEl.dispatchEvent(new Event("scroll"));
     // Trigger virtual window render at scrolled offset so Brand 26 is in the DOM.
-    browser["folderTab"].renderFolderList(false);
+    browser.libraryView.draw(false);
 
     const targetDir = listEl.querySelector('[data-kind="dir"][data-path="D:/IRs/Cabs/Brand 26"]') as HTMLElement | null;
     expect(targetDir).not.toBeNull();

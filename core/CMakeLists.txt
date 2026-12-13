@@ -887,6 +887,7 @@ set(GUITARFX_CORE_SOURCES
     src/storage/JsonStore.cpp
     src/storage/LocalResourceIndex.h
     src/storage/LocalResourceIndex.cpp
+    src/storage/LocalResourceIndexFacets.cpp
     src/storage/LocalResourceIndexPrune.cpp
     src/storage/LocalResourceIndexInternal.h
     src/storage/LocalResourceIndexQuery.cpp

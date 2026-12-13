@@ -75,6 +75,10 @@ struct Candidate
     bool inPrefix = false;
     bool hasPrimary = false;
     bool primaryFits = false; // the primary is under the folder and in the state asked for
+    bool categoryMatched = true;
+    bool tagsMatched = true;
+    std::string category;
+    std::string tagsJson;
     LocationBrief primary;
     std::unique_ptr<PendingText> pendingText;
     std::vector<LocationBrief> locations; // content-hash query only: every location
@@ -128,13 +132,25 @@ bool MatchesText(const PendingText& pending, const TextSearch& text)
     return hay.find(text.lower) != std::string::npos;
 }
 
-bool HasAllTags(const std::string& tagsJson, const std::vector<std::string>& wanted)
+bool HasAllTags(const std::string& tagsJson, const std::vector<std::string>& wanted,
+                const std::vector<std::string>* extraTags = nullptr)
 {
     std::vector<std::string> have;
 
-    for (const auto& tag : ParseStringArray(tagsJson))
+    if (!tagsJson.empty() && tagsJson != "[]")
     {
-        have.push_back(NormalizeTagStr(tag));
+        for (const auto& tag : ParseStringArray(tagsJson))
+        {
+            have.push_back(NormalizeTagStr(tag));
+        }
+    }
+
+    if (extraTags != nullptr)
+    {
+        for (const auto& tag : *extraTags)
+        {
+            have.push_back(NormalizeTagStr(tag));
+        }
     }
 
     return std::all_of(wanted.begin(), wanted.end(),
@@ -172,9 +188,14 @@ const std::string* FindLibraryId(const LocalIndexLibraryLookup* lookup, const st
 }
 
 /// `entryId` is the entry's "idx:<content hash>" id.
-bool PassesLibraryFilters(const LocalIndexQuery& query, const std::string& normalizedPath, const std::string& entryId)
+bool PassesLibraryFilters(const LocalIndexQuery& query, const std::string& normalizedPath, const std::string& entryId,
+                          const Candidate& candidate, const std::string& wantedCategoryKey,
+                          const std::vector<std::string>& wantedTags)
 {
-    if (query.library == LocalIndexLibraryFilter::Any && !query.favoritesOnly)
+    const bool needCategory = !candidate.categoryMatched;
+    const bool needTags = !candidate.tagsMatched;
+
+    if (query.library == LocalIndexLibraryFilter::Any && !query.favoritesOnly && !needCategory && !needTags)
     {
         return true;
     }
@@ -193,7 +214,46 @@ bool PassesLibraryFilters(const LocalIndexQuery& query, const std::string& norma
         return false;
     }
 
-    return !query.favoritesOnly || (libraryId != nullptr && query.libraryLookup->favoriteIds.contains(*libraryId));
+    if (query.favoritesOnly && (libraryId == nullptr || !query.libraryLookup->favoriteIds.contains(*libraryId)))
+    {
+        return false;
+    }
+
+    if (!needCategory && !needTags)
+    {
+        return true;
+    }
+
+    if (libraryId == nullptr || query.libraryLookup == nullptr)
+    {
+        return false;
+    }
+
+    const auto entryIt = query.libraryLookup->entryIndexById.find(*libraryId);
+
+    if (entryIt == query.libraryLookup->entryIndexById.end())
+    {
+        return false;
+    }
+
+    const auto& libEntry = query.libraryLookup->entries[entryIt->second];
+
+    if (needCategory)
+    {
+        const std::string& effectiveCategory = !libEntry.category.empty() ? libEntry.category : candidate.category;
+
+        if (CanonicalCategoryKey(effectiveCategory) != wantedCategoryKey)
+        {
+            return false;
+        }
+    }
+
+    if (needTags && !HasAllTags(candidate.tagsJson, wantedTags, &libEntry.tags))
+    {
+        return false;
+    }
+
+    return true;
 }
 
 std::int64_t SortKey(LocalIndexSort sort, const LocationBrief& location)
@@ -248,21 +308,24 @@ bool HasEntryWithoutLocation(sqlite3* db)
 
 /// Statement 1: the entries SQL cannot rule out, in name order.
 std::vector<Candidate> ReadCandidates(sqlite3* db, const LocalIndexQuery& query, const TextSearch& text,
-                                      const std::vector<std::string>& wantedTags)
+                                      const std::vector<std::string>& wantedTags, const std::string& wantedCategoryKey,
+                                      bool canInheritLibrary)
 {
     std::vector<Candidate> candidates;
     const bool byType = !query.resourceType.empty() && query.resourceType != "all";
     const bool byHash = !query.contentHash.empty();
     const bool hasText = !text.lower.empty();
+    const bool hasCategory = !wantedCategoryKey.empty();
 
-    // A search of the text or the tags reads the table, and is best left to scan it and sort.
+    // A search of the text, category or tags reads the table, and is best left to scan it and sort.
     // Anything else needs only what idx_entries_name holds, already in order: the unary plus
     // keeps the planner from going through the type index to the table instead.
-    const bool readsTable = hasText || !wantedTags.empty();
+    const bool readsTable = hasText || !wantedTags.empty() || hasCategory;
     std::string sql = "SELECT e.rowid, e.id, ";
-    sql += readsTable ? "e.tags_json, " : "NULL, ";
-    sql += hasText ? "e.display_name, e.category, e.file_metadata_json, e.external_metadata_json"
-                   : "NULL, NULL, NULL, NULL";
+    sql += (hasText || !wantedTags.empty()) ? "e.tags_json, " : "NULL, ";
+    sql += hasText ? "e.display_name, " : "NULL, ";
+    sql += (hasText || hasCategory) ? "e.category, " : "NULL, ";
+    sql += hasText ? "e.file_metadata_json, e.external_metadata_json" : "NULL, NULL";
     sql += " FROM index_entries e WHERE 1";
 
     if (byType)
@@ -275,7 +338,7 @@ std::vector<Candidate> ReadCandidates(sqlite3* db, const LocalIndexQuery& query,
         sql += " AND e.content_hash = ?2";
     }
 
-    if (!wantedTags.empty())
+    if (!wantedTags.empty() && !canInheritLibrary)
     {
         sql += " AND e.tags_json != '[]'";
     }
@@ -316,14 +379,49 @@ std::vector<Candidate> ReadCandidates(sqlite3* db, const LocalIndexQuery& query,
 
     while (sqlite3_step(stmt) == SQLITE_ROW)
     {
-        if (!wantedTags.empty() && !HasAllTags(ColumnText(stmt, 2), wantedTags))
+        bool tagsMatched = true;
+        std::string tagsJson;
+
+        if (!wantedTags.empty())
         {
-            continue;
+            tagsJson = ColumnText(stmt, 2);
+            tagsMatched = HasAllTags(tagsJson, wantedTags);
+
+            if (!tagsMatched && !canInheritLibrary)
+            {
+                continue;
+            }
+        }
+
+        bool categoryMatched = true;
+        std::string categoryText;
+
+        if (hasCategory)
+        {
+            categoryText = ColumnText(stmt, 4);
+            categoryMatched = CanonicalCategoryKey(categoryText) == wantedCategoryKey;
+
+            if (!categoryMatched && !canInheritLibrary)
+            {
+                continue;
+            }
         }
 
         Candidate candidate;
         candidate.rowId = sqlite3_column_int64(stmt, 0);
         candidate.id = ColumnText(stmt, 1);
+        candidate.categoryMatched = categoryMatched;
+        candidate.tagsMatched = tagsMatched;
+
+        if (!categoryMatched)
+        {
+            candidate.category = std::move(categoryText);
+        }
+
+        if (!tagsMatched && tagsJson != "[]")
+        {
+            candidate.tagsJson = std::move(tagsJson);
+        }
 
         if (hasText)
         {
@@ -354,10 +452,11 @@ std::vector<Candidate> ReadCandidates(sqlite3* db, const LocalIndexQuery& query,
 /// the location its row is about (the first that fits the folder and status, in the order the
 /// entry lists them; the first of all when none fits).
 void ReadLocations(sqlite3* db, const LocalIndexQuery& query, const std::string& normPrefix, int wantedRank,
-                   std::vector<Candidate>& candidates)
+                   bool needNormalizedPathForMeta, std::vector<Candidate>& candidates)
 {
     const bool byHash = !query.contentHash.empty();
-    const bool needNormalizedPath = byHash || query.library != LocalIndexLibraryFilter::Any || query.favoritesOnly;
+    const bool needNormalizedPath =
+        byHash || query.library != LocalIndexLibraryFilter::Any || query.favoritesOnly || needNormalizedPathForMeta;
 
     std::unordered_map<std::string_view, std::size_t> byId;
     byId.reserve(candidates.size());
@@ -489,6 +588,11 @@ LocalIndexQueryResult LocalResourceIndex::QueryEntries(const LocalIndexQuery& qu
         }
     }
 
+    const std::string wantedCategoryKey =
+        (!query.category.empty() && query.category != "all") ? CanonicalCategoryKey(query.category) : std::string();
+    const bool canInheritLibrary = query.libraryLookup != nullptr && !query.libraryLookup->entryIndexById.empty();
+    const bool needMetaFromLibrary = canInheritLibrary && (!wantedCategoryKey.empty() || !wantedTags.empty());
+
     // What an entry-level status filter asks for, and the same per location for a content-hash
     // query. Any other value filters nothing, as before.
     const int wantedRank = query.statusFilter == "present"   ? 0
@@ -499,11 +603,12 @@ LocalIndexQueryResult LocalResourceIndex::QueryEntries(const LocalIndexQuery& qu
     // are, how many there are, or what a text search finds in their paths reads the locations.
     bool needLocations = byHash || !text.lower.empty() || !normPrefix.empty() || wantedRank >= 0 ||
                          query.duplicatesOnly || query.library != LocalIndexLibraryFilter::Any || query.favoritesOnly ||
-                         query.sort != LocalIndexSort::Name;
+                         query.sort != LocalIndexSort::Name || needMetaFromLibrary;
 
     const ReadTransaction snapshot(mDb);
     needLocations = needLocations || HasEntryWithoutLocation(mDb);
-    std::vector<Candidate> candidates = ReadCandidates(mDb, query, text, wantedTags);
+    std::vector<Candidate> candidates =
+        ReadCandidates(mDb, query, text, wantedTags, wantedCategoryKey, canInheritLibrary);
 
     if (candidates.empty())
     {
@@ -512,7 +617,7 @@ LocalIndexQueryResult LocalResourceIndex::QueryEntries(const LocalIndexQuery& qu
 
     if (needLocations)
     {
-        ReadLocations(mDb, query, normPrefix, wantedRank, candidates);
+        ReadLocations(mDb, query, normPrefix, wantedRank, needMetaFromLibrary, candidates);
     }
 
     std::vector<RowRef> rows;
@@ -552,13 +657,15 @@ LocalIndexQueryResult LocalResourceIndex::QueryEntries(const LocalIndexQuery& qu
 
                 if (LocationMatchesPrefix(location.normalizedPath, normPrefix) &&
                     (wantedRank < 0 || location.statusRank == wantedRank) &&
-                    PassesLibraryFilters(query, location.normalizedPath, candidate.id))
+                    PassesLibraryFilters(query, location.normalizedPath, candidate.id, candidate, wantedCategoryKey,
+                                         wantedTags))
                 {
                     rows.push_back({i, static_cast<int>(j), SortKey(query.sort, location)});
                 }
             }
         }
-        else if (PassesLibraryFilters(query, candidate.primary.normalizedPath, candidate.id))
+        else if (PassesLibraryFilters(query, candidate.primary.normalizedPath, candidate.id, candidate,
+                                      wantedCategoryKey, wantedTags))
         {
             rows.push_back({i, -1, SortKey(query.sort, candidate.primary)});
         }

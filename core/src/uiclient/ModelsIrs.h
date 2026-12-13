@@ -121,6 +121,18 @@ struct KindOption
 /// IR categories present, each with its count. A category belongs to the type most of its
 /// entries have; the known ones come in their usual order, the others A to Z.
 [[nodiscard]] std::vector<KindOption> KindOptions(const std::vector<library_manager::Item>& items);
+/// Builds the Kind list from aggregated `(resourceType, category, count)` rows. When `filterType`
+/// is `"nam"` or `"ir"`, returns `"All Categories"` followed by that type's categories only.
+[[nodiscard]] std::vector<KindOption> KindOptionsFromCounts(const std::vector<LocalIndexCategoryCount>& counts,
+                                                            const std::string& filterType = {});
+/// Aggregated Kind list across both Library and Local Index (falls back to Library when facets
+/// have not arrived yet). Pass `"nam"` or `"ir"` for a single-type effect slot picker.
+[[nodiscard]] std::vector<KindOption> AggregatedKindOptions(const ClientState& state,
+                                                            const std::string& filterType = {});
+/// Aggregated Tag counts across both Library and Local Index (falls back to Library when facets
+/// have not arrived yet). Pass `"nam"` or `"ir"` for a single-type effect slot picker.
+[[nodiscard]] std::vector<std::pair<std::string, int>> AggregatedTagCounts(const ClientState& state,
+                                                                           const std::string& filterType = {});
 /// A folder source's kinds: "All kinds", "Models", "IRs" (its files carry no category to trust).
 [[nodiscard]] std::vector<KindOption> FolderKindOptions();
 
@@ -187,7 +199,8 @@ struct IndexQuery
 {
     std::string folderPath; // limited to this folder and everything below it; empty: every folder
     std::string query;
-    std::string type = "all"; // "all", "nam", "ir"
+    std::string type = "all";     // "all", "nam", "ir"
+    std::string category = "all"; // "all" or category spelling
     std::string status;
     std::vector<std::string> tags;
     bool favourites = false;

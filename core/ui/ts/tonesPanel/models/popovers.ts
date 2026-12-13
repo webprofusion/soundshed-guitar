@@ -77,6 +77,8 @@ export interface FiltersPopoverHost {
   filter(): ModelsFilter;
   group(): "library" | "folders";
   groupPacks(): boolean;
+  /** Whether "Save these filters…" is shown at all (false in the effect slot picker). */
+  showSave?: boolean;
   /** Whether anything is set that "Save these filters…" would keep. */
   canSave(): boolean;
   change(patch: Partial<ModelsFilter>): void;
@@ -117,7 +119,7 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
         if (library) {
           parts.push(`<label class="models-popover-check"><input${htmlAttrs({ type: "checkbox", "data-popover": "group-packs", checked: host.groupPacks() })} />Group packs</label>`);
         }
-        const save = library
+        const save = library && host.showSave !== false
           ? `<button${htmlAttrs({ class: "models-link-btn", type: "button", "data-popover": "save", disabled: !host.canSave() })}>Save these filters…</button>`
           : "<span></span>";
         parts.push(`<div class="models-popover-actions">${save}<button class="models-link-btn" type="button" data-popover="reset">Reset</button></div>`);

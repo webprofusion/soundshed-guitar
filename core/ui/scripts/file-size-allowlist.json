@@ -1,14 +1,13 @@
 {
   "budget": 800,
   "allowed": {
-    "ts/resourceBrowser.ts": 2011,
+    "ts/resourceBrowser.ts": 906,
     "ts/layoutDesigner.ts": 1981,
     "ts/riffLibrary.ts": 1361,
     "ts/practiceTool.ts": 1268,
     "css/tone-sharing.css": 1225,
     "ts/presets/archive.ts": 1210,
     "ts/views.ts": 1136,
-    "ts/resourceBrowser/folderTab.ts": 1104,
     "ts/signalPath.ts": 1112,
     "css/settings.css": 1086,
     "css/modals/resource-browser.css": 826,

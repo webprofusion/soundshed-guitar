@@ -40,12 +40,13 @@ class LocalFolderIndexer
     using SendMessageFn = std::function<void(const std::string&)>;
     using GetRootsFn = std::function<std::vector<IndexedFolderRoot>()>;
     using OnScanCompleteFn = std::function<void(const storage::LocalIndexPruneResult&)>;
+    using EmitFullStatusFn = std::function<void()>;
 
     /// `allowBackgroundMaintenance` should be true only in Standalone so multiple DAW
     /// plugin instances never contend over background filesystem scans.
     LocalFolderIndexer(SendMessageFn sendMessage, storage::LocalResourceIndex& index,
                        bool allowBackgroundMaintenance = true, GetRootsFn getDefaultRoots = {},
-                       OnScanCompleteFn onScanComplete = {});
+                       OnScanCompleteFn onScanComplete = {}, EmitFullStatusFn emitFullStatus = {});
     ~LocalFolderIndexer();
 
     /// Parses the `resources.folderBrowser.roots` setting array into `IndexedFolderRoot`s.
@@ -88,6 +89,7 @@ class LocalFolderIndexer
     bool mAllowBackgroundMaintenance = true;
     GetRootsFn mGetDefaultRoots;
     OnScanCompleteFn mOnScanComplete;
+    EmitFullStatusFn mEmitFullStatus;
 
     std::mutex mMutex;
     std::condition_variable mCv;

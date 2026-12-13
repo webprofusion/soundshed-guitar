@@ -149,6 +149,7 @@ set(TEST_SOURCES
     JsonStoreConcurrencyTests.cpp
     JsonStoreTests.cpp
     LocalResourceIndexTests.cpp
+    LocalIndexFacetsTests.cpp
     LocalIndexQueryTests.cpp
     LocalIndexQueryMessageTests.cpp
     ResourceFilePathTests.cpp

@@ -271,6 +271,7 @@ nlohmann::json IndexRequest(const IndexQuery& query, const std::string& requestI
         {"folderPath", query.folderPath},
         {"query", query.query},
         {"resourceType", query.type == "all" ? "" : query.type},
+        {"category", query.category == "all" ? "" : query.category},
         {"status", index ? query.status : ""},
         {"duplicatesOnly", false},
         {"tags", std::move(tags)},
@@ -350,5 +351,49 @@ std::string ShowMoreLabel(std::size_t shown, std::size_t total)
 {
     return "Show more (" + Grouped(static_cast<std::int64_t>(shown)) + " of " +
            Grouped(static_cast<std::int64_t>(total)) + ")";
+}
+
+std::vector<KindOption> AggregatedKindOptions(const ClientState& state, const std::string& filterType)
+{
+    if (state.localIndex.facets.known)
+    {
+        return KindOptionsFromCounts(state.localIndex.facets.categories, filterType);
+    }
+
+    std::vector<LocalIndexCategoryCount> counts;
+
+    for (const auto& item : LibraryItems(state))
+    {
+        counts.push_back({item.type, item.resource->category, 1});
+    }
+
+    return KindOptionsFromCounts(counts, filterType);
+}
+
+std::vector<std::pair<std::string, int>> AggregatedTagCounts(const ClientState& state, const std::string& filterType)
+{
+    if (state.localIndex.facets.known)
+    {
+        if (filterType == "nam")
+        {
+            return state.localIndex.facets.namTagCounts;
+        }
+
+        if (filterType == "ir")
+        {
+            return state.localIndex.facets.irTagCounts;
+        }
+
+        return state.localIndex.facets.tagCounts;
+    }
+
+    auto items = LibraryItems(state);
+
+    if (filterType == "nam" || filterType == "ir")
+    {
+        std::erase_if(items, [&filterType](const library_manager::Item& item) { return item.type != filterType; });
+    }
+
+    return library_manager::TagCounts(items);
 }
 } // namespace guitarfx::uiclient::models_irs

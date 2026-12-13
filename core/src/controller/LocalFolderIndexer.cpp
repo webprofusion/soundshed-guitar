@@ -81,9 +81,10 @@ void LowerCurrentThreadPriority()
 
 LocalFolderIndexer::LocalFolderIndexer(SendMessageFn sendMessage, storage::LocalResourceIndex& index,
                                        bool allowBackgroundMaintenance, GetRootsFn getDefaultRoots,
-                                       OnScanCompleteFn onScanComplete)
+                                       OnScanCompleteFn onScanComplete, EmitFullStatusFn emitFullStatus)
     : mSendMessage(std::move(sendMessage)), mIndex(index), mAllowBackgroundMaintenance(allowBackgroundMaintenance),
-      mGetDefaultRoots(std::move(getDefaultRoots)), mOnScanComplete(std::move(onScanComplete))
+      mGetDefaultRoots(std::move(getDefaultRoots)), mOnScanComplete(std::move(onScanComplete)),
+      mEmitFullStatus(std::move(emitFullStatus))
 {
 }
 
@@ -163,8 +164,16 @@ void LocalFolderIndexer::RegisterMessageHandlers(MessageHandlerRegistry& registr
         RequestIndexRoots(std::move(roots));
     });
 
-    registry.Register("getLocalIndexStatus",
-                      [this](const nlohmann::json&) { EmitStatus(mRunning.load(std::memory_order_relaxed), 0, 0, 0); });
+    registry.Register("getLocalIndexStatus", [this](const nlohmann::json&) {
+        if (mEmitFullStatus)
+        {
+            mEmitFullStatus();
+        }
+        else
+        {
+            EmitStatus(mRunning.load(std::memory_order_relaxed), 0, 0, 0);
+        }
+    });
 
     registry.Register("saveLocalIndexExternalMetadata", [this](const nlohmann::json& payload) {
         const std::string contentHash = payload.value("contentHash", std::string());
@@ -182,7 +191,15 @@ void LocalFolderIndexer::RegisterMessageHandlers(MessageHandlerRegistry& registr
         if (!entryId.empty())
         {
             mIndex.RemoveEntry(entryId);
-            EmitStatus(mRunning.load(std::memory_order_relaxed), 0, 0, 0);
+
+            if (mEmitFullStatus)
+            {
+                mEmitFullStatus();
+            }
+            else
+            {
+                EmitStatus(mRunning.load(std::memory_order_relaxed), 0, 0, 0);
+            }
         }
     });
 }

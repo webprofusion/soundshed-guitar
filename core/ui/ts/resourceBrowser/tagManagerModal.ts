@@ -9,7 +9,7 @@
  * vs "High Gain"), and deleting any tag (even while in use) with confirmation.
  */
 
-import { showConfirm, showPrompt } from "../dialogs.js";
+import { isDialogOpen, showConfirm, showPrompt } from "../dialogs.js";
 import { showNotification } from "../notifications.js";
 import { escapeHtml } from "../utils.js";
 import { normalizeTagKey, type TagCountEntry } from "./tagBar.js";
@@ -97,7 +97,7 @@ function ensureModal(): HTMLElement {
     if (event.target === modalEl) closeTagManagerModal();
   });
   modalEl.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !isDialogOpen()) {
       event.stopPropagation();
       closeTagManagerModal();
     }

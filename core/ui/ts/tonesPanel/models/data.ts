@@ -13,10 +13,12 @@ import {
   countLibraryCopies, rowFromFolderFile, rowFromLibraryResource, type ResourceRow, type ResourceRowContext,
 } from "../../resourceBrowser/resourceRow.js";
 import type { IncomingPayload } from "../../messages/types.js";
-import { showNotification } from "../../notifications.js";
+import {
+  aggregatedFacets, applyLocalIndexStatus, localIndexStatus, requestLocalIndexStatus, type AggregatedFacets,
+} from "../../resourceBrowser/localIndexStore.js";
 import { RESOURCE_FAVORITES_SETTING } from "../../resourceBrowser/settings.js";
 import type {
-  FolderListing, FolderListingFile, LocalIndexResultsPayload, LocalIndexStatusPayload, ResourceType,
+  FolderListing, FolderListingFile, LocalIndexResultsPayload, ResourceType,
 } from "../../resourceBrowser/types.js";
 import { inferResourceOrigin } from "../../settings/libraryData.js";
 import { buildUsedResourceSet, getActiveChainResources } from "../../settings/resourceUsage.js";
@@ -112,7 +114,6 @@ const folder: FolderView = { path: "", listing: null, loading: false, error: "" 
 let index: IndexListing | null = null;
 let indexQuery: { filter: ModelsFilter; folderPath: string } | null = null;
 let indexSeq = 0;
-let indexStatus: LocalIndexStatusPayload = {};
 let listener: (what: ModelsDataChange) => void = () => {};
 let bound = false;
 
@@ -124,9 +125,7 @@ export function indexListing(): IndexListing | null {
   return index;
 }
 
-export function localIndexStatus(): LocalIndexStatusPayload {
-  return indexStatus;
-}
+export { aggregatedFacets, localIndexStatus, requestLocalIndexStatus, type AggregatedFacets };
 
 /** Lists a directory. The reply comes through the listener ("listing"). */
 export function requestFolderListing(path: string): void {
@@ -168,19 +167,8 @@ export function requestNextIndexPage(): boolean {
 
 /** `localIndexStatus` from the engine (messages.ts): a scan's progress, and the index's totals. */
 export function onLocalIndexStatus(payload: IncomingPayload): void {
-  const status = payload as LocalIndexStatusPayload;
-  const wasRunning = Boolean(indexStatus.running);
-  indexStatus = { ...indexStatus, ...status, stats: status.stats ?? indexStatus.stats };
-  const removed = typeof status.removedMissing === "number" ? status.removedMissing : 0;
-  if (removed > 0) {
-    showNotification(`Removed ${removed.toLocaleString("en-GB")} not-found ${removed === 1 ? "entry" : "entries"} from the index.`);
-  }
-  // A scan that has just ended, or entries taken out: what is listed may no longer be true.
-  listener(removed > 0 || (wasRunning && !indexStatus.running) ? "index-changed" : "status");
-}
-
-export function requestLocalIndexStatus(): void {
-  postMessage({ type: "getLocalIndexStatus" });
+  const { changed } = applyLocalIndexStatus(payload);
+  listener(changed ? "index-changed" : "status");
 }
 
 /** Binds the engine's replies once; `onChange` is told what arrived. */

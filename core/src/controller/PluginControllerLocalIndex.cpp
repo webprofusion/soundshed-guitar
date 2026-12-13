@@ -30,9 +30,8 @@ namespace guitarfx
 {
 namespace
 {
-/// The library as a search of the index needs it: which files are in it, by path and by
-/// content, and which entries are starred (the "resources.favorites" app setting, a list of
-/// library ids).
+/// The library as a search of the index (and aggregated facets) needs it: which files are in it,
+/// by path and by content, which entries are starred, and each "nam"/"ir" entry's category & tags.
 storage::LocalIndexLibraryLookup BuildLibraryLookup(const ResourceLibrary& library, const nlohmann::json& appSettings)
 {
     storage::LocalIndexLibraryLookup lookup;
@@ -50,6 +49,18 @@ storage::LocalIndexLibraryLookup BuildLibraryLookup(const ResourceLibrary& libra
         }
     }
 
+    for (const auto& res : library.GetAllResources())
+    {
+        if (res.type != "nam" && res.type != "ir")
+        {
+            continue;
+        }
+
+        const std::size_t idx = lookup.entries.size();
+        lookup.entryIndexById.emplace(res.id, idx);
+        lookup.entries.push_back({res.id, res.type, res.category, CollectEffectiveTags(res)});
+    }
+
     if (const auto favorites = appSettings.find("resources.favorites");
         favorites != appSettings.end() && favorites->is_array())
     {
@@ -63,6 +74,18 @@ storage::LocalIndexLibraryLookup BuildLibraryLookup(const ResourceLibrary& libra
     }
 
     return lookup;
+}
+
+nlohmann::json TagCountsToJson(const std::vector<std::pair<std::string, int>>& counts)
+{
+    nlohmann::json arr = nlohmann::json::array();
+
+    for (const auto& [tag, count] : counts)
+    {
+        arr.push_back(nlohmann::json::array({tag, count}));
+    }
+
+    return arr;
 }
 
 /// One row of "localIndexResults": the file at the row's location, with what the index knows of
@@ -157,6 +180,7 @@ void PluginController::HandleQueryLocalIndexRequest(const nlohmann::json& payloa
     query.folderPrefix = (scope == "subfolders" && !folderPath.empty()) ? folderPath : std::string();
     query.text = payload.value("query", std::string());
     query.resourceType = payload.value("resourceType", std::string("all"));
+    query.category = payload.value("category", std::string());
     query.statusFilter = payload.value("status", std::string());
     query.duplicatesOnly = payload.value("duplicatesOnly", false);
     query.contentHash = payload.value("contentHash", std::string());
@@ -373,22 +397,7 @@ void PluginController::HandleUpdateLocalIndexEntryRequest(const nlohmann::json& 
         SendResourceLibraryToUI(false);
     }
 
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
-        {"type", "localIndexStatus"},
-        {"maintenanceAvailable", mHost.IsStandalone()},
-        {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
-        {"scanned", 0},
-        {"hashed", 0},
-        {"skipped", 0},
-        {"stats",
-         {{"totalEntries", stats.totalEntries},
-          {"presentLocations", stats.presentLocations},
-          {"offlineLocations", stats.offlineLocations},
-          {"missingLocations", stats.missingLocations},
-          {"duplicateEntries", stats.duplicateEntries}}},
-    }
-                        .dump());
+    SendLocalIndexStatusToUI();
 }
 
 void PluginController::HandleBatchUpdateLocalIndexEntriesRequest(const nlohmann::json& payload)
@@ -572,22 +581,7 @@ void PluginController::HandleBatchUpdateLocalIndexEntriesRequest(const nlohmann:
         SendResourceLibraryToUI(false);
     }
 
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
-        {"type", "localIndexStatus"},
-        {"maintenanceAvailable", mHost.IsStandalone()},
-        {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
-        {"scanned", 0},
-        {"hashed", 0},
-        {"skipped", 0},
-        {"stats",
-         {{"totalEntries", stats.totalEntries},
-          {"presentLocations", stats.presentLocations},
-          {"offlineLocations", stats.offlineLocations},
-          {"missingLocations", stats.missingLocations},
-          {"duplicateEntries", stats.duplicateEntries}}},
-    }
-                        .dump());
+    SendLocalIndexStatusToUI();
 }
 
 void PluginController::HandleRemoveMissingLocalIndexEntriesRequest()
@@ -598,22 +592,52 @@ void PluginController::HandleRemoveMissingLocalIndexEntriesRequest()
     }
 
     const int removed = LocalIndex().RemoveMissingLocations();
-    const auto stats = LocalIndex().GetStats();
-    SendMessageToUI(nlohmann::json{
+    SendLocalIndexStatusToUI(removed);
+}
+
+void PluginController::SendLocalIndexStatusToUI(int removedMissing)
+{
+    auto& index = LocalIndex();
+    const auto stats = index.IsOpen() ? index.GetStats() : storage::LocalIndexStats{};
+    const auto lookup = BuildLibraryLookup(mResourceLibrary, mAppSettings);
+    const auto facets = index.GetAggregatedFacets(lookup);
+
+    nlohmann::json categoriesJson = nlohmann::json::array();
+
+    for (const auto& entry : facets.categories)
+    {
+        categoriesJson.push_back({
+            {"resourceType", entry.resourceType},
+            {"category", entry.category},
+            {"count", entry.count},
+        });
+    }
+
+    nlohmann::json msg{
         {"type", "localIndexStatus"},
         {"maintenanceAvailable", mHost.IsStandalone()},
         {"running", mLocalFolderIndexer ? mLocalFolderIndexer->IsRunning() : false},
         {"scanned", 0},
         {"hashed", 0},
         {"skipped", 0},
-        {"removedMissing", removed},
         {"stats",
          {{"totalEntries", stats.totalEntries},
           {"presentLocations", stats.presentLocations},
           {"offlineLocations", stats.offlineLocations},
           {"missingLocations", stats.missingLocations},
           {"duplicateEntries", stats.duplicateEntries}}},
+        {"facets",
+         {{"categories", std::move(categoriesJson)},
+          {"tagCounts", TagCountsToJson(facets.tagCounts)},
+          {"namTagCounts", TagCountsToJson(facets.namTagCounts)},
+          {"irTagCounts", TagCountsToJson(facets.irTagCounts)}}},
+    };
+
+    if (removedMissing > 0)
+    {
+        msg["removedMissing"] = removedMissing;
     }
-                        .dump());
+
+    SendMessageToUI(msg.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 }
 } // namespace guitarfx

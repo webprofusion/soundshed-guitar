@@ -256,6 +256,11 @@ void PluginController::SendResourceLibraryToUI(bool onlyIfChanged)
     msg["resourceLibrary"] = std::move(libraryInfo);
     SendMessageToUI(msg.dump());
     mResourceLibraryRevisionSent = revision;
+
+    if (mLocalIndex.IsOpen())
+    {
+        SendLocalIndexStatusToUI();
+    }
 }
 
 void PluginController::BroadcastState(StateScope scope)

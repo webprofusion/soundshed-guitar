@@ -741,17 +741,12 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
 
 void ModelsIrsPage::OpenTagManager()
 {
-    const bool library = LibrarySource();
     Shell::TagManagerAdapter adapter;
     adapter.title = "Manage tags";
-    adapter.subtitle = library ? "The tags on your library" : "The tags on the files in your folders";
-    adapter.getTagCounts = [this, library] {
-        return library ? lm::TagCounts(mi::LibraryItems(s.mState)) : TagCounts();
-    };
+    adapter.subtitle = "The tags across your library and folders";
+    adapter.getTagCounts = [this] { return TagCounts(); };
     adapter.isFilterActive = [this](const std::string& tag) { return mi::HasTag(mFilter.tags, tag); };
-    adapter.isBuiltInTag = [this, library](const std::string& tag) {
-        return library && lm::IsBuiltInTag(mi::LibraryItems(s.mState), tag);
-    };
+    adapter.isBuiltInTag = [this](const std::string& tag) { return lm::IsBuiltInTag(mi::LibraryItems(s.mState), tag); };
     adapter.onToggleFilter = [this](const std::string& tag) {
         mFilter.tags = mi::ToggledTag(mFilter.tags, tag);
         ViewChanged();

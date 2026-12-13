@@ -988,6 +988,7 @@ class PluginController
     /// The `resourceLibrary` message. With `onlyIfChanged` it is skipped when this page already
     /// has the library at its current revision, which is how every broadcast calls it.
     void SendResourceLibraryToUI(bool onlyIfChanged);
+    void SendLocalIndexStatusToUI(int removedMissing = 0);
     void SendCustomEffectLibraryToUI();
     void SendEffectCatalogToUI();
     void SendPresetListToUI();

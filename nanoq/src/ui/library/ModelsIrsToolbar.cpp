@@ -92,10 +92,10 @@ Ptr ModelsIrsPage::BuildToolbar()
 
         tools.push_back(Middle(std::move(tool)));
     };
-    const bool kindSet = mFilter.type != "all" || (library && mFilter.category != "all");
+    const bool kindSet = mFilter.type != "all" || mFilter.category != "all";
     add(s.ToolSelect(
-        mi::KindButtonLabel(mFilter.type, library ? mFilter.category : std::string("all")), kindSet,
-        [this](el::rect anchor) { OpenKindMenu(anchor); }, 0, "Kind"));
+        mi::KindButtonLabel(mFilter.type, mFilter.category), kindSet, [this](el::rect anchor) { OpenKindMenu(anchor); },
+        0, "Kind"));
 
     // Implied on Favourites, where it is not shown.
     if (mSource != Source::Favourites)
@@ -212,10 +212,9 @@ int ModelsIrsPage::FiltersSet() const
 
 bool ModelsIrsPage::AnythingFiltered() const
 {
-    return !mFilter.query.empty() || mFilter.type != "all" || mFilter.favoritesOnly || !mFilter.tags.empty() ||
-           !mCopiesKey.empty() ||
-           (LibrarySource() ? (mFilter.category != "all" || mFilter.creator != "all" || FiltersSet() > 0)
-                            : !mFolderStatus.empty());
+    return !mFilter.query.empty() || mFilter.type != "all" || mFilter.category != "all" || mFilter.favoritesOnly ||
+           !mFilter.tags.empty() || !mCopiesKey.empty() ||
+           (LibrarySource() ? (mFilter.creator != "all" || FiltersSet() > 0) : !mFolderStatus.empty());
 }
 
 void ModelsIrsPage::ClearChips()
@@ -251,19 +250,15 @@ void ModelsIrsPage::ResetFilters()
 
 void ModelsIrsPage::OpenKindMenu(el::rect anchor)
 {
-    const bool library = LibrarySource();
-    const auto options = library ? mi::KindOptions(mi::LibraryItems(s.mState)) : mi::FolderKindOptions();
+    const auto options = mi::AggregatedKindOptions(s.mState);
     std::vector<MenuItem> items;
 
     for (const auto& option : options)
     {
-        const bool chosen = mFilter.type == option.type && (!library || mFilter.category == option.category);
-        std::string label = (option.indent ? "      " : "") + option.label;
-
-        if (library)
-        {
-            label += " (" + mi::Grouped(option.count) + ")";
-        }
+        const bool chosen = option.category == "all"
+                                ? (mFilter.category == "all" && mFilter.type == option.type)
+                                : (mFilter.category != "all" && mi::SameCategory(mFilter.category, option.category));
+        std::string label = (option.indent ? "      " : "") + option.label + " (" + mi::Grouped(option.count) + ")";
 
         items.push_back({label, chosen, false, [this, option] {
                              mFilter.type = option.type;
@@ -441,37 +436,7 @@ void ModelsIrsPage::SaveFilters()
 
 std::vector<std::pair<std::string, int>> ModelsIrsPage::TagCounts() const
 {
-    if (LibrarySource())
-    {
-        return lm::TagCounts(mi::LibraryItems(s.mState));
-    }
-
-    if (IndexView() && !mPages.tagCounts.empty())
-    {
-        return mPages.tagCounts;
-    }
-
-    // A directory's own files.
-    std::map<std::string, std::pair<std::string, int>> counts;
-
-    for (const auto& file : mFiles)
-    {
-        for (const auto& tag : FolderFileTags(*file, mi::LibraryEntryOf(s.mState, *file)))
-        {
-            auto& entry = counts[Lowered(tag)];
-            entry.first = entry.first.empty() ? tag : entry.first;
-            ++entry.second;
-        }
-    }
-
-    std::vector<std::pair<std::string, int>> out;
-
-    for (auto& [key, entry] : counts)
-    {
-        out.push_back(std::move(entry));
-    }
-
-    return out;
+    return mi::AggregatedTagCounts(s.mState);
 }
 
 void ModelsIrsPage::OpenTagsPanel(el::rect anchor)

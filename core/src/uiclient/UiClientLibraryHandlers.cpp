@@ -256,7 +256,52 @@ void UiClient::RegisterLibraryHandlers()
             st.duplicateEntries = stats->value("duplicateEntries", std::int64_t{0});
         }
 
-        mState.localIndex = st;
+        if (const auto facets = m.find("facets"); facets != m.end() && facets->is_object())
+        {
+            st.facets.known = true;
+
+            if (const auto cats = facets->find("categories"); cats != facets->end() && cats->is_array())
+            {
+                for (const auto& entry : *cats)
+                {
+                    if (!entry.is_object())
+                    {
+                        continue;
+                    }
+
+                    const auto type = entry.value("resourceType", std::string());
+                    const int count = entry.value("count", 0);
+
+                    if ((type == "nam" || type == "ir") && count > 0)
+                    {
+                        st.facets.categories.push_back({type, entry.value("category", std::string()), count});
+                    }
+                }
+            }
+
+            const auto parseTags = [&](const char* key, std::vector<std::pair<std::string, int>>& out) {
+                if (const auto tc = facets->find(key); tc != facets->end() && tc->is_array())
+                {
+                    for (const auto& pair : *tc)
+                    {
+                        if (pair.is_array() && pair.size() == 2 && pair[0].is_string() && pair[1].is_number_integer())
+                        {
+                            out.emplace_back(pair[0].get<std::string>(), pair[1].get<int>());
+                        }
+                    }
+                }
+            };
+            parseTags("tagCounts", st.facets.tagCounts);
+            parseTags("namTagCounts", st.facets.namTagCounts);
+            parseTags("irTagCounts", st.facets.irTagCounts);
+        }
+        else
+        {
+            // Progress ticks during a scan omit facets: keep the last known aggregated set.
+            st.facets = mState.localIndex.facets;
+        }
+
+        mState.localIndex = std::move(st);
         Notify(Topic::ResourceFolders);
     });
 

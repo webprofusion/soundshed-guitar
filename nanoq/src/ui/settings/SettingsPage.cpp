@@ -163,7 +163,7 @@ Ptr Shell::BuildSettingsPage()
 
     if (mSettingsLibraryShown)
     {
-        sections.emplace_back("Library", SettingsSection::Library);
+        sections.emplace_back("Collections", SettingsSection::Library);
     }
 
     sections.emplace_back("Help", SettingsSection::Help);
@@ -937,15 +937,15 @@ Ptr Shell::BuildSettingsPage()
         break;
     }
     case SettingsSection::Library: {
-        heading("Library");
+        heading("Collections");
 
         if (guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary))
         {
-            beginCard("Models & IRs");
+            beginCard("Library");
             describe("Browse, tag and tidy your models and IRs, and see what the app stores, in Tones \xE2\x86\x92 "
-                     "Models & IRs.");
+                     "Library.");
             auto openBtn = std::make_shared<Button>(
-                mTheme, "Open Models & IRs \xE2\x86\x92", [this] { OpenModelsIrs(false); }, Button::Style::Primary);
+                mTheme, "Open Library \xE2\x86\x92", [this] { OpenModelsIrs(false); }, Button::Style::Primary);
             openBtn->TextSize(metrics::kSmallText);
             card.push_back(FixedHeight(32, Row({FixedWidth(200, openBtn), Stretch()})));
             endCard();

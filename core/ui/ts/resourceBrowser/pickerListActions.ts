@@ -1,0 +1,355 @@
+/**
+ * Row interaction handlers and context menus for the consolidated Effect Resource Picker
+ * (library and folder rows: click to preview in place, double click to confirm, details,
+ * favourites, drag-start, and ⋯ / right-click menus).
+ */
+
+import { postMessage } from "../bridge.js";
+import { Features, isFeatureEnabled } from "../featureFlags.js";
+import { showNotification } from "../notifications.js";
+import { openPopupMenu } from "../popupMenu.js";
+import { dispatchResourceItemDragStart } from "../signalPath/resourceItemDragEvents.js";
+import { uiState } from "../state.js";
+import { lookUpOnTone3000 } from "../tone3000ContentHash.js";
+import { tone3000ToneFromResource } from "../tone3000Shared.js";
+import type { Tone3000Tone } from "../tone3000ApiTypes.js";
+import { toggleTag, type ModelsFilter } from "../tonesPanel/models/model.js";
+import type { LibraryResource } from "../types.js";
+import { findResourceById } from "../utils.js";
+import type { EditPopoverOptions } from "./editPopover.js";
+import { normalizeFolderPath } from "./folderRoots.js";
+import {
+  folderFileLibraryMatch, folderFileTone3000Details, folderRowContext, getFolderFileTags, type FolderRowState,
+} from "./folderRows.js";
+import { buildFolderTransferPayload, sendLocalIndexEdit } from "./folderSuperpowers.js";
+import { lookUpFolderFileOnTone3000 } from "./folderTone3000.js";
+import { isDoubleClickExempt, isSecondClickOfDouble } from "./helpers.js";
+import { copyLibraryResourcePath } from "./libraryDetails.js";
+import type { PickerFolderState } from "./pickerFolderState.js";
+import { resourceRowMenu, rowFromFolderFile, rowFromLibraryResource, type ResourceRowContext } from "./resourceRow.js";
+import { copyPath, deleteRows, removeRowFromIndex, revealPath } from "./rowActions.js";
+import type { FolderListingFile, ResourceBrowserOptions, ResourceType } from "./types.js";
+
+export interface PickerListActionsHost {
+  getOptions(): ResourceBrowserOptions | null;
+  getSourceGroup(): "library" | "folders";
+  getFilter(): ModelsFilter;
+  setFilter(patch: Partial<ModelsFilter>): void;
+  clearFilters(): void;
+  addFolder(): void;
+  openFolderPath(path: string, rootId?: string, restoreScroll?: boolean): void;
+  activeFolderRootId(): string | undefined;
+  folders: PickerFolderState;
+  getSelectedResourceId(): string;
+  setSelectedResourceId(id: string): void;
+  previewLibraryResource(id: string): void;
+  previewFolderFile(path: string): void;
+  cancelTone3000Preview(): void;
+  confirmSelection(): void;
+  isResourceFavorite(id: string): boolean;
+  setResourceFavorite(id: string, fav: boolean): void;
+  openEditPopover(id: string, type: ResourceType): void;
+  openEditPopoverForValues(options: EditPopoverOptions): void;
+  resolveDefaultImportCategory(fallback: string): string;
+  openTone3000Source(tone: Tone3000Tone, arch?: string, resource?: LibraryResource): void;
+  updateSelectButtonState(): void;
+  revealPack(key: string): void;
+  toggleGroup(key: string, open: boolean): void;
+  toggleExpandedLibraryItem(id: string): void;
+  setExpandedLibraryItem(id: string | null): void;
+  toggleExpandedFolderPath(path: string): void;
+  libraryRowContext(): ResourceRowContext;
+  buildFolderRowState(): FolderRowState;
+  applyLibrarySelectionHighlight(): void;
+  scrollSelectedLibraryItemIntoView(): void;
+  draw(resetScroll?: boolean): void;
+  reload(): void;
+}
+
+export async function handlePickerListClick(event: Event, host: PickerListActionsHost): Promise<void> {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  const emptyAction = target.closest<HTMLElement>("[data-empty-action]")?.dataset.emptyAction;
+  if (emptyAction === "clear") { host.clearFilters(); return; }
+  if (emptyAction === "add-folder") { host.addFolder(); return; }
+
+  if (host.getSourceGroup() === "library") {
+    await handleLibraryClick(event, target, host);
+  } else {
+    await handleFolderClick(event, target, host);
+  }
+}
+
+async function handleLibraryClick(event: Event, target: HTMLElement, host: PickerListActionsHost): Promise<void> {
+  const options = host.getOptions();
+  if (!options) return;
+
+  const lookupBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-lookup-btn");
+  if (lookupBtn) {
+    void lookUpOnTone3000(lookupBtn, options.resourceType, (matched) => {
+      if (matched) {
+        host.revealPack(`tone:${matched.toneId}`);
+        host.setSelectedResourceId(matched.resourceId);
+        host.setExpandedLibraryItem(matched.resourceId);
+        host.draw(false);
+        host.scrollSelectedLibraryItemIntoView();
+        return;
+      }
+      host.draw(false);
+    });
+    return;
+  }
+
+  const toneBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-btn");
+  if (toneBtn) {
+    const res = findResourceById(uiState.resourceLibrary[options.resourceType] ?? [], toneBtn.dataset.resourceId ?? "");
+    const tone = tone3000ToneFromResource(res);
+    if (tone && isFeatureEnabled(Features.Tone3000)) {
+      host.openTone3000Source(tone, res?.metadata?.architectureVersion, res);
+    }
+    return;
+  }
+
+  const rowAction = target.closest<HTMLElement>("[data-row-action]");
+  const rowId = rowAction?.closest<HTMLElement>(".resource-browser-item-row")?.dataset.resourceId ?? "";
+  if (rowAction && rowAction.dataset.rowAction !== "listen") {
+    if (!rowId) return;
+    const action = rowAction.dataset.rowAction;
+    if (action === "favourite") {
+      host.setResourceFavorite(rowId, !host.isResourceFavorite(rowId));
+      host.draw(false);
+    } else if (action === "details") {
+      host.toggleExpandedLibraryItem(rowId);
+      host.draw(false);
+    } else if (action === "menu") {
+      void openLibraryRowMenu(rowId, rowAction, undefined, host);
+    }
+    return;
+  }
+
+  const creatorBtn = target.closest<HTMLElement>("[data-filter-creator]");
+  if (creatorBtn) { host.setFilter({ creator: creatorBtn.dataset.filterCreator ?? "" }); return; }
+  const tagBtn = target.closest<HTMLElement>("[data-filter-tag]");
+  if (tagBtn?.dataset.filterTag) {
+    host.setFilter({ tags: toggleTag(host.getFilter().tags, tagBtn.dataset.filterTag) });
+    return;
+  }
+  const revealBtn = target.closest<HTMLButtonElement>(".resource-browser-reveal-path-btn");
+  if (revealBtn?.dataset.path) { revealPath(revealBtn.dataset.path); return; }
+  const changePathBtn = target.closest<HTMLButtonElement>(".resource-browser-change-path-btn");
+  if (changePathBtn?.dataset.resourceId) {
+    postMessage({ type: "browseLibraryResourcePath", resourceType: options.resourceType, resourceId: changePathBtn.dataset.resourceId });
+    return;
+  }
+  const copyBtn = target.closest<HTMLButtonElement>(".resource-browser-local-path-copy-btn, .resource-browser-item-copy-path");
+  if (copyBtn?.dataset.resourceId) {
+    void copyLibraryResourcePath(uiState.resourceLibrary[options.resourceType] ?? [], copyBtn.dataset.resourceId);
+    return;
+  }
+
+  const item = target.closest<HTMLElement>(".resource-browser-item");
+  if (!item || isSecondClickOfDouble(event)) return;
+  const resourceId = item.dataset.resourceId ?? "";
+  if (!resourceId || item.closest(".is-unavailable") || target.closest(".resource-browser-item-details-panel")) return;
+  host.cancelTone3000Preview();
+  host.setSelectedResourceId(resourceId);
+  host.applyLibrarySelectionHighlight();
+  host.updateSelectButtonState();
+  host.previewLibraryResource(resourceId);
+}
+
+async function handleFolderClick(event: Event, target: HTMLElement, host: PickerListActionsHost): Promise<void> {
+  const options = host.getOptions();
+  if (!options) return;
+
+  const dirEntry = target.closest<HTMLElement>('[data-kind="dir"]');
+  if (dirEntry?.dataset.path) {
+    const here = host.folders.folderListing?.path || host.folders.folderCurrentPath;
+    if (here) host.folders.lastVisitedChildByParent.set(normalizeFolderPath(here), normalizeFolderPath(dirEntry.dataset.path));
+    host.openFolderPath(dirEntry.dataset.path, host.activeFolderRootId(), false);
+    return;
+  }
+
+  const groupHeader = target.closest<HTMLElement>('[data-kind="group"]');
+  if (groupHeader?.dataset.groupKey) {
+    host.toggleGroup(groupHeader.dataset.groupKey, !groupHeader.classList.contains("is-open"));
+    host.draw(false);
+    return;
+  }
+
+  const fileEntry = target.closest<HTMLElement>('[data-kind="file"]');
+  const path = fileEntry?.dataset.path ?? "";
+  const file = path ? host.folders.findFileByPath(path) : undefined;
+  if (!fileEntry || !path || !file) return;
+
+  const lookupBtn = target.closest<HTMLButtonElement>(".resource-browser-details-tone3000-lookup-btn");
+  if (lookupBtn) { void lookUpFolderFileOnTone3000(lookupBtn, file, () => host.draw(false)); return; }
+  const tagBtn = target.closest<HTMLElement>("[data-filter-tag]");
+  if (tagBtn?.dataset.filterTag) {
+    host.setFilter({ tags: toggleTag(host.getFilter().tags, tagBtn.dataset.filterTag) });
+    return;
+  }
+  const revealBtn = target.closest<HTMLButtonElement>(".resource-browser-reveal-path-btn");
+  if (revealBtn?.dataset.path) { revealPath(revealBtn.dataset.path); return; }
+  const copyBtn = target.closest<HTMLButtonElement>(".resource-browser-local-path-copy-btn");
+  if (copyBtn) { void copyPath(path); return; }
+
+  const rowAction = target.closest<HTMLElement>("[data-row-action]");
+  if (rowAction && rowAction.dataset.rowAction !== "listen") {
+    const action = rowAction.dataset.rowAction;
+    if (action === "add") {
+      postMessage(host.folders.buildFolderImportPayload(path, file.resourceType));
+      file.alreadyInLibrary = true;
+      showNotification("Added to library", host.folders.folderFileDisplayName(path));
+      host.draw(false);
+    } else if (action === "favourite") {
+      toggleFolderFavourite(path, file.resourceType, host);
+    } else if (action === "details") {
+      host.toggleExpandedFolderPath(path);
+      host.draw(false);
+    } else if (action === "menu") {
+      void openFolderRowMenu(file, rowAction, undefined, host);
+    }
+    return;
+  }
+
+  if (isSecondClickOfDouble(event) || file.resourceType !== options.resourceType
+    || fileEntry.dataset.unavailable === "true" || target.closest(".resource-browser-item-details-panel")) {
+    return;
+  }
+  host.previewFolderFile(path);
+}
+
+function toggleFolderFavourite(path: string, resourceType: ResourceType, host: PickerListActionsHost): void {
+  const file = host.folders.findFileByPath(path);
+  const match = file ? folderFileLibraryMatch(file) : { inLibrary: false, id: "" };
+  const fav = Boolean(match.id) && host.isResourceFavorite(match.id);
+  if (match.inLibrary && match.id) {
+    host.setResourceFavorite(match.id, !fav);
+    showNotification(fav ? "Removed from favourites" : "Added to favourites", host.folders.folderFileDisplayName(path));
+  } else {
+    host.folders.pendingFolderFavoritePaths.add(path.replace(/\\/g, "/").toLowerCase());
+    postMessage(host.folders.buildFolderImportPayload(path, resourceType));
+    showNotification("Added to your library and favourites", host.folders.folderFileDisplayName(path));
+    if (file) file.alreadyInLibrary = true;
+  }
+  host.draw(false);
+}
+
+export function handlePickerListDoubleClick(event: Event, host: PickerListActionsHost): void {
+  const target = event.target as HTMLElement | null;
+  const options = host.getOptions();
+  if (!target || !options || isDoubleClickExempt(target) || target.closest(".is-unavailable")) return;
+
+  if (host.getSourceGroup() === "library") {
+    const item = target.closest<HTMLElement>(".resource-browser-item");
+    const resourceId = item?.dataset.resourceId ?? host.getSelectedResourceId();
+    if (!resourceId) return;
+    host.setSelectedResourceId(resourceId);
+    host.confirmSelection();
+    return;
+  }
+
+  if (target.closest('[data-kind="dir"], [data-kind="group"]')) return;
+  const path = target.closest<HTMLElement>('[data-kind="file"]')?.dataset.path ?? host.folders.selectedFolderPath;
+  if (!path) return;
+  const file = host.folders.findFileByPath(path);
+  if (!file || file.resourceType !== options.resourceType) return;
+  host.folders.selectedFolderPath = path;
+  host.folders.confirmFolderSelection(path);
+}
+
+export function handlePickerListContextMenu(event: MouseEvent, host: PickerListActionsHost): void {
+  const target = event.target as Element | null;
+  if (!target) return;
+  if (host.getSourceGroup() === "library") {
+    const id = target.closest<HTMLElement>(".resource-browser-item-row[data-resource-id]")?.dataset.resourceId ?? "";
+    if (!id) return;
+    event.preventDefault();
+    void openLibraryRowMenu(id, null, { x: event.clientX, y: event.clientY }, host);
+    return;
+  }
+  const path = target.closest<HTMLElement>('[data-kind="file"][data-path]')?.dataset.path ?? "";
+  const file = path ? host.folders.findFileByPath(path) : undefined;
+  if (!file) return;
+  event.preventDefault();
+  void openFolderRowMenu(file, null, { x: event.clientX, y: event.clientY }, host);
+}
+
+export function handlePickerListPointerDown(event: PointerEvent, host: PickerListActionsHost): void {
+  if (host.getSourceGroup() !== "folders" || event.button !== 0) return;
+  const target = event.target as Element | null;
+  if (!target || target.closest("button, a, input, select")) return;
+  const fileEntry = target.closest<HTMLElement>('[data-kind="file"]');
+  const path = fileEntry?.dataset.path ?? "";
+  const file = path ? host.folders.findFileByPath(path) : undefined;
+  if (!fileEntry || !file || fileEntry.dataset.unavailable === "true") return;
+  const payload = buildFolderTransferPayload(
+    file,
+    host.folders.folderFileDisplayName(file.path),
+    host.resolveDefaultImportCategory(file.category ?? ""),
+    folderFileTone3000Details(file, host.buildFolderRowState()),
+  );
+  dispatchResourceItemDragStart({ source: fileEntry, pointerEvent: event, payload });
+}
+
+async function openLibraryRowMenu(
+  resourceId: string,
+  anchor: HTMLElement | null,
+  point: { x: number; y: number } | undefined,
+  host: PickerListActionsHost,
+): Promise<void> {
+  const type = host.getOptions()?.resourceType;
+  const res = type ? findResourceById(uiState.resourceLibrary[type] ?? [], resourceId) : undefined;
+  if (!type || !res) return;
+  const row = rowFromLibraryResource(res, type, host.libraryRowContext());
+  const items = resourceRowMenu(row);
+  if (!items.length) return;
+  const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+  if (choice === "edit") host.openEditPopover(resourceId, type);
+  else if (choice === "reveal") revealPath(row.filePath);
+  else if (choice === "copyPath") await copyPath(row.filePath);
+  else if (choice === "delete") await deleteRows([row]);
+}
+
+async function openFolderRowMenu(
+  file: FolderListingFile,
+  anchor: HTMLElement | null,
+  point: { x: number; y: number } | undefined,
+  host: PickerListActionsHost,
+): Promise<void> {
+  const row = rowFromFolderFile(file, folderRowContext(host.buildFolderRowState()));
+  const items = resourceRowMenu(row);
+  if (!items.length) return;
+  const choice = await openPopupMenu({ label: `Actions for ${row.name}`, anchor, point, alignEnd: true, items });
+  if (choice === "edit") {
+    const match = folderFileLibraryMatch(file);
+    if (match.inLibrary && match.id) {
+      host.openEditPopover(match.id, file.resourceType);
+    } else {
+      host.openEditPopoverForValues({
+        resourceId: "",
+        resourceType: file.resourceType,
+        folderPath: file.path,
+        name: host.folders.folderFileDisplayName(file.path),
+        category: file.category ?? "",
+        tags: getFolderFileTags(file),
+        onSaveFolder: (values) => {
+          sendLocalIndexEdit(file, values);
+          host.draw(false);
+        },
+      });
+    }
+  } else if (choice === "add") {
+    postMessage(host.folders.buildFolderImportPayload(file.path, file.resourceType));
+    file.alreadyInLibrary = true;
+    showNotification("Added to library", host.folders.folderFileDisplayName(file.path));
+    host.draw(false);
+  } else if (choice === "reveal") {
+    revealPath(file.path);
+  } else if (choice === "copyPath") {
+    await copyPath(file.path);
+  } else if (choice === "removeFromIndex") {
+    if (await removeRowFromIndex(row)) host.reload();
+  }
+}

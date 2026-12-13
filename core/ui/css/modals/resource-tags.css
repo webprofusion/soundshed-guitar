@@ -236,9 +236,10 @@
   background: color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
-/* Tag Manager & Bulk Modals */
+/* Tag Manager & Bulk Modals: above primary modals (--z-modal: 1000) such as the resource
+   picker, but below interrupting prompts/confirmations (--z-modal-interrupt: 1200). */
 .tag-manager-modal {
-  z-index: 1250;
+  z-index: var(--z-modal-priority, 1100);
 }
 
 .tag-manager-modal-content {
