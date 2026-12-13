@@ -208,6 +208,7 @@ void Shell::Subscribe()
     }));
     on(Topic::Tones, kPage);
     on(Topic::GlobalChain, kTransport);
+    mSubscriptions.push_back(client.Subscribe(Topic::GlobalChain, [this] { SyncOtherInputHint(); }));
 
     // The global Pickup Match's tab, and off while its feature is (PickupMatchTab.cpp).
     for (const auto topic : {Topic::Session, Topic::GlobalChain, Topic::Catalog})

@@ -1021,6 +1021,15 @@ struct InputCapabilities
     int dualMonoShared = 0;             // in dual mono, hosted plugins that still hear both sides
 };
 
+/// Sustained audio noticed on the unselected mono input channel ("otherInputSignalDetected").
+struct OtherInputHint
+{
+    int activeChannel = -1;    // 0 = Input 1, 1 = Input 2, -1 = none
+    int selectedChannel = -1;  // 0 = Input 1, 1 = Input 2
+    std::string suggestedMode; // "mono1" or "mono2"
+    std::uint64_t serial = 0;  // bumped on every otherInputSignalDetected message
+};
+
 struct ClientState
 {
     bool haveState = false;
@@ -1100,6 +1109,7 @@ struct ClientState
 
     GlobalSignalChainConfig globalChain;
     InputCapabilities inputCapabilities;
+    OtherInputHint otherInputHint;
     bool outputMuted = false;
     MixerState mixer;
 

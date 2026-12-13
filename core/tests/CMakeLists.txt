@@ -66,6 +66,7 @@ set(TEST_SOURCES
     HostRestoreThreadTests.cpp
     HostStateThreadTests.cpp
     IdenticalInputFoldTests.cpp
+    OtherInputDetectorTests.cpp
     IRBuildOnPrepareTests.cpp
     IRCabAutomationRealtimeTests.cpp
     IRCabBlendCompTests.cpp
@@ -358,6 +359,7 @@ target_sources(MixerInstanceLockTests PRIVATE MixerInstanceLockSupport.cpp Mixer
 
 # Soundshed Nano Q's client library (core/src/uiclient) against a real headless controller.
 target_link_libraries(UiClientTests PRIVATE SoundshedUiClient)
+target_link_libraries(OtherInputDetectorTests PRIVATE SoundshedUiClient)
 target_link_libraries(CompositeEditWorkflowTests PRIVATE SoundshedUiClient)
 # The native UIs' half of the resource browser's thumbnails (uiclient/ResourceThumbnails.h).
 target_link_libraries(ResourceThumbnailClientTests PRIVATE SoundshedUiClient)

@@ -444,6 +444,9 @@ class PluginController
     /// Pushes inputModeChanged: the chosen mode, what is in force, and what the input and
     /// output can carry. After a setInputMode, and whenever the channel counts change.
     void SendInputModeToUI();
+    /// Polls OtherInputDetector and sends otherInputSignalDetected when sustained audio arrives
+    /// on the unselected mono input channel in standalone mode.
+    void PollOtherInputSignalHint();
     void HandleSetAmpCabStateRequest(const nlohmann::json& payload);
     void HandleDeleteLayoutRequest(const nlohmann::json& payload);
     void HandleSetMetronomeRequest(const nlohmann::json& payload);

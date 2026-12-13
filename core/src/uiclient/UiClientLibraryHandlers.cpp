@@ -384,6 +384,16 @@ void UiClient::RegisterLibraryHandlers()
         caps.outputChannels = m.value("outputChannels", caps.outputChannels);
         caps.effectiveMode = m.value("effectiveMode", caps.effectiveMode);
         caps.dualMonoShared = m.value("dualMonoShared", caps.dualMonoShared);
+        mState.otherInputHint.activeChannel = -1;
+        Notify(Topic::GlobalChain);
+    });
+
+    On("otherInputSignalDetected", [this](const nlohmann::json& m) {
+        auto& hint = mState.otherInputHint;
+        hint.activeChannel = m.value("activeChannel", -1);
+        hint.selectedChannel = m.value("selectedChannel", -1);
+        hint.suggestedMode = m.value("suggestedMode", std::string{});
+        ++hint.serial;
         Notify(Topic::GlobalChain);
     });
 

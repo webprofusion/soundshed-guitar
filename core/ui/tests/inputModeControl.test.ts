@@ -182,3 +182,109 @@ describe("in a DAW", () => {
     expect(triggerLabel()).toBe("Dual mono");
   });
 });
+
+describe("other-input signal switch hint popover", () => {
+  const hint = (): HTMLDivElement | null => document.getElementById("input-mode-switch-hint") as HTMLDivElement | null;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows a temporary popover near the input selector and switches on click", async () => {
+    vi.useFakeTimers();
+    await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
+    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+
+    const el = hint();
+    expect(el).not.toBeNull();
+    expect(el?.hidden).toBe(false);
+    expect(el?.parentElement).toBe(document.body);
+    expect(el?.hasAttribute("data-control-bar-popover")).toBe(true);
+    expect(el?.getAttribute("role")).toBe("status");
+    expect(el?.querySelector(".input-mode-switch-hint-title")?.textContent).toBe("Signal on Input 2");
+    expect(el?.querySelector(".input-mode-switch-hint-subtitle")?.textContent).toBe("Input 1 is currently selected.");
+    expect(el?.querySelector(".input-mode-switch-hint-switch")?.textContent).toBe("Switch to Input 2");
+
+    sent = [];
+    (el?.querySelector(".input-mode-switch-hint-switch") as HTMLButtonElement).click();
+
+    expect(el?.hidden).toBe(true);
+    expect(triggerLabel()).toBe("Mono In 2");
+    expect(inputModeMessages()).toEqual([{ type: "setInputMode", mode: "mono2", monoMode: true, inputChannel: 1, dualMono: false }]);
+    expect(settingsWritten().map((message) => [message.key, message.value])).toEqual([
+      ["inputChannel.monoMode", true],
+      ["inputChannel.mono", 1],
+      ["inputChannel.dualMono", false],
+    ]);
+  });
+
+  it("auto-dismisses after the timeout and pauses while hovered", async () => {
+    vi.useFakeTimers();
+    await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
+    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    const el = hint()!;
+    expect(el.hidden).toBe(false);
+
+    vi.advanceTimersByTime(5000);
+    el.dispatchEvent(new Event("pointerenter"));
+    vi.advanceTimersByTime(10000);
+    expect(el.hidden).toBe(false);
+
+    el.dispatchEvent(new Event("pointerleave"));
+    vi.advanceTimersByTime(3500);
+    expect(el.hidden).toBe(true);
+  });
+
+  it("suppresses the dismissed channel pair until input mode changes", async () => {
+    await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
+    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(false);
+
+    (hint()?.querySelector(".input-mode-switch-hint-close") as HTMLButtonElement).click();
+    expect(hint()?.hidden).toBe(true);
+
+    // Same pair stays suppressed.
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(true);
+
+    // Switching mode clears suppression.
+    inputMode.handleInputModeChanged({ mode: "mono2", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 0, selectedChannel: 1, suggestedMode: "mono1" });
+    expect(hint()?.hidden).toBe(false);
+    expect(hint()?.querySelector(".input-mode-switch-hint-title")?.textContent).toBe("Signal on Input 1");
+  });
+
+  it("hides when opening the input mode flyout and ignores DAW or single-input states", async () => {
+    await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
+    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(false);
+
+    trigger().click();
+    expect(flyout().hidden).toBe(false);
+    expect(hint()?.hidden).toBe(true);
+
+    // While flyout is open, incoming hints are ignored.
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(true);
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+
+    // Single-input device cannot switch to mono2.
+    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 1, outputChannels: 2 });
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()?.hidden).toBe(true);
+
+    // DAW mode ignores hints.
+    await start(false);
+    inputMode.handleInputModeChanged({ mode: "stereo", hostControlled: true, effectiveMode: "stereo", inputChannels: 2, outputChannels: 2 });
+    inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
+    expect(hint()).toBeNull();
+  });
+});

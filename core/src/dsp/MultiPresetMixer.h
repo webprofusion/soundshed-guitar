@@ -6,6 +6,7 @@
 #include "dsp/EffectRegistry.h"
 #include "dsp/GlobalChainEngine.h"
 #include "dsp/IdenticalInputDetector.h"
+#include "dsp/OtherInputDetector.h"
 #include "dsp/PresetInstance.h"
 #include "dsp/PresetVoicePool.h"
 #include "dsp/SignalGraphExecutor.h"
@@ -401,6 +402,17 @@ class MultiPresetMixer
         return mInputFolded.load(std::memory_order_acquire);
     }
 
+    /// Audio thread: inspects raw hardware inputs before any synthetic audio mix-in so we can
+    /// notice sustained audio arriving on the unselected side in standalone Mono In 1 / Mono In 2.
+    void ObserveRawHardwareInput(float* const* inputs, int numSamples) noexcept;
+
+    /// Message thread: returns 0 (Input 1) or 1 (Input 2) when sustained signal was detected on
+    /// the unselected mono input channel, or -1 if none is pending.
+    [[nodiscard]] int TakeDetectedOtherInputChannel() noexcept
+    {
+        return mOtherInput.TakeDetectedChannel();
+    }
+
     /// What every rig's graph is fed: mono or stereo.
     [[nodiscard]] ChannelLayout GetRigInputLayout() const noexcept
     {
@@ -783,6 +795,8 @@ class MultiPresetMixer
     IdenticalInputDetector mIdenticalInput;
     std::atomic<bool> mInputFolded{false};
     std::atomic<bool> mIdenticalInputFoldEnabled{true};
+    OtherInputDetector mOtherInput;
+    int mWatchedMonoInputChannel = -1;
 
     /// Resolves the effective input mode and fold, and hands each graph its input layout:
     /// the pre-chain the input's, every rig the pre-chain's output, the post-chain stereo.

@@ -248,6 +248,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
                         im::SharedPluginCount(caps) > 0};
     };
     auto mode = std::make_shared<IconButton>(mTheme, mIcons, "");
+    mInputModeButton = mode;
     // .input-mode-trigger: as wide as the IN stack, 14 px tall.
     mode->Size(touch || cellWidth > 0.0f ? 70.0f : 67.0f, touch ? 16.0f : 14.0f)
         .Label(modeLook().label, 10.0f)
@@ -255,6 +256,7 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
         .LabelPadding(touch ? 20.0f : 8.0f)
         .Ink(mTheme.TextSecondary());
     mode->onClick = [this, chain, currentMode, m = mode.get()] {
+        DismissOtherInputHint(false);
         const auto& c = chain();
         const auto& caps = mState.inputCapabilities;
         const auto shown = im::Displayed(currentMode(), caps);
@@ -484,5 +486,209 @@ void Shell::OpenControls()
     // The bar's CONTROLS stays lit while the strip is out, as the web UI's tab does.
     mControlsOpen = true;
     mOnOverlayClosed = [this] { mControlsOpen = false; };
+}
+
+namespace
+{
+/// Routing icon tile inside the temporary input-switch hint popover (.input-mode-switch-hint-icon).
+class InputHintIcon final : public el::element
+{
+  public:
+    InputHintIcon(const Theme& theme, Icons& icons, std::string icon)
+        : mTheme(theme), mIcons(icons), mIcon(std::move(icon))
+    {
+    }
+
+    el::view_limits limits(const el::basic_context&) const override
+    {
+        return {{38.0f, 28.0f}, {38.0f, 28.0f}};
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        cnv.fill_style(mTheme.Accent().opacity(0.14f));
+        cnv.fill_round_rect(b, 6.0f);
+        mIcons.Draw(cnv, mIcon, el::rect{b.left + 4.0f, b.top + 4.0f, b.right - 4.0f, b.bottom - 4.0f},
+                    mTheme.Accent());
+    }
+
+  private:
+    const Theme& mTheme;
+    Icons& mIcons;
+    std::string mIcon;
+};
+} // namespace
+
+void Shell::DismissOtherInputHint(bool suppressPair)
+{
+    if (suppressPair && !mOtherInputHintActivePair.empty())
+    {
+        mOtherInputHintDismissedPair = mOtherInputHintActivePair;
+    }
+
+    mOtherInputHintActivePair.clear();
+
+    if (mOtherInputHint)
+    {
+        RemoveLayer(std::exchange(mOtherInputHint, nullptr));
+    }
+}
+
+void Shell::SyncOtherInputHint()
+{
+    namespace im = guitarfx::uiclient::input_mode;
+    const auto& chain = mState.globalChain;
+    const auto current = im::FromSettings(chain.monoMode, chain.inputChannel, chain.dualMono);
+    const int modeKey = static_cast<int>(current);
+
+    if (mLastKnownInputModeKey != modeKey)
+    {
+        if (mLastKnownInputModeKey >= 0)
+        {
+            mOtherInputHintDismissedPair.clear();
+        }
+
+        mLastKnownInputModeKey = modeKey;
+        DismissOtherInputHint(false);
+    }
+
+    const auto& hint = mState.otherInputHint;
+
+    if (hint.serial == mOtherInputHintSerial)
+    {
+        return;
+    }
+
+    mOtherInputHintSerial = hint.serial;
+
+    const auto& caps = mState.inputCapabilities;
+
+    if (!mState.environment.standalone || caps.hostControlled || mDropdown)
+    {
+        return;
+    }
+
+    if (current != im::Mode::Mono1 && current != im::Mode::Mono2)
+    {
+        return;
+    }
+
+    const int activeChannel =
+        hint.suggestedMode == "mono1" ? 0 : (hint.suggestedMode == "mono2" ? 1 : hint.activeChannel);
+
+    if (activeChannel != 0 && activeChannel != 1)
+    {
+        return;
+    }
+
+    const int selectedChannel = current == im::Mode::Mono2 ? 1 : 0;
+
+    if (activeChannel == selectedChannel)
+    {
+        return;
+    }
+
+    const im::Mode targetMode = activeChannel == 1 ? im::Mode::Mono2 : im::Mode::Mono1;
+
+    if (im::UnavailableReason(targetMode, caps).has_value())
+    {
+        return;
+    }
+
+    const std::string pairKey = std::to_string(selectedChannel) + "->" + std::to_string(activeChannel);
+
+    if (mOtherInputHintDismissedPair == pairKey)
+    {
+        return;
+    }
+
+    ShowOtherInputHint(activeChannel, selectedChannel);
+}
+
+void Shell::ShowOtherInputHint(int activeChannel, int selectedChannel)
+{
+    DismissOtherInputHint(false);
+
+    const std::string activeNum = activeChannel == 1 ? "2" : "1";
+    const std::string selectedNum = selectedChannel == 1 ? "2" : "1";
+    const std::string iconName = activeChannel == 1 ? "input-mono2" : "input-mono1";
+    mOtherInputHintActivePair = std::to_string(selectedChannel) + "->" + std::to_string(activeChannel);
+
+    auto icon = std::make_shared<InputHintIcon>(mTheme, mIcons, iconName);
+    auto title = std::make_shared<Text>(mTheme, "Signal on Input " + activeNum, 12.0f, Weight::SemiBold);
+    title->Colour(mTheme.Ink());
+    auto subtitle = std::make_shared<Text>(mTheme, "Input " + selectedNum + " is currently selected.", 10.5f);
+    subtitle->Colour(mTheme.TextMuted());
+
+    auto closeBtn = std::make_shared<IconButton>(mTheme, mIcons, "ui-close");
+    closeBtn->Size(22, 22).IconSize(11).Tooltip("Dismiss");
+    closeBtn->AccessName("Dismiss input switch suggestion");
+    closeBtn->onClick = [this] { DismissOtherInputHint(true); };
+
+    auto switchBtn = std::make_shared<Button>(
+        mTheme, "Switch to Input " + activeNum,
+        [this, activeChannel] {
+            DismissOtherInputHint(false);
+            mSession.Commands().SetInputMode(true, activeChannel, false);
+        },
+        Button::Style::Primary);
+    switchBtn->TextSize(11.5f);
+
+    const bool touch = metrics::Touch();
+    const float buttonH = touch ? 34.0f : 28.0f;
+    auto topRow = Row({FixedWidth(38, FixedHeight(28, icon)), HGap(8),
+                       Col({FixedHeight(15, title), VGap(2), FixedHeight(14, subtitle)}), HGap(4),
+                       FixedWidth(22, FixedHeight(22, closeBtn))});
+    auto content =
+        Pad(10, 10, 10, 10, Col({FixedHeight(32, topRow), VGap(8), FixedHeight(buttonH, ExpandWidth(switchBtn))}));
+    auto card = Over(content, el::share(Surface(mTheme.Elevated(), mTheme.Accent().opacity(0.50f), 10.0f)));
+
+    const auto view = ViewSize();
+    const float width = std::min(252.0f, std::max(180.0f, view.x - 16.0f));
+    const float height = 20.0f + 32.0f + 8.0f + buttonH;
+
+    el::rect anchor{16.0f, metrics::kTabBarHeight, 160.0f, metrics::kTabBarHeight + 28.0f};
+
+    if (const auto btn = mInputModeButton.lock(); btn && btn->Bounds().width() > 0.0f && btn->Bounds().height() > 0.0f)
+    {
+        anchor = btn->Bounds();
+    }
+    else if (const auto ctrl = mControlsButton.lock();
+             ctrl && ctrl->Bounds().width() > 0.0f && ctrl->Bounds().height() > 0.0f)
+    {
+        anchor = ctrl->Bounds();
+    }
+
+    float x = anchor.left + anchor.width() * 0.5f - width * 0.5f;
+    x = std::clamp(x, 8.0f, std::max(8.0f, view.x - width - 8.0f));
+    const float spaceBelow = view.y - anchor.bottom - 6.0f - 8.0f;
+    const float spaceAbove = anchor.top - 6.0f - 8.0f;
+    const bool above = height > spaceBelow && spaceAbove > spaceBelow;
+    float y = above ? anchor.top - height - 6.0f : anchor.bottom + 6.0f;
+    y = std::clamp(y, 8.0f, std::max(8.0f, view.y - height - 8.0f));
+
+    AccessBridge::Announce("Signal detected on Input " + activeNum + ". Switch to Input " + activeNum + "?", false);
+
+    mOtherInputHint = el::share(el::align_top(
+        el::align_left(el::margin({x, y, 0.0f, 0.0f}, el::hold_any(FixedWidth(width, FixedHeight(height, card)))))));
+    auto& viewRef = mSession.View();
+    viewRef.add(mOtherInputHint, false);
+    viewRef.refresh();
+
+    viewRef.post(std::chrono::seconds(8), [shown = mOtherInputHint, alive = mAlive, this] {
+        if (!*alive)
+        {
+            return;
+        }
+
+        if (mOtherInputHint == shown)
+        {
+            mOtherInputHint.reset();
+            mOtherInputHintActivePair.clear();
+            RemoveLayer(shown);
+        }
+    });
 }
 } // namespace nanoq::ui

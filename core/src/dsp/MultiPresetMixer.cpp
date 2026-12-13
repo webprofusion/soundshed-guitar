@@ -180,6 +180,18 @@ void MultiPresetMixer::ApplyInputLayout()
         mInputFolded.store(false, std::memory_order_release);
     }
 
+    const int watchedChannel =
+        (!mHostControlledInput && twoInputs && mEffectiveInputMode == InputMode::Mono && !mStereoDemoOverride &&
+         (mFoldChannel == kInputChannelLeft || mFoldChannel == kInputChannelRight))
+            ? mFoldChannel
+            : -1;
+
+    if (watchedChannel != mWatchedMonoInputChannel)
+    {
+        mWatchedMonoInputChannel = watchedChannel;
+        mOtherInput.Reset();
+    }
+
     const ChannelLayout inputLayout = CurrentInputLayout();
     const bool dualMono = (mEffectiveInputMode == InputMode::DualMono);
     mGraphsDualMono.store(dualMono, std::memory_order_release);
@@ -1124,6 +1136,7 @@ void MultiPresetMixer::Prepare(double sampleRate, int maxBlockSize)
     // Starts unfolded: the rebuild below lays every graph out for that.
     mIdenticalInput.Prepare(sampleRate);
     mInputFolded.store(false, std::memory_order_release);
+    mOtherInput.Prepare(sampleRate);
 
     // Build and prepare global signal chains based on current config
     mGlobalChain.MarkNeedsRebuild();
@@ -1150,6 +1163,7 @@ void MultiPresetMixer::Prepare(double sampleRate, int maxBlockSize)
 void MultiPresetMixer::Reset()
 {
     mSleepGate.Wake();
+    mOtherInput.Reset();
     mMixGainApplied = static_cast<float>(mMixGain);
     mGlobalChain.Pre().Reset();
     mGlobalChain.Post().Reset();
@@ -1158,6 +1172,16 @@ void MultiPresetMixer::Reset()
     {
         inst->executor.Reset();
     }
+}
+
+void MultiPresetMixer::ObserveRawHardwareInput(float* const* inputs, int numSamples) noexcept
+{
+    if (mWatchedMonoInputChannel < 0 || !inputs || !inputs[0] || !inputs[1] || numSamples <= 0)
+    {
+        return;
+    }
+
+    mOtherInput.Feed(inputs[0], inputs[1], numSamples, mWatchedMonoInputChannel);
 }
 
 void MultiPresetMixer::Process(float** inputs, float** outputs, int numSamples)

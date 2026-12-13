@@ -556,6 +556,14 @@ void PluginController::ProcessAudioLocked(float** inputs, float** outputs, int n
     // The block's MIDI first, so a footswitch pressed before it lands on it and not the next.
     DrainQueuedMidiLocked();
 
+    // Watch raw hardware inputs before demo preview or test tones are mixed in, so only real
+    // input on the unselected channel can prompt an input switch.
+    if (!mOfflineRendering.load(std::memory_order_relaxed) && !(mDemoPreview && mDemoPreview->IsPreviewActive()) &&
+        !mSignalTest->IsActive())
+    {
+        mPresetMixer.ObserveRawHardwareInput(inputs, numSamples);
+    }
+
     // Riff capture records the host input ahead of the demo clip and calibration, applying the
     // mixer's configured input fold (so a mono guitar on input 2 lands on both channels rather than
     // playing back right-only); a take that fills up stops the click.
@@ -828,6 +836,8 @@ void PluginController::OnIdle()
     mGateLearn->OnIdle();
 
     PollInputLevellingTraining();
+
+    PollOtherInputSignalHint();
 
     mTelemetry->OnIdle();
 

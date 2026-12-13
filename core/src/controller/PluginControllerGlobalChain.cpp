@@ -11,6 +11,7 @@
  */
 
 #include "PluginController.h"
+#include "controller/TelemetryPublisher.h"
 
 #include <algorithm>
 #include <cmath>
@@ -417,6 +418,49 @@ void PluginController::SendInputModeToUI()
         message["outputChannels"] = mPresetMixer.GetOutputChannelCount();
     }
 
+    SendMessageToUI(message.dump());
+}
+
+void PluginController::PollOtherInputSignalHint()
+{
+    const int activeChannel = mPresetMixer.TakeDetectedOtherInputChannel();
+
+    if (activeChannel != MultiPresetMixer::kInputChannelLeft && activeChannel != MultiPresetMixer::kInputChannelRight)
+    {
+        return;
+    }
+
+    if (!mUIReady || !mTelemetry->IsUiVisible())
+    {
+        return;
+    }
+
+    int selectedChannel = -1;
+    {
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+
+        if (mPresetMixer.IsHostControlledInput() || mPresetMixer.GetInputChannelCount() < 2 ||
+            mPresetMixer.GetEffectiveInputMode() != MultiPresetMixer::InputMode::Mono ||
+            mPresetMixer.IsStereoDemoOverride())
+        {
+            return;
+        }
+
+        selectedChannel = mPresetMixer.GetInputChannel();
+
+        if ((selectedChannel != MultiPresetMixer::kInputChannelLeft &&
+             selectedChannel != MultiPresetMixer::kInputChannelRight) ||
+            selectedChannel == activeChannel)
+        {
+            return;
+        }
+    }
+
+    nlohmann::json message;
+    message["type"] = "otherInputSignalDetected";
+    message["activeChannel"] = activeChannel;
+    message["selectedChannel"] = selectedChannel;
+    message["suggestedMode"] = activeChannel == MultiPresetMixer::kInputChannelRight ? "mono2" : "mono1";
     SendMessageToUI(message.dump());
 }
 

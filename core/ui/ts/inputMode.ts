@@ -13,6 +13,12 @@ import { postMessage } from "./bridge.js";
 import { updateAppSetting } from "./appSettingsStore.js";
 import { uiState } from "./state.js";
 import { inputModeIcon, type InputModeIconName } from "./inputModeIcons.js";
+import {
+  clearDismissedOtherInputHint,
+  hideOtherInputHint,
+  showOtherInputHint,
+  type OtherInputSignalDetectedPayload,
+} from "./inputModeHint.js";
 import { getUiZoom } from "./pointerDrag.js";
 
 type InputModeName = "mono1" | "mono2" | "monoSum" | "stereo" | "dualMono";
@@ -419,6 +425,7 @@ function openInputModeFlyout(focus: boolean): void {
     return;
   }
 
+  hideOtherInputHint();
   renderFlyout();
   flyout.hidden = false;
   positionFlyout();
@@ -455,6 +462,11 @@ function sendInputModeToPlugin(): void {
 function chooseInputMode(mode: InputModeName): void {
   if (unavailableReason(mode) !== null) {
     return;
+  }
+
+  hideOtherInputHint();
+  if (mode !== currentInputMode) {
+    clearDismissedOtherInputHint();
   }
 
   // In a DAW "stereo" is the track's own layout, which mono and stereo alike reach by not
@@ -586,11 +598,17 @@ export interface InputModeChangedPayload {
 }
 
 export function handleInputModeChanged(payload: InputModeChangedPayload): void {
+  const previousMode = currentInputMode;
   if (isInputModeName(payload.mode)) {
     currentInputMode = payload.mode;
   } else if (typeof payload.monoMode === "boolean") {
     currentInputMode = inputModeFromSettings(payload.monoMode, payload.inputChannel ?? 0, payload.dualMono === true);
   }
+
+  if (currentInputMode !== previousMode) {
+    clearDismissedOtherInputHint();
+  }
+  hideOtherInputHint();
 
   const effective = payload.effectiveMode === "stereo" || payload.effectiveMode === "dualMono"
     ? payload.effectiveMode
@@ -604,4 +622,18 @@ export function handleInputModeChanged(payload: InputModeChangedPayload): void {
   };
 
   renderInputModeControl();
+}
+
+export type { OtherInputSignalDetectedPayload };
+
+export function handleOtherInputSignalDetected(payload: OtherInputSignalDetectedPayload): void {
+  if (inputCapabilities.hostControlled || !isStandaloneUi()) {
+    return;
+  }
+  showOtherInputHint(payload, {
+    getCurrentMode: () => currentInputMode,
+    isFlyoutOpen,
+    canSwitchTo: (mode) => unavailableReason(mode) === null,
+    onSwitch: (mode) => chooseInputMode(mode),
+  });
 }

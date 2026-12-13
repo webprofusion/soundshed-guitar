@@ -1610,6 +1610,11 @@ class Shell
     void OpenTuner(bool sendStart = true);
     void OpenMetronome();
     void OpenControls();
+    /// Shows or clears the temporary popover offering to switch to the other mono input channel
+    /// when sustained signal is detected there (Controls.cpp).
+    void SyncOtherInputHint();
+    void ShowOtherInputHint(int activeChannel, int selectedChannel);
+    void DismissOtherInputHint(bool suppressPair);
     void OpenGlobalEq(); // EqDialog.cpp
     /// Removes a node from the chain, or collapses the split it opens or closes (Keys.cpp): the
     /// Delete key and a card's cross.
@@ -1811,6 +1816,13 @@ class Shell
     bool mBetaNoticeChecked = false; // ShowNativeUiBetaNoticeOnce has looked, this session
     float mZoomStored = 1.0f;
     Ptr mToast;
+    Ptr mOtherInputHint; // temporary popover near the input mode trigger
+    std::weak_ptr<IconButton> mInputModeButton;
+    std::weak_ptr<IconButton> mControlsButton;
+    std::uint64_t mOtherInputHintSerial = 0;
+    std::string mOtherInputHintActivePair;
+    std::string mOtherInputHintDismissedPair;
+    int mLastKnownInputModeKey = -1;
     Ptr mFilePickerLayer; // over everything: a dialog may be what asked for the file
     // The layout designer, while it is open (LayoutEditor.cpp): over the page, under dialogs.
     std::shared_ptr<LayoutEditorState> mLayoutEditor;

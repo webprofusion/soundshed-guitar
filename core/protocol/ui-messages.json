@@ -303,6 +303,7 @@
     "navigateToToneSharingDeepLink",
     "nodeResourceBrowseCancelled",
     "openSettings",
+    "otherInputSignalDetected",
     "outputMutedChanged",
     "practiceToolFileLoaded",
     "practiceToolPlaybackEnded",

@@ -232,3 +232,123 @@
   line-height: 1.4;
   color: var(--text-tertiary);
 }
+
+/* Temporary popover anchored near the input mode trigger when sustained signal arrives on the
+   unselected mono input channel (ts/inputModeHint.ts). */
+.input-mode-switch-hint {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-popover, 900);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(252px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: var(--radius-2xl);
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 50%, var(--border-light));
+  background: var(--bg-elevated, rgba(16, 18, 24, 0.98));
+  color: var(--text-primary);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+
+.input-mode-switch-hint[hidden] {
+  display: none;
+}
+
+.input-mode-switch-hint-row {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 22px;
+  align-items: start;
+  gap: 8px;
+}
+
+.input-mode-switch-hint-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 28px;
+  padding: 4px 3px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-primary) 14%, var(--overlay-dark));
+  color: var(--accent-primary);
+}
+
+.input-mode-switch-hint-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.input-mode-switch-hint-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.input-mode-switch-hint-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.input-mode-switch-hint-subtitle {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--text-tertiary);
+}
+
+.input-mode-switch-hint-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.input-mode-switch-hint-close:hover,
+.input-mode-switch-hint-close:focus-visible {
+  background: var(--overlay-light);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.input-mode-switch-hint-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.input-mode-switch-hint-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.input-mode-switch-hint-switch {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 65%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.input-mode-switch-hint-switch:hover,
+.input-mode-switch-hint-switch:focus-visible {
+  background: color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  border-color: var(--accent-primary);
+  outline: none;
+}

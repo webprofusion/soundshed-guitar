@@ -213,6 +213,7 @@ Ptr Shell::BuildTopBar()
     controls->Ink(mTheme.TextSecondary());
     controls->onClick = [this] { OpenControls(); };
     mLive.Bind(controls, [this] { return mControlsOpen; }, [](IconButton& b, bool open) { b.Lit(open); });
+    mControlsButton = controls;
 
     auto update = BuildUpdateButton();
 
