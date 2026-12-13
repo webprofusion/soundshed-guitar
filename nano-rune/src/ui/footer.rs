@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::app_state::{AppState, PresetFilter};
+use crate::app_state::{AppState, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
@@ -161,42 +161,70 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 s.midi_modal_open = open;
             },
         ))
-        .child(skinned_button(
-            "ft/rec",
-            theme,
-            &s.assets,
-            if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Edged },
-            None,
-            Some("● Rec"),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                let open = !s.jam_riff_capture_open;
-                s.close_all_popovers();
-                s.jam_riff_capture_open = open;
-            },
-        ))
-        .child(skinned_button(
-            "ft/loop",
-            theme,
-            &s.assets,
-            if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged },
-            Some("ui-loop"),
-            Some("Loop"),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                s.looper_strip_open = !s.looper_strip_open;
-                if s.looper_strip_open {
-                    s.proto.set_looper(json!({ "enabled": true }));
-                    s.proto.send("getLooperState", json!({}));
-                }
-            },
-        ));
+        .child(if s.client.ext.feature_enabled("riffLibrary") {
+            skinned_button(
+                "ft/rec",
+                theme,
+                &s.assets,
+                if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Edged },
+                None,
+                Some("● Rec"),
+                None,
+                24.0,
+                10.5,
+                false,
+                |s| {
+                    let open = !s.jam_riff_capture_open;
+                    s.close_all_popovers();
+                    s.jam_riff_capture_open = open;
+                },
+            )
+        } else {
+            el()
+        })
+        .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+            skinned_button(
+                "ft/loop",
+                theme,
+                &s.assets,
+                if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged },
+                Some("ui-loop"),
+                Some("Loop"),
+                None,
+                24.0,
+                10.5,
+                false,
+                |s| {
+                    s.looper_strip_open = !s.looper_strip_open;
+                    if s.looper_strip_open {
+                        s.proto.set_looper(json!({ "enabled": true }));
+                        s.proto.send("getLooperState", json!({}));
+                    }
+                },
+            )
+        } else {
+            el()
+        })
+        .child(if s.client.ext.feature_enabled("debugStateCapture") {
+            skinned_button(
+                "ft/debug-snap",
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                None,
+                Some("Snap"),
+                None,
+                24.0,
+                9.5,
+                false,
+                |s| {
+                    s.proto.send("captureDebugSnapshot", json!({ "source": "footer-button" }));
+                    s.client.toast = Some("Capturing debug snapshot…".to_string());
+                },
+            )
+        } else {
+            el()
+        });
 
     // Tempo & View group
     let right_group = row()
@@ -512,7 +540,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let tid = tinfo.id;
         let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
         let mut preview = el().w(122.0).h(58.0).fill(argb(tinfo.tokens.bg_primary));
-        if let Some(px) = s.assets.image(&thumb_rel) {
+        if let Some(px) = s.assets.image_sized(&thumb_rel, 144.0, 1.5) {
             preview = preview.pixels_fit(&px, SurfaceFit::Fill);
         }
         col()
@@ -1014,7 +1042,14 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.preset_new_folder_name),
+                        .on_edit(|s: &mut AppState| &mut s.preset_new_folder_name)
+                        .on_submit(|s: &mut AppState, _tx| {
+                            let name = s.preset_new_folder_name.text.trim().to_string();
+                            if !name.is_empty() {
+                                s.proto.create_preset_folder(&name, "");
+                                s.preset_new_folder_name = rune::TextEdit::new("");
+                            }
+                        }),
                 ),
         )
         .child(skinned_button("pc/add-fld", theme, &s.assets, ButtonLook::Tool, Some("ui-plus"), None, Some(24.0), 24.0, 11.0, s.preset_new_folder_name.text.trim().is_empty(), |s| {
@@ -1044,8 +1079,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     .border(1.0, theme.modal_border())
                     .child(text(cname.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).grow(1.0))
                     .child(skinned_button(&format!("pc/mr-load/{cid}"), theme, &s.assets, ButtonLook::Primary, None, Some("Load"), None, 24.0, 10.5, false, move |s| {
-                        s.proto.send("loadCompositePreset", json!({ "id": cid1 }));
                         s.preset_chooser_open = false;
+                        s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
                     }))
                     .child(skinned_button(&format!("pc/mr-del/{cid}"), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(24.0), 24.0, 11.0, false, move |s| {
                         s.proto.send("removeCompositePreset", json!({ "id": cid2 }));
@@ -1063,8 +1098,13 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         }
         col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(mr_list)
     } else {
+        const PC_PAGE_SIZE: usize = 40;
+        let total_pages = (filtered.len() + PC_PAGE_SIZE - 1) / PC_PAGE_SIZE;
+        let page = if total_pages == 0 { 0 } else { s.preset_chooser_page.min(total_pages - 1) };
+        let start_i = page * PC_PAGE_SIZE;
+
         let mut list = col().w_full().gap(2.0);
-        for p in &filtered {
+        for p in filtered.iter().skip(start_i).take(PC_PAGE_SIZE) {
             let active = p.id == s.client.active_preset_id;
             let fav = s.client.favorite_preset_ids.contains(&p.id);
             let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
@@ -1096,6 +1136,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
 
             let row_el = row()
                 .key(format!("pc/row/{}", p.id))
+                .role("button")
+                .focusable(true)
                 .w_full()
                 .h(34.0)
                 .px(8.0)
@@ -1107,8 +1149,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .hover_fill(if active { theme.accent_tint() } else { set_alpha(theme.modal_text(), 0.06) })
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    s.proto.load_preset(&pid_load);
                     s.preset_chooser_open = false;
+                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 })
                 .child(
                     el().size(18.0, 18.0)
@@ -1144,15 +1186,36 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                                 .color(theme.modal_text_secondary()),
                         ),
                 )
-                .child(skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("+Mix"), None, 20.0, 9.0, false, move |s| {
-                    s.proto.add_active_preset_to_mixer(&pid_mix);
-                    s.preset_chooser_open = false;
-                }))
+                .child(if s.client.ext.feature_enabled("multiRig") {
+                    skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("+Mix"), None, 20.0, 9.0, false, move |s| {
+                        s.proto.add_active_preset_to_mixer(&pid_mix);
+                        s.preset_chooser_open = false;
+                    })
+                } else {
+                    el()
+                })
                 .child(skinned_button(&format!("pc/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, Some("ui-more"), None, Some(20.0), 20.0, 10.0, false, move |s| {
                     s.preset_chooser_open = false;
-                    s.preset_details_id = Some(pid_det.clone());
+                    s.open_preset_details(&pid_det);
                 }));
             list = list.child(row_el);
+        }
+        if total_pages > 1 {
+            list = list.child(
+                row()
+                    .w_full()
+                    .pt(6.0)
+                    .justify_center()
+                    .center_y()
+                    .gap(8.0)
+                    .child(skinned_button("pc/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some("Prev"), None, 22.0, 10.0, page == 0, |s| {
+                        s.preset_chooser_page = s.preset_chooser_page.saturating_sub(1);
+                    }))
+                    .child(text(format!("Page {} / {}", page + 1, total_pages)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary()))
+                    .child(skinned_button("pc/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some("Next"), None, 22.0, 10.0, page + 1 >= total_pages, |s| {
+                        s.preset_chooser_page += 1;
+                    })),
+            );
         }
         if filtered.is_empty() {
             list = list.child(

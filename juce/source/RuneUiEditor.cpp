@@ -284,9 +284,14 @@ struct RuneUiEditor::Impl
             }
 
             nlohmann::json msg = {
-                {"type", "runeHttpResponse"}, {"requestId", rid},
-                {"status", res.status},       {"contentType", res.Header("content-type")},
-                {"error", res.error},         {"cancelled", res.cancelled},
+                {"type", "runeHttpResponse"},
+                {"requestId", rid},
+                {"status", res.status},
+                {"contentType", res.Header("content-type")},
+                {"sessionId", res.Header("x-session-id")},
+                {"contentDisposition", res.Header("content-disposition")},
+                {"error", res.error},
+                {"cancelled", res.cancelled},
             };
 
             if (binary)
@@ -394,6 +399,10 @@ struct RuneUiEditor::Impl
 
         switch (msg)
         {
+        case WM_GETDLGCODE:
+            // Keep Tab, Shift+Tab, Arrow keys, Enter, and Escape inside Rune for keyboard navigation.
+            return DLGC_WANTALLKEYS;
+
         case WM_ERASEBKGND:
             return 1;
 
@@ -413,10 +422,9 @@ struct RuneUiEditor::Impl
                 self->api.pointerMove(self->runeInst, x, y);
             }
 
-            if (self->owner)
-            {
-                self->owner->pumpFrame();
-            }
+            // Coalesce high-frequency pointer moves (up to 1000 Hz) onto the message loop instead of
+            // blocking every WM_MOUSEMOVE with a synchronous GPU submit.
+            cbWakeHost(self);
 
             return 0;
         }

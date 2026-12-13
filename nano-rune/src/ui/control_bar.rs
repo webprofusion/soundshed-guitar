@@ -1,13 +1,30 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
-use crate::model::Page;
+use crate::app_state::{AppState, PendingPresetAction};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
+use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, icon_el, level_meter, rotary_knob, skinned_button, toggle_switch,
+    ButtonLook, dressed, icon_el, icon_rect_el, level_meter, mini_toggle_switch, rotary_knob,
+    rotary_knob_editable, skinned_button, toggle_switch,
 };
-use rune::{Color, Cursor, El, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
+
+/// Canonical tag vocabulary matching `core/ui/ts/presetTags.ts`.
+pub const STANDARD_PRESET_TAGS: &[&str] = &[
+    "ambient",
+    "atmospheric",
+    "bass",
+    "clean",
+    "crunch",
+    "dual-amp",
+    "high-gain",
+    "lead",
+    "live",
+    "rhythm",
+    "stereo",
+    "studio",
+];
 
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
@@ -31,7 +48,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             16.0,
             false,
-            |s| s.proto.step_preset(&s.client, -1),
+            |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
         ))
         .child(preset_pill.grow(1.0).min_w(120.0))
         .child(skinned_button(
@@ -45,7 +62,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             16.0,
             false,
-            |s| s.proto.step_preset(&s.client, 1),
+            |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
         ))
         .child(skinned_button(
             "top/new",
@@ -58,7 +75,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             13.0,
             false,
-            |s| s.proto.new_preset(),
+            |s| s.request_preset_action(PendingPresetAction::NewPreset(String::new())),
         ))
         .child(skinned_button(
             "top/save",
@@ -71,7 +88,17 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             13.0,
             !can_modify,
-            |s| s.proto.save_preset(&s.client),
+            |s| {
+                let is_factory = s
+                    .client
+                    .find_preset_summary(&s.client.active_preset_id)
+                    .is_some_and(|p| p.source == "factory");
+                if is_factory {
+                    open_save_modal(s, true);
+                } else {
+                    s.proto.save_preset(&s.client);
+                }
+            },
         ))
         .child(skinned_button(
             "top/random",
@@ -84,7 +111,7 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             13.0,
             false,
-            |s| s.proto.load_random_preset(&s.client),
+            |s| s.request_preset_action(PendingPresetAction::RandomPreset),
         ))
         .child(skinned_button(
             "top/controls",
@@ -194,28 +221,46 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
         );
 
-    let mode_short = match s.client.ext.input_mode.mode.as_str() {
-        "mono2" => "In 2",
-        "monoSum" => "1+2",
-        "stereo" => "Stereo",
-        "dualMono" => "Dual",
-        _ => "In 1",
+    let im = &s.client.ext.input_mode;
+    let disp_mode = if im.host_controlled && im.mode != "dualMono" {
+        "stereo"
+    } else {
+        im.mode.as_str()
     };
+    let (mode_icon, mode_label) = input_mode_icon_and_label(disp_mode, im.host_controlled, im.input_channels);
+    let intended_eff = match disp_mode {
+        "dualMono" => "dualMono",
+        "stereo" => if im.host_controlled && im.input_channels < 2 { "mono" } else { "stereo" },
+        _ => "mono",
+    };
+    let is_fallback = !im.effective_mode.is_empty() && intended_eff != im.effective_mode && !(intended_eff == "mono" && im.effective_mode.starts_with("mono"));
+    let mode_ink = if is_fallback || im.dual_mono_shared > 0 {
+        theme.warning()
+    } else {
+        theme.text_secondary()
+    };
+
     let in_knob = col()
         .items_center()
         .gap(2.0)
-        .child(rotary_knob(
+        .child(rotary_knob_editable(
+            s,
             "ctrl/in-gain",
             theme,
-            &s.assets,
             32.0,
             ((gc.input_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
             0.5,
             "IN",
             &format!("{:.1}dB", gc.input_gain_db),
+            format!("{:.1}", gc.input_gain_db),
             None,
             |s, norm| {
                 let db = ((norm as f64) * 48.0 - 24.0).clamp(-24.0, 24.0);
+                s.client.global_chain.input_gain_db = db;
+                s.proto.set_global_chain_param("input.gain", json!(db));
+            },
+            |s, v| {
+                let db = v.clamp(-24.0, 24.0);
                 s.client.global_chain.input_gain_db = db;
                 s.proto.set_global_chain_param("input.gain", json!(db));
             },
@@ -223,55 +268,81 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .key("ctrl/in-mode")
+                .role("button")
+                .focusable(true)
                 .h(16.0)
-                .px(5.0)
-                .gap(2.0)
+                .px(4.0)
+                .gap(3.0)
                 .center_y()
                 .radius(4.0)
-                .fill(set_alpha(theme.input(), 0.7))
-                .border(1.0, theme.border())
-                .hover_border(theme.accent())
+                .fill(if s.input_mode_flyout_open { theme.accent_tint() } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.text(), 0.08))
                 .cursor(Cursor::Pointer)
+                .on_layout(|s: &mut AppState, r| {
+                    s.last_input_mode_rect = Some(r);
+                })
                 .on_press(|s: &mut AppState| {
                     let open = !s.input_mode_flyout_open;
                     s.close_all_popovers();
+                    if open {
+                        s.hide_other_input_hint();
+                    }
                     s.input_mode_flyout_open = open;
                 })
-                .child(text(mode_short).font(theme.ui_font(8.5, 600.0)).color(theme.text_secondary()))
+                .child(icon_rect_el(&s.assets, mode_icon, 16.0, 11.0, mode_ink))
+                .child(text(mode_label).font(theme.ui_font(8.5, 600.0)).color(mode_ink))
                 .child(icon_el(&s.assets, "ui-chevron-down", 7.0, theme.text_muted())),
         );
 
     let gate_cell = col()
         .items_center()
         .gap(2.0)
-        .child(rotary_knob(
-            "ctrl/gate-thresh",
-            theme,
-            &s.assets,
-            32.0,
-            ((gc.gate_threshold_db + 90.0) / 80.0).clamp(0.0, 1.0) as f32,
-            0.375,
-            "GATE",
-            &format!("{:.0}dB", gc.gate_threshold_db),
-            None,
-            |s, norm| {
-                let db = ((norm as f64) * 80.0 - 90.0).clamp(-90.0, -10.0);
-                s.client.global_chain.gate_threshold_db = db;
-                s.proto.set_global_chain_param("gate.threshold", json!(db));
-            },
-        ))
         .child(
             row()
                 .center_y()
-                .gap(3.0)
-                .child(toggle_switch("ctrl/gate-on", theme, gc.gate_enabled, false, |s| {
+                .gap(5.0)
+                .child(
+                    text("GATE")
+                        .font(theme.control_text_style(&theme.skin.label))
+                        .color(argb(theme.skin.label.colour)),
+                )
+                .child(mini_toggle_switch("ctrl/gate-on", theme, gc.gate_enabled, |s| {
                     s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                     let on = s.client.global_chain.gate_enabled;
                     s.proto.set_global_chain_param("gate.enabled", json!(on));
-                }))
+                })),
+        )
+        .child(
+            row()
+                .items_end()
+                .gap(1.0)
+                .child(rotary_knob_editable(
+                    s,
+                    "ctrl/gate-thresh",
+                    theme,
+                    32.0,
+                    ((gc.gate_threshold_db + 90.0) / 80.0).clamp(0.0, 1.0) as f32,
+                    0.375,
+                    "",
+                    &format!("{:.0}dB", gc.gate_threshold_db),
+                    format!("{:.0}", gc.gate_threshold_db),
+                    None,
+                    |s, norm| {
+                        let db = ((norm as f64) * 80.0 - 90.0).clamp(-90.0, -10.0);
+                        s.client.global_chain.gate_threshold_db = db;
+                        s.proto.set_global_chain_param("gate.threshold", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-90.0, -10.0);
+                        s.client.global_chain.gate_threshold_db = db;
+                        s.proto.set_global_chain_param("gate.threshold", json!(db));
+                    },
+                ))
                 .child(
                     el().key("ctrl/gate-more")
-                        .size(16.0, 16.0)
+                        .role("button")
+                        .focusable(true)
+                        .size(14.0, 14.0)
                         .center()
                         .radius(4.0)
                         .hover_fill(set_alpha(theme.text(), 0.1))
@@ -285,18 +356,25 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 ),
         );
 
-    let transpose_cell = rotary_knob(
+    let transpose_cell = rotary_knob_editable(
+        s,
         "ctrl/transpose",
         theme,
-        &s.assets,
         32.0,
         ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
         0.5,
         "PITCH",
         &format!("{:+.0}st", gc.transpose_semitones),
+        format!("{:.0}", gc.transpose_semitones),
         None,
         |s, norm| {
             let st = ((norm as f64) * 24.0 - 12.0).round().clamp(-12.0, 12.0);
+            s.client.global_chain.transpose_semitones = st;
+            s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
+            s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+        },
+        |s, v| {
+            let st = v.round().clamp(-12.0, 12.0);
             s.client.global_chain.transpose_semitones = st;
             s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
             s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
@@ -351,7 +429,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             Some(25.0),
             25.0,
             11.5,
-            s.client.active_preset.is_none(),
+            s.client.active_preset.is_none() || is_factory,
             |s| open_save_modal(s, false),
         ))
         .child(skinned_button(
@@ -392,7 +470,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             25.0,
             12.0,
             false,
-            |s| s.proto.load_random_preset(&s.client),
+            |s| s.request_preset_action(PendingPresetAction::RandomPreset),
         ))
         .child(skinned_button(
             "tb/back",
@@ -407,9 +485,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             !can_back,
             |s| {
                 if s.client.preset_trail_pos > 0 {
-                    s.client.preset_trail_pos -= 1;
-                    let id = s.client.preset_trail[s.client.preset_trail_pos].clone();
-                    s.proto.load_preset(&id);
+                    let target = s.client.preset_trail_pos - 1;
+                    s.request_preset_action(PendingPresetAction::TrailNav(target));
                 }
             },
         ))
@@ -426,30 +503,32 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             !can_fwd,
             |s| {
                 if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
-                    s.client.preset_trail_pos += 1;
-                    let id = s.client.preset_trail[s.client.preset_trail_pos].clone();
-                    s.proto.load_preset(&id);
+                    let target = s.client.preset_trail_pos + 1;
+                    s.request_preset_action(PendingPresetAction::TrailNav(target));
                 }
             },
         ))
         .child(vdiv())
-        .child(skinned_button(
-            "tb/publish",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-share"),
-            Some("PUBLISH"),
-            None,
-            25.0,
-            10.5,
-            false,
-            |s| {
-                s.close_all_popovers();
-                s.page = Page::Tones;
-                s.tones_tab = 0;
-            },
-        ))
+        .child(if s.client.ext.feature_enabled("toneSharing") {
+            skinned_button(
+                "tb/publish",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                Some("ui-share"),
+                Some("PUBLISH"),
+                None,
+                25.0,
+                10.5,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    crate::ui::tones::open_publish_modal(s);
+                },
+            )
+        } else {
+            el()
+        })
         .child(skinned_button(
             "tb/more",
             theme,
@@ -483,7 +562,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             16.0,
             false,
-            |s| s.proto.step_preset(&s.client, -1),
+            |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
         ))
         .child(build_preset_pill(s, theme, 36.0).grow(1.0).min_w(180.0))
         .child(skinned_button(
@@ -497,7 +576,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             28.0,
             16.0,
             false,
-            |s| s.proto.step_preset(&s.client, 1),
+            |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
         ));
 
     let centre = col()
@@ -512,11 +591,21 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     // Right global group: EQ + DOUBLER + OUT + Output meter & mute
     let eq_cell = col()
         .items_center()
-        .gap(5.0)
+        .gap(4.0)
         .child(
-            text("EQ")
-                .font(theme.control_text_style(&theme.skin.label))
-                .color(argb(theme.skin.label.colour)),
+            row()
+                .center_y()
+                .gap(5.0)
+                .child(
+                    text("EQ")
+                        .font(theme.control_text_style(&theme.skin.label))
+                        .color(argb(theme.skin.label.colour)),
+                )
+                .child(mini_toggle_switch("ctrl/eq-on", theme, gc.eq_enabled, |s| {
+                    s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
+                    let on = s.client.global_chain.eq_enabled;
+                    s.proto.set_global_chain_param("eq.enabled", json!(on));
+                })),
         )
         .child(skinned_button(
             "ctrl/eq-edit",
@@ -534,50 +623,67 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 s.close_all_popovers();
                 s.global_eq_open = open;
             },
-        ))
-        .child(toggle_switch("ctrl/eq-on", theme, gc.eq_enabled, false, |s| {
-            s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
-            let on = s.client.global_chain.eq_enabled;
-            s.proto.set_global_chain_param("eq.enabled", json!(on));
-        }));
+        ));
 
     let doubler_cell = col()
         .items_center()
-        .gap(3.0)
-        .child(rotary_knob(
+        .gap(2.0)
+        .child(
+            row()
+                .center_y()
+                .gap(5.0)
+                .child(
+                    text("DOUBLER")
+                        .font(theme.control_text_style(&theme.skin.label))
+                        .color(argb(theme.skin.label.colour)),
+                )
+                .child(mini_toggle_switch("ctrl/doubler-on", theme, gc.doubler_enabled, |s| {
+                    s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
+                    let on = s.client.global_chain.doubler_enabled;
+                    s.proto.set_global_chain_param("doubler.enabled", json!(on));
+                })),
+        )
+        .child(rotary_knob_editable(
+            s,
             "ctrl/doubler-delay",
             theme,
-            &s.assets,
             32.0,
             ((gc.doubler_delay_ms - 5.0) / 45.0).clamp(0.0, 1.0) as f32,
             0.22,
-            "DOUBLER",
+            "",
             &format!("{:.0}ms", gc.doubler_delay_ms),
+            format!("{:.0}", gc.doubler_delay_ms),
             None,
             |s, norm| {
                 let ms = (5.0 + (norm as f64) * 45.0).clamp(5.0, 50.0);
                 s.client.global_chain.doubler_delay_ms = ms;
                 s.proto.set_global_chain_param("doubler.delay", json!(ms));
             },
-        ))
-        .child(toggle_switch("ctrl/doubler-on", theme, gc.doubler_enabled, false, |s| {
-            s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
-            let on = s.client.global_chain.doubler_enabled;
-            s.proto.set_global_chain_param("doubler.enabled", json!(on));
-        }));
+            |s, v| {
+                let ms = v.clamp(5.0, 50.0);
+                s.client.global_chain.doubler_delay_ms = ms;
+                s.proto.set_global_chain_param("doubler.delay", json!(ms));
+            },
+        ));
 
-    let out_knob = rotary_knob(
+    let out_knob = rotary_knob_editable(
+        s,
         "ctrl/out-gain",
         theme,
-        &s.assets,
         32.0,
         ((gc.output_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
         0.5,
         "OUT",
         &format!("{:.1}dB", gc.output_gain_db),
+        format!("{:.1}", gc.output_gain_db),
         None,
         |s, norm| {
             let db = ((norm as f64) * 48.0 - 24.0).clamp(-24.0, 24.0);
+            s.client.global_chain.output_gain_db = db;
+            s.proto.set_global_chain_param("output.gain", json!(db));
+        },
+        |s, v| {
+            let db = v.clamp(-24.0, 24.0);
             s.client.global_chain.output_gain_db = db;
             s.proto.set_global_chain_param("output.gain", json!(db));
         },
@@ -605,9 +711,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     if s.client.output_muted { ButtonLook::Unsaved } else { ButtonLook::Tool },
                     Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }),
                     None,
-                    Some(22.0),
-                    18.0,
-                    12.0,
+                    Some(18.0),
+                    16.0,
+                    11.0,
                     false,
                     |s| {
                         let m = !s.client.output_muted;
@@ -616,7 +722,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 ))
                 .child(
                     el().key("ctrl/out-status")
-                        .size(16.0, 18.0)
+                        .role("button")
+                        .focusable(true)
+                        .size(16.0, 14.0)
                         .center()
                         .radius(4.0)
                         .hover_fill(set_alpha(theme.text(), 0.1))
@@ -852,7 +960,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                                 s.proto.set_global_chain_param("gate.threshold", json!(db));
                             },
                         ))
-                        .child(toggle_switch("sheet/gate-on", theme, gc.gate_enabled, false, |s| {
+                        .child(mini_toggle_switch("sheet/gate-on", theme, gc.gate_enabled, |s| {
                             s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                             let on = s.client.global_chain.gate_enabled;
                             s.proto.set_global_chain_param("gate.enabled", json!(on));
@@ -895,7 +1003,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                                 s.proto.set_global_chain_param("doubler.delay", json!(ms));
                             },
                         ))
-                        .child(toggle_switch("sheet/doubler-on", theme, gc.doubler_enabled, false, |s| {
+                        .child(mini_toggle_switch("sheet/doubler-on", theme, gc.doubler_enabled, |s| {
                             s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
                             let on = s.client.global_chain.doubler_enabled;
                             s.proto.set_global_chain_param("doubler.enabled", json!(on));
@@ -929,21 +1037,21 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card)
 }
 
-/// Global 4-band EQ modal dialog (full Freq / Gain / Q / Reset controls wired to `setGlobalChainParam`).
+/// Global 4-band EQ modal dialog (live interactive EQ plot + full Freq / Gain / Q / Reset controls wired to `setGlobalChainParam`).
 pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
     let specs: [(&str, &str, &str, &str, f64, f64, f64); 4] = [
-        ("Low", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 40.0, 500.0, 100.0),
-        ("Low-Mid", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 150.0, 2000.0, 400.0),
-        ("High-Mid", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 600.0, 6000.0, 2000.0),
-        ("High", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 14000.0, 6000.0),
+        ("Low", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0),
+        ("Low-Mid", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0),
+        ("High-Mid", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0),
+        ("High", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 6000.0),
     ];
     let mut bands_row = row().w_full().justify_around().gap(10.0);
     for (idx, band) in gc.eq_bands.iter().enumerate() {
         let (lbl, gk, fk, qk, fmin, fmax, fdef) = specs[idx];
         let f_norm = ((band.freq_hz.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
         let f_def_norm = ((fdef / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
-        let q_norm = ((band.q - 0.3) / 7.7).clamp(0.0, 1.0) as f32;
+        let q_norm = ((band.q - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
         let freq_txt = if band.freq_hz >= 1000.0 {
             format!("{:.1}kHz", band.freq_hz / 1000.0)
         } else {
@@ -958,50 +1066,68 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.surface())
                 .border(1.0, theme.border())
                 .child(text(lbl).font(theme.ui_font(10.5, 700.0)).color(theme.text_secondary()))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     &format!("geq/gain/{idx}"),
                     theme,
-                    &s.assets,
-                    36.0,
+                    34.0,
                     ((band.gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "GAIN",
                     &format!("{:+.1}dB", band.gain_db),
+                    format!("{:.1}", band.gain_db),
                     None,
                     move |s, norm| {
                         let g = (norm as f64) * 24.0 - 12.0;
                         s.client.global_chain.eq_bands[idx].gain_db = g;
                         s.proto.set_global_chain_param(gk, json!(g));
                     },
+                    move |s, v| {
+                        let g = v.clamp(-12.0, 12.0);
+                        s.client.global_chain.eq_bands[idx].gain_db = g;
+                        s.proto.set_global_chain_param(gk, json!(g));
+                    },
                 ))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     &format!("geq/freq/{idx}"),
                     theme,
-                    &s.assets,
-                    30.0,
+                    28.0,
                     f_norm,
                     f_def_norm,
                     "FREQ",
                     &freq_txt,
+                    format!("{:.0}", band.freq_hz),
                     None,
                     move |s, norm| {
                         let hz = fmin * (fmax / fmin).powf(norm as f64);
                         s.client.global_chain.eq_bands[idx].freq_hz = hz;
                         s.proto.set_global_chain_param(fk, json!(hz));
                     },
+                    move |s, v| {
+                        let hz = v.clamp(fmin, fmax);
+                        s.client.global_chain.eq_bands[idx].freq_hz = hz;
+                        s.proto.set_global_chain_param(fk, json!(hz));
+                    },
                 ))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     &format!("geq/q/{idx}"),
                     theme,
-                    &s.assets,
-                    28.0,
+                    26.0,
                     q_norm,
-                    0.1,
+                    0.09,
                     "Q",
                     &format!("{:.2}", band.q),
+                    format!("{:.2}", band.q),
                     None,
                     move |s, norm| {
-                        let q = 0.3 + (norm as f64) * 7.7;
+                        let q = 0.1 + (norm as f64) * 9.9;
+                        s.client.global_chain.eq_bands[idx].q = q;
+                        s.proto.set_global_chain_param(qk, json!(q));
+                    },
+                    move |s, v| {
+                        let q = v.clamp(0.1, 10.0);
                         s.client.global_chain.eq_bands[idx].q = q;
                         s.proto.set_global_chain_param(qk, json!(q));
                     },
@@ -1011,9 +1137,9 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
 
     let card = col()
         .key("geq/card")
-        .w(560.0)
+        .w(600.0)
         .padding(18.0)
-        .gap(14.0)
+        .gap(12.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -1052,6 +1178,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| s.global_eq_open = false,
                 )),
         )
+        .child(plots::build_global_eq_plot(s, theme))
         .child(bands_row);
 
     el().key("geq/backdrop")
@@ -1080,25 +1207,41 @@ fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str)
 pub fn open_save_modal(s: &mut AppState, save_as: bool) {
     s.close_all_popovers();
     s.save_preset_as_mode = save_as;
+    s.save_preset_tab = 0;
+    s.save_preset_folder_open = false;
+    s.save_preset_designed_peak = None;
     if let Some(p) = &s.client.active_preset {
         let name = if save_as {
             format!("{} (Copy)", p.name)
         } else {
             p.name.clone()
         };
-        let existing_tags = if !p.tags.is_empty() {
-            p.tags.join(", ")
+        let tag_list: Vec<String> = if !p.tags.is_empty() {
+            p.tags.clone()
         } else {
             s.client
                 .find_preset_summary(&p.id)
-                .map(|sum| sum.tags.join(", "))
+                .map(|sum| sum.tags.clone())
                 .unwrap_or_default()
         };
         s.save_preset_name = rune::TextEdit::new(&name);
-        s.save_preset_category = rune::TextEdit::new(&p.category);
+        let cat = if p.category.trim().is_empty() { "User" } else { p.category.as_str() };
+        s.save_preset_category = rune::TextEdit::new(cat);
         s.save_preset_desc = rune::TextEdit::new(&p.description);
-        s.save_preset_tags = rune::TextEdit::new(&existing_tags);
-        s.save_preset_folder_id = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
+        s.save_preset_tags = rune::TextEdit::new("");
+        s.save_preset_selected_tags = tag_list
+            .into_iter()
+            .map(|t| t.trim().to_lowercase())
+            .filter(|t| !t.is_empty())
+            .collect();
+        let mut fid = find_folder_for_preset(&s.client.ext.preset_folders, &p.id);
+        if fid.is_empty() {
+            let active_f = s.client.ext.active_folder_id.as_str();
+            if !active_f.is_empty() && !active_f.starts_with("__") {
+                fid = active_f.to_string();
+            }
+        }
+        s.save_preset_folder_id = fid;
     }
     s.save_preset_modal_open = true;
 }
@@ -1108,6 +1251,8 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let item = |key: &str, title: &str, sub: &str, cfg: &'static str| {
         col()
             .key(key)
+            .role("button")
+            .focusable(true)
             .w_full()
             .px(10.0)
             .py(7.0)
@@ -1116,8 +1261,8 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.modal_text(), 0.08))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                s.proto.new_preset_with(cfg);
                 s.new_preset_menu_open = false;
+                s.request_preset_action(PendingPresetAction::NewPreset(cfg.to_string()));
             })
             .child(text(title).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()))
             .child(text(sub).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted()))
@@ -1181,9 +1326,9 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         r
     };
 
-    let card = col()
+    let mut card = col()
         .key("preset-extra/card")
-        .w(210.0)
+        .w(218.0)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -1193,12 +1338,21 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .on_press(|_: &mut AppState| {})
         .child(item("px/save-as", "ui-save", "Save As…", false, s.client.active_preset.is_none(), Box::new(|s| open_save_modal(s, true))))
         .child(item("px/details", "ui-chain", "Preset Details…", false, s.client.active_preset.is_none(), Box::new(|s| {
-            s.preset_details_id = Some(s.client.active_preset_id.clone());
-        })))
-        .child(item("px/mixer", "ui-plus", "Add to Multi-Rig Mixer", false, s.client.active_preset_id.is_empty(), Box::new(|s| {
+            let pid = s.client.active_preset_id.clone();
+            s.open_preset_details(&pid);
+        })));
+    if s.client.ext.feature_enabled("multiRig") {
+        card = card.child(item("px/mixer", "ui-plus", "Add to Multi-Rig Mixer", false, s.client.active_preset_id.is_empty(), Box::new(|s| {
             let pid = s.client.active_preset_id.clone();
             s.proto.add_active_preset_to_mixer(&pid);
-        })))
+        })));
+    }
+    if s.client.ext.feature_enabled("compositeEffects") {
+        card = card.child(item("px/composite", "ui-effect", "Save as Composite Effect…", false, s.client.active_preset.is_none(), Box::new(|s| {
+            crate::ui::designers::open_composite_editor_for_active(s, "");
+        })));
+    }
+    card = card
         .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
         .child(item("px/export", "ui-share", "Export Preset…", false, s.client.active_preset_id.is_empty(), Box::new(|s| {
             let pid = s.client.active_preset_id.clone();
@@ -1223,9 +1377,54 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(x, 86.0))
 }
 
-/// Save / Edit Preset Details modal (`save-preset-modal.html`).
+fn flatten_folders(
+    folders: &[crate::model_ext::PresetFolder],
+    depth: usize,
+    out: &mut Vec<(String, String, usize)>,
+) {
+    let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
+    sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    for f in sorted {
+        out.push((f.id.clone(), f.name.clone(), depth));
+        flatten_folders(&f.children, depth + 1, out);
+    }
+}
+
+fn commit_save_preset_modal(s: &mut AppState) {
+    let name = s.save_preset_name.text.trim().to_string();
+    if name.is_empty() {
+        return;
+    }
+    let cat = s.save_preset_category.text.trim().to_string();
+    let desc = s.save_preset_desc.text.trim().to_string();
+    let mut tag_set = s.save_preset_selected_tags.clone();
+    for extra in s.save_preset_tags.text.split(',') {
+        let t = extra.trim().to_lowercase();
+        if !t.is_empty() {
+            tag_set.insert(t);
+        }
+    }
+    let mut tags: Vec<String> = tag_set.into_iter().collect();
+    tags.sort();
+    let mode = if s.save_preset_as_mode { "save-as" } else { "overwrite" };
+    let pid = s.client.active_preset_id.clone();
+    let fid = s.save_preset_folder_id.clone();
+    let peak = s.save_preset_designed_peak;
+    s.proto.save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak);
+    s.client.active_preset_dirty = false;
+    s.save_preset_modal_open = false;
+    s.save_preset_folder_open = false;
+    if let Some(act) = s.after_save_action.take() {
+        s.execute_preset_action(act);
+    }
+}
+
+/// Save / Edit Preset Details modal (`save-preset-modal.html`):
+/// Details / Advanced tabs, Folder selector, Preset Name/Category/Description,
+/// selectable Tag Chips (`STANDARD_TAGS` + custom tags), and Input Peak Level.
 pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let heading = if s.save_preset_as_mode { "Save Preset As" } else { "Edit Preset Details" };
+    let heading = if s.save_preset_as_mode { "Save Preset As" } else { "Overwrite Preset" };
+    let confirm_lbl = if s.save_preset_as_mode { "Save New Preset" } else { "Overwrite Preset" };
     let field = |label: &str, input: El| {
         col()
             .w_full()
@@ -1244,9 +1443,378 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             )
     };
 
+    let mut flat_folders: Vec<(String, String, usize)> = Vec::new();
+    flatten_folders(&s.client.ext.preset_folders, 0, &mut flat_folders);
+    let current_folder_label = if s.save_preset_folder_id.is_empty() {
+        "All Presets (Root)".to_string()
+    } else {
+        flat_folders
+            .iter()
+            .find(|(id, _, _)| id == &s.save_preset_folder_id)
+            .map(|(_, name, _)| name.clone())
+            .unwrap_or_else(|| "All Presets (Root)".to_string())
+    };
+
+    let mut folder_section = col()
+        .w_full()
+        .gap(4.0)
+        .child(text("SAVE FOLDER").font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+        .child(
+            row()
+                .key("sp/folder-trigger")
+                .role("combobox")
+                .focusable(true)
+                .w_full()
+                .h(32.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, if s.save_preset_folder_open { theme.accent() } else { theme.modal_border() })
+                .hover_border(theme.accent())
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.save_preset_folder_open = !s.save_preset_folder_open)
+                .child(icon_el(&s.assets, "ui-folder", 13.0, theme.accent()))
+                .child(
+                    text(current_folder_label)
+                        .font(theme.ui_font(12.0, 500.0))
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.modal_text_muted())),
+        );
+
+    if s.save_preset_folder_open {
+        let mut flist = col().w_full().gap(2.0);
+        let root_active = s.save_preset_folder_id.is_empty();
+        flist = flist.child(
+            row()
+                .key("sp/fld/root")
+                .role("option")
+                .focusable(true)
+                .w_full()
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(4.0)
+                .fill(if root_active { theme.accent_tint() } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| {
+                    s.save_preset_folder_id.clear();
+                    s.save_preset_folder_open = false;
+                })
+                .child(text("All Presets (Root)").font(theme.ui_font(11.5, if root_active { 600.0 } else { 400.0 })).color(if root_active { theme.accent() } else { theme.modal_text() })),
+        );
+        for (fid, fname, depth) in &flat_folders {
+            let active = s.save_preset_folder_id == *fid;
+            let fid_c = fid.clone();
+            let indent = "  ".repeat(*depth + 1);
+            flist = flist.child(
+                row()
+                    .key(format!("sp/fld/{fid}"))
+                    .role("option")
+                    .focusable(true)
+                    .w_full()
+                    .h(26.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+                    .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.save_preset_folder_id = fid_c.clone();
+                        s.save_preset_folder_open = false;
+                    })
+                    .child(text(format!("{indent}{fname}")).font(theme.ui_font(11.5, if active { 600.0 } else { 400.0 })).color(if active { theme.accent() } else { theme.modal_text() })),
+            );
+        }
+        // Quick create folder inside Save Preset modal
+        let new_fld_row = row()
+            .w_full()
+            .pt(4.0)
+            .gap(4.0)
+            .center_y()
+            .child(
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(24.0)
+                    .px(6.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.modal_border())
+                    .child(
+                        text_input(&s.preset_new_folder_name, theme.ui_font(11.0, 400.0))
+                            .label("New folder name")
+                            .placeholder("Create new folder…", theme.modal_text_muted())
+                            .color(theme.modal_text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.preset_new_folder_name)
+                            .on_submit(|s: &mut AppState, _tx| {
+                                let nm = s.preset_new_folder_name.text.trim().to_string();
+                                if !nm.is_empty() {
+                                    s.proto.create_preset_folder(&nm, "");
+                                    s.preset_new_folder_name = rune::TextEdit::new("");
+                                }
+                            }),
+                    ),
+            )
+            .child(skinned_button("sp/new-fld", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Add"), None, 24.0, 10.0, s.preset_new_folder_name.text.trim().is_empty(), |s| {
+                let nm = s.preset_new_folder_name.text.trim().to_string();
+                if !nm.is_empty() {
+                    s.proto.create_preset_folder(&nm, "");
+                    s.preset_new_folder_name = rune::TextEdit::new("");
+                }
+            }));
+
+        folder_section = folder_section.child(
+            col()
+                .w_full()
+                .max_h(148.0)
+                .padding(6.0)
+                .gap(2.0)
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .scroll(ScrollSpec::default())
+                .child(flist)
+                .child(new_fld_row),
+        );
+    }
+
+    // Build selectable tag chip rows (explicit 4-per-row chunking to avoid Rune wrap-inside-scroll quirks)
+    let mut all_tags: Vec<String> = STANDARD_PRESET_TAGS.iter().map(|t| t.to_string()).collect();
+    let mut custom_tags: Vec<String> = s
+        .save_preset_selected_tags
+        .iter()
+        .filter(|t| !STANDARD_PRESET_TAGS.iter().any(|st| st == t))
+        .cloned()
+        .collect();
+    custom_tags.sort();
+    all_tags.extend(custom_tags);
+
+    let mut tag_grid = col().w_full().gap(5.0);
+    for chunk in all_tags.chunks(4) {
+        let mut r = row().w_full().gap(6.0).center_y();
+        for tag in chunk {
+            let selected = s.save_preset_selected_tags.contains(tag);
+            let tag_c = tag.clone();
+            r = r.child(
+                row()
+                    .key(format!("sp/tag/{tag}"))
+                    .role("checkbox")
+                    .checked(selected)
+                    .focusable(true)
+                    .px(9.0)
+                    .py(4.0)
+                    .gap(4.0)
+                    .center_y()
+                    .radius(12.0)
+                    .fill(if selected { theme.accent() } else { theme.modal_bg_raised() })
+                    .border(1.0, if selected { theme.accent() } else { theme.modal_border() })
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        if !s.save_preset_selected_tags.remove(&tag_c) {
+                            s.save_preset_selected_tags.insert(tag_c.clone());
+                        }
+                    })
+                    .child(
+                        text(tag.as_str())
+                            .font(theme.ui_font(10.5, if selected { 700.0 } else { 500.0 }))
+                            .color(if selected { theme.on_accent() } else { theme.modal_text_secondary() }),
+                    ),
+            );
+        }
+        tag_grid = tag_grid.child(r);
+    }
+
+    let custom_tag_row = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text_input(&s.save_preset_tags, theme.ui_font(11.0, 400.0))
+                        .label("Add custom tag")
+                        .placeholder("Add custom tag (Enter)…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.save_preset_tags)
+                        .on_submit(|s: &mut AppState, _tx| {
+                            for part in s.save_preset_tags.text.split(',') {
+                                let t = part.trim().to_lowercase();
+                                if !t.is_empty() {
+                                    s.save_preset_selected_tags.insert(t);
+                                }
+                            }
+                            s.save_preset_tags = rune::TextEdit::new("");
+                        }),
+                ),
+        )
+        .child(skinned_button("sp/add-tag", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Add Tag"), None, 26.0, 10.0, s.save_preset_tags.text.trim().is_empty(), |s| {
+            for part in s.save_preset_tags.text.split(',') {
+                let t = part.trim().to_lowercase();
+                if !t.is_empty() {
+                    s.save_preset_selected_tags.insert(t);
+                }
+            }
+            s.save_preset_tags = rune::TextEdit::new("");
+        }));
+
+    let tags_section = col()
+        .w_full()
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text("TAGS").font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+                .child(spacer())
+                .child(
+                    text(format!("{} selected", s.save_preset_selected_tags.len()))
+                        .font(theme.ui_font(9.5, 600.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        )
+        .child(tag_grid)
+        .child(custom_tag_row);
+
+    let live_peak = s.client.telemetry.input.peak_db;
+    let peak_row = row()
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(10.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.modal_bg_raised())
+        .border(1.0, theme.modal_border())
+        .child(
+            col()
+                .grow(1.0)
+                .gap(2.0)
+                .child(text("INPUT PEAK LEVEL").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                .child(
+                    text(format!(
+                        "Live: {:.1} dBFS  ·  Designed: {}",
+                        live_peak,
+                        s.save_preset_designed_peak
+                            .map(|p| format!("{p:.1} dBFS"))
+                            .unwrap_or_else(|| "Auto".to_string())
+                    ))
+                    .font(theme.ui_font(11.0, 500.0))
+                    .color(theme.modal_text()),
+                ),
+        )
+        .child(skinned_button("sp/apply-peak", theme, &s.assets, ButtonLook::Edged, None, Some("Apply Current"), None, 24.0, 10.0, live_peak <= -80.0, move |s| {
+            s.save_preset_designed_peak = Some(live_peak);
+        }));
+
+    let tabs = row()
+        .w_full()
+        .gap(6.0)
+        .child(skinned_button("sp/tab-details", theme, &s.assets, if s.save_preset_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Details"), None, 24.0, 10.5, false, |s| s.save_preset_tab = 0))
+        .child(skinned_button("sp/tab-adv", theme, &s.assets, if s.save_preset_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Advanced"), None, 24.0, 10.5, false, |s| s.save_preset_tab = 1));
+
+    let tab_body = if s.save_preset_tab == 0 {
+        col()
+            .w_full()
+            .gap(10.0)
+            .child(folder_section)
+            .child(field(
+                "PRESET NAME",
+                text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0))
+                    .label("Preset name")
+                    .placeholder("Enter preset name…", theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .autofocus()
+                    .on_edit(|s: &mut AppState| &mut s.save_preset_name)
+                    .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
+            ))
+            .child(field(
+                "CATEGORY",
+                text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0))
+                    .label("Category")
+                    .placeholder("e.g. High Gain, Clean, Crunch, User…", theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .on_edit(|s: &mut AppState| &mut s.save_preset_category)
+                    .on_submit(|s: &mut AppState, _tx| commit_save_preset_modal(s)),
+            ))
+            .child(field(
+                "DESCRIPTION",
+                text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
+                    .label("Description")
+                    .placeholder("Optional tone notes…", theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .on_edit(|s: &mut AppState| &mut s.save_preset_desc),
+            ))
+            .child(tags_section)
+            .child(peak_row)
+    } else {
+        let json_preview = if let Some(p) = &s.client.active_preset {
+            let summary = json!({
+                "id": p.id,
+                "name": s.save_preset_name.text.trim(),
+                "category": s.save_preset_category.text.trim(),
+                "folderId": s.save_preset_folder_id,
+                "tags": s.save_preset_selected_tags.iter().collect::<Vec<_>>(),
+                "scenes": p.scenes.len(),
+                "nodes": p.graph.nodes.iter().map(|n| json!({
+                    "id": n.id,
+                    "type": n.node_type,
+                    "enabled": n.enabled,
+                    "params": n.params.len(),
+                })).collect::<Vec<_>>(),
+            });
+            serde_json::to_string_pretty(&summary).unwrap_or_default()
+        } else {
+            "{}".to_string()
+        };
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(text("PRESET SNAPSHOT").font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+            .child(
+                col()
+                    .w_full()
+                    .h(260.0)
+                    .padding(10.0)
+                    .radius(6.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.modal_border())
+                    .scroll(ScrollSpec::default())
+                    .child(text(json_preview).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_secondary())),
+            )
+    };
+
     let card = col()
         .key("save-preset/card")
-        .w(460.0)
+        .w(540.0)
+        .max_h((s.viewport[1] - 48.0).max(360.0))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -1262,48 +1830,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(spacer())
                 .child(skinned_button("sp/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
                     s.save_preset_modal_open = false;
+                    s.after_save_action = None;
                 })),
         )
-        .child(field(
-            "PRESET NAME",
-            text_input(&s.save_preset_name, theme.ui_font(12.0, 500.0))
-                .label("Preset name")
-                .placeholder("Enter preset name…", theme.modal_text_muted())
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.save_preset_name),
-        ))
-        .child(field(
-            "CATEGORY",
-            text_input(&s.save_preset_category, theme.ui_font(12.0, 500.0))
-                .label("Category")
-                .placeholder("e.g. High Gain, Clean, Crunch…", theme.modal_text_muted())
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.save_preset_category),
-        ))
-        .child(field(
-            "DESCRIPTION",
-            text_input(&s.save_preset_desc, theme.ui_font(12.0, 400.0))
-                .label("Description")
-                .placeholder("Optional tone notes…", theme.modal_text_muted())
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.save_preset_desc),
-        ))
-        .child(field(
-            "TAGS (COMMA-SEPARATED)",
-            text_input(&s.save_preset_tags, theme.ui_font(12.0, 400.0))
-                .label("Tags")
-                .placeholder("metal, lead, nam…", theme.modal_text_muted())
-                .color(theme.modal_text())
-                .grow(1.0)
-                .min_w(0.0)
-                .on_edit(|s: &mut AppState| &mut s.save_preset_tags),
-        ))
+        .child(tabs)
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(tab_body))
         .child(
             row()
                 .w_full()
@@ -1311,23 +1842,10 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(skinned_button("sp/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.5, false, |s| {
                     s.save_preset_modal_open = false;
+                    s.after_save_action = None;
                 }))
-                .child(skinned_button("sp/confirm", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if s.save_preset_as_mode { "Save As New" } else { "Save" }), None, 28.0, 11.5, s.save_preset_name.text.trim().is_empty(), |s| {
-                    let name = s.save_preset_name.text.trim().to_string();
-                    let cat = s.save_preset_category.text.trim().to_string();
-                    let desc = s.save_preset_desc.text.trim().to_string();
-                    let tags: Vec<String> = s
-                        .save_preset_tags
-                        .text
-                        .split(',')
-                        .map(|t| t.trim().to_string())
-                        .filter(|t| !t.is_empty())
-                        .collect();
-                    let mode = if s.save_preset_as_mode { "save-as" } else { "overwrite" };
-                    let pid = s.client.active_preset_id.clone();
-                    let fid = s.save_preset_folder_id.clone();
-                    s.proto.save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode);
-                    s.save_preset_modal_open = false;
+                .child(skinned_button("sp/confirm", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(confirm_lbl), None, 28.0, 11.5, s.save_preset_name.text.trim().is_empty(), |s| {
+                    commit_save_preset_modal(s);
                 })),
         );
 
@@ -1337,43 +1855,30 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0x66000000))
-        .on_press(|s: &mut AppState| s.save_preset_modal_open = false)
+        .on_press(|s: &mut AppState| {
+            s.save_preset_modal_open = false;
+            s.after_save_action = None;
+        })
         .child(card)
 }
 
-/// Preset Details inspection modal (`preset-details-modal.html`).
-pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let Some(pid) = &s.preset_details_id else {
+/// Unsaved Changes prompt shown when switching away from an edited preset (Save / Discard / Cancel).
+pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(pending) = s.pending_preset_action.clone() else {
         return el();
     };
-    let summary = s.client.find_preset_summary(pid);
-    let title = summary
-        .map(|p| p.name.clone())
-        .unwrap_or_else(|| s.client.preset_title());
-    let category = summary.map(|p| p.category.as_str()).unwrap_or("");
-    let source = summary.map(|p| p.source.as_str()).unwrap_or("factory");
+    let is_factory = s
+        .client
+        .find_preset_summary(&s.client.active_preset_id)
+        .is_some_and(|p| p.source == "factory");
+    let preset_name = s.client.preset_title();
 
-    let mut nodes_row = row().w_full().gap(6.0).wrap();
-    if let Some(p) = &s.client.active_preset {
-        if p.id == *pid || *pid == s.client.active_preset_id {
-            for n in &p.graph.nodes {
-                let dname = s.client.node_display_name(n);
-                nodes_row = nodes_row.child(
-                    el().px(8.0)
-                        .py(4.0)
-                        .radius(6.0)
-                        .fill(theme.modal_bg_raised())
-                        .border(1.0, theme.modal_border())
-                        .child(text(dname).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text())),
-                );
-            }
-        }
-    }
+    let p_discard = pending.clone();
+    let p_save = pending;
 
-    let pid_load = pid.clone();
     let card = col()
-        .key("pdet/card")
-        .w(520.0)
+        .key("unsaved-modal/card")
+        .w(420.0)
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -1386,7 +1891,182 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(title).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(text("Unsaved Changes").font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("unsaved/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
+                    s.pending_preset_action = None;
+                })),
+        )
+        .child(
+            text(format!(
+                "\"{preset_name}\" has unsaved changes. Do you want to save them before switching presets?"
+            ))
+            .font(theme.ui_font(12.0, 400.0))
+            .color(theme.modal_text_secondary()),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .pt(4.0)
+                .child(skinned_button("unsaved/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
+                    s.pending_preset_action = None;
+                }))
+                .child(skinned_button("unsaved/discard", theme, &s.assets, ButtonLook::Unsaved, None, Some("Discard"), None, 28.0, 11.0, false, move |s| {
+                    s.execute_preset_action(p_discard.clone());
+                }))
+                .child(skinned_button("unsaved/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if is_factory { "Save As…" } else { "Save" }), None, 28.0, 11.0, false, move |s| {
+                    s.pending_preset_action = None;
+                    if is_factory {
+                        s.after_save_action = Some(p_save.clone());
+                        open_save_modal(s, true);
+                    } else {
+                        s.proto.save_preset(&s.client);
+                        s.execute_preset_action(p_save.clone());
+                    }
+                })),
+        );
+
+    el().key("unsaved-modal/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x66000000))
+        .on_press(|s: &mut AppState| s.pending_preset_action = None)
+        .child(card)
+}
+
+/// Preset Details inspection modal (`preset-details-modal.html`) hydrated via `getPresetById`.
+pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(pid) = &s.preset_details_id else {
+        return el();
+    };
+    let summary = s.client.find_preset_summary(pid);
+    let hydrated = s
+        .client
+        .ext
+        .inspected_preset
+        .as_ref()
+        .filter(|p| p.id == *pid)
+        .or_else(|| s.client.active_preset.as_ref().filter(|p| p.id == *pid));
+
+    let title = hydrated
+        .map(|p| p.name.clone())
+        .or_else(|| summary.map(|p| p.name.clone()))
+        .unwrap_or_else(|| s.client.preset_title());
+    let category = hydrated
+        .map(|p| p.category.as_str())
+        .filter(|c| !c.is_empty())
+        .or_else(|| summary.map(|p| p.category.as_str()))
+        .unwrap_or("General");
+    let source = summary.map(|p| p.source.as_str()).unwrap_or("user");
+    let is_factory = source == "factory";
+    let description = hydrated.map(|p| p.description.as_str()).unwrap_or("");
+    let tags: Vec<String> = hydrated.map(|p| p.tags.clone()).unwrap_or_default();
+
+    let mut nodes_col = col().w_full().gap(4.0);
+    let mut scenes_row = row().w_full().gap(6.0).wrap();
+    let mut missing_res: Vec<String> = Vec::new();
+    if let Some(p) = hydrated {
+        for sc in &p.scenes {
+            scenes_row = scenes_row.child(
+                el().px(8.0)
+                    .py(3.0)
+                    .radius(4.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(text(sc.title.as_str()).font(theme.ui_font(10.0, 600.0)).color(theme.modal_text())),
+            );
+        }
+        for n in &p.graph.nodes {
+            if n.node_type == "input" || n.node_type == "output" {
+                continue;
+            }
+            let dname = s.client.node_display_name(n);
+            let mut res_label = String::new();
+            for r in &n.resources {
+                if !r.resource_id.is_empty() {
+                    if let Some(lr) = s.client.find_library_resource(&r.resource_type, &r.resource_id) {
+                        res_label = lr.name.clone();
+                    } else if !r.file_path.is_empty() {
+                        res_label = std::path::Path::new(&r.file_path)
+                            .file_stem()
+                            .and_then(|st| st.to_str())
+                            .unwrap_or(&r.resource_id)
+                            .to_string();
+                    } else {
+                        missing_res.push(format!("{}: {}", r.resource_type.to_uppercase(), r.resource_id));
+                        res_label = format!("Missing ({})", r.resource_id);
+                    }
+                }
+            }
+            nodes_col = nodes_col.child(
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(text(dname).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()))
+                    .child(if !res_label.is_empty() {
+                        text(res_label).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted()).truncate().grow(1.0).min_w(0.0)
+                    } else {
+                        spacer()
+                    })
+                    .child(text(if n.enabled { "ON" } else { "BYP" }).font(theme.ui_font(9.0, 700.0)).color(if n.enabled { theme.success() } else { theme.modal_text_muted() })),
+            );
+        }
+    } else {
+        nodes_col = nodes_col.child(text("Loading preset details…").font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()));
+    }
+
+    let mut folder_chips = row().w_full().gap(5.0).wrap();
+    let pid_mv_all = pid.clone();
+    folder_chips = folder_chips.child(skinned_button("pdet/mv/all", theme, &s.assets, ButtonLook::Edged, None, Some("No Folder"), None, 22.0, 9.5, false, move |s| {
+        s.proto.move_preset_to_folder(&pid_mv_all, "__all__");
+        s.client.toast = Some("Moved preset out of folders".to_string());
+    }));
+    let mut flat_folders = Vec::new();
+    flatten_folders(&s.client.ext.preset_folders, 0, &mut flat_folders);
+    for (fid, fname, _depth) in flat_folders.into_iter().take(12) {
+        let pid_mv = pid.clone();
+        let fid_c = fid.clone();
+        let fname_c = fname.clone();
+        folder_chips = folder_chips.child(skinned_button(&format!("pdet/mv/{fid}"), theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(&fname), None, 22.0, 9.5, false, move |s| {
+            s.proto.move_preset_to_folder(&pid_mv, &fid_c);
+            s.client.toast = Some(format!("Moved preset to '{fname_c}'"));
+        }));
+    }
+
+    let pid_load = pid.clone();
+    let pid_exp = pid.clone();
+    let title_exp = title.clone();
+    let pid_dup = pid.clone();
+    let title_dup = title.clone();
+    let pid_del = pid.clone();
+
+    let mut card = col()
+        .key("pdet/card")
+        .w(560.0)
+        .max_h((s.viewport[1] - 48.0).max(360.0))
+        .padding(18.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(14.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(text(title.as_str()).font(theme.title_font(15.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
                 .child(
                     el().px(7.0)
                         .py(2.0)
@@ -1394,30 +2074,77 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .fill(set_alpha(theme.accent(), 0.16))
                         .child(text(source.to_uppercase()).font(theme.ui_font(9.0, 700.0)).color(theme.accent())),
                 )
-                .child(spacer())
                 .child(skinned_button("pdet/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
                     s.preset_details_id = None;
                 })),
         )
-        .child(text(format!("Category: {}", if category.is_empty() { "General" } else { category })).font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_secondary()))
+        .child(text(format!("Category: {category}{}", if !description.is_empty() { format!(" · {description}") } else { String::new() })).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary()));
+
+    if !tags.is_empty() {
+        let mut tr = row().w_full().gap(5.0).wrap();
+        for t in &tags {
+            tr = tr.child(el().px(7.0).py(2.0).radius(10.0).fill(theme.accent_tint()).child(text(t.as_str()).font(theme.ui_font(9.5, 600.0)).color(theme.accent())));
+        }
+        card = card.child(tr);
+    }
+
+    if !missing_res.is_empty() {
+        card = card.child(
+            el().w_full().px(10.0).py(6.0).radius(6.0).fill(set_alpha(theme.warning(), 0.14)).border(1.0, theme.warning())
+                .child(text(format!("Missing resources ({}): {}", missing_res.len(), missing_res.join(", "))).font(theme.ui_font(10.5, 600.0)).color(theme.warning())),
+        );
+    }
+
+    let mut details_body = col().w_full().gap(10.0);
+    if hydrated.is_some_and(|p| !p.scenes.is_empty()) {
+        details_body = details_body.child(
+            col().w_full().gap(4.0)
+                .child(text("SCENES").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(scenes_row),
+        );
+    }
+    details_body = details_body
         .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .child(text("SIGNAL CHAIN").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(nodes_row),
+            col().w_full().gap(5.0)
+                .child(text("SIGNAL CHAIN").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(nodes_col),
         )
+        .child(
+            col().w_full().gap(5.0)
+                .child(text("MOVE TO FOLDER").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(folder_chips),
+        );
+
+    card = card
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(details_body))
         .child(
             row()
                 .w_full()
-                .justify_end()
-                .gap(8.0)
-                .child(skinned_button("pdet/audition", theme, &s.assets, ButtonLook::Edged, Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }), Some(if s.client.demo_playing { "Stop Demo" } else { "Audition Demo" }), None, 28.0, 11.5, false, |s| {
+                .gap(6.0)
+                .wrap()
+                .child(skinned_button("pdet/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export"), None, 26.0, 10.5, false, move |s| {
+                    s.proto.export_preset_archive(&[pid_exp.clone()], &title_exp);
+                }))
+                .child(skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, move |s| {
+                    let dup_name = format!("{title_dup} (Copy)");
+                    s.proto.save_preset_detailed(&pid_dup, &dup_name, "User", "", &[], "", "save-as", None);
+                    s.client.toast = Some(format!("Duplicated as '{dup_name}'"));
+                }))
+                .child(if !is_factory {
+                    skinned_button("pdet/del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Delete"), None, 26.0, 10.5, false, move |s| {
+                        s.proto.delete_preset(&pid_del);
+                        s.preset_details_id = None;
+                    })
+                } else {
+                    el()
+                })
+                .child(spacer())
+                .child(skinned_button("pdet/audition", theme, &s.assets, ButtonLook::Edged, Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }), Some(if s.client.demo_playing { "Stop Demo" } else { "Demo" }), None, 26.0, 10.5, false, |s| {
                     s.proto.toggle_demo_play(&mut s.client);
                 }))
-                .child(skinned_button("pdet/load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Preset"), None, 28.0, 11.5, false, move |s| {
-                    s.proto.load_preset(&pid_load);
+                .child(skinned_button("pdet/load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Preset"), None, 26.0, 10.5, false, move |s| {
                     s.preset_details_id = None;
+                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 })),
         );
 
@@ -1431,65 +2158,358 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card)
 }
 
-/// Input Mode dropdown flyout (`Mono In 1`, `Mono In 2`, `Mono 1+2`, `Stereo`, `Dual mono`).
-pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
-    let modes: &[(&str, &str, &str)] = &[
-        ("mono1", "Mono In 1", "Use left / channel 1 input (default guitar)"),
-        ("mono2", "Mono In 2", "Use right / channel 2 input"),
-        ("monoSum", "Mono 1+2", "Sum channels 1 and 2 to mono"),
-        ("stereo", "Stereo", "True stereo L/R input"),
-        ("dualMono", "Dual mono", "Route Input 1 & 2 independently in Multi-Rig"),
-    ];
-    let mut list = col().w_full().gap(3.0);
-    for &(id, label, desc) in modes {
-        let active = s.client.ext.input_mode.mode == id;
-        list = list.child(
+/// Update Available Modal (`update-modal.html`).
+pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    if !s.update_modal_open {
+        return el();
+    }
+    let ai = &s.client.ext.app_info;
+    let url = ai.update_url.clone();
+    let card = col()
+        .key("upd-modal/card")
+        .w(460.0)
+        .max_h((s.viewport[1] - 64.0).max(300.0))
+        .padding(18.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(14.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
             row()
-                .key(format!("imode/{id}"))
                 .w_full()
-                .px(10.0)
-                .py(7.0)
-                .gap(8.0)
                 .center_y()
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+                .gap(8.0)
+                .child(text(format!("Soundshed Guitar v{} Available", ai.update_available_version)).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("upd/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
+                    s.update_modal_open = false;
+                })),
+        )
+        .child(text(format!("Installed version: v{} ({} {})", ai.version, ai.os, ai.cpu)).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(80.0)
+                .max_h(240.0)
+                .padding(10.0)
+                .radius(8.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .scroll(ScrollSpec::default())
+                .child(text(if ai.update_notes.is_empty() { "A newer version of Soundshed Guitar is available to download." } else { ai.update_notes.as_str() }).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary())),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .child(skinned_button("upd/later", theme, &s.assets, ButtonLook::Edged, None, Some("Later"), None, 28.0, 11.0, false, |s| {
+                    s.update_modal_open = false;
+                }))
+                .child(skinned_button("upd/dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Download Update"), None, 28.0, 11.0, url.is_empty(), move |s| {
+                    s.proto.open_url(&url);
+                    s.update_modal_open = false;
+                })),
+        );
+
+    el().key("upd-modal/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x66000000))
+        .on_press(|s: &mut AppState| s.update_modal_open = false)
+        .child(card)
+}
+
+fn input_mode_icon_and_label(mode: &str, host_controlled: bool, input_channels: i32) -> (&'static str, &'static str) {
+    match mode {
+        "mono2" => ("ui-im-mono2", "Mono In 2"),
+        "monoSum" => ("ui-im-monoSum", "Mono 1+2"),
+        "dualMono" => ("ui-im-dualMono", "Dual mono"),
+        "stereo" => {
+            if host_controlled {
+                if input_channels >= 2 {
+                    ("ui-im-stereo", "Track")
+                } else {
+                    ("ui-im-mono", "Track")
+                }
+            } else {
+                ("ui-im-stereo", "Stereo")
+            }
+        }
+        _ => ("ui-im-mono1", "Mono In 1"),
+    }
+}
+
+fn input_mode_unavailable_reason(mode: &str, host_controlled: bool, in_ch: i32, out_ch: i32) -> Option<&'static str> {
+    let two_in = in_ch >= 2;
+    let two_out = out_ch >= 2;
+    if host_controlled {
+        if mode == "dualMono" && !(two_in && two_out) {
+            return Some(if two_in { "Needs a stereo output" } else { "Needs a stereo track" });
+        }
+        return None;
+    }
+    if mode == "mono1" {
+        return None;
+    }
+    if mode == "dualMono" && !(two_in && two_out) {
+        return Some(if two_in { "Needs two outputs" } else { "Needs two inputs and two outputs" });
+    }
+    if two_in { None } else { Some("Needs a second input") }
+}
+
+/// Input Mode dropdown flyout with routing diagram icons, hardware/DAW availability rules,
+/// fallback badge, and status note (matching `core/ui/ts/inputMode.ts`).
+pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
+    let im = &s.client.ext.input_mode;
+    let listed: &[&str] = if im.host_controlled {
+        &["stereo", "dualMono"]
+    } else {
+        &["mono1", "mono2", "monoSum", "stereo", "dualMono"]
+    };
+    let disp_mode = if im.host_controlled && im.mode != "dualMono" {
+        "stereo"
+    } else {
+        im.mode.as_str()
+    };
+
+    let mut list = col().w_full().gap(4.0);
+    for &id in listed {
+        let active = disp_mode == id;
+        let (icon_name, label) = input_mode_icon_and_label(id, im.host_controlled, im.input_channels);
+        let default_desc = match id {
+            "mono1" => "Input 1 on both sides",
+            "mono2" => "Input 2 on both sides",
+            "monoSum" => "Inputs 1 and 2 summed",
+            "dualMono" => "A separate rig per input",
+            "stereo" if im.host_controlled && im.input_channels < 2 => "Mono, as the track is",
+            "stereo" if im.host_controlled => "Stereo, as the track is",
+            _ => "Input 1 left, input 2 right",
+        };
+        let reason = input_mode_unavailable_reason(id, im.host_controlled, im.input_channels, im.output_channels);
+        let disabled = reason.is_some();
+        let desc = reason.unwrap_or(default_desc);
+
+        let icon_badge = el()
+            .size(46.0, 34.0)
+            .center()
+            .radius(6.0)
+            .fill(if active { theme.accent_tint() } else { theme.input() })
+            .border(1.0, if active { set_alpha(theme.accent(), 0.55) } else { theme.modal_border() })
+            .child(icon_rect_el(
+                &s.assets,
+                icon_name,
+                30.0,
+                20.0,
+                if active { theme.accent() } else { theme.modal_text_secondary() },
+            ));
+
+        let mut row_el = row()
+            .key(format!("imode/{id}"))
+            .role("option")
+            .w_full()
+            .px(8.0)
+            .py(6.0)
+            .gap(10.0)
+            .center_y()
+            .radius(7.0)
+            .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+            .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+            .child(icon_badge)
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(1.0)
+                    .child(text(label).font(theme.ui_font(12.0, 600.0)).color(if active { theme.accent() } else { theme.modal_text() }))
+                    .child(text(desc).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+            )
+            .child(if active { icon_el(&s.assets, "ui-check", 13.0, theme.accent()) } else { el().size(13.0, 13.0) });
+
+        if disabled {
+            row_el = row_el.opacity(0.45).disabled(true).focusable(false);
+        } else {
+            row_el = row_el
+                .focusable(true)
                 .hover_fill(set_alpha(theme.modal_text(), 0.06))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.client.ext.input_mode.mode = id.to_string();
+                    s.hide_other_input_hint();
                     s.proto.set_input_mode(id);
                     s.input_mode_flyout_open = false;
-                })
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(text(label).font(theme.ui_font(12.0, 600.0)).color(if active { theme.accent() } else { theme.modal_text() }))
-                        .child(text(desc).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
-                )
-                .child(if active { icon_el(&s.assets, "ui-check", 12.0, theme.accent()) } else { el().size(12.0, 12.0) }),
-        );
+                });
+        }
+        list = list.child(row_el);
     }
-    let card = col()
+
+    let status_note = if im.effective_mode == "dualMono" && im.dual_mono_shared > 0 {
+        format!(
+            "{} hosted plugin{} hear{} both inputs: a plugin cannot be doubled up for dual mono.",
+            im.dual_mono_shared,
+            if im.dual_mono_shared == 1 { "" } else { "s" },
+            if im.dual_mono_shared == 1 { "s" } else { "" }
+        )
+    } else if im.host_controlled {
+        "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.".to_string()
+    } else if im.input_channels < 2 {
+        "The audio device has one input, so the chain runs in mono.".to_string()
+    } else if im.mode == "dualMono" && im.output_channels < 2 {
+        "Dual mono needs two outputs, so both inputs are summed to mono.".to_string()
+    } else {
+        String::new()
+    };
+
+    let mut card = col()
         .key("imode/card")
-        .w(280.0)
-        .padding(8.0)
+        .w(316.0)
+        .padding(10.0)
         .gap(6.0)
         .radius(10.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(10.0, 28.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(text("INPUT ROUTING").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()).px(6.0))
+        .child(
+            row()
+                .w_full()
+                .px(4.0)
+                .center_y()
+                .child(text("INPUT ROUTING").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(spacer())
+                .child(if im.input_channels < 2 && disp_mode != "mono1" {
+                    el().px(6.0).py(2.0).radius(4.0).fill(set_alpha(theme.warning(), 0.16)).child(
+                        text("Running mono").font(theme.ui_font(9.0, 700.0)).color(theme.warning()),
+                    )
+                } else {
+                    el()
+                }),
+        )
         .child(list);
+
+    if !status_note.is_empty() {
+        card = card.child(
+            el().w_full()
+                .px(6.0)
+                .pt(4.0)
+                .child(text(status_note).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+        );
+    }
+
+    let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
+        (r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)), (r[3] + 6.0).min(s.viewport[1] - 260.0))
+    } else {
+        (56.0, 152.0)
+    };
 
     el().key("imode/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.input_mode_flyout_open = false)
-        .child(card.absolute(60.0, 152.0))
+        .child(card.absolute(ax, ay))
+}
+
+/// Non-modal popover anchored under the input mode trigger when sustained audio is detected
+/// on the unselected mono input channel (matching `core/ui/ts/inputModeHint.ts`).
+pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
+    let h = &s.client.ext.other_input_hint;
+    let Some(sugg) = h.suggested_mode.clone() else {
+        return el();
+    };
+    let active_num = if sugg == "mono2" { 2 } else { 1 };
+    let current_num = if h.source_mode == "mono2" { 2 } else { 1 };
+    let icon_name = if sugg == "mono2" { "ui-im-mono2" } else { "ui-im-mono1" };
+    let sugg_click = sugg.clone();
+
+    let card = col()
+        .key("imode-hint/card")
+        .w(258.0)
+        .padding(10.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.accent())
+        .shadow(8.0, 24.0, argb(0x77000000))
+        .on_hover_change(|s: &mut AppState, hovered, _tx| {
+            s.client.ext.other_input_hint.hovered = hovered;
+            if !hovered {
+                s.client.ext.other_input_hint.shown_at = Some(std::time::Instant::now());
+            }
+        })
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .items_start()
+                .child(
+                    el().size(38.0, 28.0)
+                        .center()
+                        .radius(6.0)
+                        .fill(theme.accent_tint())
+                        .border(1.0, set_alpha(theme.accent(), 0.5))
+                        .child(icon_rect_el(&s.assets, icon_name, 26.0, 17.0, theme.accent())),
+                )
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(format!("Signal on Input {active_num}"))
+                                .font(theme.ui_font(11.5, 700.0))
+                                .color(theme.modal_text()),
+                        )
+                        .child(
+                            text(format!("Input {current_num} is currently selected."))
+                                .font(theme.ui_font(10.0, 400.0))
+                                .color(theme.modal_text_muted()),
+                        ),
+                )
+                .child(
+                    el().key("imode-hint/close")
+                        .role("button")
+                        .focusable(true)
+                        .size(20.0, 20.0)
+                        .center()
+                        .radius(4.0)
+                        .hover_fill(set_alpha(theme.modal_text(), 0.1))
+                        .cursor(Cursor::Pointer)
+                        .on_press(|s: &mut AppState| s.dismiss_other_input_hint())
+                        .child(icon_el(&s.assets, "ui-close", 11.0, theme.modal_text_muted())),
+                ),
+        )
+        .child(skinned_button(
+            "imode-hint/switch",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            None,
+            Some(&format!("Switch to Input {active_num}")),
+            None,
+            26.0,
+            11.0,
+            false,
+            move |s| {
+                s.client.ext.input_mode.mode = sugg_click.clone();
+                s.hide_other_input_hint();
+                s.proto.set_input_mode(&sugg_click);
+            },
+        ));
+
+    let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
+        let cx = (r[0] + r[2]) * 0.5 - 129.0;
+        (cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)), (r[3] + 6.0).min(s.viewport[1] - 110.0))
+    } else {
+        (50.0, 152.0)
+    };
+
+    card.absolute(ax, ay)
 }
 
 /// Input Levelling & Global Pickup Match flyout (`inputCalibration.ts`).

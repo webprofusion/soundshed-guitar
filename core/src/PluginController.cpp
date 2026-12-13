@@ -35,6 +35,7 @@
 #include "controller/PracticeToolService.h"
 #include "controller/RiffRecorder.h"
 #include "controller/Tone3000OAuthService.h"
+#include "controller/RemoteContentService.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/SettingsKeys.h"
 #include "dsp/EffectRegistry.h"
@@ -220,6 +221,80 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
         },
     });
     mTone3000OAuth->RegisterMessageHandlers(mMessageHandlers);
+    mRemoteContent = std::make_unique<RemoteContentService>(RemoteContentService::Callbacks{
+        [this](std::function<void()> fn) {
+            std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+            mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+                if (!alive.expired() && fn)
+                {
+                    fn();
+                }
+            });
+        },
+        sendToUI,
+        [this](const std::string& key) -> std::optional<nlohmann::json> {
+            if (!mAppSettings.is_object())
+            {
+                return std::nullopt;
+            }
+
+            const auto it = mAppSettings.find(key);
+
+            if (it == mAppSettings.end())
+            {
+                return std::nullopt;
+            }
+
+            return *it;
+        },
+        [this](const std::string& key, const nlohmann::json& value) {
+            if (!mAppSettings.is_object())
+            {
+                mAppSettings = nlohmann::json::object();
+            }
+
+            if (value.is_null())
+            {
+                mAppSettings.erase(key);
+            }
+            else
+            {
+                mAppSettings[key] = value;
+            }
+
+            SaveAppSettings();
+            SendMessageToUI(nlohmann::json{{"type", "sharedSyncState"}, {"appSettings", mAppSettings}}.dump());
+        },
+        [this](const nlohmann::json& payload) { HandlePreviewPresetArchiveRequest(payload); },
+        [this](const nlohmann::json& payload) { HandleInstallPresetArchivesRequest(payload); },
+        []() -> std::string { return GUITARFX_APP_VERSION; },
+        []() -> std::string {
+#if defined(_WIN32)
+            return "Windows";
+#elif defined(__APPLE__)
+            return "macOS";
+#elif defined(__linux__)
+            return "Linux";
+#else
+            return "Unknown";
+#endif
+        },
+        []() -> std::string {
+#if defined(_M_ARM64EC)
+            return "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+            return "x64";
+#elif defined(__i386__) || defined(_M_IX86)
+            return "x86";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+            return "arm64";
+#else
+            return "Unknown";
+#endif
+        },
+        [this]() -> bool { return mHost.IsStandalone(); },
+    });
+    mRemoteContent->RegisterMessageHandlers(mMessageHandlers);
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);
 }
 
@@ -267,6 +342,11 @@ PluginController::~PluginController()
     if (mTone3000OAuth)
     {
         mTone3000OAuth->Shutdown();
+    }
+
+    if (mRemoteContent)
+    {
+        mRemoteContent->Shutdown();
     }
 
     // Close after the workers are done, since they can still write through it.

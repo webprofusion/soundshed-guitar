@@ -39,13 +39,53 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         )
     };
 
-    let body = match s.settings_tab {
+    let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
+    let eff_tab = if s.settings_tab == 4 && !show_col_tab { 0 } else { s.settings_tab };
+
+    let body = match eff_tab {
         0 => build_general_tab(s, theme),
         1 => build_audio_midi_tab(s, theme),
         2 => build_dsp_performance_tab(s, theme),
         3 => build_ui_tab(s, theme),
         4 => build_collections_tab(s, theme),
         _ => build_help_tab(s, theme),
+    };
+
+    let mut tabs_row = row()
+        .w_full()
+        .gap(6.0)
+        .child(tab(0, "General"))
+        .child(tab(1, "Audio & MIDI"))
+        .child(tab(2, "DSP Performance"))
+        .child(tab(3, "User Interface"));
+    if show_col_tab {
+        tabs_row = tabs_row.child(tab(4, "Collections"));
+    }
+    tabs_row = tabs_row.child(tab(5, "Help"));
+
+    let update_banner = if !s.client.ext.app_info.update_available_version.is_empty() {
+        let ver = s.client.ext.app_info.update_available_version.clone();
+        let url = s.client.ext.app_info.update_url.clone();
+        row()
+            .w_full()
+            .max_w(1080.0)
+            .px(14.0)
+            .py(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(8.0)
+            .fill(theme.accent_tint())
+            .border(1.0, theme.accent())
+            .child(text(format!("Soundshed Guitar v{ver} is available!")).font(theme.ui_font(12.0, 600.0)).color(theme.accent()))
+            .child(spacer())
+            .child(skinned_button("set/upd-notes", theme, &s.assets, ButtonLook::Edged, None, Some("Release Notes"), None, 24.0, 10.0, false, |s| {
+                s.update_modal_open = true;
+            }))
+            .child(skinned_button("set/upd-dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Download"), None, 24.0, 10.0, url.is_empty(), move |s| {
+                s.proto.open_url(&url);
+            }))
+    } else {
+        el()
     };
 
     col()
@@ -69,17 +109,8 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                     s.page = s.page_before_settings;
                 })),
         )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(tab(0, "General"))
-                .child(tab(1, "Audio & MIDI"))
-                .child(tab(2, "DSP Performance"))
-                .child(tab(3, "User Interface"))
-                .child(tab(4, "Collections"))
-                .child(tab(5, "Help")),
-        )
+        .child(tabs_row)
+        .child(update_banner)
         .child(el().w_full().h(1.0).fill(theme.border()))
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(body))
 }
@@ -147,7 +178,8 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                         .gap(12.0)
                         .child(text(format!("Soundshed Guitar {} ({} · {})", info.version, info.os, info.cpu)).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                         .child(spacer())
-                        .child(skinned_button("set/check-upd", theme, &s.assets, ButtonLook::Edged, None, Some("Check for Updates"), None, 26.0, 10.5, false, |s| {
+                        .child(skinned_button("set/check-upd", theme, &s.assets, ButtonLook::Edged, None, Some(if info.update_checking { "Checking…" } else { "Check for Updates" }), None, 26.0, 10.5, info.update_checking, |s| {
+                            s.client.ext.app_info.update_checking = true;
                             s.proto.send("checkForUpdates", json!({ "force": true }));
                             s.client.toast = Some("Checking for updates…".to_string());
                         })),
@@ -161,35 +193,54 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     move |s| s.proto.set_app_setting(&mut s.client, "app.updateCheckEnabled", json!(!auto_upd)),
                 )),
         ))
-        .child(section_card(
-            "TONE3000 ACCOUNT",
-            theme,
-            row()
-                .w_full()
-                .center_y()
-                .gap(12.0)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(text(if oauth.status == "connected" { format!("Connected as {}", oauth.username) } else if oauth.status == "pending" { "Waiting for browser authorization…".to_string() } else { "Not connected to TONE3000".to_string() }).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                        .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { "Sign in to sync your TONE3000 favourites and download directly into your library." }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
-                )
-                .child(if oauth.status == "connected" {
-                    skinned_button("set/t3k-out", theme, &s.assets, ButtonLook::Edged, None, Some("Disconnect"), None, 28.0, 11.0, false, |s| {
-                        s.proto.send("disconnectTone3000OAuth", json!({}));
-                    })
-                } else if oauth.status == "pending" {
-                    skinned_button("set/t3k-cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
-                        s.proto.send("cancelTone3000OAuth", json!({}));
-                    })
-                } else {
-                    skinned_button("set/t3k-in", theme, &s.assets, ButtonLook::Primary, None, Some("Connect TONE3000"), None, 28.0, 11.0, false, |s| {
-                        s.proto.send("startTone3000OAuth", json!({}));
-                    })
-                }),
-        ))
+        .child(if s.client.ext.feature_enabled("tone3000") {
+            section_card(
+                "TONE3000 ACCOUNT & API",
+                theme,
+                col()
+                    .w_full()
+                    .gap(8.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(12.0)
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .gap(2.0)
+                                    .child(text(if oauth.status == "connected" { format!("Connected as {}", oauth.username) } else if oauth.status == "pending" { "Waiting for browser authorization…".to_string() } else { "Not connected to TONE3000".to_string() }).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                                    .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { "Sign in to sync your TONE3000 favourites and download directly into your library." }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
+                            )
+                            .child(if oauth.status == "connected" {
+                                skinned_button("set/t3k-out", theme, &s.assets, ButtonLook::Edged, None, Some("Disconnect"), None, 28.0, 11.0, false, |s| {
+                                    s.proto.send("disconnectTone3000OAuth", json!({}));
+                                })
+                            } else if oauth.status == "pending" {
+                                skinned_button("set/t3k-cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
+                                    s.proto.send("cancelTone3000OAuth", json!({}));
+                                })
+                            } else {
+                                skinned_button("set/t3k-in", theme, &s.assets, ButtonLook::Primary, None, Some("Connect TONE3000"), None, 28.0, 11.0, false, |s| {
+                                    s.proto.send("startTone3000OAuth", json!({}));
+                                })
+                            }),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(8.0)
+                            .child(skinned_button("set/t3k-health", theme, &s.assets, ButtonLook::Edged, None, Some("Check API Health"), None, 24.0, 10.0, false, |s| {
+                                s.proto.check_tone3000_health();
+                            }))
+                            .child(text(s.client.ext.t3k_health_status.as_str()).font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary())),
+                    ),
+            )
+        } else {
+            el()
+        })
         .child(section_card(
             "DATA & STORAGE",
             theme,
@@ -200,12 +251,22 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     row()
                         .w_full()
                         .gap(8.0)
-                        .child(skinned_button("set/open-data", theme, &s.assets, ButtonLook::Edged, None, Some("Open Data Folder"), None, 28.0, 11.0, false, |s| {
+                        .wrap()
+                        .child(skinned_button("set/open-data", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Open Data Folder"), None, 28.0, 11.0, false, |s| {
                             s.proto.send("openDataFolder", json!({}));
                         }))
-                        .child(skinned_button("set/backup-lib", theme, &s.assets, ButtonLook::Edged, None, Some("Backup Library…"), None, 28.0, 11.0, false, |s| {
-                            s.proto.send("exportLibraryArchive", json!({}));
-                        }))
+                        .child(if s.client.ext.feature_enabled("resourceLibrary") {
+                            row()
+                                .gap(6.0)
+                                .child(skinned_button("set/backup-lib", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export Used Library…"), None, 28.0, 10.5, false, |s| {
+                                    s.proto.send("exportLibraryArchive", json!({ "resources": "used" }));
+                                }))
+                                .child(skinned_button("set/backup-all", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export Full Library…"), None, 28.0, 10.5, false, |s| {
+                                    s.proto.send("exportLibraryArchive", json!({ "resources": "all" }));
+                                }))
+                        } else {
+                            el()
+                        })
                         .child(skinned_button("set/import-arc", theme, &s.assets, ButtonLook::Edged, None, Some("Import Archive…"), None, 28.0, 11.0, false, |s| {
                             s.proto.import_preset_archive();
                         })),
@@ -413,6 +474,39 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
+            // Output Channels selector
+            if !ad.output_channels.is_empty() {
+                let active_out_idx = ad.output_channels.iter().position(|c| c.active);
+                let cur_out_ch = active_out_idx.map(|i| ad.output_channels[i].name.as_str()).unwrap_or("None");
+                let out_ch_count = ad.output_channels.len();
+                dev_card = dev_card.child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("OUTPUT CHANNELS").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
+                        .child(skinned_button(
+                            "set/ad-outch",
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            None,
+                            Some(cur_out_ch),
+                            None,
+                            26.0,
+                            10.5,
+                            out_ch_count <= 1,
+                            move |s| {
+                                let next = match active_out_idx {
+                                    Some(i) => ((i + 1) % out_ch_count) as i32,
+                                    None => 0,
+                                };
+                                s.proto.audio_device_action("setOutputChannels", json!({ "group": next }));
+                            },
+                        )),
+                );
+            }
+
             // Sample Rate & Buffer Size chips
             if !ad.sample_rates.is_empty() {
                 let mut sr_row = row().w_full().gap(6.0).center_y();
@@ -516,6 +610,41 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                             })),
                     );
                 }
+            }
+            if ad.show_midi_output || !ad.midi_outputs.is_empty() {
+                let cur_mo_name = if ad.midi_output.is_empty() {
+                    "None".to_string()
+                } else {
+                    ad.midi_outputs
+                        .iter()
+                        .find(|o| o.identifier == ad.midi_output)
+                        .map(|o| o.name.clone())
+                        .unwrap_or_else(|| ad.midi_output.clone())
+                };
+                let mut mo_row = row().w_full().pt(6.0).gap(6.0).center_y().wrap()
+                    .child(text("MIDI OUTPUT").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(110.0))
+                    .child(skinned_button("set/midi-out/none", theme, &s.assets, if ad.midi_output.is_empty() { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("None"), None, 24.0, 10.0, false, |s| {
+                        s.proto.audio_device_action("setMidiOutput", json!({ "identifier": "" }));
+                    }));
+                for mo in &ad.midi_outputs {
+                    let active = ad.midi_output == mo.identifier;
+                    let id = mo.identifier.clone();
+                    mo_row = mo_row.child(skinned_button(
+                        &format!("set/midi-out/{}", mo.identifier),
+                        theme,
+                        &s.assets,
+                        if active { ButtonLook::Active } else { ButtonLook::Edged },
+                        None,
+                        Some(mo.name.as_str()),
+                        None,
+                        24.0,
+                        10.0,
+                        false,
+                        move |s| s.proto.audio_device_action("setMidiOutput", json!({ "identifier": id })),
+                    ));
+                }
+                let _ = cur_mo_name;
+                midi_col = midi_col.child(el().w_full().h(1.0).my(4.0).fill(theme.border())).child(mo_row);
             }
             page = page.child(section_card("MIDI DEVICES", theme, midi_col));
         }
@@ -803,7 +932,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 let tid = tinfo.id;
                 let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
                 let mut preview = el().w(140.0).h(62.0).fill(argb(tinfo.tokens.bg_primary));
-                if let Some(px) = s.assets.image(&thumb_rel) {
+                if let Some(px) = s.assets.image_sized(&thumb_rel, 140.0, 1.5) {
                     preview = preview.pixels_fit(&px, SurfaceFit::Fill);
                 }
                 r = r.child(
@@ -970,33 +1099,288 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         .child(body)
 }
 
-// ── Tab 4: Collections ─────────────────────────────────────────────────────────
+// ── Tab 4: Collections (Composites, Blends, Effect Layouts, Custom WASM) ───────
 
 fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
-    let nam_cnt = s.client.resources.get("nam").map(|v| v.len()).unwrap_or(0);
-    let ir_cnt = s.client.resources.get("ir").map(|v| v.len()).unwrap_or(0);
-    let comp_cnt = s.client.ext.mixer.composite_presets.len();
+    let show_comp = s.client.ext.feature_enabled("compositeEffects");
+    let show_blends = s.client.ext.feature_enabled("blendTools");
+    let show_layouts = s.client.ext.feature_enabled("effectLayouts");
+    let show_wasm = s.client.ext.feature_enabled("customEffects");
 
-    section_card(
-        "COLLECTIONS & RESOURCES",
-        theme,
-        col()
-            .w_full()
-            .gap(10.0)
-            .child(text(format!("{nam_cnt} NAM Models · {ir_cnt} Impulse Responses · {comp_cnt} Saved Multi-Rig Mixes")).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-            .child(
-                row()
-                    .gap(8.0)
-                    .child(skinned_button("set/col-lib", theme, &s.assets, ButtonLook::Primary, None, Some("Open Models & IRs Library"), None, 28.0, 11.0, false, |s| {
-                        s.page = Page::Tones;
-                        s.tones_tab = 3;
-                    }))
-                    .child(skinned_button("set/col-presets", theme, &s.assets, ButtonLook::Edged, None, Some("Open Your Presets"), None, 28.0, 11.0, false, |s| {
-                        s.page = Page::Tones;
-                        s.tones_tab = 1;
-                    })),
-            ),
-    )
+    let sub_btn = |idx: usize, lbl: &'static str, count: usize| {
+        skinned_button(
+            &format!("set/col-sub/{idx}"),
+            theme,
+            &s.assets,
+            if s.settings_col_subtab == idx { ButtonLook::Active } else { ButtonLook::Edged },
+            None,
+            Some(&format!("{lbl} ({count})")),
+            None,
+            26.0,
+            10.5,
+            false,
+            move |s| {
+                s.settings_col_subtab = idx;
+                if idx == 0 {
+                    s.proto.send("requestCompositeLibrary", json!({}));
+                } else if idx == 2 {
+                    s.proto.send("requestLayoutImages", json!({}));
+                } else if idx == 3 {
+                    s.proto.send("requestCustomEffectLibrary", json!({}));
+                }
+            },
+        )
+    };
+
+    let layout_count: usize = s.client.ext.layout_library.by_effect_type.values().map(|v| v.len()).sum();
+
+    let mut sub_tabs = row().w_full().gap(6.0).center_y().wrap();
+    if show_comp {
+        sub_tabs = sub_tabs.child(sub_btn(0, "Composite Effects", s.client.ext.composites.len()));
+    }
+    if show_blends {
+        sub_tabs = sub_tabs.child(sub_btn(1, "NAM Blends", s.client.ext.blends.len()));
+    }
+    if show_layouts {
+        sub_tabs = sub_tabs.child(sub_btn(2, "Effect Layouts", layout_count));
+    }
+    if show_wasm {
+        sub_tabs = sub_tabs.child(sub_btn(3, "Custom WASM Effects", s.client.ext.custom_effects.len()));
+    }
+    sub_tabs = sub_tabs
+        .child(spacer())
+        .child(skinned_button("set/col-lib", theme, &s.assets, ButtonLook::Edged, None, Some("Open Models & IRs Library →"), None, 26.0, 10.5, false, |s| {
+            s.page = Page::Tones;
+            s.tones_tab = 3;
+        }));
+
+    let eff_sub = match s.settings_col_subtab {
+        0 if show_comp => 0,
+        1 if show_blends => 1,
+        2 if show_layouts => 2,
+        3 if show_wasm => 3,
+        _ => if show_comp { 0 } else if show_blends { 1 } else if show_layouts { 2 } else { 3 },
+    };
+
+    let body = match eff_sub {
+        0 => {
+            let mut list = col().w_full().gap(6.0);
+            for comp in &s.client.ext.composites {
+                let cid1 = comp.id.clone();
+                let cid2 = comp.id.clone();
+                let cid3 = comp.id.clone();
+                list = list.child(
+                    row()
+                        .key(format!("col/comp/{}", comp.id))
+                        .w_full()
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(8.0)
+                        .fill(theme.surface())
+                        .border(1.0, theme.border())
+                        .child(
+                            col().grow(1.0).min_w(0.0)
+                                .child(text(comp.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
+                                .child(text(format!("{} · {} nodes · {} exposed params", comp.category, comp.node_count, comp.exposed_params.len())).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
+                        )
+                        .child(skinned_button(&format!("col/cedit/{}", comp.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
+                            s.proto.open_composite_for_edit(&cid1);
+                            crate::ui::designers::open_composite_editor_for_active(s, &cid1);
+                        }))
+                        .child(skinned_button(&format!("col/cclone/{}", comp.id), theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Clone"), None, 24.0, 10.0, false, move |s| {
+                            s.proto.clone_composite(&cid2);
+                            s.page = Page::Chain;
+                        }))
+                        .child(skinned_button(&format!("col/cdel/{}", comp.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                            s.proto.delete_composite_definition(&cid3);
+                        })),
+                );
+            }
+            if s.client.ext.composites.is_empty() {
+                list = list.child(text("No composite effects saved yet. Combine multiple effects into one reusable block.").font(theme.ui_font(11.5, 400.0)).color(theme.text_muted()));
+            }
+            section_card(
+                "COMPOSITE EFFECTS",
+                theme,
+                col()
+                    .w_full()
+                    .gap(10.0)
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .child(skinned_button("col/c-new", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("New Composite"), None, 26.0, 10.5, false, |s| {
+                                s.proto.new_composite("New Composite", "channel");
+                                s.page = Page::Chain;
+                            }))
+                            .child(skinned_button("col/c-from-active", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Save Active Chain as Composite…"), None, 26.0, 10.5, false, |s| {
+                                crate::ui::designers::open_composite_editor_for_active(s, "");
+                            })),
+                    )
+                    .child(list),
+            )
+        }
+        1 => {
+            let mut list = col().w_full().gap(6.0);
+            for b in &s.client.ext.blends {
+                let b_edit = b.clone();
+                let bid_del = b.id.clone();
+                list = list.child(
+                    row()
+                        .key(format!("col/bl/{}", b.id))
+                        .w_full()
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(8.0)
+                        .fill(theme.surface())
+                        .border(1.0, theme.border())
+                        .child(
+                            col().grow(1.0).min_w(0.0)
+                                .child(text(b.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
+                                .child(text(format!("{} models · mode: {}{}", b.model_mappings.len(), b.mode, if b.factory { " · Factory" } else { "" })).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
+                        )
+                        .child(skinned_button(&format!("col/bedit/{}", b.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
+                            s.blend_editor_name = rune::TextEdit::new(&b_edit.name);
+                            s.blend_editor_draft = b_edit.clone();
+                            s.blend_editor_open = true;
+                        }))
+                        .child(if !b.factory {
+                            skinned_button(&format!("col/bdel/{}", b.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                                s.proto.delete_blend_definition(&bid_del);
+                            })
+                        } else {
+                            el()
+                        }),
+                );
+            }
+            if s.client.ext.blends.is_empty() {
+                list = list.child(text("No NAM blends created yet. Blend multiple NAM captures across gain or tone settings.").font(theme.ui_font(11.5, 400.0)).color(theme.text_muted()));
+            }
+            section_card(
+                "NAM BLENDS",
+                theme,
+                col()
+                    .w_full()
+                    .gap(10.0)
+                    .child(
+                        row().gap(8.0).child(skinned_button("col/b-new", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("New NAM Blend"), None, 26.0, 10.5, false, |s| {
+                            s.blend_editor_draft = crate::model_ext::BlendDefinition {
+                                id: format!("blend-{}", s.client.ext.blends.len() + 1),
+                                name: "New NAM Blend".to_string(),
+                                mode: "interpolate".to_string(),
+                                axis: "params".to_string(),
+                                factory: false,
+                                model_mappings: Vec::new(),
+                            };
+                            s.blend_editor_name = rune::TextEdit::new("New NAM Blend");
+                            s.blend_editor_open = true;
+                        })),
+                    )
+                    .child(list),
+            )
+        }
+        2 => {
+            let mut list = col().w_full().gap(6.0);
+            for (lk, entries) in &s.client.ext.layout_library.by_effect_type {
+                for entry in entries {
+                    let et = entry.layout.effect_type.clone();
+                    let bid = entry.layout.blend_id.clone();
+                    let lid = entry.layout.layout_id.clone();
+                    let lid_del = lid.clone();
+                    let et_del = et.clone();
+                    let nm = entry.layout.name.clone();
+                    let is_fac = entry.is_factory;
+                    list = list.child(
+                        row()
+                            .key(format!("col/lay/{lk}/{lid}"))
+                            .w_full()
+                            .px(10.0)
+                            .py(8.0)
+                            .gap(8.0)
+                            .center_y()
+                            .radius(8.0)
+                            .fill(theme.surface())
+                            .border(1.0, theme.border())
+                            .child(
+                                col().grow(1.0).min_w(0.0)
+                                    .child(text(nm.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
+                                    .child(text(format!("{} · {:.0}×{:.0} · {}", lk, entry.layout.width, entry.layout.height, if is_fac { "Factory" } else { "User" })).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate()),
+                            )
+                            .child(skinned_button(&format!("col/ledit/{lk}/{lid}"), theme, &s.assets, ButtonLook::Edged, Some("ui-edit"), Some(if is_fac { "Clone & Edit" } else { "Edit" }), None, 24.0, 10.0, false, move |s| {
+                                crate::ui::designers::open_layout_designer_for(s, &et, &bid, &lid, &nm);
+                            }))
+                            .child(if !is_fac {
+                                skinned_button(&format!("col/ldel/{lk}/{lid_del}"), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                                    s.proto.delete_effect_layout(&et_del, &lid_del);
+                                })
+                            } else {
+                                el()
+                            }),
+                    );
+                }
+            }
+            section_card(
+                "EFFECT LAYOUTS",
+                theme,
+                col()
+                    .w_full()
+                    .gap(10.0)
+                    .child(
+                        row()
+                            .gap(8.0)
+                            .child(skinned_button("col/l-new", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("Design New Layout…"), None, 26.0, 10.5, false, |s| {
+                                let (et, bid, nm) = s
+                                    .client
+                                    .active_preset
+                                    .as_ref()
+                                    .and_then(|p| p.graph.find_node(&s.selected_node_id))
+                                    .map(|n| (n.node_type.clone(), n.config.get("blendId").cloned().unwrap_or_default(), format!("{} Layout", s.client.node_display_name(n))))
+                                    .unwrap_or_else(|| (crate::model::GUID_PARAMETRIC_EQ.to_string(), String::new(), "Custom Layout".to_string()));
+                                crate::ui::designers::open_layout_designer_for(s, &et, &bid, "", &nm);
+                            }))
+                            .child(skinned_button("col/l-imp", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import Layout…"), None, 26.0, 10.5, false, |s| {
+                                s.proto.import_effect_layout("import-col-layout");
+                            })),
+                    )
+                    .child(list),
+            )
+        }
+        _ => {
+            let mut list = col().w_full().gap(6.0);
+            for ce in &s.client.ext.custom_effects {
+                let id_del = ce.id.clone();
+                list = list.child(
+                    row()
+                        .key(format!("col/wasm/{}", ce.id))
+                        .w_full()
+                        .px(10.0)
+                        .py(8.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(8.0)
+                        .fill(theme.surface())
+                        .border(1.0, theme.border())
+                        .child(
+                            col().grow(1.0).min_w(0.0)
+                                .child(text(ce.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
+                                .child(text(format!("{} · {}", ce.category, ce.description)).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate()),
+                        )
+                        .child(skinned_button(&format!("col/wdel/{}", ce.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                            s.proto.delete_custom_effect_entry(&id_del);
+                        })),
+                );
+            }
+            if s.client.ext.custom_effects.is_empty() {
+                list = list.child(text("No custom WASM effects saved yet. Load a .wasm module in a Custom Effect node to save it here.").font(theme.ui_font(11.5, 400.0)).color(theme.text_muted()));
+            }
+            section_card("CUSTOM WASM EFFECTS", theme, list)
+        }
+    };
+
+    col().w_full().gap(12.0).child(sub_tabs).child(body)
 }
 
 // ── Tab 5: Help ────────────────────────────────────────────────────────────────

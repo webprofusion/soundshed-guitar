@@ -11,6 +11,12 @@ pub struct ProtocolClient {
     pub roster_keys: Vec<(String, String)>, // (owner::nodeId, nodeId)
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DrainResult {
+    pub state_changed: bool,
+    pub telemetry_changed: bool,
+}
+
 impl ProtocolClient {
     pub fn new(bridge: Option<EngineTransport>) -> Self {
         Self {
@@ -18,6 +24,10 @@ impl ProtocolClient {
             roster_seq: -1,
             roster_keys: Vec::new(),
         }
+    }
+
+    pub fn resolve_layout_image(&self, image_id: &str) -> Option<String> {
+        self.bridge.as_ref()?.resolve_layout_image(image_id)
     }
 
     pub fn send(&self, msg_type: &str, mut payload: Value) {
@@ -46,22 +56,35 @@ impl ProtocolClient {
     /// Drains all queued JSON messages from the engine and applies them to `ClientState`.
     /// Returns `true` if any visible state changed.
     pub fn drain(&mut self, state: &mut ClientState) -> bool {
+        let r = self.drain_with_kind(state);
+        r.state_changed || r.telemetry_changed
+    }
+
+    /// Like `drain`, but separates real UI state mutations from high-frequency metering ticks
+    /// (`sld`, `spectrum`, `nodeSpectrum`, `dspPerformance`) so complex modals can throttle telemetry repaints.
+    pub fn drain_with_kind(&mut self, state: &mut ClientState) -> DrainResult {
         let Some(b) = &self.bridge else {
-            return false;
+            return DrainResult::default();
         };
         let msgs = b.poll_all();
         if msgs.is_empty() {
-            return false;
+            return DrainResult::default();
         }
-        let mut changed = false;
+        let mut res = DrainResult::default();
         for raw in msgs {
             if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                let mt = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                let is_telem = matches!(mt, "sld" | "spectrum" | "nodeSpectrum" | "dspPerformance" | "tunerUpdate");
                 if self.apply_message(&val, state) {
-                    changed = true;
+                    if is_telem {
+                        res.telemetry_changed = true;
+                    } else {
+                        res.state_changed = true;
+                    }
                 }
             }
         }
-        changed
+        res
     }
 
     fn apply_message(&mut self, m: &Value, state: &mut ClientState) -> bool {
@@ -330,6 +353,64 @@ impl ProtocolClient {
                 }
                 false
             }
+            "presetData" => {
+                if let Some(pv) = m.get("preset").filter(|v| v.is_object()) {
+                    state.ext.inspected_preset = Some(parse_preset(pv));
+                    return true;
+                }
+                false
+            }
+            "simpleCabIrMatch" => {
+                let changed = protocol_ext::apply_extended_message(msg_type, m, state);
+                if let Some(res) = state.ext.simple_cab_match.clone() {
+                    if res.error.is_empty() && !res.params.is_empty() {
+                        let cab_nid = state.active_preset.as_ref().and_then(|p| {
+                            p.graph
+                                .nodes
+                                .iter()
+                                .find(|n| n.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB))
+                                .map(|n| n.id.clone())
+                        });
+                        if let Some(nid) = cab_nid {
+                            for (k, v) in &res.params {
+                                if k != "outputGain" && k != "autoLevel" && k != "speakerDrive" {
+                                    self.set_node_param(state, &nid, k, *v);
+                                }
+                            }
+                            if let Some(node) = state.active_preset.as_ref().and_then(|p| p.graph.find_node(&nid)).cloned() {
+                                self.request_effect_response_for(&node);
+                            }
+                        }
+                    }
+                }
+                changed
+            }
+            "toneSharingPresetArchives" => {
+                let changed = protocol_ext::apply_extended_message(msg_type, m, state);
+                if state.ext.community_publish.step == "uploading" && !state.ext.community_publish.public_b64.is_empty() {
+                    self.start_tone_sharing_publish_uploads(state);
+                }
+                changed
+            }
+            "runeHttpResponse" => {
+                if let Some(new_sid) = m.get("sessionId").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                    if state.ext.setting_str("toneSharing.sessionId", "") != new_sid {
+                        self.set_app_setting(state, "toneSharing.sessionId", json!(new_sid));
+                    }
+                }
+                let changed = protocol_ext::apply_extended_message(msg_type, m, state);
+                self.advance_tone_sharing_http_flow(m, state);
+                changed
+            }
+            "resourceFolderPicked" => {
+                let prev_len = state.ext.folder_roots.len();
+                let changed = protocol_ext::apply_extended_message(msg_type, m, state);
+                if state.ext.folder_roots.len() != prev_len {
+                    self.persist_folder_roots(state);
+                    self.send("getLocalIndexStatus", json!({}));
+                }
+                changed
+            }
             _ => protocol_ext::apply_extended_message(msg_type, m, state),
         }
     }
@@ -561,6 +642,7 @@ impl ProtocolClient {
             if let Some(n) = p.graph.find_node_mut(node_id) {
                 n.enabled = !bypassed;
             }
+            state.active_preset_dirty = true;
         }
         self.send("updateSignalPathNodeBypass", json!({ "nodeId": node_id, "bypassed": bypassed }));
     }
@@ -570,6 +652,7 @@ impl ProtocolClient {
             if let Some(n) = p.graph.find_node_mut(node_id) {
                 n.params.insert(key.to_string(), value);
             }
+            state.active_preset_dirty = true;
         }
         self.send(
             "updateSignalPathNodeParam",
@@ -591,6 +674,7 @@ impl ProtocolClient {
             .unwrap_or_else(|| INPUT_NODE_ID.to_string());
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
         }
         self.send("addSignalPathNode", json!({ "effectType": effect_type, "insertAfter": after }));
     }
@@ -598,6 +682,7 @@ impl ProtocolClient {
     pub fn add_node_on_edge(&self, state: &mut ClientState, effect_type: &str, edge: &GraphEdge) {
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
         }
         self.send(
             "addSignalPathNode",
@@ -611,6 +696,7 @@ impl ProtocolClient {
     pub fn replace_node(&self, state: &mut ClientState, node_id: &str, new_effect_type: &str) {
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
         }
         self.send(
             "replaceSignalPathNode",
@@ -621,6 +707,7 @@ impl ProtocolClient {
     pub fn remove_node(&self, state: &mut ClientState, node_id: &str) {
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
         }
         self.send("deleteSignalPathNode", json!({ "nodeId": node_id }));
     }
@@ -631,6 +718,7 @@ impl ProtocolClient {
         }
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
         }
         self.send(
             "reorderSignalPathNode",
@@ -650,16 +738,32 @@ impl ProtocolClient {
         resource_id: &str,
         resource_index: i32,
     ) {
+        self.set_node_resource_with_path(state, node_id, resource_type, resource_id, "", resource_index);
+    }
+
+    pub fn set_node_resource_with_path(
+        &self,
+        state: &mut ClientState,
+        node_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        file_path: &str,
+        resource_index: i32,
+    ) {
         if let Some(p) = &mut state.active_preset {
             if let Some(n) = p.graph.find_node_mut(node_id) {
                 let r = ResourceRef {
                     resource_type: resource_type.to_string(),
                     resource_id: resource_id.to_string(),
-                    file_path: String::new(),
+                    file_path: file_path.to_string(),
                     embedded_id: String::new(),
                 };
                 if resource_index <= 0 {
-                    n.resource = if resource_id.is_empty() { None } else { Some(r.clone()) };
+                    n.resource = if resource_id.is_empty() && file_path.is_empty() {
+                        None
+                    } else {
+                        Some(r.clone())
+                    };
                 }
                 let idx = resource_index.max(0) as usize;
                 if n.resources.len() <= idx {
@@ -667,12 +771,13 @@ impl ProtocolClient {
                 }
                 n.resources[idx] = r;
             }
+            state.active_preset_dirty = true;
         }
         let mut payload = json!({
             "nodeId": node_id,
             "resourceType": resource_type,
             "resourceId": resource_id,
-            "filePath": ""
+            "filePath": file_path
         });
         if resource_index >= 0 {
             payload["resourceIndex"] = json!(resource_index);
@@ -707,14 +812,16 @@ impl ProtocolClient {
                 "nodeId": node.id,
                 "effectType": node.node_type,
                 "params": node.params,
-                "points": 96,
+                "points": 160,
                 "bands": is_eq
             }),
         );
     }
 
-    pub fn request_effect_response(&self, node_id: &str) {
-        self.send("getEffectResponse", json!({ "requestId": format!("resp:{node_id}"), "nodeId": node_id }));
+    pub fn request_effect_response_in(&self, state: &ClientState, node_id: &str) {
+        if let Some(node) = state.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id)) {
+            self.request_effect_response_for(node);
+        }
     }
 
     pub fn apply_effect_preset(&self, node_id: &str, effect_type: &str, preset_id: &str) {
@@ -728,7 +835,14 @@ impl ProtocolClient {
         );
     }
 
-    pub fn reorder_node_to_edge(&self, node_id: &str, edge: &GraphEdge) {
+    pub fn reorder_node_to_edge(&self, state: &mut ClientState, node_id: &str, edge: &GraphEdge) {
+        if edge.from == node_id || edge.to == node_id {
+            return;
+        }
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+            state.active_preset_dirty = true;
+        }
         self.send(
             "reorderSignalPathNode",
             json!({
@@ -1091,7 +1205,7 @@ fn parse_graph(v: &Value) -> SignalGraph {
     g
 }
 
-fn parse_preset(v: &Value) -> Preset {
+pub(crate) fn parse_preset(v: &Value) -> Preset {
     let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let category = v.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string();

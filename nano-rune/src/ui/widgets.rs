@@ -1,13 +1,16 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, KnobValueEdit};
 use crate::assets::Assets;
 use crate::model::{EffectParamInfo, format_param_value, norm_from_value, value_from_norm};
 use crate::theme::{
     Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
 };
 use rune::tok::motion;
-use rune::{Color, Cursor, Drag, El, LineCap, Path, Phase, Shape, SurfaceFit, Tx, canvas, col, el, row, text};
+use rune::{
+    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, Shape, SurfaceFit, TextEdit, Tx, canvas,
+    col, el, row, text, text_input,
+};
 use std::f32::consts::PI;
 
 /// Draws an SVG icon tinted to `color`.
@@ -18,6 +21,17 @@ pub fn icon_el(assets: &Assets, name: &str, size: f32, color: Color) -> El {
             .pixels_tint(color)
     } else {
         el().size(size, size)
+    }
+}
+
+/// Draws a non-square SVG icon (such as 30x20 input routing diagrams) tinted to `color`.
+pub fn icon_rect_el(assets: &Assets, name: &str, w: f32, h: f32, color: Color) -> El {
+    if let Some(px) = assets.icon(name) {
+        el().size(w, h)
+            .pixels_fit(&px, SurfaceFit::Fit)
+            .pixels_tint(color)
+    } else {
+        el().size(w, h)
     }
 }
 
@@ -87,6 +101,7 @@ where
 
     let mut btn = row()
         .key(key)
+        .role("button")
         .h(h)
         .center()
         .gap(5.0)
@@ -199,11 +214,47 @@ where
     }
 
     if disabled {
-        btn = btn.opacity(0.38);
+        btn = btn.opacity(0.38).disabled(true).focusable(false);
     } else {
-        btn = btn.cursor(Cursor::Pointer).on_press(on_click);
+        btn = btn.focusable(true).cursor(Cursor::Pointer).on_press(on_click);
     }
     btn
+}
+
+/// Compact 16×10 control-bar mini toggle switch matching WebView `.mini-toggle-control .toggle-switch`
+/// (`controls.css:323-337`: 16×10 track, 6×6 thumb, 8 px travel).
+pub fn mini_toggle_switch<F>(key: &str, theme: &Theme, on: bool, on_toggle: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let w = 16.0_f32;
+    let h = 10.0_f32;
+    let thumb_sz = 6.0_f32;
+    let inset = 2.0_f32;
+    let thumb_x = if on { w - thumb_sz - inset } else { inset };
+
+    let sw = if on { &theme.skin.switch_on } else { &theme.skin.switch_off };
+
+    let mut track = el()
+        .key(key)
+        .role("switch")
+        .checked(on)
+        .focusable(true)
+        .size(w, h)
+        .radius(h * 0.5)
+        .cursor(Cursor::Pointer)
+        .motion(motion::SNAPPY)
+        .on_press(on_toggle);
+    track = apply_control_box(track, &sw.slot, Some(h * 0.5));
+
+    let mut thumb = el()
+        .key(format!("{key}/thumb"))
+        .size(thumb_sz, thumb_sz)
+        .absolute(thumb_x, inset)
+        .motion(motion::SNAPPY);
+    thumb = apply_control_box(thumb, &sw.thumb, Some(thumb_sz * 0.5));
+
+    track.child(thumb)
 }
 
 /// Skinned ON/OFF toggle switch matching `SwitchSkin` + Nano Q's animated spring pill.
@@ -232,6 +283,7 @@ where
         .key(key)
         .role("switch")
         .checked(on)
+        .focusable(true)
         .size(w, h)
         .cursor(Cursor::Pointer)
         .motion(motion::SNAPPY)
@@ -336,7 +388,33 @@ fn arc_path(cx: f32, cy: f32, r: f32, start_deg: f32, end_deg: f32, steps: usize
     path
 }
 
-/// Interactive skinned rotary knob (vertical drag + Shift fine mode + double-click reset + wheel).
+/// Parses a user-typed numeric value (strips trailing unit text such as "dB", "Hz", "kHz", "ms", "%", "st").
+pub fn parse_typed_number(raw: &str) -> Option<f64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lc = trimmed.to_lowercase();
+    let is_khz = lc.ends_with("khz");
+    // Collect leading signed numeric token
+    let mut num = String::new();
+    for (i, ch) in trimmed.chars().enumerate() {
+        if ch.is_ascii_digit() || ch == '.' || ((ch == '-' || ch == '+') && i == 0) {
+            num.push(ch);
+        } else if ch == ' ' && num.is_empty() {
+            continue;
+        } else {
+            break;
+        }
+    }
+    let v: f64 = num.parse().ok()?;
+    if !v.is_finite() {
+        return None;
+    }
+    Some(if is_khz { v * 1000.0 } else { v })
+}
+
+/// Interactive skinned rotary knob (vertical drag + double-click reset + wheel + keyboard stepping).
 pub fn rotary_knob<F>(
     key: &str,
     theme: &Theme,
@@ -352,6 +430,83 @@ pub fn rotary_knob<F>(
 where
     F: Fn(&mut AppState, f32) + Clone + 'static,
 {
+    rotary_knob_core(
+        key,
+        theme,
+        assets,
+        size,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        accent_override,
+        None,
+        None,
+        on_change,
+    )
+}
+
+/// Like `rotary_knob`, plus clicking the value readout (or pressing Enter while focused) opens an
+/// inline numeric text input to enter an exact value.
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_knob_editable<F, P>(
+    s: &AppState,
+    key: &str,
+    theme: &Theme,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    raw_numeric: String,
+    accent_override: Option<Color>,
+    on_change: F,
+    on_typed_value: P,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+    P: Fn(&mut AppState, f64) + Clone + 'static,
+{
+    let active_edit = s
+        .editing_knob
+        .as_ref()
+        .filter(|e| e.key == key)
+        .map(|e| &e.edit);
+    let commit: std::rc::Rc<dyn Fn(&mut AppState, f64)> = std::rc::Rc::new(on_typed_value);
+    rotary_knob_core(
+        key,
+        theme,
+        &s.assets,
+        size,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        accent_override,
+        Some((active_edit, raw_numeric)),
+        Some(commit),
+        on_change,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rotary_knob_core<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    accent_override: Option<Color>,
+    inline_edit: Option<(Option<&TextEdit>, String)>,
+    on_typed: Option<std::rc::Rc<dyn Fn(&mut AppState, f64)>>,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
     let ks = &theme.skin.knob;
     let scale = size / ks.size.max(1.0);
     let face_inset = ks.inset.max(0.0) * scale;
@@ -361,7 +516,9 @@ where
         .key(key)
         .role("slider")
         .label(label_text)
+        .focusable(true)
         .size(size, size)
+        .radius(size * 0.5)
         .cursor(Cursor::ResizeNs);
 
     // Knob face (textured image, radial gradient, or skinned ControlBox circle)
@@ -392,7 +549,12 @@ where
         .absolute(0.0, 0.0);
 
     let on_drag_cb = on_change.clone();
-    let on_wheel_cb = on_change;
+    let on_wheel_cb = on_change.clone();
+    let on_step_cb = on_change.clone();
+    let on_key_cb = on_change;
+    let key_for_enter = key.to_string();
+    let raw_for_enter = inline_edit.as_ref().map(|(_, r)| r.clone());
+
     dial = dial
         .child(face)
         .child(overlay)
@@ -420,7 +582,96 @@ where
             } else {
                 false
             }
+        })
+        .on_step(move |s: &mut AppState, steps, _tx| {
+            let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };
+            let next = (norm + (steps as f32) * step_sz).clamp(0.0, 1.0);
+            on_step_cb(s, next);
+        })
+        .on_key(move |s: &mut AppState, ev, _tx| match ev.key {
+            Key::Home => {
+                on_key_cb(s, 0.0);
+                true
+            }
+            Key::End => {
+                on_key_cb(s, 1.0);
+                true
+            }
+            Key::Enter => {
+                if let Some(raw) = &raw_for_enter {
+                    s.editing_knob = Some(KnobValueEdit {
+                        key: key_for_enter.clone(),
+                        edit: TextEdit::new(raw),
+                    });
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
         });
+
+    let value_el = if let (Some((active_edit, raw_str)), Some(commit_cb)) = (inline_edit, on_typed) {
+        if let Some(edit_state) = active_edit {
+            let commit_c = commit_cb.clone();
+            el().key(format!("{key}/val-edit"))
+                .w(66.0)
+                .h(18.0)
+                .px(4.0)
+                .center_y()
+                .radius(4.0)
+                .fill(theme.input())
+                .border(1.0, theme.accent())
+                .child(
+                    text_input(edit_state, theme.ui_font(10.0, 600.0))
+                        .label(label_text)
+                        .color(theme.text())
+                        .w(58.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| {
+                            if let Some(k) = &mut s.editing_knob {
+                                &mut k.edit
+                            } else {
+                                &mut s.preset_search
+                            }
+                        })
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            if let Some(ed) = s.editing_knob.take() {
+                                if let Some(v) = parse_typed_number(&ed.edit.text) {
+                                    commit_c(s, v);
+                                }
+                            }
+                        }),
+                )
+        } else {
+            let k_click = key.to_string();
+            el().key(format!("{key}/val"))
+                .px(4.0)
+                .py(1.0)
+                .radius(3.0)
+                .hover_fill(set_alpha(theme.text(), 0.08))
+                .cursor(Cursor::Text)
+                .on_press(move |s: &mut AppState| {
+                    s.editing_knob = Some(KnobValueEdit {
+                        key: k_click.clone(),
+                        edit: TextEdit::new(&raw_str),
+                    });
+                })
+                .child(
+                    text(value_text)
+                        .font(theme.control_text_style(&theme.skin.value))
+                        .color(argb(theme.skin.value.colour))
+                        .truncate()
+                        .max_w(78.0),
+                )
+        }
+    } else {
+        text(value_text)
+            .font(theme.control_text_style(&theme.skin.value))
+            .color(argb(theme.skin.value.colour))
+            .truncate()
+            .max_w(78.0)
+    };
 
     let lbl_str = if theme.skin.label.upper {
         label_text.to_uppercase()
@@ -428,58 +679,101 @@ where
         label_text.to_string()
     };
 
-    col()
-        .items_center()
-        .gap(5.0)
-        .min_w(64.0)
-        .child(
+    let mut column = col().items_center().gap(4.0).min_w(60.0);
+    if !label_text.is_empty() {
+        column = column.child(
             text(lbl_str)
                 .font(theme.control_text_style(&theme.skin.label))
                 .color(argb(theme.skin.label.colour))
                 .truncate()
                 .max_w(78.0),
-        )
-        .child(dial)
-        .child(
-            text(value_text)
-                .font(theme.control_text_style(&theme.skin.value))
-                .color(argb(theme.skin.value.colour))
-                .truncate()
-                .max_w(78.0),
-        )
+        );
+    }
+    column.child(dial).child(value_el)
 }
 
-/// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn).
+/// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn,
+/// click value or press Enter on focused knob to enter an exact numeric value).
 pub fn param_knob(
+    s: &AppState,
     node_id: &str,
     param: &EffectParamInfo,
     display_label: &str,
     value: f64,
     theme: &Theme,
-    assets: &Assets,
+) -> El {
+    param_knob_sized(s, node_id, param, display_label, value, 38.0, theme)
+}
+
+pub fn param_knob_sized(
+    s: &AppState,
+    node_id: &str,
+    param: &EffectParamInfo,
+    display_label: &str,
+    value: f64,
+    diameter: f32,
+    theme: &Theme,
 ) -> El {
     let norm = norm_from_value(param, value) as f32;
     let default_norm = norm_from_value(param, param.default_value) as f32;
     let val_str = format_param_value(param, value);
+    let raw_str = if (param.max_value - param.min_value).abs() >= 100.0 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.2}")
+    };
     let nid = node_id.to_string();
+    let nid2 = node_id.to_string();
     let p_clone = param.clone();
+    let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
-    let midi_target = format!("node:{node_id}:{}", param.key);
-    let midi_label = display_label.to_string();
+    let midi_target = if node_id == crate::model::INPUT_NODE_ID {
+        format!("node.input.{}", param.key)
+    } else if node_id == crate::model::OUTPUT_NODE_ID {
+        format!("node.output.{}", param.key)
+    } else if let Some(et) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| n.node_type.as_str())
+    {
+        format!("node.{}.{}|id:{}", et, param.key, node_id)
+    } else {
+        format!("node.{}.{}", node_id, param.key)
+    };
+    let node_lbl = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| s.client.node_display_name(n))
+        .unwrap_or_default();
+    let midi_label = if node_lbl.is_empty() {
+        display_label.to_string()
+    } else {
+        format!("{node_lbl} · {display_label}")
+    };
 
-    rotary_knob(
+    rotary_knob_editable(
+        s,
         &key,
         theme,
-        assets,
-        38.0,
+        diameter,
         norm,
         default_norm,
         display_label,
         &val_str,
+        raw_str,
         None,
         move |s, new_norm| {
             let v = value_from_norm(&p_clone, new_norm as f64);
             s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
+            s.request_response_if_needed();
+        },
+        move |s, typed| {
+            let clamped = typed.clamp(p_clone2.min_value, p_clone2.max_value);
+            s.proto.set_node_param(&mut s.client, &nid2, &p_clone2.key, clamped);
             s.request_response_if_needed();
         },
     )

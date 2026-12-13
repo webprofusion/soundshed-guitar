@@ -1,21 +1,18 @@
 import { uiState } from "./state.js";
-import { requestAppInfo } from "./bridge.js";
-import { updateAppSetting } from "./appSettingsStore.js";
+import { postMessage, requestAppInfo } from "./bridge.js";
 import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
-import { getApiBaseUrl } from "./apiConfig.js";
 import { refreshSettingsUpdateBanner } from "./settings/updateBanner.js";
 import { escapeHtml } from "./utils.js";
 
 const UPDATE_CHECK_ENABLED_SETTING = "app.updateCheckEnabled";
-const INSTANCE_ID_SETTING = "app.instanceId";
 
 let hasCheckedForUpdates = false;
 
 /**
  * Runs once per session, from the first app settings that leave the check on.
- * Called on every app settings arrival, so turning the setting back on in
- * Settings checks straight away rather than at the next launch.
+ * Delegates the HTTP check to the shared C++ backend (`checkForUpdates`) so
+ * WebView, Nano Q, and Rune share one implementation.
  */
 export function triggerUpdateCheck(): void {
   if (hasCheckedForUpdates) return;
@@ -25,66 +22,35 @@ export function triggerUpdateCheck(): void {
   if (!updateCheckEnabled) return;
   hasCheckedForUpdates = true;
 
-  // Request app info from backend first
   requestAppInfo();
 
-  // Ensure instance ID exists
-  let instanceId = uiState.appSettings[INSTANCE_ID_SETTING] as string | undefined;
-  if (!instanceId) {
-    instanceId = crypto.randomUUID();
-    updateAppSetting(INSTANCE_ID_SETTING, instanceId);
-  }
-
   setTimeout(() => {
-    void performUpdateCheck(instanceId!);
+    postMessage({ type: "checkForUpdates", force: false });
   }, 5000); // Delay check by 5 seconds to not block startup
 }
 
-async function performUpdateCheck(instanceId: string): Promise<void> {
-  try {
-    const os = uiState.environment?.os ?? "Unknown";
-    const cpu = uiState.environment?.cpu ?? "x64";
-    const isStandalone = uiState.environment?.standalone ?? false;
-    const currentVersion = uiState.environment?.version?.trim();
+export function onUpdateCheckResult(payload: Record<string, unknown>): void {
+  const error = typeof payload.error === "string" ? payload.error : "";
+  if (error) {
+    appendLog(`Update check failed: ${error}`);
+    return;
+  }
+  const available = payload.available === true;
+  const latestVersion = typeof payload.latestVersion === "string" ? payload.latestVersion : "";
+  const downloadUrl = typeof payload.downloadUrl === "string" ? payload.downloadUrl : "";
+  const releaseNotes = typeof payload.releaseNotes === "string" ? payload.releaseNotes : "";
+  const currentVersion =
+    (typeof payload.currentVersion === "string" && payload.currentVersion) ||
+    uiState.environment?.version?.trim() ||
+    "";
 
-    if (!currentVersion) {
-      console.warn("[UpdateCheck] Skipping update check because the current version is unavailable");
-      return;
-    }
-
-    const apiBase = getApiBaseUrl();
-    const response = await fetch(`${apiBase}/app/updatecheck`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        current_version: currentVersion,
-        os,
-        cpu,
-        is_standalone: isStandalone,
-        instance_id: instanceId
-      })
+  if (available && latestVersion && (!currentVersion || isVersionNewer(latestVersion, currentVersion))) {
+    showUpdateAvailable({
+      is_update_available: true,
+      latest_version: latestVersion,
+      download_url: downloadUrl,
+      release_notes: releaseNotes,
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const result = await response.json();
-    
-    if (result.ok && result.data) {
-      if (isVersionNewer(result.data.latest_version, currentVersion)) {
-        showUpdateAvailable(result.data);
-      } else if (result.data.is_update_available) {
-        console.info(
-          `[UpdateCheck] Ignoring update notification because ${result.data.latest_version} is not newer than ${currentVersion}`,
-        );
-      }
-    }
-  } catch (error) {
-    console.error("Failed to check for updates:", error);
-    appendLog("Update check failed");
   }
 }
 

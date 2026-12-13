@@ -3,6 +3,7 @@ pub mod assets;
 pub mod bridge;
 pub mod chain_layout;
 pub mod embed_ffi;
+pub mod layouts;
 pub mod model;
 pub mod model_ext;
 pub mod protocol;
@@ -62,7 +63,43 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
 
     match &ev.key {
         Key::Escape => {
+            if s.editing_knob.is_some() {
+                s.editing_knob = None;
+                return true;
+            }
+            if s.effect_rename_node_id.is_some() {
+                s.effect_rename_node_id = None;
+                return true;
+            }
+            if s.scene_rename_id.is_some() {
+                s.scene_rename_id = None;
+                return true;
+            }
+            if s.pending_preset_action.is_some() {
+                s.pending_preset_action = None;
+                return true;
+            }
+            if s.client.ext.other_input_hint.suggested_mode.is_some() {
+                s.dismiss_other_input_hint();
+                return true;
+            }
             s.close_all_popovers();
+            true
+        }
+        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("s") => {
+            if ev.mods.shift {
+                ui::control_bar::open_save_modal(s, true);
+            } else {
+                let is_factory = s
+                    .client
+                    .find_preset_summary(&s.client.active_preset_id)
+                    .is_some_and(|p| p.source == "factory");
+                if is_factory {
+                    ui::control_bar::open_save_modal(s, true);
+                } else {
+                    s.proto.save_preset(&s.client);
+                }
+            }
             true
         }
         Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("z") => {

@@ -8,32 +8,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../ts/notifications.js", () => ({ clearNotification: vi.fn(), showNotification: vi.fn() }));
 
-window.IPlugSendMsg = () => {};
+let sentMessages: Record<string, unknown>[] = [];
+window.IPlugSendMsg = (raw: string) => {
+  try {
+    sentMessages.push(JSON.parse(raw) as Record<string, unknown>);
+  } catch {
+    // ignore non-JSON test payloads
+  }
+};
 
 const fragment = (path: string) => readFileSync(join(__dirname, "..", "ui-components", path), "utf8");
-
-const originalFetch = globalThis.fetch;
-
-function answer(latestVersion: string, downloadUrl = "https://guitar.soundshed.com/download") {
-  return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
-    ok: true,
-    data: {
-      is_update_available: true,
-      latest_version: latestVersion,
-      download_url: downloadUrl,
-      release_notes: "## What's new\n- Better tones",
-    },
-  }), { status: 200 }));
-}
 
 /** A fresh module graph each time: the check latches once per session. */
 async function load(appSettings: Record<string, unknown> = { "app.instanceId": "test-instance" }) {
   vi.resetModules();
+  sentMessages = [];
   const { uiState } = await import("../ts/state.js");
-  const { triggerUpdateCheck } = await import("../ts/updateCheck.js");
+  const { triggerUpdateCheck, onUpdateCheckResult } = await import("../ts/updateCheck.js");
   uiState.appSettings = appSettings as typeof uiState.appSettings;
   uiState.environment = { standalone: true, audioDeviceSettings: false, version: "1.4.0", os: "Windows", cpu: "x64" };
-  return { uiState, triggerUpdateCheck };
+  return { uiState, triggerUpdateCheck, onUpdateCheckResult };
 }
 
 const headerButton = () => document.getElementById("header-update-btn") as HTMLButtonElement;
@@ -46,23 +40,29 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  globalThis.fetch = originalFetch;
   document.body.innerHTML = "";
 });
 
 describe("update check", () => {
   it("shows the header button for a newer release, and it opens the dialog", async () => {
-    const fetchMock = answer("1.5.0");
-    globalThis.fetch = fetchMock;
-    const { triggerUpdateCheck } = await load();
+    const { triggerUpdateCheck, onUpdateCheckResult } = await load();
 
     expect(headerButton().hidden).toBe(true);
     triggerUpdateCheck();
     await vi.advanceTimersByTimeAsync(5000);
-    await vi.waitFor(() => expect(headerButton().hidden).toBe(false));
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
-    expect(body).toMatchObject({ current_version: "1.4.0", os: "Windows", instance_id: "test-instance" });
+    const req = sentMessages.find((m) => m.type === "checkForUpdates");
+    expect(req).toMatchObject({ type: "checkForUpdates", force: false });
+
+    onUpdateCheckResult({
+      available: true,
+      currentVersion: "1.4.0",
+      latestVersion: "1.5.0",
+      downloadUrl: "https://guitar.soundshed.com/download",
+      releaseNotes: "## What's new\n- Better tones",
+    });
+
+    expect(headerButton().hidden).toBe(false);
     expect(document.getElementById("header-update-version")?.textContent).toBe("1.5.0");
 
     expect(modal().style.display).toBe("none");
@@ -78,24 +78,34 @@ describe("update check", () => {
   });
 
   it("stays quiet when the server's latest is not newer", async () => {
-    globalThis.fetch = answer("1.4.0");
-    const { uiState, triggerUpdateCheck } = await load();
+    const { uiState, triggerUpdateCheck, onUpdateCheckResult } = await load();
 
     triggerUpdateCheck();
     await vi.advanceTimersByTimeAsync(5000);
 
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(sentMessages.filter((m) => m.type === "checkForUpdates")).toHaveLength(1);
+    onUpdateCheckResult({
+      available: true,
+      currentVersion: "1.4.0",
+      latestVersion: "1.4.0",
+      downloadUrl: "https://guitar.soundshed.com/download",
+      releaseNotes: "",
+    });
     expect(headerButton().hidden).toBe(true);
     expect(uiState.availableUpdate ?? null).toBeNull();
   });
 
   it("never links the download to anything but http(s)", async () => {
-    globalThis.fetch = answer("1.5.0", "javascript:alert(1)");
-    const { uiState, triggerUpdateCheck } = await load();
+    const { uiState, onUpdateCheckResult } = await load();
 
-    triggerUpdateCheck();
-    await vi.advanceTimersByTimeAsync(5000);
-    await vi.waitFor(() => expect(headerButton().hidden).toBe(false));
+    onUpdateCheckResult({
+      available: true,
+      currentVersion: "1.4.0",
+      latestVersion: "1.5.0",
+      downloadUrl: "javascript:alert(1)",
+      releaseNotes: "",
+    });
+    expect(headerButton().hidden).toBe(false);
 
     expect(uiState.availableUpdate?.downloadUrl).toBe("");
     headerButton().click();
@@ -105,16 +115,15 @@ describe("update check", () => {
   });
 
   it("checks once the setting is turned back on, not only at the next launch", async () => {
-    globalThis.fetch = answer("1.5.0");
     const { uiState, triggerUpdateCheck } = await load({ "app.instanceId": "test-instance", "app.updateCheckEnabled": false });
 
     triggerUpdateCheck();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(sentMessages.filter((m) => m.type === "checkForUpdates")).toHaveLength(0);
 
     uiState.appSettings["app.updateCheckEnabled"] = true;
     triggerUpdateCheck();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(sentMessages.filter((m) => m.type === "checkForUpdates")).toHaveLength(1);
   });
 });

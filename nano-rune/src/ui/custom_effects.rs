@@ -70,6 +70,31 @@ pub fn build_custom_effect_section(
         return (Some(build_hosted_plugin_panel(s, node, theme)), false);
     }
 
+    // 10. NAM Blend: Blend header, live mix readout, mode override, Edit Blend & mapped knobs
+    if nt.eq_ignore_ascii_case(GUID_AMP_NAM_BLEND) {
+        return (Some(build_nam_blend_panel(s, node, theme)), false);
+    }
+
+    // 11. Pickup Match: Source/Target grouped pickers + conditional Custom Pickup Design + physical summary
+    if nt.eq_ignore_ascii_case(GUID_PICKUP_MATCH) {
+        return (Some(build_pickup_match_panel(s, node, info, theme)), false);
+    }
+
+    // 12. Pitch Shift: Dynamic [minSemitones, maxSemitones] range & snap-to-semitone reconciliation
+    if nt.eq_ignore_ascii_case(GUID_PITCH_SHIFT) {
+        return (Some(build_pitch_shift_range_panel(s, node, theme)), false);
+    }
+
+    // 13. Custom WASM Effect: Module loader + Save to Custom Effects Library
+    if nt.eq_ignore_ascii_case(GUID_WASM_HOST) {
+        return (Some(build_wasm_effect_panel(s, node, theme)), false);
+    }
+
+    // 14. Composite Effect: Composite badge + Edit Composite / Design Layout actions
+    if nt.starts_with("composite:") {
+        return (Some(build_composite_effect_banner(s, node, theme)), false);
+    }
+
     (None, false)
 }
 
@@ -215,17 +240,17 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
 
         let mut knobs = row().w_full().justify_around().gap(6.0);
         if let Some(p) = info.find_param(lvl_key) {
-            knobs = knobs.child(param_knob(&node.id, p, "Gain", node.param(&p.key, p.default_value), theme, &s.assets));
+            knobs = knobs.child(param_knob(s, &node.id, p, "Gain", node.param(&p.key, p.default_value), theme));
         }
         if let Some(p) = info.find_param(pan_key) {
-            knobs = knobs.child(param_knob(&node.id, p, "Pan", node.param(&p.key, p.default_value), theme, &s.assets));
+            knobs = knobs.child(param_knob(s, &node.id, p, "Pan", node.param(&p.key, p.default_value), theme));
         }
         if mics_on {
             if let Some(p) = info.find_param(rad_key) {
-                knobs = knobs.child(param_knob(&node.id, p, "Radial", node.param(&p.key, p.default_value), theme, &s.assets));
+                knobs = knobs.child(param_knob(s, &node.id, p, "Radial", node.param(&p.key, p.default_value), theme));
             }
             if let Some(p) = info.find_param(prox_key) {
-                knobs = knobs.child(param_knob(&node.id, p, "Prox", node.param(&p.key, p.default_value), theme, &s.assets));
+                knobs = knobs.child(param_knob(s, &node.id, p, "Prox", node.param(&p.key, p.default_value), theme));
             }
         }
 
@@ -488,7 +513,6 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
     card = apply_control_box(card, &theme.skin.group, None);
     card
 }
-
 // ── 3. Simple Cabinet Actions (`cabResponse.ts`) ───────────────────────────────
 
 fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
@@ -497,21 +521,44 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
     let params = json!(node.params);
     let disp = s.client.node_display_name(node);
 
-    row()
+    let mut bar = row()
         .w_full()
         .gap(8.0)
         .center_y()
-        .child(skinned_button("scab/match", theme, &s.assets, ButtonLook::Edged, None, Some("Match an IR…"), None, 26.0, 11.0, false, move |s| {
-            if let Some(first_ir) = s.client.resources.get("ir").and_then(|l| l.first()) {
-                s.proto.match_simple_cab_to_ir(&first_ir.id);
-            } else {
-                s.client.toast = Some("Add an IR to your library first to match it".to_string());
-            }
-            let _ = &nid;
+        .child(skinned_button("scab/match", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("Match an IR…"), None, 26.0, 11.0, false, move |s| {
+            s.close_all_popovers();
+            s.resource_picker_for_cab_match = true;
+            s.resource_picker_tab = 0;
+            s.resource_search = rune::TextEdit::new("");
+            s.resource_picker = Some(ResourcePickerState {
+                node_id: nid.clone(),
+                resource_type: "ir".to_string(),
+                resource_index: 0,
+                search: String::new(),
+                category: String::new(),
+                original_resource_id: String::new(),
+            });
         }))
         .child(skinned_button("scab/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export as IR"), None, 26.0, 11.0, false, move |s| {
             s.proto.export_effect_as_ir(&nt, params.clone(), &format!("{disp} IR"));
-        }))
+        }));
+
+    if let Some(m) = &s.client.ext.simple_cab_match {
+        if m.error.is_empty() && !m.params.is_empty() {
+            bar = bar.child(
+                el().px(8.0)
+                    .py(3.0)
+                    .radius(5.0)
+                    .fill(theme.accent_tint())
+                    .child(
+                        text(format!("Matched · {:.1} dB RMS error", m.rms_error_db))
+                            .font(theme.ui_font(10.0, 600.0))
+                            .color(theme.accent()),
+                    ),
+            );
+        }
+    }
+    bar
 }
 
 // ── 4. Noise Gate & Multi-band Gate Learn (`gateLearnPanel.ts`) ────────────────
@@ -1024,7 +1071,6 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
     card = apply_control_box(card, &theme.skin.group, None);
     card
 }
-
 // ── 9. Hosted VST3/AU Plugin (`pluginHostPanel.ts`) ────────────────────────────
 
 fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
@@ -1122,6 +1168,613 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
                 ),
         )
         .child(list);
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+// ── 10. NAM Blend Panel (`signalPathBlend.ts`, `BlendMix.cpp`) ─────────────────
+
+const BLEND_PARAM_KEYS: &[(&str, &str)] = &[
+    ("gain", "Gain"),
+    ("drive", "Drive"),
+    ("contour", "Contour"),
+    ("bass", "Bass"),
+    ("middle", "Middle"),
+    ("treble", "Treble"),
+    ("presence", "Presence"),
+    ("tone", "Tone"),
+    ("level", "Level"),
+    ("custom_a", "Custom A"),
+    ("custom_b", "Custom B"),
+    ("custom_c", "Custom C"),
+];
+
+fn compute_blend_mix_readout(blend: &BlendDefinition, node: &GraphNode) -> String {
+    if blend.model_mappings.is_empty() {
+        return "No models in blend".to_string();
+    }
+    let effective_mode = node
+        .config
+        .get("blendModeOverride")
+        .filter(|m| !m.is_empty())
+        .map(|s| s.as_str())
+        .unwrap_or(blend.mode.as_str());
+    let snap = effective_mode == "snap";
+
+    let has_params = blend.model_mappings.iter().any(|m| !m.parameters.is_empty());
+    if has_params {
+        let mut active_keys: Vec<String> = Vec::new();
+        for m in &blend.model_mappings {
+            for k in m.parameters.keys() {
+                if !active_keys.contains(k) {
+                    active_keys.push(k.clone());
+                }
+            }
+        }
+        let mut scored: Vec<(usize, f64)> = blend
+            .model_mappings
+            .iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let mut dist2 = 0.0;
+                let mut matched = 0usize;
+                for k in &active_keys {
+                    let cur = node.param(k, 0.5).clamp(0.0, 1.0);
+                    if let Some(&mv) = m.parameters.get(k) {
+                        let d = cur - mv.clamp(0.0, 1.0);
+                        dist2 += d * d;
+                        matched += 1;
+                    } else {
+                        dist2 += 4.0;
+                    }
+                }
+                if matched == 0 {
+                    dist2 += 9.0;
+                }
+                (i, dist2)
+            })
+            .collect();
+        scored.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        if snap || scored.len() == 1 || scored[0].1 < 1e-6 {
+            return format!("Playing: {}", blend.model_mappings[scored[0].0].name);
+        }
+        let w1 = 1.0 / scored[0].1.max(1e-6);
+        let w2 = 1.0 / scored[1].1.max(1e-6);
+        let sum = w1 + w2;
+        let p1 = w1 / sum;
+        let p2 = w2 / sum;
+        if p2 < 0.02 {
+            format!("Playing: {}", blend.model_mappings[scored[0].0].name)
+        } else {
+            format!(
+                "Mix: {} {:.0}% / {} {:.0}%",
+                blend.model_mappings[scored[0].0].name,
+                p1 * 100.0,
+                blend.model_mappings[scored[1].0].name,
+                p2 * 100.0
+            )
+        }
+    } else {
+        let mut sorted: Vec<&BlendModelMapping> = blend.model_mappings.iter().collect();
+        sorted.sort_by(|a, b| a.parameter_value.partial_cmp(&b.parameter_value).unwrap_or(std::cmp::Ordering::Equal));
+        let bv = node.param("blend", 0.0).clamp(0.0, 1.0);
+        if sorted.len() == 1 {
+            return format!("Playing: {}", sorted[0].name);
+        }
+        let mut lo = sorted[0];
+        let mut hi = sorted[sorted.len() - 1];
+        for win in sorted.windows(2) {
+            if bv >= win[0].parameter_value && bv <= win[1].parameter_value {
+                lo = win[0];
+                hi = win[1];
+                break;
+            }
+        }
+        let span = (hi.parameter_value - lo.parameter_value).abs();
+        if snap || span < 1e-6 {
+            let pick = if (bv - lo.parameter_value).abs() <= (bv - hi.parameter_value).abs() { lo } else { hi };
+            format!("Playing: {}", pick.name)
+        } else {
+            let t = ((bv - lo.parameter_value) / span).clamp(0.0, 1.0);
+            format!("Mix: {} {:.0}% / {} {:.0}%", lo.name, (1.0 - t) * 100.0, hi.name, t * 100.0)
+        }
+    }
+}
+
+fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let blend_id = node.config.get("blendId").cloned().unwrap_or_default();
+    let blend = s.client.ext.blends.iter().find(|b| b.id == blend_id).cloned();
+    let override_mode = node.config.get("blendModeOverride").cloned().unwrap_or_default();
+    let nid = node.id.clone();
+
+    let readout = blend
+        .as_ref()
+        .map(|b| compute_blend_mix_readout(b, node))
+        .unwrap_or_else(|| "Select or edit a NAM Blend".to_string());
+
+    let mode_btn = |val: &'static str, lbl: &'static str| {
+        let active = override_mode == val;
+        let nid_c = nid.clone();
+        skinned_button(
+            &format!("nb/mode/{}/{val}", node.id),
+            theme,
+            &s.assets,
+            if active { ButtonLook::Active } else { ButtonLook::Edged },
+            None,
+            Some(lbl),
+            None,
+            22.0,
+            9.5,
+            false,
+            move |s| {
+                s.proto.set_node_config(&mut s.client, &nid_c, "blendModeOverride", val);
+            },
+        )
+    };
+
+    let blend_for_edit = blend.clone();
+    let mut card = col()
+        .w_full()
+        .padding(12.0)
+        .gap(10.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .wrap()
+                .child(text("NAM BLEND").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.accent()))
+                .child(
+                    text(blend.as_ref().map(|b| b.name.as_str()).unwrap_or("Unassigned"))
+                        .font(theme.ui_font(12.0, 600.0))
+                        .color(theme.text()),
+                )
+                .child(
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(theme.accent_tint())
+                        .child(
+                            text(format!("{} models", blend.as_ref().map(|b| b.model_mappings.len()).unwrap_or(0)))
+                                .font(theme.ui_font(9.0, 700.0))
+                                .color(theme.accent()),
+                        ),
+                )
+                .child(spacer())
+                .child(mode_btn("", "Default"))
+                .child(mode_btn("interpolate", "Interpolate"))
+                .child(mode_btn("snap", "Snap"))
+                .child(if s.client.ext.feature_enabled("blendTools") {
+                    skinned_button("nb/edit", theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit Blend"), None, 24.0, 10.0, false, move |s| {
+                        let draft = blend_for_edit.clone().unwrap_or_else(|| BlendDefinition {
+                            id: format!("blend-{}", s.client.ext.blends.len() + 1),
+                            name: "New NAM Blend".to_string(),
+                            mode: "interpolate".to_string(),
+                            axis: "params".to_string(),
+                            factory: false,
+                            model_mappings: Vec::new(),
+                        });
+                        s.blend_editor_name = rune::TextEdit::new(&draft.name);
+                        s.blend_editor_draft = draft;
+                        s.blend_editor_open = true;
+                    })
+                } else {
+                    el()
+                }),
+        )
+        .child(
+            row()
+                .w_full()
+                .px(10.0)
+                .py(6.0)
+                .radius(6.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .child(text(readout).font(theme.ui_font(11.0, 600.0)).color(theme.accent()).truncate()),
+        );
+
+    // Dynamic mapped parameter knobs (displayed 0..10, stored 0..1)
+    if let Some(b) = &blend {
+        let mut active_params: Vec<(&str, &str, Vec<f64>)> = Vec::new();
+        for &(pk, plbl) in BLEND_PARAM_KEYS {
+            let mut ticks: Vec<f64> = b
+                .model_mappings
+                .iter()
+                .filter_map(|m| m.parameters.get(pk).copied())
+                .collect();
+            if !ticks.is_empty() {
+                ticks.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                ticks.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+                active_params.push((pk, plbl, ticks));
+            }
+        }
+        if !active_params.is_empty() {
+            let mut knobs = row().w_full().gap(14.0).wrap();
+            for (pk, plbl, ticks) in active_params {
+                let cur = node.param(pk, 0.5).clamp(0.0, 1.0);
+                let nid_k = node.id.clone();
+                let pk_s = pk.to_string();
+                let tick_str = ticks
+                    .iter()
+                    .take(5)
+                    .map(|t| format!("{:.1}", t * 10.0))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                knobs = knobs.child(
+                    col()
+                        .items_center()
+                        .gap(3.0)
+                        .child(rotary_knob(
+                            &format!("nb-k/{}/{pk}", node.id),
+                            theme,
+                            &s.assets,
+                            46.0,
+                            cur as f32,
+                            0.5,
+                            plbl,
+                            &format!("{:.1}", cur * 10.0),
+                            None,
+                            move |s, norm| {
+                                s.proto.set_node_param(&mut s.client, &nid_k, &pk_s, norm as f64);
+                            },
+                        ))
+                        .child(text(tick_str).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
+                );
+            }
+            card = card.child(knobs);
+        }
+    }
+
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+// ── 11. Pickup Match Panel (`pickupResponse.ts`, `PickupMatchEffect.h`) ───────
+
+fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
+    let pick_card = |param_key: &'static str, heading: &'static str| {
+        let p = info.find_param(param_key);
+        let cur_idx = p
+            .map(|pr| {
+                let v = node.param(param_key, pr.default_value);
+                let step = if pr.step > 0.0 { pr.step } else { 1.0 };
+                ((v - pr.min_value) / step).round().max(0.0) as usize
+            })
+            .unwrap_or(0);
+        let cur_lbl = p
+            .and_then(|pr| pr.labels.get(cur_idx))
+            .cloned()
+            .unwrap_or_else(|| "Select Pickup…".to_string());
+        let cur_info = p.and_then(|pr| pr.label_info.get(cur_idx));
+        let group = cur_info.map(|li| li.group.as_str()).unwrap_or("");
+        let detail = cur_info.map(|li| li.detail.as_str()).unwrap_or("");
+        let is_custom = group.eq_ignore_ascii_case("Custom");
+        let nid = node.id.clone();
+
+        (
+            is_custom,
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .padding(10.0)
+                .gap(4.0)
+                .radius(8.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .hover_border(theme.accent())
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.close_all_popovers();
+                    s.enum_picker_search = rune::TextEdit::new("");
+                    s.enum_picker_group.clear();
+                    s.enum_menu = Some(EnumMenuState {
+                        node_id: nid.clone(),
+                        param_key: param_key.to_string(),
+                    });
+                })
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(text(heading).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
+                        .child(spacer())
+                        .child(if !group.is_empty() {
+                            el().px(5.0).py(1.0).radius(4.0).fill(theme.accent_tint()).child(text(group).font(theme.ui_font(8.5, 700.0)).color(theme.accent()))
+                        } else {
+                            el()
+                        }),
+                )
+                .child(text(cur_lbl).font(theme.ui_font(12.5, 600.0)).color(theme.text()).truncate())
+                .child(if !detail.is_empty() {
+                    text(detail).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).truncate()
+                } else {
+                    text("Click to browse 250+ measured pickups…").font(theme.ui_font(9.5, 400.0)).color(theme.text_muted())
+                }),
+        )
+    };
+
+    let (src_custom, src_card) = pick_card("source", "YOUR PICKUP");
+    let (tgt_custom, tgt_card) = pick_card("target", "SOUND LIKE");
+
+    let mut card = col()
+        .w_full()
+        .padding(12.0)
+        .gap(10.0)
+        .child(row().w_full().gap(10.0).child(src_card).child(tgt_card));
+
+    // Conditional Custom Pickup Design blocks + physical model summary from engine response
+    let build_design = |side: &'static str, title: &'static str| {
+        let mut knobs = row().w_full().gap(10.0).wrap();
+        for suffix in ["Resistance", "CapacitanceTrim"] {
+            let key = format!("{side}{suffix}");
+            if let Some(p) = info.find_param(&key) {
+                let v = node.param(&p.key, p.default_value);
+                knobs = knobs.child(param_knob(s, &node.id, p, &p.name, v, theme));
+            }
+        }
+        let mut enums = row().w_full().gap(6.0).wrap();
+        for suffix in ["DesignType", "Gauge", "Magnet", "Cover", "Wiring"] {
+            let key = format!("{side}{suffix}");
+            if let Some(p) = info.find_param(&key) {
+                let v = node.param(&p.key, p.default_value);
+                let step = if p.step > 0.0 { p.step } else { 1.0 };
+                let idx = ((v - p.min_value) / step).round().max(0.0) as usize;
+                let lbl = p.labels.get(idx).map(|x| x.as_str()).unwrap_or("…");
+                let nid_c = node.id.clone();
+                let pk_c = p.key.clone();
+                enums = enums.child(skinned_button(
+                    &format!("pm-des/{}/{key}", node.id),
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some(&format!("{}: {lbl}", p.name)),
+                    None,
+                    24.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        s.close_all_popovers();
+                        s.enum_picker_search = rune::TextEdit::new("");
+                        s.enum_picker_group.clear();
+                        s.enum_menu = Some(EnumMenuState {
+                            node_id: nid_c.clone(),
+                            param_key: pk_c.clone(),
+                        });
+                    },
+                ));
+            }
+        }
+
+        // Physical summary predicted by C++ PickupMatchEffect
+        let sum = &s.client.response_summary;
+        let peak_hz = sum.get(&format!("{side}PeakHz")).copied();
+        let ind_h = sum.get(&format!("{side}InductanceH")).copied();
+        let q_val = sum.get(&format!("{side}Q")).copied();
+        let cap_pf = sum.get(&format!("{side}CapacitancePf")).copied();
+        let summary_line = if let (Some(pk), Some(ind), Some(q)) = (peak_hz, ind_h, q_val) {
+            format!(
+                "Predicted: {:.0} Hz peak · Q {:.2} · {:.2} H{}",
+                pk,
+                q,
+                ind,
+                cap_pf.map(|c| format!(" · {:.0} pF", c)).unwrap_or_default()
+            )
+        } else {
+            String::new()
+        };
+
+        col()
+            .w_full()
+            .padding(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, set_alpha(theme.accent(), 0.35))
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(text(title).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.accent()))
+                    .child(spacer())
+                    .child(if !summary_line.is_empty() {
+                        text(summary_line).font(theme.ui_font(10.0, 500.0)).color(theme.text_secondary())
+                    } else {
+                        el()
+                    }),
+            )
+            .child(enums)
+            .child(knobs)
+    };
+
+    if src_custom {
+        card = card.child(build_design("source", "CUSTOM SOURCE PICKUP DESIGN"));
+    }
+    if tgt_custom {
+        card = card.child(build_design("target", "CUSTOM TARGET PICKUP DESIGN"));
+    }
+
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+// ── 12. Pitch Shift Dynamic Range Reconciliation (`pitchShiftRange.ts`) ────────
+
+fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let min_st = node.param("minSemitones", -12.0).round().clamp(-12.0, 11.0);
+    let max_st = node.param("maxSemitones", 12.0).round().clamp(min_st + 1.0, 12.0);
+    let snap = node.param("stepMode", 1.0) >= 0.5;
+    let cur_st = node.param("semitones", 0.0).clamp(min_st, max_st);
+    let span = (max_st - min_st).max(1.0);
+    let norm = ((cur_st - min_st) / span) as f32;
+
+    let nid_k = node.id.clone();
+    let nid_snap = node.id.clone();
+    let nid_min_d = node.id.clone();
+    let nid_min_u = node.id.clone();
+    let nid_max_d = node.id.clone();
+    let nid_max_u = node.id.clone();
+
+    let mut card = row()
+        .w_full()
+        .padding(12.0)
+        .gap(14.0)
+        .center_y()
+        .wrap()
+        .child(rotary_knob(
+            &format!("ps/shift/{}", node.id),
+            theme,
+            &s.assets,
+            54.0,
+            norm,
+            ((0.0 - min_st) / span).clamp(0.0, 1.0) as f32,
+            "SEMITONES",
+            &if snap { format!("{:+.0} st", cur_st.round()) } else { format!("{:+.2} st", cur_st) },
+            None,
+            move |s, n| {
+                let raw = min_st + (n as f64) * span;
+                let v = if snap { raw.round() } else { (raw * 100.0).round() / 100.0 };
+                s.proto.set_node_param(&mut s.client, &nid_k, "semitones", v.clamp(min_st, max_st));
+            },
+        ))
+        .child(
+            col()
+                .gap(6.0)
+                .child(text("RANGE & QUANTISE").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text(format!("Min: {:+.0}", min_st)).font(theme.ui_font(11.0, 600.0)).color(theme.text()))
+                        .child(skinned_button("ps/min-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(22.0), 22.0, 11.0, min_st <= -12.0, move |s| {
+                            let nv = (min_st - 1.0).clamp(-12.0, 11.0);
+                            s.proto.set_node_param(&mut s.client, &nid_min_d, "minSemitones", nv);
+                        }))
+                        .child(skinned_button("ps/min+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(22.0), 22.0, 11.0, min_st >= 11.0, move |s| {
+                            let nv = (min_st + 1.0).clamp(-12.0, 11.0);
+                            s.proto.set_node_param(&mut s.client, &nid_min_u, "minSemitones", nv);
+                            if max_st <= nv {
+                                s.proto.set_node_param(&mut s.client, &nid_min_u, "maxSemitones", (nv + 1.0).min(12.0));
+                            }
+                            if cur_st < nv {
+                                s.proto.set_node_param(&mut s.client, &nid_min_u, "semitones", nv);
+                            }
+                        }))
+                        .child(text(format!("Max: {:+.0}", max_st)).font(theme.ui_font(11.0, 600.0)).color(theme.text()).pl(8.0))
+                        .child(skinned_button("ps/max-", theme, &s.assets, ButtonLook::Tool, None, Some("-"), Some(22.0), 22.0, 11.0, max_st <= -11.0, move |s| {
+                            let nv = (max_st - 1.0).clamp(-11.0, 12.0);
+                            s.proto.set_node_param(&mut s.client, &nid_max_d, "maxSemitones", nv);
+                            if min_st >= nv {
+                                s.proto.set_node_param(&mut s.client, &nid_max_d, "minSemitones", (nv - 1.0).max(-12.0));
+                            }
+                            if cur_st > nv {
+                                s.proto.set_node_param(&mut s.client, &nid_max_d, "semitones", nv);
+                            }
+                        }))
+                        .child(skinned_button("ps/max+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(22.0), 22.0, 11.0, max_st >= 12.0, move |s| {
+                            let nv = (max_st + 1.0).clamp(-11.0, 12.0);
+                            s.proto.set_node_param(&mut s.client, &nid_max_u, "maxSemitones", nv);
+                        })),
+                )
+                .child(
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(toggle_switch(&format!("ps/snap/{}", node.id), theme, snap, false, move |s| {
+                            let next = !snap;
+                            s.proto.set_node_param(&mut s.client, &nid_snap, "stepMode", if next { 1.0 } else { 0.0 });
+                            if next {
+                                s.proto.set_node_param(&mut s.client, &nid_snap, "semitones", cur_st.round().clamp(min_st, max_st));
+                            }
+                        }))
+                        .child(text("Snap to Semitone").font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary())),
+                ),
+        );
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+// ── 13. Custom WASM Effect Panel (`WasmEffect`) ────────────────────────────────
+
+fn build_wasm_effect_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let wasm_ref = node.resource_at(0);
+    let mod_name = wasm_ref
+        .map(|r| {
+            if !r.file_path.is_empty() {
+                std::path::Path::new(&r.file_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&r.file_path)
+                    .to_string()
+            } else if !r.resource_id.is_empty() {
+                r.resource_id.clone()
+            } else {
+                "No .wasm module loaded".to_string()
+            }
+        })
+        .unwrap_or_else(|| "No .wasm module loaded".to_string());
+    let desc = node.config.get("wasmGuestDescriptor").cloned().unwrap_or_default();
+    let nid_br = node.id.clone();
+    let nid_save = node.id.clone();
+    let disp = s.client.node_display_name(node);
+
+    let mut card = col()
+        .w_full()
+        .padding(12.0)
+        .gap(8.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(text("CUSTOM WASM EFFECT").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.accent()))
+                .child(text(mod_name).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                .child(skinned_button("wasm/browse", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Load .wasm…"), None, 24.0, 10.0, false, move |s| {
+                    s.proto.browse_node_resource(&nid_br, "wasm", 0);
+                }))
+                .child(skinned_button("wasm/save-lib", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save to Library…"), None, 24.0, 10.0, wasm_ref.is_none(), move |s| {
+                    s.wasm_designer_node_id = nid_save.clone();
+                    s.wasm_designer_name = rune::TextEdit::new(&disp);
+                    s.wasm_designer_open = true;
+                })),
+        );
+    if !desc.is_empty() {
+        let preview: String = desc.lines().take(3).collect::<Vec<_>>().join(" · ");
+        card = card.child(text(preview).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate());
+    }
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+// ── 14. Composite Effect Banner (`composite:*`) ────────────────────────────────
+
+fn build_composite_effect_banner(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let comp_id = node.node_type.strip_prefix("composite:").unwrap_or("").to_string();
+    let comp = s.client.ext.composites.iter().find(|c| c.id == comp_id);
+    let cid_edit = comp_id.clone();
+
+    let mut card = row()
+        .w_full()
+        .padding(10.0)
+        .gap(8.0)
+        .center_y()
+        .child(el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint()).child(text("COMPOSITE EFFECT").font(theme.ui_font(9.0, 700.0)).color(theme.accent())))
+        .child(
+            text(comp.map(|c| format!("{} · {} exposed params", c.name, c.exposed_params.len())).unwrap_or_else(|| comp_id.clone()))
+                .font(theme.ui_font(11.5, 600.0))
+                .color(theme.text())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(if s.client.ext.feature_enabled("compositeEffects") {
+            skinned_button("comp/edit-node", theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit Composite"), None, 24.0, 10.0, false, move |s| {
+                s.proto.open_composite_for_edit(&cid_edit);
+                s.client.toast = Some("Opened composite effect for live chain editing".to_string());
+            })
+        } else {
+            el()
+        });
     card = apply_control_box(card, &theme.skin.group, None);
     card
 }

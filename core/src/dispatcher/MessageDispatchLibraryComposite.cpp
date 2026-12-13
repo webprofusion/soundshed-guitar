@@ -72,6 +72,12 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "openDataFolder")
+    {
+        c.HandleOpenDataFolderRequest();
+        return true;
+    }
+
     if (type == "browseLibraryResourcePath")
     {
         c.HandleBrowseLibraryResourcePathRequest(msg);

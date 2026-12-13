@@ -11,6 +11,7 @@
 #include "PluginController.h"
 
 #include "controller/LocalFolderIndexer.h"
+#include "controller/RemoteContentService.h"
 #include "controller/internal/BlendSupport.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/HostedPluginSupport.h"
@@ -27,6 +28,8 @@
 #include "util/LongPath.h"
 #include "util/PathEncoding.h"
 #include "util/PathSanitizer.h"
+
+#include <miniz.h>
 
 #include <algorithm>
 #include <array>
@@ -169,9 +172,10 @@ std::filesystem::path MoveToSinglePrefixedName(const std::filesystem::path& doub
 void PluginController::HandleImportRemoteResourceRequest(const nlohmann::json& payload)
 {
     const std::string resourceType = payload.value("resourceType", "");
-    const std::string resourceId = payload.value("resourceId", "");
+    std::string resourceId = payload.value("resourceId", "");
     const std::string requestId = payload.value("requestId", "");
     const std::string data = payload.value("data", "");
+    const std::string remoteUrl = payload.value("url", "");
     const nlohmann::json metadataPayload = payload.value("metadata", nlohmann::json::object());
     const nlohmann::json tagsPayload = payload.value("tags", nlohmann::json::array());
 
@@ -184,6 +188,143 @@ void PluginController::HandleImportRemoteResourceRequest(const nlohmann::json& p
             {"detail",
              detail}}.dump());
     };
+
+    // Shared backend URL fetch: if a UI client (Rune, Nano Q, WebView) hands us a remote URL
+    // without pre-downloading base64 bytes, fetch it here through the Tone3000 proxy/OAuth stack.
+    if (data.empty() && !remoteUrl.empty() && !resourceType.empty() && mRemoteContent)
+    {
+        if (!IsShareableResourceType(resourceType))
+        {
+            fail("Only models and IRs can be imported from a remote URL");
+            return;
+        }
+
+        nlohmann::json originalPayload = payload;
+        mRemoteContent->FetchTone3000Url(remoteUrl, [this, originalPayload = std::move(originalPayload), resourceType,
+                                                     requestId](RemoteContentService::FetchResult res) mutable {
+            if (res.status < 200 || res.status >= 300 || res.bytes.empty())
+            {
+                const std::string err =
+                    res.error.empty() ? ("Download failed (HTTP " + std::to_string(res.status) + ")") : res.error;
+                ReportErrorToUI("Import failed", err);
+                SendMessageToUI(nlohmann::json{
+                    {"type", "resourceImportFailed"},
+                    {"requestId", requestId},
+                    {"message", "Import failed"},
+                    {"detail", err}}.dump());
+                return;
+            }
+
+            const bool isZip = res.bytes.size() >= 4 && res.bytes[0] == 0x50 && res.bytes[1] == 0x4B &&
+                               res.bytes[2] == 0x03 && res.bytes[3] == 0x04;
+            const std::string ext = resourceType == "ir" ? ".wav" : ".nam";
+            const std::string baseResId = [&]() {
+                std::string id = originalPayload.value("resourceId", "");
+
+                if (!id.empty())
+                {
+                    return id;
+                }
+
+                const std::string srcId = originalPayload.value("sourceId", "");
+
+                if (!srcId.empty())
+                {
+                    return "tone3000:" + srcId;
+                }
+
+                return "remote:" + std::to_string(std::hash<std::string>{}(originalPayload.value("url", "")));
+            }();
+
+            if (isZip)
+            {
+                mz_zip_archive zip{};
+
+                if (!mz_zip_reader_init_mem(&zip, res.bytes.data(), res.bytes.size(), 0))
+                {
+                    ReportErrorToUI("Import failed", "Downloaded archive could not be opened");
+                    return;
+                }
+
+                const mz_uint count = mz_zip_reader_get_num_files(&zip);
+                int importedAny = 0;
+
+                for (mz_uint i = 0; i < count; ++i)
+                {
+                    mz_zip_archive_file_stat st{};
+
+                    if (!mz_zip_reader_file_stat(&zip, i, &st) || st.m_is_directory)
+                    {
+                        continue;
+                    }
+
+                    std::string fname = st.m_filename;
+                    std::string lower = fname;
+                    std::transform(lower.begin(), lower.end(), lower.begin(),
+                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    const bool matches = resourceType == "ir" ? (lower.ends_with(".wav") || lower.ends_with(".ir"))
+                                                              : (lower.ends_with(".nam") || lower.ends_with(".json"));
+
+                    if (!matches || lower.find("__macosx/") != std::string::npos)
+                    {
+                        continue;
+                    }
+
+                    std::size_t outSize = 0;
+                    void* extracted = mz_zip_reader_extract_to_heap(&zip, i, &outSize, 0);
+
+                    if (extracted != nullptr && outSize > 0)
+                    {
+                        std::vector<std::uint8_t> entryBytes(static_cast<std::uint8_t*>(extracted),
+                                                             static_cast<std::uint8_t*>(extracted) + outSize);
+                        mz_free(extracted);
+                        const std::string baseName = std::filesystem::path(fname).filename().string();
+                        const std::string stem = std::filesystem::path(fname).stem().string();
+                        nlohmann::json itemMsg = originalPayload;
+                        itemMsg.erase("url");
+                        itemMsg["resourceId"] = baseResId + ":" + util::SanitizeFilename(stem);
+                        itemMsg["fileName"] = util::SanitizeFilename(stem) + ext;
+
+                        if (count > 1)
+                        {
+                            itemMsg["name"] = originalPayload.value("name", stem) + " — " + stem;
+                        }
+
+                        itemMsg["data"] = util::EncodeBase64(entryBytes);
+                        HandleImportRemoteResourceRequest(itemMsg);
+                        ++importedAny;
+                    }
+                    else if (extracted != nullptr)
+                    {
+                        mz_free(extracted);
+                    }
+                }
+
+                mz_zip_reader_end(&zip);
+
+                if (importedAny == 0)
+                {
+                    ReportErrorToUI("Import failed",
+                                    resourceType == "ir" ? "No IR found in archive" : "No NAM found in archive");
+                }
+
+                return;
+            }
+
+            nlohmann::json enriched = originalPayload;
+            enriched.erase("url");
+            enriched["resourceId"] = baseResId;
+
+            if (enriched.value("fileName", "").empty())
+            {
+                enriched["fileName"] = util::SanitizeFilename(enriched.value("name", baseResId)) + ext;
+            }
+
+            enriched["data"] = util::EncodeBase64(res.bytes);
+            HandleImportRemoteResourceRequest(enriched);
+        });
+        return;
+    }
 
     if (resourceType.empty() || resourceId.empty() || data.empty())
     {
@@ -1848,6 +1989,13 @@ void PluginController::HandleBatchUpdateLibraryResourcesRequest(const nlohmann::
     }
 }
 
+void PluginController::HandleOpenDataFolderRequest()
+{
+    const auto root = mFileSystem.ResolveSettingsDirectory();
+    [[maybe_unused]] const auto ensured = mFileSystem.EnsureDirectory(root);
+    HandleRevealFileInFolderRequest(nlohmann::json{{"path", util::PathToUtf8(root)}});
+}
+
 void PluginController::HandleRevealFileInFolderRequest(const nlohmann::json& payload)
 {
     const std::string rawPath = payload.value("path", std::string());
@@ -2043,15 +2191,72 @@ void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& 
 {
     const std::string resourceType = payload.value("resourceType", "");
     const std::string tempResourceId = payload.value("tempResourceId", "");
-    const std::string nodeId = payload.value("nodeId", "");
+    std::string nodeId = payload.value("nodeId", "");
     const int resourceIndex = payload.value("resourceIndex", 0);
     const std::string data = payload.value("data", "");
+    const std::string remoteUrl = payload.value("url", "");
     const bool isZip = payload.value("isZip", false);
+
+    // Shared backend URL fetch when UI passes a remote URL instead of pre-downloaded base64 data.
+    if (data.empty() && !remoteUrl.empty() && !resourceType.empty() && mRemoteContent)
+    {
+        nlohmann::json originalPayload = payload;
+        mRemoteContent->FetchTone3000Url(remoteUrl, [this, originalPayload = std::move(originalPayload),
+                                                     resourceType](RemoteContentService::FetchResult res) mutable {
+            if (res.status < 200 || res.status >= 300 || res.bytes.empty())
+            {
+                const std::string err = res.error.empty()
+                                            ? ("Preview download failed (HTTP " + std::to_string(res.status) + ")")
+                                            : res.error;
+                ReportErrorToUI("Preview failed", err);
+                return;
+            }
+
+            const bool zipMagic = res.bytes.size() >= 4 && res.bytes[0] == 0x50 && res.bytes[1] == 0x4B &&
+                                  res.bytes[2] == 0x03 && res.bytes[3] == 0x04;
+            nlohmann::json enriched = originalPayload;
+            enriched.erase("url");
+            enriched["data"] = util::EncodeBase64(res.bytes);
+            enriched["isZip"] = originalPayload.value("isZip", false) || zipMagic;
+
+            if (enriched.value("tempResourceId", "").empty())
+            {
+                const std::string srcId = originalPayload.value("sourceId", "");
+                enriched["tempResourceId"] =
+                    "preview:tone3000:" + (srcId.empty() ? originalPayload.value("url", "") : srcId);
+            }
+
+            HandlePreviewRemoteResourceRequest(enriched);
+        });
+        return;
+    }
 
     if (resourceType.empty() || data.empty())
     {
         AppendSessionLog("Preview failed: missing resource type or data");
         return;
+    }
+
+    // If no target nodeId was specified (e.g. previewing from Tones -> TONE3000), pick the first
+    // compatible resource-bearing node in the active preset so the user immediately hears it.
+    if (nodeId.empty() && mActivePreset)
+    {
+        for (const auto& n : mActivePreset->graph.nodes)
+        {
+            for (const auto& r : n.resources)
+            {
+                if (r.resourceType == resourceType)
+                {
+                    nodeId = n.id;
+                    break;
+                }
+            }
+
+            if (!nodeId.empty())
+            {
+                break;
+            }
+        }
     }
 
     const std::vector<std::uint8_t> bytes = util::DecodeBase64(data);

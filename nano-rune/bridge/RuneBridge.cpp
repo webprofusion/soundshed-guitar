@@ -373,6 +373,8 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
                 {"requestId", requestId},
                 {"status", res.status},
                 {"contentType", res.Header("content-type")},
+                {"sessionId", res.Header("x-session-id")},
+                {"contentDisposition", res.Header("content-disposition")},
                 {"error", res.error},
                 {"cancelled", res.cancelled},
             };

@@ -4,13 +4,19 @@ use crate::app_state::AppState;
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
-use crate::ui::{chain, control_bar, effect_panel, footer, jam, setlist, settings, tones, tools_modals};
+use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, setlist, settings, tones, tools_modals};
 use rune::{Color, Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
 use serde_json::json;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    cx.zoom(s.client.zoom);
     let theme = s.theme();
+    cx.zoom(s.client.zoom);
+    cx.web_focus();
+    cx.press_on_return();
+    cx.focus_into_popovers();
+    cx.tab_into_view();
+    cx.focus_ring(2.0, 2.0, theme.accent());
+    cx.press_cursor(Cursor::Pointer);
     let wide = s.is_wide();
     let split = s.is_split();
 
@@ -84,6 +90,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
     if s.input_mode_flyout_open {
         root = root.child(control_bar::build_input_mode_flyout_overlay(s, &theme));
+    } else if s.client.ext.other_input_hint.suggested_mode.is_some() {
+        root = root.child(control_bar::build_other_input_hint_overlay(s, &theme));
     }
     if s.input_levelling_flyout_open {
         root = root.child(control_bar::build_input_levelling_flyout_overlay(s, &theme));
@@ -145,6 +153,39 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.midi_learn_menu.is_some() {
         root = root.child(tools_modals::build_midi_learn_menu_overlay(s, &theme));
     }
+    if s.layout_picker_open {
+        root = root.child(effect_panel::build_layout_picker_overlay(s, &theme));
+    }
+    if s.pending_preset_action.is_some() {
+        root = root.child(control_bar::build_unsaved_changes_modal_overlay(s, &theme));
+    }
+    if s.update_modal_open {
+        root = root.child(control_bar::build_update_modal_overlay(s, &theme));
+    }
+    if s.ts_auth_modal_open {
+        root = root.child(tones::build_ts_auth_modal_overlay(s, &theme));
+    }
+    if s.ts_publish_modal_open {
+        root = root.child(tones::build_ts_publish_modal_overlay(s, &theme));
+    }
+    if s.client.ext.community_pack_detail.is_some() {
+        root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
+    }
+    if s.practice_eq_modal_open {
+        root = root.child(jam::build_practice_eq_modal_overlay(s, &theme));
+    }
+    if s.blend_editor_open {
+        root = root.child(designers::build_blend_editor_modal_overlay(s, &theme));
+    }
+    if s.composite_editor_open {
+        root = root.child(designers::build_composite_editor_modal_overlay(s, &theme));
+    }
+    if s.layout_designer_open {
+        root = root.child(designers::build_layout_designer_modal_overlay(s, &theme));
+    }
+    if s.wasm_designer_open {
+        root = root.child(designers::build_wasm_designer_modal_overlay(s, &theme));
+    }
 
     // Toast notification banner
     if let Some(msg) = &s.client.toast {
@@ -182,6 +223,8 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut item = col()
             .key(format!("tab/{label}"))
+            .role("tab")
+            .focusable(true)
             .h(36.0)
             .px(14.0)
             .center()
@@ -228,6 +271,36 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         },
     );
 
+    let mut nav_tabs = row()
+        .gap(4.0)
+        .child(tab("PLAY", play_active, Page::Chain))
+        .child(tab("TONES", s.page == Page::Tones, Page::Tones));
+    if s.client.ext.is_jam_experience_enabled() {
+        nav_tabs = nav_tabs.child(tab("JAM", s.page == Page::Jam, Page::Jam));
+    }
+
+    let mut right_actions = row().w(180.0).justify_end().center_y().gap(6.0);
+    if !s.client.ext.app_info.update_available_version.is_empty() {
+        let ver = s.client.ext.app_info.update_available_version.clone();
+        right_actions = right_actions.child(skinned_button(
+            "wide/update-pill",
+            theme,
+            &s.assets,
+            ButtonLook::Primary,
+            None,
+            Some(&format!("v{ver}")),
+            None,
+            24.0,
+            10.0,
+            false,
+            |s| {
+                s.close_all_popovers();
+                s.update_modal_open = true;
+            },
+        ));
+    }
+    right_actions = right_actions.child(settings_btn);
+
     let inner = row()
         .w_full()
         .h(40.0)
@@ -250,15 +323,9 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(spacer())
-        .child(
-            row()
-                .gap(4.0)
-                .child(tab("PLAY", play_active, Page::Chain))
-                .child(tab("TONES", s.page == Page::Tones, Page::Tones))
-                .child(tab("JAM", s.page == Page::Jam, Page::Jam)),
-        )
+        .child(nav_tabs)
         .child(spacer())
-        .child(row().w(180.0).justify_end().center_y().gap(6.0).child(settings_btn));
+        .child(right_actions);
 
     dressed(
         theme,
@@ -280,6 +347,8 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         let mut btn = col()
             .key(key)
+            .role("tab")
+            .focusable(true)
             .w(48.0)
             .h(48.0)
             .center()
@@ -309,6 +378,8 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     let tool_btn = |key: &str, icon_name: &str, active: bool, on_click: fn(&mut AppState)| {
         let ink = if active { theme.accent() } else { theme.text_secondary() };
         el().key(key)
+            .role("button")
+            .focusable(true)
             .size(38.0, 38.0)
             .center()
             .radius(8.0)
@@ -330,10 +401,12 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     }
     top_items = top_items
         .child(rail_item("rail/setlist", "ui-pads", "SETLIST", s.page == Page::Setlist, Page::Setlist))
-        .child(rail_item("rail/tones", "ui-tones", "TONES", s.page == Page::Tones, Page::Tones))
-        .child(rail_item("rail/jam", "ui-jam", "JAM", s.page == Page::Jam, Page::Jam));
+        .child(rail_item("rail/tones", "ui-tones", "TONES", s.page == Page::Tones, Page::Tones));
+    if s.client.ext.is_jam_experience_enabled() {
+        top_items = top_items.child(rail_item("rail/jam", "ui-jam", "JAM", s.page == Page::Jam, Page::Jam));
+    }
 
-    let bottom_items = col()
+    let mut bottom_items = col()
         .items_center()
         .gap(6.0)
         .child(tool_btn("rail/tuner", "ui-tuner", s.tuner_modal_open, |s| {
@@ -341,15 +414,17 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             s.close_all_popovers();
             s.tuner_modal_open = open;
             s.proto.tuner_action(if open { "start" } else { "stop" }, json!({}));
-        }))
-        .child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
+        }));
+    if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+        bottom_items = bottom_items.child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
             s.looper_strip_open = !s.looper_strip_open;
             if s.looper_strip_open {
                 s.proto.set_looper(json!({ "enabled": true }));
                 s.proto.send("getLooperState", json!({}));
             }
-        }))
-        .child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
+        }));
+    }
+    bottom_items = bottom_items.child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
             s.close_all_popovers();
             if s.page == Page::Settings {
                 s.page = s.page_before_settings;

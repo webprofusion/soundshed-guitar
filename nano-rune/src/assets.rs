@@ -260,46 +260,84 @@ impl Assets {
         self.icons.borrow_mut().clear();
     }
 
-    /// Loads a raster image relative to `core/ui/` (e.g. `images/equipment/amp.png` or `images/themes/...`).
+    /// Loads a raster image relative to `core/ui/` (e.g. `images/equipment/amp.png` or `images/themes/...`),
+    /// downscaled to keep RAM/VRAM usage low.
     pub fn image(&self, rel: &str) -> Option<Pixels> {
+        self.image_sized(rel, 384.0, 1.5)
+    }
+
+    /// Loads a raster image relative to `core/ui/` scaled to at most `size_pt * scale` pixels.
+    pub fn image_sized(&self, rel: &str, size_pt: f32, scale: f32) -> Option<Pixels> {
         if rel.is_empty() {
             return None;
         }
+        let bucket = (size_pt * scale).round() as u32;
+        let key = format!("{rel}@{bucket}");
         let mut map = self.images.borrow_mut();
-        if let Some(entry) = map.get(rel) {
+        if let Some(entry) = map.get(&key) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
         let path = self.root.join(rel);
         let loaded = if path.exists() {
-            let img = self.cache.file(&path, 512.0, 2.0);
+            let img = self.cache.file_scaled(&path, size_pt, scale);
             let _ = img.wait();
             Some(img)
         } else {
             None
         };
         let px = loaded.as_ref().map(|img| img.pixels().clone());
-        map.insert(rel.to_string(), loaded);
+        map.insert(key, loaded);
         px
     }
 
     /// Loads an arbitrary image file from an absolute path (for custom layout thumbnails/backgrounds).
     pub fn image_abs(&self, abs_path: &str) -> Option<Pixels> {
+        self.image_abs_sized(abs_path, 1200.0)
+    }
+
+    /// Loads an arbitrary image file from an absolute path downscaled to `max_pt` (at 1.5x).
+    pub fn image_abs_sized(&self, abs_path: &str, max_pt: f32) -> Option<Pixels> {
         if abs_path.is_empty() {
             return None;
         }
-        let key = format!("abs:{abs_path}");
+        let bucket = max_pt.round() as u32;
+        let key = format!("abs:{abs_path}@{bucket}");
         let mut map = self.images.borrow_mut();
         if let Some(entry) = map.get(&key) {
             return entry.as_ref().map(|img| img.pixels().clone());
         }
         let path = Path::new(abs_path);
         let loaded = if path.exists() {
-            let img = self.cache.file(path, 512.0, 2.0);
+            let img = self.cache.file_scaled(path, max_pt, 1.5);
             let _ = img.wait();
             Some(img)
         } else {
             None
         };
+        let px = loaded.as_ref().map(|img| img.pixels().clone());
+        map.insert(key, loaded);
+        px
+    }
+
+    /// Decodes a `data:image/...;base64,...` URI (used by custom layout thumbnails) downscaled to `max_pt`.
+    pub fn image_data_url(&self, cache_key: &str, data_url: &str, max_pt: f32) -> Option<Pixels> {
+        if cache_key.is_empty() || data_url.is_empty() {
+            return None;
+        }
+        let key = format!("data:{cache_key}");
+        let mut map = self.images.borrow_mut();
+        if let Some(entry) = map.get(&key) {
+            return entry.as_ref().map(|img| img.pixels().clone());
+        }
+        let loaded = data_url.split_once(";base64,").and_then(|(_, b64)| {
+            let bytes = decode_base64_inline(b64);
+            if bytes.is_empty() {
+                return None;
+            }
+            let img = self.cache.load_scaled(Arc::<[u8]>::from(bytes), max_pt, 1.5);
+            let _ = img.wait();
+            Some(img)
+        });
         let px = loaded.as_ref().map(|img| img.pixels().clone());
         map.insert(key, loaded);
         px
@@ -321,9 +359,10 @@ impl Assets {
             let p = self.root.join("images/icons").join(format!("{name}.svg"));
             std::fs::read_to_string(&p).ok()
         };
+        let size_pt = if name.starts_with("ui-im-") { 36.0 } else { 28.0 };
         let loaded = raw_svg.map(|svg| {
             let white_svg = prepare_tintable_svg(&svg);
-            let img = self.cache.svg(Arc::<[u8]>::from(white_svg.into_bytes()), 48.0, 2.0);
+            let img = self.cache.svg(Arc::<[u8]>::from(white_svg.into_bytes()), size_pt, 2.0);
             let _ = img.wait();
             img
         });
@@ -409,5 +448,52 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-gauge", stroke_svg("0 0 24 24", 1.8, r#"<path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.3" fill="currentColor"/>"#));
     m.insert("ui-input-jack", stroke_svg("0 0 24 24", 1.8, r#"<path d="M14.5 6.5 17.5 9.5"/><path d="m6 18 3-3 8-8a2.1 2.1 0 0 0-3-3l-8 8-3 3"/><path d="M5 19l-1 1"/>"#));
     m.insert("ui-folder", stroke_svg("0 0 24 24", 1.8, r#"<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>"#));
+    m.insert("ui-star", stroke_svg("0 0 24 24", 1.8, r#"<polygon points="12 2.5 14.9 8.4 21.4 9.3 16.7 13.9 17.8 20.4 12 17.3 6.2 20.4 7.3 13.9 2.6 9.3 9.1 8.4 12 2.5"/>"#));
+    m.insert("ui-star-filled", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="12 2.5 14.9 8.4 21.4 9.3 16.7 13.9 17.8 20.4 12 17.3 6.2 20.4 7.3 13.9 2.6 9.3 9.1 8.4 12 2.5"/></svg>"#.to_string());
+    m.insert("ui-clock", stroke_svg("0 0 24 24", 1.8, r#"<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>"#));
+    m.insert("ui-sliders", stroke_svg("0 0 24 24", 1.8, r#"<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="18" r="2" fill="currentColor"/>"#));
+    // Input mode routing diagrams (30x20 viewBox, identical to core/ui/ts/inputModeIcons.ts)
+    let im_open = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">"##;
+    let in_1 = r##"<circle cx="3" cy="5" r="2.2" fill="currentColor" stroke="none"/>"##;
+    let in_2 = r##"<circle cx="3" cy="15" r="2.2" fill="currentColor" stroke="none"/>"##;
+    let in_1_unused = r##"<circle cx="3" cy="5" r="1.7" stroke-width="1.3" opacity="0.4"/>"##;
+    let in_2_unused = r##"<circle cx="3" cy="15" r="1.7" stroke-width="1.3" opacity="0.4"/>"##;
+    let in_centre = r##"<circle cx="3" cy="10" r="2.2" fill="currentColor" stroke="none"/><path d="M5.2 10h6.3"/>"##;
+    let from_1 = r##"<path d="M5.2 5c3.3 0 3 5 6.3 5"/>"##;
+    let from_2 = r##"<path d="M5.2 15c3.3 0 3-5 6.3-5"/>"##;
+    let mono_chain = r##"<rect x="11.5" y="6.5" width="7" height="7" rx="1.8"/><path d="M18.5 10c2.6 0 2.6-5 5.2-5H27M18.5 10c2.6 0 2.6 5 5.2 5H27"/>"##;
+    let lanes = r##"<path d="M5.2 5h6.3M18.5 5H27M5.2 15h6.3M18.5 15H27"/>"##;
+    let stereo_chain = r##"<rect x="11.5" y="1.5" width="7" height="17" rx="2"/>"##;
+    let dual_chains = r##"<rect x="11.5" y="1.5" width="7" height="7" rx="1.8"/><rect x="11.5" y="11.5" width="7" height="7" rx="1.8"/>"##;
+    m.insert("ui-im-mono1", format!("{im_open}{in_1}{in_2_unused}{from_1}{mono_chain}</svg>"));
+    m.insert("ui-im-mono2", format!("{im_open}{in_1_unused}{in_2}{from_2}{mono_chain}</svg>"));
+    m.insert("ui-im-monoSum", format!("{im_open}{in_1}{in_2}{from_1}{from_2}{mono_chain}</svg>"));
+    m.insert("ui-im-stereo", format!("{im_open}{in_1}{in_2}{lanes}{stereo_chain}</svg>"));
+    m.insert("ui-im-dualMono", format!("{im_open}{in_1}{in_2}{lanes}{dual_chains}</svg>"));
+    m.insert("ui-im-mono", format!("{im_open}{in_centre}{mono_chain}</svg>"));
     m
+}
+
+fn decode_base64_inline(s: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity((s.len() * 3) / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in s.bytes() {
+        let v = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' | b' ' | b'\r' | b'\n' | b'\t' => continue,
+            _ => continue,
+        };
+        buf = (buf << 6) | (v as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    out
 }

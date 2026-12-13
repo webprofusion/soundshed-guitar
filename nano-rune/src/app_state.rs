@@ -6,10 +6,42 @@ use crate::model::*;
 use crate::protocol::ProtocolClient;
 use crate::theme::Theme;
 use rune::TextEdit;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+
+#[derive(Clone, Debug)]
+pub enum PendingPresetAction {
+    LoadPreset(String),
+    StepPreset(i32),
+    RandomPreset,
+    NewPreset(String),
+    TrailNav(usize),
+    LoadComposite(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct KnobValueEdit {
+    pub key: String,
+    pub edit: TextEdit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EqHandleKind {
+    Main,
+    QLeft,
+    QRight,
+}
+
+#[derive(Clone, Debug)]
+pub struct EqDragState {
+    pub band_idx: usize,
+    pub kind: EqHandleKind,
+    pub start_x: f32,
+    pub start_y: f32,
+    pub tooltip: String,
+}
 
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
 pub struct AppState {
@@ -43,7 +75,17 @@ pub struct AppState {
     pub save_preset_category: TextEdit,
     pub save_preset_desc: TextEdit,
     pub save_preset_tags: TextEdit,
+    pub save_preset_selected_tags: HashSet<String>,
     pub save_preset_folder_id: String,
+    pub save_preset_folder_open: bool,
+    pub save_preset_tab: usize, // 0=Details, 1=Advanced
+    pub save_preset_designed_peak: Option<f64>,
+    pub pending_preset_action: Option<PendingPresetAction>,
+    pub after_save_action: Option<PendingPresetAction>,
+    pub editing_knob: Option<KnobValueEdit>,
+    pub layout_picker_open: bool,
+    pub layout_picker_scope: String, // "effectType"|"preset"|"keyword"
+    pub layout_picker_keyword: TextEdit,
     pub confirm_delete_preset_id: Option<String>,
     pub confirm_delete_scene_id: Option<String>,
     pub preset_details_id: Option<String>,
@@ -105,8 +147,13 @@ pub struct AppState {
     pub tones_lib_kind: String,   // "all"|"nam"|"ir"
     pub tones_lib_search: TextEdit,
     pub tones_lib_arch: String,   // "any"|"A1"|"A2"
+    pub tones_lib_sort: String,   // "name"|"modified"|"size"
     pub tones_lib_page: usize,
     pub tones_lib_selected: std::collections::HashSet<String>,
+    pub tones_presets_page: usize,
+    pub preset_chooser_page: usize,
+    pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index
+    pub resource_picker_index_sig: String,
 
     // Jam panel state
     pub jam_section: usize, // 0=Backing Search, 1=Backing Favs, 2=Scale Guide, 3=Riff Library, 4=Practice Tool
@@ -130,9 +177,19 @@ pub struct AppState {
     pub settings_col_subtab: usize,  // 0=Composites, 1=Blends, 2=Layouts
     pub page_before_settings: Page,
 
-    // Drag-to-reorder state on signal chain
+    // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
     pub drag_hover_target: Option<String>,
+    pub scene_drag_hover: Option<(usize, bool)>,
+
+    // EQ plot measured width & drag state
+    pub eq_plot_width: f32,
+    pub global_eq_plot_width: f32,
+    pub eq_drag_state: Option<EqDragState>,
+
+    // Performance: throttle telemetry-only repaints
+    pub last_telemetry_paint: Instant,
+    pub last_input_mode_rect: Option<[f32; 4]>,
 
     // Last node for which we requested a frequency response / IR alignment
     pub last_response_node_id: String,
@@ -147,6 +204,53 @@ pub struct AppState {
     pub youtube_api_key_edit: TextEdit,
     pub hosted_plugin_search: TextEdit,
     pub hosted_plugin_favs_only: bool,
+
+    // Full-parity modals & designers
+    pub update_modal_open: bool,
+    pub ts_auth_modal_open: bool,
+    pub ts_auth_email: TextEdit,
+    pub ts_auth_code: TextEdit,
+    pub ts_publish_modal_open: bool,
+    pub ts_publish_title: TextEdit,
+    pub ts_publish_desc: TextEdit,
+    pub ts_publish_tags: TextEdit,
+    pub practice_eq_modal_open: bool,
+    pub practice_loop_name: TextEdit,
+    pub riff_save_tags: TextEdit,
+    pub riff_save_notes: TextEdit,
+    pub blend_editor_open: bool,
+    pub blend_editor_draft: crate::model_ext::BlendDefinition,
+    pub blend_editor_name: TextEdit,
+    pub blend_editor_search: TextEdit,
+    pub composite_editor_open: bool,
+    pub composite_editor_id: String,
+    pub composite_editor_name: TextEdit,
+    pub composite_editor_category: String,
+    pub composite_editor_desc: TextEdit,
+    pub composite_editor_params: Vec<crate::model_ext::CompositeExposedParam>,
+    pub composite_editor_resources: Vec<crate::model_ext::CompositeExposedResource>,
+    pub layout_designer_open: bool,
+    pub layout_designer_effect_type: String,
+    pub layout_designer_blend_id: String,
+    pub layout_designer_id: String,
+    pub layout_designer_name: TextEdit,
+    pub layout_designer_w: f32,
+    pub layout_designer_h: f32,
+    pub layout_designer_bg_hex: TextEdit,
+    pub layout_designer_bg_image_id: String,
+    pub layout_designer_use_default: bool,
+    pub layout_designer_controls: Vec<(String, f32, f32, String)>, // (paramKey, x, y, type)
+    pub layout_designer_selected_idx: Option<usize>,
+    pub wasm_designer_open: bool,
+    pub wasm_designer_node_id: String,
+    pub wasm_designer_name: TextEdit,
+    pub wasm_designer_category: String,
+    pub wasm_designer_desc: TextEdit,
+    pub midi_add_target_open: bool,
+    pub midi_add_target_scope: String, // "global" | "preset"
+    pub midi_add_target_search: TextEdit,
+    pub setlist_assign_pad: usize,
+    pub resource_picker_for_cab_match: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,7 +326,7 @@ impl AppState {
         // Pick a rich initial selected node (prefer amp or first effect node)
         let selected_node_id = pick_initial_node(&client);
         if has_bridge && !selected_node_id.is_empty() {
-            proto.request_effect_response(&selected_node_id);
+            proto.request_effect_response_in(&client, &selected_node_id);
         }
 
         let assets = Assets::new(asset_root, Arc::new(|| {}));
@@ -254,7 +358,17 @@ impl AppState {
             save_preset_category: TextEdit::new(""),
             save_preset_desc: TextEdit::new(""),
             save_preset_tags: TextEdit::new(""),
+            save_preset_selected_tags: HashSet::new(),
             save_preset_folder_id: String::new(),
+            save_preset_folder_open: false,
+            save_preset_tab: 0,
+            save_preset_designed_peak: None,
+            pending_preset_action: None,
+            after_save_action: None,
+            editing_knob: None,
+            layout_picker_open: false,
+            layout_picker_scope: "effectType".to_string(),
+            layout_picker_keyword: TextEdit::new(""),
             confirm_delete_preset_id: None,
             confirm_delete_scene_id: None,
             preset_details_id: None,
@@ -314,8 +428,13 @@ impl AppState {
             tones_lib_kind: "all".to_string(),
             tones_lib_search: TextEdit::new(""),
             tones_lib_arch: "any".to_string(),
+            tones_lib_sort: "name".to_string(),
             tones_lib_page: 0,
             tones_lib_selected: std::collections::HashSet::new(),
+            tones_presets_page: 0,
+            preset_chooser_page: 0,
+            resource_picker_tab: 0,
+            resource_picker_index_sig: String::new(),
             jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
             jam_backing_search: TextEdit::new(""),
             jam_practice_tab: 0,
@@ -334,6 +453,12 @@ impl AppState {
             page_before_settings: Page::Chain,
             dragging_node_id: None,
             drag_hover_target: None,
+            scene_drag_hover: None,
+            eq_plot_width: 0.0,
+            global_eq_plot_width: 0.0,
+            eq_drag_state: None,
+            last_telemetry_paint: Instant::now(),
+            last_input_mode_rect: None,
             last_response_node_id: String::new(),
             last_response_sig: String::new(),
             last_ir_align_sig: String::new(),
@@ -346,6 +471,51 @@ impl AppState {
             youtube_api_key_edit: TextEdit::new(""),
             hosted_plugin_search: TextEdit::new(""),
             hosted_plugin_favs_only: false,
+            update_modal_open: false,
+            ts_auth_modal_open: false,
+            ts_auth_email: TextEdit::new(""),
+            ts_auth_code: TextEdit::new(""),
+            ts_publish_modal_open: false,
+            ts_publish_title: TextEdit::new(""),
+            ts_publish_desc: TextEdit::new(""),
+            ts_publish_tags: TextEdit::new(""),
+            practice_eq_modal_open: false,
+            practice_loop_name: TextEdit::new("Verse 1"),
+            riff_save_tags: TextEdit::new(""),
+            riff_save_notes: TextEdit::new(""),
+            blend_editor_open: false,
+            blend_editor_draft: crate::model_ext::BlendDefinition::default(),
+            blend_editor_name: TextEdit::new("My NAM Blend"),
+            blend_editor_search: TextEdit::new(""),
+            composite_editor_open: false,
+            composite_editor_id: String::new(),
+            composite_editor_name: TextEdit::new("My Composite Effect"),
+            composite_editor_category: "channel".to_string(),
+            composite_editor_desc: TextEdit::new(""),
+            composite_editor_params: Vec::new(),
+            composite_editor_resources: Vec::new(),
+            layout_designer_open: false,
+            layout_designer_effect_type: String::new(),
+            layout_designer_blend_id: String::new(),
+            layout_designer_id: String::new(),
+            layout_designer_name: TextEdit::new("Custom Layout"),
+            layout_designer_w: 560.0,
+            layout_designer_h: 320.0,
+            layout_designer_bg_hex: TextEdit::new("#181B22"),
+            layout_designer_bg_image_id: String::new(),
+            layout_designer_use_default: false,
+            layout_designer_controls: Vec::new(),
+            layout_designer_selected_idx: None,
+            wasm_designer_open: false,
+            wasm_designer_node_id: String::new(),
+            wasm_designer_name: TextEdit::new("Custom WASM Effect"),
+            wasm_designer_category: "utility".to_string(),
+            wasm_designer_desc: TextEdit::new(""),
+            midi_add_target_open: false,
+            midi_add_target_scope: "global".to_string(),
+            midi_add_target_search: TextEdit::new(""),
+            setlist_assign_pad: 0,
+            resource_picker_for_cab_match: false,
         }
     }
 
@@ -375,6 +545,9 @@ impl AppState {
         self.new_preset_menu_open = false;
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
+        self.save_preset_folder_open = false;
+        self.layout_picker_open = false;
+        self.editing_knob = None;
         self.confirm_delete_preset_id = None;
         self.confirm_delete_scene_id = None;
         self.preset_details_id = None;
@@ -400,15 +573,38 @@ impl AppState {
             self.client.ext.automation.key_learn_slot_id.clear();
         }
         if was_tuner {
+            self.client.ext.tuner.intonation.reset_readings();
+            self.client.ext.tuner_cent_history.clear();
             self.proto.tuner_action("stop", serde_json::json!({}));
         }
         self.jam_riff_capture_open = false;
         self.effect_presets_menu_open = false;
         self.effect_picker = None;
         self.resource_picker = None;
+        self.resource_picker_for_cab_match = false;
         self.context_menu = None;
         self.enum_menu = None;
         self.midi_learn_menu = None;
+        self.update_modal_open = false;
+        self.ts_auth_modal_open = false;
+        self.ts_publish_modal_open = false;
+        self.practice_eq_modal_open = false;
+        self.blend_editor_open = false;
+        self.composite_editor_open = false;
+        self.layout_designer_open = false;
+        self.wasm_designer_open = false;
+        self.midi_add_target_open = false;
+        self.client.ext.community_pack_detail = None;
+    }
+
+    pub fn open_preset_details(&mut self, preset_id: &str) {
+        self.preset_details_id = Some(preset_id.to_string());
+        if self.client.active_preset.as_ref().is_some_and(|p| p.id == preset_id) {
+            self.client.ext.inspected_preset = self.client.active_preset.clone();
+        } else {
+            self.client.ext.inspected_preset = None;
+            self.proto.get_preset_by_id(preset_id);
+        }
     }
 
     pub fn select_node(&mut self, node_id: String) {
@@ -492,9 +688,137 @@ impl AppState {
         }
     }
 
+    pub fn is_heavy_modal_open(&self) -> bool {
+        self.preset_chooser_open
+            || self.save_preset_modal_open
+            || self.preset_details_id.is_some()
+            || self.effect_picker.is_some()
+            || self.resource_picker.is_some()
+            || self.theme_flyout_open
+            || self.midi_modal_open
+            || self.metronome_modal_open
+            || self.layout_picker_open
+            || self.pending_preset_action.is_some()
+            || self.update_modal_open
+            || self.ts_auth_modal_open
+            || self.ts_publish_modal_open
+            || self.blend_editor_open
+            || self.composite_editor_open
+            || self.layout_designer_open
+            || self.wasm_designer_open
+            || self.practice_eq_modal_open
+            || self.client.ext.community_pack_detail.is_some()
+    }
+
+    pub fn dismiss_other_input_hint(&mut self) {
+        let h = &mut self.client.ext.other_input_hint;
+        if let Some(sugg) = h.suggested_mode.take() {
+            if !h.source_mode.is_empty() {
+                h.dismissed_pair = Some(format!("{}->{sugg}", h.source_mode));
+            }
+        }
+        h.shown_at = None;
+        h.hovered = false;
+    }
+
+    pub fn hide_other_input_hint(&mut self) {
+        let h = &mut self.client.ext.other_input_hint;
+        h.suggested_mode = None;
+        h.shown_at = None;
+        h.hovered = false;
+    }
+
+    /// Gatekeeper for switching away from the active preset: prompts Save / Discard / Cancel
+    /// if the current preset has unsaved edits.
+    pub fn request_preset_action(&mut self, action: PendingPresetAction) {
+        if self.client.active_preset_dirty && self.client.active_preset.is_some() {
+            self.pending_preset_action = Some(action);
+        } else {
+            self.execute_preset_action(action);
+        }
+    }
+
+    pub fn execute_preset_action(&mut self, action: PendingPresetAction) {
+        self.pending_preset_action = None;
+        self.client.active_preset_dirty = false;
+        match action {
+            PendingPresetAction::LoadPreset(id) => {
+                self.proto.load_preset(&id);
+                self.preset_chooser_open = false;
+                self.preset_details_id = None;
+            }
+            PendingPresetAction::StepPreset(delta) => {
+                self.proto.step_preset(&self.client, delta as isize);
+            }
+            PendingPresetAction::RandomPreset => {
+                self.proto.load_random_preset(&self.client);
+            }
+            PendingPresetAction::NewPreset(cfg) => {
+                if cfg.is_empty() {
+                    self.proto.new_preset();
+                } else {
+                    self.proto.new_preset_with(&cfg);
+                }
+                self.new_preset_menu_open = false;
+            }
+            PendingPresetAction::TrailNav(pos) => {
+                if let Some(id) = self.client.preset_trail.get(pos).cloned() {
+                    self.client.preset_trail_pos = pos;
+                    self.proto.load_preset(&id);
+                }
+            }
+            PendingPresetAction::LoadComposite(id) => {
+                self.proto.send("loadCompositePreset", serde_json::json!({ "id": id }));
+                self.preset_chooser_open = false;
+            }
+        }
+    }
+
     pub fn poll_engine(&mut self) -> bool {
-        let changed = self.proto.drain(&mut self.client);
-        if changed {
+        let drain = self.proto.drain_with_kind(&mut self.client);
+        let mut should_repaint = drain.state_changed;
+
+        // Auto-dismiss detected other-input signal hint after 8 seconds (unless hovered)
+        if self.client.ext.other_input_hint.suggested_mode.is_some()
+            && !self.client.ext.other_input_hint.hovered
+        {
+            if let Some(shown_at) = self.client.ext.other_input_hint.shown_at {
+                if shown_at.elapsed() >= std::time::Duration::from_millis(8000) {
+                    self.hide_other_input_hint();
+                    should_repaint = true;
+                }
+            }
+        }
+
+        // Throttle high-frequency telemetry-only repaints (~24 Hz) and skip them behind heavy modals
+        if drain.telemetry_changed && !should_repaint {
+            let needs_live_telem = self.tuner_modal_open
+                || self.global_eq_open
+                || self.input_levelling_flyout_open
+                || self.input_levelling_modal_open
+                || self.gate_settings_flyout_open
+                || self.output_status_flyout_open
+                || self.looper_strip_open
+                || !self.is_heavy_modal_open();
+            if needs_live_telem {
+                let min_interval = if self.tuner_modal_open {
+                    std::time::Duration::from_millis(24)
+                } else {
+                    std::time::Duration::from_millis(42)
+                };
+                if self.last_telemetry_paint.elapsed() >= min_interval {
+                    self.last_telemetry_paint = Instant::now();
+                    should_repaint = true;
+                }
+            }
+        } else if should_repaint {
+            self.last_telemetry_paint = Instant::now();
+        }
+
+        // Trigger local index queries when Tones -> Library or Resource Picker (Index tab) filters change
+        self.sync_local_index_query_if_needed();
+
+        if drain.state_changed || drain.telemetry_changed {
             self.ensure_valid_selection();
             self.request_response_if_needed();
             // Auto-apply Gate Learn threshold when engine reports "done"
@@ -528,7 +852,7 @@ impl AppState {
             self.lease_last_renew = Instant::now();
             if self.global_eq_open {
                 self.proto.watch_spectrum("post", "global_eq");
-            } else if matches!(self.page, Page::Chain | Page::Effect) && !self.selected_node_id.is_empty() {
+            } else if matches!(self.page, Page::Chain | Page::Effect) && !self.selected_node_id.is_empty() && !self.is_heavy_modal_open() {
                 self.proto.watch_spectrum("preset", &self.selected_node_id);
             }
             if self.effect_dsp_drawer_open && !self.selected_node_id.is_empty() {
@@ -541,7 +865,73 @@ impl AppState {
                 self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
             }
         }
-        changed
+        should_repaint
+    }
+
+    pub fn sync_local_index_query_if_needed(&mut self) {
+        // 1. Tones -> Library tab
+        if self.page == Page::Tones && self.tones_tab == 3 {
+            let needs_index = self.tones_lib_source == "all"
+                || self.tones_lib_source == "all_folders"
+                || self.tones_lib_source.starts_with("folder:");
+            if needs_index {
+                let (scope, folder_path, library_filter) = if let Some(fp) = self.tones_lib_source.strip_prefix("folder:") {
+                    ("subfolders", fp, "")
+                } else if self.tones_lib_source == "all_folders" {
+                    ("all", "", "")
+                } else {
+                    ("all", "", "notIn")
+                };
+                let sig = format!(
+                    "tlib|{}|{}|{}|{}|{}|{}",
+                    scope,
+                    folder_path,
+                    library_filter,
+                    self.tones_lib_kind,
+                    self.tones_lib_sort,
+                    self.tones_lib_search.text.trim()
+                );
+                if sig != self.client.ext.local_index.last_query_sig {
+                    self.client.ext.local_index.last_query_sig = sig;
+                    self.tones_lib_page = 0;
+                    self.proto.query_local_index(
+                        &mut self.client,
+                        scope,
+                        folder_path,
+                        self.tones_lib_search.text.trim(),
+                        &self.tones_lib_kind,
+                        library_filter,
+                        false,
+                        &self.tones_lib_sort,
+                        0,
+                        200,
+                    );
+                }
+            }
+        }
+
+        // 2. Resource Picker modal (All Folders / Index tab)
+        if let Some(rp) = &self.resource_picker {
+            if self.resource_picker_tab == 1 {
+                let sig = format!("rp|{}|{}", rp.resource_type, self.resource_search.text.trim());
+                if sig != self.resource_picker_index_sig {
+                    self.resource_picker_index_sig = sig;
+                    self.client.ext.local_index.last_query_sig.clear();
+                    self.proto.query_local_index(
+                        &mut self.client,
+                        "all",
+                        "",
+                        self.resource_search.text.trim(),
+                        &rp.resource_type,
+                        "",
+                        false,
+                        "name",
+                        0,
+                        200,
+                    );
+                }
+            }
+        }
     }
 
     pub fn undo_chain(&mut self) {

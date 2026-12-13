@@ -1,11 +1,16 @@
 #![allow(dead_code)]
 
 use crate::app_state::AppState;
+use crate::layouts::{
+    LayoutPreferenceRule, STANDARD_LAYOUT_ID, available_layouts_for_node, lookup_keys_for_node,
+    parse_preference_rules, resolve_layout_for_node,
+};
 use crate::model::*;
 use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, node_class_accent, set_alpha,
 };
 use crate::ui::custom_effects;
+use crate::ui::layout_view;
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch,
@@ -84,15 +89,27 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     // Header bar (matching nq-ref-dark.png!)
     let header = build_effect_header(s, node, info, &cat_alias, accent, theme);
 
+    // Check if a custom effect layout is active for this node!
+    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let disp_name = s.client.node_display_name(node);
+    let active_layout = resolve_layout_for_node(
+        &s.client.ext.layout_library,
+        &pref_rules,
+        node,
+        Some(info),
+        &disp_name,
+        &s.client.active_preset_id,
+    );
+
     // Equipment artwork on left when stage is wide enough (like the amp head+cab in nq-ref-dark.png!)
     let stage_w = if wide { s.viewport[0] - 28.0 } else { s.viewport[0] - 84.0 };
     let equip_px = s
         .assets
         .presentation
         .equipment_image(&node.node_type, &info.category)
-        .and_then(|rel| s.assets.image(&rel));
+        .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5));
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
-    let show_art = !is_ir_cab && equip_px.is_some() && stage_w >= 760.0;
+    let show_art = active_layout.is_none() && !is_ir_cab && equip_px.is_some() && stage_w >= 760.0;
 
     // Right controls column
     let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
@@ -133,7 +150,15 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         controls_col = controls_col.child(build_parameter_groups(s, node, info, theme));
     }
 
-    let body = if show_art {
+    let body = if let Some(entry) = active_layout {
+        let avail = (stage_w - 56.0).clamp(360.0, 912.0);
+        let default_el = if entry.layout.use_default_controls {
+            Some(controls_col.w_full())
+        } else {
+            None
+        };
+        layout_view::build_custom_layout_view(s, node, info, &entry.layout, avail, theme, default_el)
+    } else if show_art {
         let px = equip_px.unwrap();
         let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
         let mut art_frame = el()
@@ -237,7 +262,7 @@ fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
                 .font(theme.control_text_style(&theme.skin.group_title))
                 .color(argb(theme.skin.group_title.colour)),
         )
-        .child(param_knob(nid, &trim, "Gain", cur_val, theme, &s.assets));
+        .child(param_knob(s, nid, &trim, "Gain", cur_val, theme));
     group = apply_control_box(group, &theme.skin.group, None);
 
     let mut panel = col()
@@ -293,6 +318,7 @@ fn build_effect_header(
     let is_renaming = s.effect_rename_node_id.as_deref() == Some(node.id.as_str());
     let nid_ren_open = node.id.clone();
     let nid_ren_save = node.id.clone();
+    let nid_ren_sub = node.id.clone();
     let disp_for_edit = disp_name.clone();
 
     let title_row = if is_renaming {
@@ -312,12 +338,20 @@ fn build_effect_header(
                             .label("Effect name")
                             .color(theme.text())
                             .w(210.0)
-                            .on_edit(|s: &mut AppState| &mut s.effect_rename_edit),
+                            .autofocus()
+                            .on_edit(|s: &mut AppState| &mut s.effect_rename_edit)
+                            .on_submit(move |s: &mut AppState, _tx| {
+                                let t = s.effect_rename_edit.text.trim().to_string();
+                                s.proto.rename_node(&mut s.client, &nid_ren_sub, &t);
+                                s.client.active_preset_dirty = true;
+                                s.effect_rename_node_id = None;
+                            }),
                     ),
             )
             .child(skinned_button("eff/ren-ok", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), None, Some(24.0), 24.0, 11.0, false, move |s| {
                 let t = s.effect_rename_edit.text.trim().to_string();
                 s.proto.rename_node(&mut s.client, &nid_ren_save, &t);
+                s.client.active_preset_dirty = true;
                 s.effect_rename_node_id = None;
             }))
             .child(skinned_button("eff/ren-cancel", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 11.0, false, |s| {
@@ -328,7 +362,7 @@ fn build_effect_header(
             .center_y()
             .gap(6.0)
             .child(
-                text(disp_name)
+                text(&disp_name)
                     .font(theme.title_font(14.5))
                     .color(argb(theme.t().effect_shell_title_ink))
                     .truncate(),
@@ -424,9 +458,21 @@ fn build_effect_header(
         })
         .child(el().w(88.0 * peak_norm).h(7.0).radius(3.5).fill(rail_col));
 
-    let show_channels = s.client.ext.setting_bool("ui.showEffectChannelsChoice", false);
+    let show_channels = s.client.ext.setting_bool("audio.signalPath.channelModeControl", false)
+        || s.client.ext.setting_bool("ui.showEffectChannelsChoice", false);
     let nid_ch = node.id.clone();
     let cur_ch = node.channel_mode.clone();
+
+    let available_layouts = available_layouts_for_node(&s.client.ext.layout_library, node);
+    let pref_rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let active_layout = resolve_layout_for_node(
+        &s.client.ext.layout_library,
+        &pref_rules,
+        node,
+        Some(info),
+        &disp_name,
+        &s.client.active_preset_id,
+    );
 
     let mut right = row()
         .center_y()
@@ -485,6 +531,44 @@ fn build_effect_header(
             };
             s.proto.set_node_channel_mode(&mut s.client, &nid_ch, next);
         }));
+    }
+    if !available_layouts.is_empty() {
+        let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
+        let has_custom = active_layout.is_some();
+        let lk_std = lookup_key.clone();
+        right = right
+            .child(skinned_button(
+                "eff/layout-std",
+                theme,
+                &s.assets,
+                if !has_custom { ButtonLook::Active } else { ButtonLook::Tool },
+                Some("ui-sliders"),
+                None,
+                Some(26.0),
+                26.0,
+                13.0,
+                false,
+                move |s| {
+                    set_layout_preference_rule(s, &lk_std, "effectType", STANDARD_LAYOUT_ID, "", "");
+                },
+            ))
+            .child(skinned_button(
+                "eff/layout-pick",
+                theme,
+                &s.assets,
+                if s.layout_picker_open || has_custom { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(active_layout.map(|e| e.layout.name.as_str()).unwrap_or("Layout ▾")),
+                None,
+                26.0,
+                11.0,
+                false,
+                |s| {
+                    let open = !s.layout_picker_open;
+                    s.close_all_popovers();
+                    s.layout_picker_open = open;
+                },
+            ));
     }
     right = right
         .child(skinned_button(
@@ -972,7 +1056,7 @@ fn build_parameter_groups(
                             .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
                     )
             } else {
-                param_knob(&node.id, p, &short_label, val, theme, &s.assets)
+                param_knob(s, &node.id, p, &short_label, val, theme)
             };
 
             cell_els.push(cell);
@@ -1044,118 +1128,201 @@ fn build_parameter_groups(
     rows_col
 }
 
-/// Resource Picker modal (NAM Models / IR Cabinets / Reverb IRs) connected to the real `resourceLibrary`.
+/// Resource Picker modal (NAM Models / IR Cabinets / Reverb IRs) supporting both
+/// Imported Library and Indexed Local Folders (`queryLocalIndex`, 20,000+ files).
 pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(rp) = s.resource_picker.clone() else {
         return el();
     };
     let query = s.resource_search.text.to_lowercase();
-    let all_list = s
-        .client
-        .resources
-        .get(&rp.resource_type)
-        .cloned()
-        .unwrap_or_default();
-
-    let filtered: Vec<_> = all_list
-        .iter()
-        .filter(|r| {
-            if query.is_empty() {
-                return true;
-            }
-            r.name.to_lowercase().contains(&query)
-                || r.creator.to_lowercase().contains(&query)
-                || r.category.to_lowercase().contains(&query)
-                || r.gear.to_lowercase().contains(&query)
-                || r.architecture.to_lowercase().contains(&query)
-        })
-        .take(150)
-        .collect();
+    let idx_total = s.client.ext.local_index.total_entries;
 
     let mut rows = col().w_full().gap(3.0);
-    for r in &filtered {
-        let active = r.id == rp.original_resource_id;
-        let nid = rp.node_id.clone();
-        let rtype = rp.resource_type.clone();
-        let ridx = rp.resource_index;
-        let rid = r.id.clone();
+    let shown_count: usize;
 
-        let meta_parts: Vec<&str> = [
-            r.category.as_str(),
-            r.creator.as_str(),
-            r.architecture.as_str(),
-            r.gear.as_str(),
-        ]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect();
-        let meta = meta_parts.join(" · ");
+    if s.resource_picker_tab == 1 {
+        let idx = &s.client.ext.local_index;
+        shown_count = idx.query_total;
+        for f in idx.items.iter().take(120) {
+            let active = !f.library_id.is_empty() && f.library_id == rp.original_resource_id;
+            let nid = rp.node_id.clone();
+            let rtype = rp.resource_type.clone();
+            let ridx = rp.resource_index;
+            let rid = f.library_id.clone();
+            let fpath = f.path.clone();
+            let meta = [f.category.as_str(), f.creator.as_str(), f.gear.as_str(), f.architecture.as_str()]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
 
-        rows = rows.child(
-            row()
-                .key(format!("res-pick/{}", r.id))
-                .w_full()
-                .px(10.0)
-                .py(7.0)
-                .gap(8.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
-                .hover_fill(set_alpha(theme.modal_text(), 0.06))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.proto.set_node_resource(&mut s.client, &nid, &rtype, &rid, ridx);
-                    s.request_response_if_needed();
-                    s.resource_picker = None;
-                })
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(
-                            text(r.name.as_str())
-                                .font(theme.ui_font(12.0, if active { 600.0 } else { 500.0 }))
-                                .color(if active { theme.accent() } else { theme.modal_text() })
-                                .truncate(),
+            rows = rows.child(
+                row()
+                    .key(format!("res-pick-idx/{}", f.path))
+                    .role("button")
+                    .focusable(true)
+                    .w_full()
+                    .px(10.0)
+                    .py(7.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+                    .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+                    .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.proto.set_node_resource_with_path(&mut s.client, &nid, &rtype, &rid, &fpath, ridx);
+                        s.request_response_if_needed();
+                        s.resource_picker = None;
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(f.display_name.as_str())
+                                    .font(theme.ui_font(12.0, if active { 600.0 } else { 500.0 }))
+                                    .color(if active { theme.accent() } else { theme.modal_text() })
+                                    .truncate(),
+                            )
+                            .child(
+                                text(if meta.is_empty() { f.path.as_str() } else { meta.as_str() })
+                                    .font(theme.ui_font(10.0, 400.0))
+                                    .color(theme.modal_text_muted())
+                                    .truncate(),
+                            ),
+                    )
+                    .child(if !f.architecture_version.is_empty() {
+                        el().px(6.0).py(2.0).radius(4.0).fill(set_alpha(theme.accent(), 0.16)).child(
+                            text(f.architecture_version.as_str()).font(theme.ui_font(9.0, 700.0)).color(theme.accent()),
                         )
-                        .child(if !meta.is_empty() {
-                            text(meta)
-                                .font(theme.ui_font(10.0, 400.0))
-                                .color(theme.modal_text_muted())
-                                .truncate()
+                    } else {
+                        el()
+                    }),
+            );
+        }
+        if idx.loading {
+            rows = rows.child(el().w_full().py(16.0).center().child(text("Searching local index…").font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_muted())));
+        } else if idx.items.is_empty() {
+            rows = rows.child(el().w_full().py(24.0).center().child(text("No indexed files match. Add folders in Tones → Library.").font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_muted())));
+        }
+    } else {
+        let all_list = s
+            .client
+            .resources
+            .get(&rp.resource_type)
+            .cloned()
+            .unwrap_or_default();
+        let filtered: Vec<_> = all_list
+            .iter()
+            .filter(|r| {
+                if query.is_empty() {
+                    return true;
+                }
+                r.name.to_lowercase().contains(&query)
+                    || r.creator.to_lowercase().contains(&query)
+                    || r.category.to_lowercase().contains(&query)
+                    || r.gear.to_lowercase().contains(&query)
+                    || r.architecture.to_lowercase().contains(&query)
+            })
+            .take(120)
+            .collect();
+        shown_count = filtered.len();
+
+        for r in &filtered {
+            let active = r.id == rp.original_resource_id;
+            let nid = rp.node_id.clone();
+            let rtype = rp.resource_type.clone();
+            let ridx = rp.resource_index;
+            let rid = r.id.clone();
+
+            let meta_parts: Vec<&str> = [
+                r.category.as_str(),
+                r.creator.as_str(),
+                r.architecture.as_str(),
+                r.gear.as_str(),
+            ]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect();
+            let meta = meta_parts.join(" · ");
+
+            rows = rows.child(
+                row()
+                    .key(format!("res-pick/{}", r.id))
+                    .role("button")
+                    .focusable(true)
+                    .w_full()
+                    .px(10.0)
+                    .py(7.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+                    .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+                    .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        if s.resource_picker_for_cab_match {
+                            s.proto.match_simple_cab_to_ir(&rid);
+                            s.resource_picker_for_cab_match = false;
+                            s.client.toast = Some("Matching Simple Cab to IR…".to_string());
                         } else {
-                            el()
-                        }),
-                )
-                .child(if !r.architecture_version.is_empty() {
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.accent(), 0.16))
-                        .child(
-                            text(r.architecture_version.as_str())
-                                .font(theme.ui_font(9.0, 700.0))
-                                .color(theme.accent()),
-                        )
-                } else {
-                    el()
-                }),
-        );
-    }
+                            s.proto.set_node_resource(&mut s.client, &nid, &rtype, &rid, ridx);
+                            s.request_response_if_needed();
+                        }
+                        s.resource_picker = None;
+                    })
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(r.name.as_str())
+                                    .font(theme.ui_font(12.0, if active { 600.0 } else { 500.0 }))
+                                    .color(if active { theme.accent() } else { theme.modal_text() })
+                                    .truncate(),
+                            )
+                            .child(if !meta.is_empty() {
+                                text(meta)
+                                    .font(theme.ui_font(10.0, 400.0))
+                                    .color(theme.modal_text_muted())
+                                    .truncate()
+                            } else {
+                                el()
+                            }),
+                    )
+                    .child(if !r.architecture_version.is_empty() {
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.accent(), 0.16))
+                            .child(
+                                text(r.architecture_version.as_str())
+                                    .font(theme.ui_font(9.0, 700.0))
+                                    .color(theme.accent()),
+                            )
+                    } else {
+                        el()
+                    }),
+            );
+        }
 
-    if filtered.is_empty() {
-        rows = rows.child(
-            el().w_full()
-                .py(32.0)
-                .center()
-                .child(
-                    text("No matching resources in library")
-                        .font(theme.ui_font(12.0, 500.0))
-                        .color(theme.modal_text_muted()),
-                ),
-        );
+        if filtered.is_empty() {
+            rows = rows.child(
+                el().w_full()
+                    .py(32.0)
+                    .center()
+                    .child(
+                        text("No matching resources in library")
+                            .font(theme.ui_font(12.0, 500.0))
+                            .color(theme.modal_text_muted()),
+                    ),
+            );
+        }
     }
 
     let search_box = row()
@@ -1171,23 +1338,37 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
                 .label("Search resources")
-                .placeholder("Search library models / IRs...", theme.modal_text_muted())
+                .placeholder("Search models / IRs…", theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)
                 .min_w(0.0)
+                .autofocus()
                 .on_edit(|s: &mut AppState| &mut s.resource_search),
         );
 
-    let title = if rp.resource_type == "ir" {
-        format!("Select Impulse Response ({})", filtered.len())
+    let title = if s.resource_picker_for_cab_match {
+        format!("Match Simple Cab to IR ({shown_count})")
+    } else if rp.resource_type == "ir" {
+        format!("Select Impulse Response ({shown_count})")
     } else {
-        format!("Select Model ({})", filtered.len())
+        format!("Select Model ({shown_count})")
     };
+
+    let tab_bar = row()
+        .w_full()
+        .gap(6.0)
+        .child(skinned_button("rp/tab-lib", theme, &s.assets, if s.resource_picker_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Library"), None, 24.0, 10.5, false, |s| {
+            s.resource_picker_tab = 0;
+        }))
+        .child(skinned_button("rp/tab-idx", theme, &s.assets, if s.resource_picker_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-folder"), Some(&format!("All Folders ({idx_total})")), None, 24.0, 10.5, false, |s| {
+            s.resource_picker_tab = 1;
+            s.resource_picker_index_sig.clear();
+        }));
 
     let card = col()
         .key("res-picker/card")
-        .w(540.0)
-        .h((s.viewport[1] - 110.0).clamp(320.0, 520.0))
+        .w(560.0)
+        .h((s.viewport[1] - 110.0).clamp(320.0, 540.0))
         .padding(16.0)
         .gap(10.0)
         .radius(12.0)
@@ -1215,6 +1396,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     |s| s.resource_picker = None,
                 )),
         )
+        .child(tab_bar)
         .child(search_box)
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows));
 
@@ -1356,7 +1538,7 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card)
 }
 
-/// Enum picker dropdown modal (for `control == "picker"` parameters).
+/// Searchable, grouped Enum picker dropdown modal (for `control == "picker"` parameters, e.g. Pickup Match 257 pickups).
 pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let Some(em) = s.enum_menu.clone() else {
         return el();
@@ -1378,19 +1560,59 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let cur = node.param(&param.key, param.default_value);
     let step = if param.step > 0.0 { param.step } else { 1.0 };
+    let is_rich = param.labels.len() > 12 || param.label_info.iter().any(|li| !li.group.is_empty());
+
+    let mut groups: Vec<String> = Vec::new();
+    for li in &param.label_info {
+        if !li.group.is_empty() && !groups.contains(&li.group) {
+            groups.push(li.group.clone());
+        }
+    }
+
+    let q = s.enum_picker_search.text.trim().to_lowercase();
+    let active_grp = s.enum_picker_group.as_str();
 
     let mut list = col().w_full().gap(2.0);
+    let mut shown = 0usize;
     for (idx, lbl) in param.labels.iter().enumerate() {
+        let info = param.label_info.get(idx);
+        let grp = info.map(|li| li.group.as_str()).unwrap_or("");
+        let sub = info.map(|li| li.subgroup.as_str()).unwrap_or("");
+        let det = info.map(|li| li.detail.as_str()).unwrap_or("");
+
+        if !active_grp.is_empty() && grp != active_grp {
+            continue;
+        }
+        if !q.is_empty()
+            && !lbl.to_lowercase().contains(&q)
+            && !grp.to_lowercase().contains(&q)
+            && !sub.to_lowercase().contains(&q)
+            && !det.to_lowercase().contains(&q)
+        {
+            continue;
+        }
+        if shown >= 120 {
+            break;
+        }
+        shown += 1;
+
         let val = param.min_value + (idx as f64) * step;
         let selected = (cur - val).abs() < step * 0.5;
         let nid = em.node_id.clone();
         let pk = em.param_key.clone();
+
+        let sub_meta = [grp, sub, det]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+
         list = list.child(
             row()
                 .key(format!("enum/{idx}"))
                 .w_full()
-                .h(28.0)
                 .px(10.0)
+                .py(if sub_meta.is_empty() { 5.0 } else { 6.0 })
                 .center_y()
                 .radius(6.0)
                 .fill(if selected { theme.accent_tint() } else { Color::TRANSPARENT })
@@ -1402,26 +1624,82 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
                     s.enum_menu = None;
                 })
                 .child(
-                    text(lbl.as_str())
-                        .font(theme.ui_font(12.0, if selected { 600.0 } else { 400.0 }))
-                        .color(if selected { theme.accent() } else { theme.modal_text() }),
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(
+                            text(lbl.as_str())
+                                .font(theme.ui_font(12.0, if selected { 600.0 } else { 400.0 }))
+                                .color(if selected { theme.accent() } else { theme.modal_text() })
+                                .truncate(),
+                        )
+                        .child(if !sub_meta.is_empty() {
+                            text(sub_meta)
+                                .font(theme.ui_font(9.5, 400.0))
+                                .color(theme.modal_text_muted())
+                                .truncate()
+                        } else {
+                            el()
+                        }),
                 ),
         );
     }
 
-    let card = col()
+    let mut card = col()
         .key("enum-menu/card")
-        .w(280.0)
-        .max_h(380.0)
-        .padding(10.0)
-        .gap(6.0)
+        .w(if is_rich { 420.0 } else { 280.0 })
+        .max_h(if is_rich { 480.0 } else { 380.0 })
+        .padding(12.0)
+        .gap(8.0)
         .radius(10.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
         .shadow(10.0, 26.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(text(param.name.as_str()).font(theme.title_font(13.0)).color(theme.modal_text()))
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text(param.name.as_str()).font(theme.title_font(13.5)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("enum/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(22.0), 22.0, 11.0, false, |s| s.enum_menu = None)),
+        );
+
+    if is_rich {
+        card = card.child(
+            row()
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .gap(6.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
+                .child(
+                    text_input(&s.enum_picker_search, theme.ui_font(11.5, 400.0))
+                        .label("Search options")
+                        .placeholder("Search options…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| &mut s.enum_picker_search),
+                ),
+        );
+        if !groups.is_empty() {
+            let mut grp_row = row().w_full().gap(4.0).wrap();
+            grp_row = grp_row.child(skinned_button("enum/g/all", theme, &s.assets, if active_grp.is_empty() { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("All"), None, 22.0, 9.5, false, |s| s.enum_picker_group.clear()));
+            for g in groups {
+                let g_c = g.clone();
+                grp_row = grp_row.child(skinned_button(&format!("enum/g/{g}"), theme, &s.assets, if active_grp == g { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(&g), None, 22.0, 9.5, false, move |s| s.enum_picker_group = g_c.clone()));
+            }
+            card = card.child(grp_row);
+        }
+    }
+
+    card = card.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
 
     el().key("enum-menu/backdrop")
         .absolute(0.0, 0.0)
@@ -1470,4 +1748,260 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         .child(tile("SHORT-TERM", format!("{:.1} LUFS", l.short_term)))
         .child(tile("CPU", format!("{proc_us:.0} µs")))
         .child(tile("LATENCY", format!("{lat_ms:.2} ms")))
+}
+
+fn set_layout_preference_rule(
+    s: &mut AppState,
+    lookup_key: &str,
+    scope: &str,
+    layout_id: &str,
+    preset_id: &str,
+    keyword: &str,
+) {
+    let mut rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    rules.retain(|r| {
+        if !r.lookup_key.eq_ignore_ascii_case(lookup_key) || r.scope != scope {
+            return true;
+        }
+        match scope {
+            "preset" => r.preset_id != preset_id,
+            "keyword" => !r.keyword.eq_ignore_ascii_case(keyword),
+            _ => false,
+        }
+    });
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    rules.push(LayoutPreferenceRule {
+        id: format!("rule-{now_ms}"),
+        lookup_key: lookup_key.to_string(),
+        scope: scope.to_string(),
+        layout_id: layout_id.to_string(),
+        keyword: keyword.to_string(),
+        preset_id: preset_id.to_string(),
+        preset_name: if scope == "preset" { s.client.preset_title() } else { String::new() },
+        created_at: now_ms,
+    });
+    let arr: Vec<serde_json::Value> = rules.iter().map(|r| r.to_json()).collect();
+    s.proto.set_app_setting(
+        &mut s.client,
+        "ui.effectLayoutPreferences",
+        serde_json::Value::Array(arr),
+    );
+}
+
+/// Custom Effect Layout picker modal (Standard Controls + all available custom layouts + scope selector).
+pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(node) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(&s.selected_node_id))
+    else {
+        return el();
+    };
+    let info = s.client.find_effect_type(&node.node_type);
+    let disp_name = s.client.node_display_name(node);
+    let available = available_layouts_for_node(&s.client.ext.layout_library, node);
+    let rules = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+    let active = resolve_layout_for_node(
+        &s.client.ext.layout_library,
+        &rules,
+        node,
+        info,
+        &disp_name,
+        &s.client.active_preset_id,
+    );
+    let active_id = active.map(|e| e.layout_id.as_str()).unwrap_or(STANDARD_LAYOUT_ID);
+    let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
+
+    let scope_chip = |id: &'static str, lbl: &'static str| {
+        let on = s.layout_picker_scope == id;
+        skinned_button(
+            &format!("lp/sc/{id}"),
+            theme,
+            &s.assets,
+            if on { ButtonLook::Active } else { ButtonLook::Edged },
+            None,
+            Some(lbl),
+            None,
+            24.0,
+            10.0,
+            false,
+            move |s| s.layout_picker_scope = id.to_string(),
+        )
+    };
+
+    let mut list = col().w_full().gap(4.0);
+    let lk_std = lookup_key.clone();
+    let is_std = active_id == STANDARD_LAYOUT_ID;
+    list = list.child(
+        row()
+            .key("lp/opt/standard")
+            .role("option")
+            .focusable(true)
+            .w_full()
+            .px(10.0)
+            .py(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(6.0)
+            .fill(if is_std { theme.accent_tint() } else { Color::TRANSPARENT })
+            .border(1.0, if is_std { set_alpha(theme.accent(), 0.5) } else { theme.modal_border() })
+            .hover_fill(set_alpha(theme.modal_text(), 0.06))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                let sc = s.layout_picker_scope.clone();
+                let pid = s.client.active_preset_id.clone();
+                let kw = s.layout_picker_keyword.text.trim().to_string();
+                set_layout_preference_rule(s, &lk_std, &sc, STANDARD_LAYOUT_ID, &pid, &kw);
+                s.layout_picker_open = false;
+            })
+            .child(icon_el(&s.assets, "ui-sliders", 14.0, if is_std { theme.accent() } else { theme.modal_text_secondary() }))
+            .child(
+                col()
+                    .grow(1.0)
+                    .child(text("Standard Controls").font(theme.ui_font(12.0, 600.0)).color(if is_std { theme.accent() } else { theme.modal_text() }))
+                    .child(text("Default auto-generated parameter groups").font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+            )
+            .child(if is_std { icon_el(&s.assets, "ui-check", 12.0, theme.accent()) } else { el().size(12.0, 12.0) }),
+    );
+
+    for entry in &available {
+        let selected = active_id == entry.layout_id;
+        let lid = entry.layout_id.clone();
+        let lk = lookup_key.clone();
+        let thumb = if !entry.layout.thumbnail_data_url.is_empty() {
+            s.assets.image_data_url(&entry.layout_id, &entry.layout.thumbnail_data_url, 120.0)
+        } else {
+            None
+        };
+        list = list.child(
+            row()
+                .key(format!("lp/opt/{}", entry.layout_id))
+                .role("option")
+                .focusable(true)
+                .w_full()
+                .px(10.0)
+                .py(8.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if selected { theme.accent_tint() } else { Color::TRANSPARENT })
+                .border(1.0, if selected { set_alpha(theme.accent(), 0.5) } else { theme.modal_border() })
+                .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    let sc = s.layout_picker_scope.clone();
+                    let pid = s.client.active_preset_id.clone();
+                    let kw = s.layout_picker_keyword.text.trim().to_string();
+                    set_layout_preference_rule(s, &lk, &sc, &lid, &pid, &kw);
+                    s.layout_picker_open = false;
+                })
+                .child(if let Some(px) = thumb {
+                    el().size(44.0, 28.0).radius(4.0).clip_rounded(4.0).pixels_fit(&px, SurfaceFit::Fill)
+                } else {
+                    el().size(44.0, 28.0).radius(4.0).center().fill(theme.input()).child(icon_el(&s.assets, "ui-theme", 13.0, theme.accent()))
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(text(entry.layout.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(if selected { theme.accent() } else { theme.modal_text() }).truncate())
+                        .child(
+                            text(format!(
+                                "{}×{}{}",
+                                entry.layout.width as i32,
+                                entry.layout.height as i32,
+                                if entry.is_factory { " · Factory" } else { "" }
+                            ))
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.modal_text_muted()),
+                        ),
+                )
+                .child(if selected { icon_el(&s.assets, "ui-check", 12.0, theme.accent()) } else { el().size(12.0, 12.0) }),
+        );
+    }
+
+    let mut card = col()
+        .key("lp/card")
+        .w(400.0)
+        .max_h(440.0)
+        .padding(14.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(12.0, 32.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text("Effect Layout").font(theme.title_font(14.0)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("lp/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| s.layout_picker_open = false)),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(6.0)
+                .child(text("APPLY TO").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()))
+                .child(scope_chip("effectType", "All of this effect"))
+                .child(scope_chip("preset", "This preset"))
+                .child(scope_chip("keyword", "Keyword")),
+        );
+
+    if s.layout_picker_scope == "keyword" {
+        card = card.child(
+            row()
+                .w_full()
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text_input(&s.layout_picker_keyword, theme.ui_font(11.5, 400.0))
+                        .label("Match keyword")
+                        .placeholder("Match model/node name keyword…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.layout_picker_keyword),
+                ),
+        );
+    }
+
+    card = card.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+    if s.client.ext.feature_enabled("effectLayouts") {
+        let et_des = node.node_type.clone();
+        let bid_des = node.config.get("blendId").cloned().unwrap_or_default();
+        let nm_des = format!("{} Custom", s.client.node_display_name(node));
+        card = card.child(
+            row()
+                .w_full()
+                .pt(6.0)
+                .gap(6.0)
+                .child(skinned_button("lp/design", theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Open Layout Designer…"), None, 26.0, 10.5, false, move |s| {
+                    s.layout_picker_open = false;
+                    crate::ui::designers::open_layout_designer_for(s, &et_des, &bid_des, "", &nm_des);
+                }))
+                .child(skinned_button("lp/import", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import…"), None, 26.0, 10.5, false, |s| {
+                    s.proto.import_effect_layout("import-layout");
+                })),
+        );
+    }
+
+    el().key("lp/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x66000000))
+        .on_press(|s: &mut AppState| s.layout_picker_open = false)
+        .child(card)
 }

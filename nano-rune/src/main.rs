@@ -162,6 +162,40 @@ fn main() {
                     std::thread::sleep(std::time::Duration::from_millis(15));
                 }
             }),
+            ("midi-modal", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.midi_modal_open = true;
+                s.midi_add_target_open = true;
+            }),
+            ("settings-collections", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Settings;
+                s.settings_tab = 4;
+            }),
+            ("setlist-effects", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Setlist;
+                s.client
+                    .ext
+                    .app_settings
+                    .insert("features.effectsPerformancePads.enabled".to_string(), serde_json::json!(true));
+                s.client.ext.setlists.effects_mode = true;
+            }),
+            ("jam-riffs", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 3;
+            }),
+            ("tones-community", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 0;
+            }),
         ],
     });
 }

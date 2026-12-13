@@ -1,9 +1,11 @@
 pub mod chain;
 pub mod control_bar;
 pub mod custom_effects;
+pub mod designers;
 pub mod effect_panel;
 pub mod footer;
 pub mod jam;
+pub mod layout_view;
 pub mod plots;
 pub mod setlist;
 pub mod settings;

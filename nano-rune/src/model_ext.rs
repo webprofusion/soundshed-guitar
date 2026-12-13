@@ -14,7 +14,9 @@ pub const GUID_MULTIBAND_DIST: &str = "86222aa0-53a4-4768-a05a-c68ef29a2bf4";
 pub const GUID_INPUT_ANALYZER: &str = "2ea17ea3-8f2a-4eea-8e14-babf0d8be5a6";
 pub const GUID_SPATIAL_3D: &str = "a3196960-a89b-4388-829e-cbf8d8dd91c3";
 pub const GUID_PITCH_SHIFT: &str = "0c15f065-8335-4932-9d2f-366d436ec30a";
+pub const GUID_HARMONIZER: &str = "dc741ddb-1224-46a9-8256-39977d8953cb";
 pub const GUID_PLUGIN_HOST: &str = "7ebf3f9a-bf7d-4f1c-b11c-73a4b3c27546";
+pub const GUID_WASM_HOST: &str = "b96693c3-b1f4-44f8-99b4-016620f89d95";
 
 // ── Host Environment & Standalone Audio Device State ───────────────────────────
 #[derive(Clone, Debug, Default)]
@@ -144,13 +146,376 @@ impl Default for MultiRigMixerState {
     }
 }
 
-// ── Tuner & Intonation ─────────────────────────────────────────────────────────
+// ── Tuner & Intonation (1:1 port of core/ui/ts/tunerIntonation.ts) ─────────────
+pub const INTONATION_MAX_FRET: i32 = 24;
+pub const INTONATION_ATTACK_READINGS: usize = 4;
+pub const INTONATION_SETTLE_READINGS: usize = 6;
+pub const INTONATION_SETTLE_WINDOW: usize = 16;
+pub const INTONATION_SPREAD_CENTS: f64 = 4.0;
+pub const INTONATION_STEADY_SHARE: f64 = 0.75;
+pub const INTONATION_NEW_PLUCK_DB: f64 = 6.0;
+pub const INTONATION_NEW_NOTE_SEMITONES: f64 = 0.5;
+pub const INTONATION_NUT_FRETS: i32 = 3;
+pub const INTONATION_SADDLE_FRETS: i32 = 7;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntonationQuality {
+    Excellent,
+    Good,
+    Fair,
+    Poor,
+}
+
+impl IntonationQuality {
+    pub fn from_cents(cents: f64) -> Self {
+        let off = cents.abs();
+        if off <= 2.0 {
+            Self::Excellent
+        } else if off <= 5.0 {
+            Self::Good
+        } else if off <= 10.0 {
+            Self::Fair
+        } else {
+            Self::Poor
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Excellent => "Excellent",
+            Self::Good => "Good",
+            Self::Fair => "Fair",
+            Self::Poor => "Poor",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
-pub struct IntonationSample {
-    pub open_note: String,
-    pub open_cents: f64,
-    pub fretted_cents: f64,
-    pub delta_cents: f64,
+pub struct FretReading {
+    pub fret: i32,
+    pub cents: f64,
+    pub target_frequency: f64,
+}
+
+pub fn fret_reading(open_frequency: f64, frequency: f64) -> Option<FretReading> {
+    if !(open_frequency > 0.0) || !(frequency > 0.0) {
+        return None;
+    }
+    let semitones = 12.0 * (frequency / open_frequency).log2();
+    let fret = semitones.round() as i32;
+    if !(0..=INTONATION_MAX_FRET).contains(&fret) {
+        return None;
+    }
+    let cents = (semitones - fret as f64) * 100.0;
+    Some(FretReading {
+        fret,
+        cents: if cents == 0.0 { 0.0 } else { cents },
+        target_frequency: open_frequency * 2.0_f64.powf(fret as f64 / 12.0),
+    })
+}
+
+pub fn nearest_note_name(frequency: f64, reference_hz: f64) -> (String, f64) {
+    const SHARP_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    if !(frequency > 0.0) || !(reference_hz > 0.0) {
+        return ("-".to_string(), 0.0);
+    }
+    let midi_float = 69.0 + 12.0 * (frequency / reference_hz).log2();
+    let midi = midi_float.round() as i32;
+    let octave = midi.div_euclid(12) - 1;
+    let idx = midi.rem_euclid(12) as usize;
+    (format!("{}{octave}", SHARP_NAMES[idx]), (midi_float - midi as f64) * 100.0)
+}
+
+pub fn format_intonation_cents(cents: f64) -> String {
+    let rounded = (cents * 10.0).round() / 10.0;
+    let sign = if rounded > 0.0 {
+        "+"
+    } else if rounded < 0.0 {
+        "−"
+    } else {
+        "±"
+    };
+    format!("{sign}{:.1}¢", rounded.abs())
+}
+
+const SADDLE_SHARP: &str = "Move this string's saddle further from the fretboard (lengthens the string).";
+const SADDLE_FLAT: &str = "Move this string's saddle closer to the fretboard (shortens the string).";
+const NUT_HIGH: &str =
+    "The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure.";
+
+pub fn intonation_advice(fret: i32, cents: f64) -> &'static str {
+    let q = IntonationQuality::from_cents(cents);
+    if matches!(q, IntonationQuality::Excellent | IntonationQuality::Good) {
+        return "";
+    }
+    let sharp = cents > 0.0;
+    if fret == 0 {
+        return "The open string has drifted: retune it and set it again.";
+    }
+    if fret <= INTONATION_NUT_FRETS {
+        return if sharp {
+            NUT_HIGH
+        } else {
+            "Flat this close to the nut: check the open string is still in tune."
+        };
+    }
+    if fret < INTONATION_SADDLE_FRETS {
+        return if sharp {
+            "Sharp: fret lightly, then check the 12th fret to see whether the saddle needs moving."
+        } else {
+            "Flat: check the 12th fret to see whether the saddle needs moving."
+        };
+    }
+    if sharp { SADDLE_SHARP } else { SADDLE_FLAT }
+}
+
+pub fn string_advice(frets: &[IntonationFret]) -> Vec<String> {
+    let mut out = Vec::new();
+    let saddle = frets
+        .iter()
+        .filter(|f| f.fret >= INTONATION_SADDLE_FRETS)
+        .min_by_key(|f| (f.fret - 12).abs());
+    if let Some(s) = saddle {
+        let q = IntonationQuality::from_cents(s.cents);
+        if !matches!(q, IntonationQuality::Excellent | IntonationQuality::Good) {
+            out.push(if s.cents > 0.0 { SADDLE_SHARP } else { SADDLE_FLAT }.to_string());
+        } else {
+            out.push(format!(
+                "Saddle is right: fret {} is within {}¢.",
+                s.fret,
+                s.cents.abs().ceil() as i32
+            ));
+        }
+    }
+    let low: Vec<&IntonationFret> = frets
+        .iter()
+        .filter(|f| f.fret >= 1 && f.fret <= INTONATION_NUT_FRETS)
+        .collect();
+    if !low.is_empty() {
+        let low_cents = low.iter().map(|f| f.cents).sum::<f64>() / low.len() as f64;
+        let high_cents = saddle.map(|s| s.cents).unwrap_or(0.0);
+        if low_cents > 5.0 && (low_cents - high_cents) > 4.0 {
+            out.push(NUT_HIGH.to_string());
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NoteSettler {
+    seen: usize,
+    last_semitones: Option<f64>,
+    last_level_db: Option<f64>,
+    window: Vec<f64>,
+}
+
+impl NoteSettler {
+    pub fn reset(&mut self) {
+        self.seen = 0;
+        self.last_semitones = None;
+        self.last_level_db = None;
+        self.window.clear();
+    }
+
+    pub fn push(&mut self, detected: bool, frequency: f64, level_db: Option<f64>) -> Option<f64> {
+        if !detected || !(frequency > 0.0) {
+            self.reset();
+            return None;
+        }
+        let semitones = 12.0 * (frequency / 440.0).log2();
+        let jumped = self
+            .last_semitones
+            .is_some_and(|prev| (semitones - prev).abs() > INTONATION_NEW_NOTE_SEMITONES);
+        let plucked = match (level_db, self.last_level_db) {
+            (Some(cur), Some(prev)) => (cur - prev) >= INTONATION_NEW_PLUCK_DB,
+            _ => false,
+        };
+        if jumped || plucked {
+            self.reset();
+        }
+        self.last_semitones = Some(semitones);
+        self.last_level_db = level_db;
+
+        self.seen += 1;
+        if self.seen <= INTONATION_ATTACK_READINGS {
+            return None;
+        }
+        self.window.push(semitones);
+        if self.window.len() > INTONATION_SETTLE_WINDOW {
+            self.window.remove(0);
+        }
+        if self.window.len() < INTONATION_SETTLE_READINGS {
+            return None;
+        }
+        let mut sorted = self.window.clone();
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let mid = sorted.len() / 2;
+        let centre = if sorted.len() % 2 == 1 {
+            sorted[mid]
+        } else {
+            (sorted[mid - 1] + sorted[mid]) * 0.5
+        };
+        let steady: Vec<f64> = self
+            .window
+            .iter()
+            .copied()
+            .filter(|s| (s - centre).abs() * 100.0 < INTONATION_SPREAD_CENTS)
+            .collect();
+        let need = (self.window.len() as f64 * INTONATION_STEADY_SHARE).ceil() as usize;
+        if steady.len() < need {
+            return None;
+        }
+        let mean = steady.iter().sum::<f64>() / steady.len() as f64;
+        Some(440.0 * 2.0_f64.powf(mean / 12.0))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct IntonationFret {
+    pub fret: i32,
+    pub cents: f64,
+    pub quality: IntonationQuality,
+}
+
+#[derive(Clone, Debug)]
+pub struct IntonationString {
+    pub name: String,
+    pub open_frequency: f64,
+    pub frets: Vec<IntonationFret>,
+}
+
+#[derive(Clone, Debug)]
+pub struct IntonationMeasurement {
+    pub fret: i32,
+    pub cents: f64,
+    pub quality: IntonationQuality,
+    pub frequency: f64,
+    pub target_frequency: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct IntonationTest {
+    pub settler: NoteSettler,
+    pub strings: Vec<IntonationString>,
+    pub current_index: Option<usize>,
+    pub last_steady_hz: Option<f64>,
+    pub measurement: Option<IntonationMeasurement>,
+    pub off_string: bool,
+    pub reference_hz: f64,
+}
+
+impl Default for IntonationTest {
+    fn default() -> Self {
+        Self {
+            settler: NoteSettler::default(),
+            strings: Vec::new(),
+            current_index: None,
+            last_steady_hz: None,
+            measurement: None,
+            off_string: false,
+            reference_hz: 440.0,
+        }
+    }
+}
+
+impl IntonationTest {
+    pub fn current_string(&self) -> Option<&IntonationString> {
+        self.current_index.and_then(|i| self.strings.get(i))
+    }
+
+    pub fn candidate(&self) -> Option<(String, f64, f64)> {
+        let hz = self.last_steady_hz?;
+        let (name, cents) = nearest_note_name(hz, self.reference_hz);
+        Some((name, hz, cents))
+    }
+
+    pub fn push(&mut self, detected: bool, frequency: f64, level_db: Option<f64>) {
+        let Some(steady_hz) = self.settler.push(detected, frequency, level_db) else {
+            if detected {
+                self.off_string = false;
+            }
+            return;
+        };
+        self.last_steady_hz = Some(steady_hz);
+        self.measurement = None;
+        self.off_string = false;
+        if let Some(idx) = self.current_index {
+            if let Some(open_hz) = self.strings.get(idx).map(|s| s.open_frequency) {
+                match fret_reading(open_hz, steady_hz) {
+                    None => self.off_string = true,
+                    Some(fr) => {
+                        let m = IntonationMeasurement {
+                            fret: fr.fret,
+                            cents: fr.cents,
+                            quality: IntonationQuality::from_cents(fr.cents),
+                            frequency: steady_hz,
+                            target_frequency: fr.target_frequency,
+                        };
+                        if fr.fret > 0 {
+                            if let Some(st) = self.strings.get_mut(idx) {
+                                let entry = IntonationFret {
+                                    fret: m.fret,
+                                    cents: m.cents,
+                                    quality: m.quality,
+                                };
+                                if let Some(pos) = st.frets.iter().position(|f| f.fret == m.fret) {
+                                    st.frets[pos] = entry;
+                                } else {
+                                    st.frets.push(entry);
+                                    st.frets.sort_by_key(|f| f.fret);
+                                }
+                            }
+                        }
+                        self.measurement = Some(m);
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn set_open_string(&mut self) -> bool {
+        let Some(hz) = self.last_steady_hz else {
+            return false;
+        };
+        let (name, _) = nearest_note_name(hz, self.reference_hz);
+        let entry = IntonationString {
+            name: name.clone(),
+            open_frequency: hz,
+            frets: Vec::new(),
+        };
+        if let Some(pos) = self.strings.iter().position(|s| s.name == name) {
+            self.strings[pos] = entry;
+        } else {
+            self.strings.push(entry);
+        }
+        self.strings
+            .sort_by(|a, b| a.open_frequency.partial_cmp(&b.open_frequency).unwrap_or(std::cmp::Ordering::Equal));
+        self.current_index = self.strings.iter().position(|s| s.name == name);
+        self.measurement = None;
+        self.off_string = false;
+        true
+    }
+
+    pub fn new_string(&mut self) {
+        self.current_index = None;
+        self.measurement = None;
+        self.off_string = false;
+    }
+
+    pub fn clear(&mut self) {
+        self.strings.clear();
+        self.current_index = None;
+        self.measurement = None;
+        self.off_string = false;
+        self.last_steady_hz = None;
+        self.settler.reset();
+    }
+
+    pub fn reset_readings(&mut self) {
+        self.settler.reset();
+        self.measurement = None;
+        self.off_string = false;
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -171,9 +536,7 @@ pub struct TunerState {
     pub heard_chord: String,
     pub heard_recent: Vec<String>,
     pub chroma: Vec<f64>,
-    pub intonation_open_note: String,
-    pub intonation_open_cents: Option<f64>,
-    pub intonation_results: Vec<IntonationSample>,
+    pub intonation: IntonationTest,
 }
 
 impl Default for TunerState {
@@ -195,9 +558,7 @@ impl Default for TunerState {
             heard_chord: String::new(),
             heard_recent: Vec::new(),
             chroma: Vec::new(),
-            intonation_open_note: String::new(),
-            intonation_open_cents: None,
-            intonation_results: Vec::new(),
+            intonation: IntonationTest::default(),
         }
     }
 }
@@ -428,15 +789,21 @@ pub struct PracticeToolState {
     pub position_sec: f64,
     pub transport: String, // "stopped"|"playing"|"paused"
     pub waveform_peaks: Vec<f32>,
+    pub waveform_peaks_r: Vec<f32>,
     pub speed: f64,
     pub pitch_st: i32,
     pub gain: f64,
     pub balance: f64,
     pub eq_enabled: bool,
     pub eq_bands_db: [f64; 4],
+    pub eq_freqs: [f64; 4],
+    pub eq_qs: [f64; 4],
+    pub eq_low_shape: i32,  // 0 = Shelf, 1 = Bell
+    pub eq_high_shape: i32, // 0 = Shelf, 1 = Bell
     pub looping: bool,
     pub loop_start_sec: f64,
     pub loop_end_sec: f64,
+    pub active_loop_idx: Option<usize>,
     pub saved_loops: Vec<PracticeLoopItem>,
     pub stems_available: bool,
     pub stems_status: String,
@@ -445,7 +812,12 @@ pub struct PracticeToolState {
     pub stems_error: String,
     pub stems: Vec<PracticeStem>,
     pub smart_metro: SmartMetronomeState,
+    pub tab_id: String,
     pub tab_file_name: String,
+    pub tab_staves: String, // "tab" | "scoretab" | "score"
+    pub tab_data_len: usize,
+    pub tab_error: String,
+    pub tab_sync_points: Vec<(i32, i32, f64, f64)>, // (barIndex, barOccurence, barPosition, msOffset)
     pub links: Vec<(String, String)>, // (title, url)
 }
 
@@ -467,15 +839,21 @@ impl Default for PracticeToolState {
             position_sec: 0.0,
             transport: "stopped".to_string(),
             waveform_peaks: Vec::new(),
+            waveform_peaks_r: Vec::new(),
             speed: 1.0,
             pitch_st: 0,
             gain: 1.0,
             balance: 0.0,
             eq_enabled: false,
             eq_bands_db: [0.0; 4],
+            eq_freqs: [100.0, 400.0, 2000.0, 8000.0],
+            eq_qs: [0.707, 1.0, 1.0, 0.707],
+            eq_low_shape: 0,
+            eq_high_shape: 0,
             looping: false,
             loop_start_sec: 0.0,
             loop_end_sec: 0.0,
+            active_loop_idx: None,
             saved_loops: Vec::new(),
             stems_available: true,
             stems_status: "idle".to_string(),
@@ -484,7 +862,12 @@ impl Default for PracticeToolState {
             stems_error: String::new(),
             stems: default_stems,
             smart_metro: SmartMetronomeState::default(),
+            tab_id: String::new(),
             tab_file_name: String::new(),
+            tab_staves: "tab".to_string(),
+            tab_data_len: 0,
+            tab_error: String::new(),
+            tab_sync_points: Vec::new(),
             links: Vec::new(),
         }
     }
@@ -540,6 +923,9 @@ pub struct RiffCaptureState {
     pub waveform_peaks: Vec<f32>,
     pub start_ratio: f64,
     pub end_ratio: f64,
+    pub full_duration_sec: f64,
+    pub editing_riff_id: String,
+    pub editing_take_id: String,
 }
 
 impl Default for RiffCaptureState {
@@ -558,6 +944,9 @@ impl Default for RiffCaptureState {
             waveform_peaks: Vec::new(),
             start_ratio: 0.0,
             end_ratio: 1.0,
+            full_duration_sec: 0.0,
+            editing_riff_id: String::new(),
+            editing_take_id: String::new(),
         }
     }
 }
@@ -568,6 +957,8 @@ pub struct RiffLibraryState {
     pub riffs: Vec<RiffItem>,
     pub capture: RiffCaptureState,
     pub playing_take_id: String,
+    pub use_preset_on_playback: bool,
+    pub selected_takes: HashMap<String, String>,
 }
 
 // ── Scale Guide ────────────────────────────────────────────────────────────────
@@ -600,7 +991,10 @@ pub struct ScaleGuideState {
     pub left_handed: bool,
     pub listen_enabled: bool,
     pub play_volume: f64,
-    pub arpeggio_style: String,
+    pub arpeggio_style: String, // "sweep" | "two" | "box"
+    pub arpeggio_strings: i32,  // 0 = default, or 1..8
+    pub arpeggio_slides: bool,
+    pub arpeggio_string_choices: Vec<i32>,
     pub keys: Vec<String>,
     pub scales: Vec<(String, String)>,       // (id, name)
     pub chords: Vec<(String, String)>,       // (id, name)
@@ -610,6 +1004,13 @@ pub struct ScaleGuideState {
     pub dots: Vec<ScaleGuideDot>,
     pub scale_notes: Vec<String>,
     pub diatonic_chords: Vec<String>,
+    pub diatonic_details: Vec<(String, String, String, i32)>, // (name, numeral, quality, root_pc)
+    pub progression_chords: Vec<String>,
+    pub progression_step: i32,
+    pub current_chord_frets: Vec<i32>,
+    pub live_chroma: [f32; 12],
+    pub heard_chord: String,
+    pub heard_key: String,
     pub summary_text: String,
     pub active_step: usize,
 }
@@ -631,6 +1032,9 @@ impl Default for ScaleGuideState {
             listen_enabled: false,
             play_volume: 0.75,
             arpeggio_style: "box".to_string(),
+            arpeggio_strings: 0,
+            arpeggio_slides: false,
+            arpeggio_string_choices: Vec::new(),
             keys: vec![
                 "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
             ]
@@ -678,6 +1082,13 @@ impl Default for ScaleGuideState {
             dots: Vec::new(),
             scale_notes: Vec::new(),
             diatonic_chords: Vec::new(),
+            diatonic_details: Vec::new(),
+            progression_chords: Vec::new(),
+            progression_step: 0,
+            current_chord_frets: Vec::new(),
+            live_chroma: [0.0; 12],
+            heard_chord: String::new(),
+            heard_key: String::new(),
             summary_text: String::new(),
             active_step: 0,
         }
@@ -693,6 +1104,14 @@ pub struct SetlistBank {
     pub slots: Vec<String>, // preset IDs (empty = unassigned)
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct EffectPadAssignment {
+    pub pad_index: usize,
+    pub node_id: String,
+    pub effect_type: String,
+    pub label: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct SetlistsState {
     pub banks: Vec<SetlistBank>,
@@ -701,6 +1120,7 @@ pub struct SetlistsState {
     pub pad_count: usize, // 4, 6, or 8
     pub effects_mode: bool,
     pub effect_pad_nodes: Vec<String>,
+    pub effect_assignments: HashMap<String, Vec<EffectPadAssignment>>, // keyed by presetId
 }
 
 impl Default for SetlistsState {
@@ -709,9 +1129,10 @@ impl Default for SetlistsState {
             banks: Vec::new(),
             active_setlist_id: String::new(),
             cursor_index: -1,
-            pad_count: 4,
+            pad_count: 8,
             effects_mode: false,
             effect_pad_nodes: vec![String::new(); 8],
+            effect_assignments: HashMap::new(),
         }
     }
 }
@@ -759,18 +1180,77 @@ pub struct InputModeState {
     pub host_controlled: bool,
     pub input_channels: i32,
     pub output_channels: i32,
+    pub dual_mono_shared: i32,
 }
 
 impl Default for InputModeState {
     fn default() -> Self {
         Self {
             mode: "mono1".to_string(),
-            effective_mode: "mono1".to_string(),
+            effective_mode: "mono".to_string(),
             host_controlled: false,
             input_channels: 2,
             output_channels: 2,
+            dual_mono_shared: 0,
         }
     }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct OtherInputHintState {
+    pub suggested_mode: Option<String>, // "mono1" | "mono2"
+    pub source_mode: String,
+    pub active_channel: i32,
+    pub selected_channel: i32,
+    pub shown_at: Option<Instant>,
+    pub dismissed_pair: Option<String>,
+    pub hovered: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct FolderRoot {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LocalIndexEntry {
+    pub name: String,
+    pub display_name: String,
+    pub path: String,
+    pub resource_type: String,
+    pub category: String,
+    pub tags: Vec<String>,
+    pub size_bytes: u64,
+    pub index_entry_id: String,
+    pub content_hash: String,
+    pub index_status: String,
+    pub already_in_library: bool,
+    pub library_id: String,
+    pub architecture: String,
+    pub architecture_version: String,
+    pub creator: String,
+    pub gear: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LocalIndexState {
+    pub total_entries: usize,
+    pub present_locations: usize,
+    pub offline_locations: usize,
+    pub missing_locations: usize,
+    pub duplicate_entries: usize,
+    pub running: bool,
+    pub all_facet_total: usize,
+    pub active_request_id: String,
+    pub loading: bool,
+    pub query_total: usize,
+    pub has_more: bool,
+    pub offset: usize,
+    pub items: Vec<LocalIndexEntry>,
+    pub tag_counts: Vec<(String, usize)>,
+    pub last_query_sig: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -871,9 +1351,26 @@ pub struct AutomationSlot {
     pub label: String,
     pub address: String,
     pub preset_id: String,
+    pub node_selector: String,
+    pub is_default: bool,
     pub midi_desc: String,
+    pub midi_event_type: i32,
+    pub midi_channel: i32,
+    pub midi_controller: i32,
+    pub midi_mode: i32,
     pub key_desc: String,
     pub value: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AutomationRegistryItem {
+    pub address: String,
+    pub label: String,
+    pub unit: String,
+    pub min: f64,
+    pub max: f64,
+    pub is_stepped: bool,
+    pub is_trigger: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -887,13 +1384,146 @@ pub struct MidiLogEntry {
 #[derive(Clone, Debug, Default)]
 pub struct AutomationState {
     pub slots: Vec<AutomationSlot>,
+    pub registry: Vec<AutomationRegistryItem>,
     pub midi_learn_slot_id: String,
     pub key_learn_slot_id: String,
     pub midi_log_enabled: bool,
     pub midi_log: Vec<MidiLogEntry>,
 }
 
+// ── Collections: Blends, Composites, Custom WASM Effects, Layout Images ───────
+#[derive(Clone, Debug, Default)]
+pub struct BlendModelMapping {
+    pub resource_id: String,
+    pub name: String,
+    pub parameter_id: String,
+    pub parameter_value: f64,
+    pub parameters: BTreeMap<String, f64>,
+    pub level_trim_db: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BlendDefinition {
+    pub id: String,
+    pub name: String,
+    pub mode: String, // "interpolate" | "snap"
+    pub axis: String, // "params" | "sweep"
+    pub factory: bool,
+    pub model_mappings: Vec<BlendModelMapping>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CompositeExposedParam {
+    pub param_id: String,
+    pub display_name: String,
+    pub node_id: String,
+    pub node_param_key: String,
+    pub min_value: Option<f64>,
+    pub max_value: Option<f64>,
+    pub default_value: Option<f64>,
+    pub unit: String,
+    pub curve: String, // "linear" | "log" | "exp"
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CompositeExposedResource {
+    pub resource_id: String,
+    pub display_name: String,
+    pub node_id: String,
+    pub resource_type: String,
+    pub resource_index: i32,
+    pub allow_browse_file: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CompositeDefinition {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub author: String,
+    pub tags: Vec<String>,
+    pub exposed_params: Vec<CompositeExposedParam>,
+    pub exposed_resources: Vec<CompositeExposedResource>,
+    pub node_count: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CustomEffectEntry {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub origin: String,
+    pub wasm_resource_id: String,
+    pub tags: Vec<String>,
+    pub descriptor_summary: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LayoutImageRef {
+    pub id: String,
+    pub file_name: String,
+    pub url: String,
+    pub category: String,
+    pub factory: bool,
+    pub license: String,
+    pub credit: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SimpleCabMatchResult {
+    pub resource_id: String,
+    pub rms_error_db: f64,
+    pub params: BTreeMap<String, f64>,
+    pub error: String,
+}
+
 // ── Community Tone Sharing, Tone3000 & Backing Track Search ────────────────────
+#[derive(Clone, Debug, Default)]
+pub struct ToneSharingUser {
+    pub id: String,
+    pub email: String,
+    pub display_name: String,
+    pub handle: String,
+    pub bio: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CommunityPackItem {
+    pub item_id: String,
+    pub title: String,
+    pub kind: String,
+    pub sort_order: i32,
+    pub description: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CommunityPackDetail {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub creator_name: String,
+    pub items: Vec<CommunityPackItem>,
+    pub loading: bool,
+    pub error: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ToneSharingPublishState {
+    pub preset_id: String,
+    pub title: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub step: String, // "" | "building" | "uploading" | "publishing" | "done" | "error"
+    pub error: String,
+    pub public_b64: String,
+    pub private_b64: String,
+    pub public_asset_id: String,
+    pub private_asset_id: String,
+    pub published_item_id: String,
+}
 #[derive(Clone, Debug, Default)]
 pub struct CommunityItem {
     pub id: String,
@@ -952,6 +1582,9 @@ pub struct AppInfoState {
     pub update_available_version: String,
     pub update_notes: String,
     pub update_url: String,
+    pub update_checked: bool,
+    pub update_checking: bool,
+    pub update_error: String,
 }
 
 impl Default for AppInfoState {
@@ -963,6 +1596,9 @@ impl Default for AppInfoState {
             update_available_version: String::new(),
             update_notes: String::new(),
             update_url: String::new(),
+            update_checked: false,
+            update_checking: false,
+            update_error: String::new(),
         }
     }
 }
@@ -988,7 +1624,13 @@ pub struct ExtendedState {
     pub hosted_plugin_errors: HashMap<String, String>,
     pub hosted_plugin_favorites: HashSet<String>,
     pub watch_folders: Vec<String>,
+    pub folder_roots: Vec<FolderRoot>,
+    pub local_index: LocalIndexState,
     pub local_index_items: Vec<crate::model::LibraryResource>,
+    pub fx_favorites: Vec<String>,
+    pub fx_recents: Vec<String>,
+    pub layout_library: crate::layouts::LayoutLibrary,
+    pub other_input_hint: OtherInputHintState,
     pub scale_open_midis: Vec<i32>,
     pub t3k_page: i32,
     pub t3k_total_pages: i32,
@@ -1024,6 +1666,22 @@ pub struct ExtendedState {
     pub community_loading: bool,
     pub community_error: String,
     pub community_account_name: String,
+    pub community_user: Option<ToneSharingUser>,
+    pub community_pack_detail: Option<CommunityPackDetail>,
+    pub community_publish: ToneSharingPublishState,
+    pub community_auth_step: String, // "email" | "code"
+    pub community_auth_busy: bool,
+    pub community_auth_error: String,
+    pub prior_preset_before_preview: String,
+    pub t3k_preview_active: bool,
+    pub t3k_preview_node_id: String,
+    pub t3k_preview_name: String,
+    pub t3k_health_status: String,
+    pub blends: Vec<BlendDefinition>,
+    pub composites: Vec<CompositeDefinition>,
+    pub custom_effects: Vec<CustomEffectEntry>,
+    pub layout_images: Vec<LayoutImageRef>,
+    pub simple_cab_match: Option<SimpleCabMatchResult>,
     pub t3k_tones: Vec<Tone3000Tone>,
     pub t3k_loading: bool,
     pub t3k_error: String,
@@ -1052,7 +1710,13 @@ impl Default for ExtendedState {
             hosted_plugin_errors: HashMap::new(),
             hosted_plugin_favorites: HashSet::new(),
             watch_folders: Vec::new(),
+            folder_roots: Vec::new(),
+            local_index: LocalIndexState::default(),
             local_index_items: Vec::new(),
+            fx_favorites: Vec::new(),
+            fx_recents: Vec::new(),
+            layout_library: crate::layouts::LayoutLibrary::default(),
+            other_input_hint: OtherInputHintState::default(),
             scale_open_midis: vec![40, 45, 50, 55, 59, 64],
             t3k_page: 1,
             t3k_total_pages: 1,
@@ -1087,6 +1751,22 @@ impl Default for ExtendedState {
             community_loading: false,
             community_error: String::new(),
             community_account_name: String::new(),
+            community_user: None,
+            community_pack_detail: None,
+            community_publish: ToneSharingPublishState::default(),
+            community_auth_step: "email".to_string(),
+            community_auth_busy: false,
+            community_auth_error: String::new(),
+            prior_preset_before_preview: String::new(),
+            t3k_preview_active: false,
+            t3k_preview_node_id: String::new(),
+            t3k_preview_name: String::new(),
+            t3k_health_status: String::new(),
+            blends: Vec::new(),
+            composites: Vec::new(),
+            custom_effects: Vec::new(),
+            layout_images: Vec::new(),
+            simple_cab_match: None,
             t3k_tones: Vec::new(),
             t3k_loading: false,
             t3k_error: String::new(),
@@ -1124,5 +1804,62 @@ impl ExtendedState {
             .and_then(|v| v.as_str())
             .unwrap_or(default)
             .to_string()
+    }
+
+    /// Evaluates any of the 21 WebView feature flags (`core/ui/ts/featureFlags.ts`),
+    /// respecting Core defaults (`true`), Power defaults (`false`), and `legacyAdvanced` fallback.
+    pub fn feature_enabled(&self, id: &str) -> bool {
+        let (key, default_on, legacy_advanced) = match id {
+            // 11 Core features (default true)
+            "factoryPresetPacks" => ("features.factoryPresetPacks.enabled", true, false),
+            "tone3000" => ("features.tone3000.enabled", true, false),
+            "resourceLibrary" => ("features.resourceLibrary.enabled", true, false),
+            "blendTools" => ("features.blendTools.enabled", true, false),
+            "riffLibrary" => ("features.riffLibrary.enabled", true, false),
+            "toneSharing" => ("features.toneSharing.enabled", true, false),
+            "jam" => ("features.jam.enabled", true, false),
+            "practiceTool" => ("features.practiceTool.enabled", true, false),
+            "practiceStems" => ("features.practiceStems.enabled", true, false),
+            "multiRig" => ("features.multiRig.enabled", true, false),
+            "looper" => ("features.looper.enabled", true, false),
+            // 10 Power features (default false; most fall back to ui.advancedOptionsEnabled)
+            "toneBuilder" => ("features.toneBuilder.enabled", false, false),
+            "experimentalEffects" => ("features.experimentalEffects.enabled", false, true),
+            "pickupMatch" => ("features.pickupMatch.enabled", false, false),
+            "customEffects" => ("features.customEffects.enabled", false, true),
+            "compositeEffects" => ("features.compositeEffects.enabled", false, true),
+            "effectLayouts" => ("features.effectLayouts.enabled", false, true),
+            "resourceCleanup" => ("features.resourceCleanup.enabled", false, true),
+            "factoryPresetArchives" => ("features.factoryPresetArchives.enabled", false, true),
+            "debugStateCapture" => ("features.debugStateCapture.enabled", false, true),
+            "effectsPerformancePads" => ("features.effectsPerformancePads.enabled", false, true),
+            _ => return true,
+        };
+        if let Some(v) = self.app_settings.get(key) {
+            if let Some(b) = v.as_bool() {
+                return b;
+            }
+            if let Some(s) = v.as_str() {
+                return s == "true";
+            }
+        }
+        if legacy_advanced {
+            if let Some(adv) = self.app_settings.get("ui.advancedOptionsEnabled").and_then(|v| v.as_bool()) {
+                return adv;
+            }
+        }
+        default_on
+    }
+
+    pub fn are_advanced_library_features_enabled(&self) -> bool {
+        self.feature_enabled("compositeEffects")
+            || self.feature_enabled("blendTools")
+            || self.feature_enabled("effectLayouts")
+    }
+
+    pub fn is_jam_experience_enabled(&self) -> bool {
+        self.feature_enabled("jam")
+            || self.feature_enabled("riffLibrary")
+            || self.feature_enabled("practiceTool")
     }
 }

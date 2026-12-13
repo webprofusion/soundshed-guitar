@@ -641,6 +641,8 @@ set(GUITARFX_CORE_SOURCES
     src/controller/PracticeTabMessages.cpp
     src/controller/Tone3000OAuthService.h
     src/controller/Tone3000OAuthService.cpp
+    src/controller/RemoteContentService.h
+    src/controller/RemoteContentService.cpp
     src/controller/GateLearnService.h
     src/controller/GateLearnService.cpp
     src/controller/TelemetryPublisher.h
