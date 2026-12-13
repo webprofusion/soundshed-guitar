@@ -3,8 +3,6 @@ import { uiState } from "./state.js";
 
 export const TONE3000_OFFICIAL_API_BASE = "https://www.tone3000.com/api/v1";
 export const SOUNDSHED_TONE3000_PROXY_API_BASE = "https://api-guitar.soundshed.com/v1/resourcesearch";
-const TONE3000_USE_SOUNDSHED_API_SETTING = "tone3000.useSoundshedToneSearchApi";
-const TONE3000_API_MODE_SETTING = "tone3000.apiMode";
 const TONE3000_PROXY_API_BASE_SETTING = "tone3000.proxyApiBaseUrl";
 
 export type Tone3000ApiMode = "official" | "proxy";
@@ -36,11 +34,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 function getStringSetting(key: string): string {
   const value = uiState.appSettings?.[key];
   return typeof value === "string" ? value.trim() : "";
-}
-
-function getBooleanSetting(key: string): boolean {
-  const value = uiState.appSettings?.[key];
-  return value === true;
 }
 
 function withTrailingSlash(value: string): string {
