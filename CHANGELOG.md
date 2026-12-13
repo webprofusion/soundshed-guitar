@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (Beta)
 
-A major update bringing a built-in Guitar Looper, ten new effects (including Verbal and four new standalone reverbs), polyphonic Guitar to MIDI, five new themes, a redesigned Tones & Tone 3000 Discover experience, tablature in the Practice Tool, fret-by-fret tuner intonation checks, and a beta Native UI across Windows, macOS, and Linux.
+A major update bringing a built-in Guitar Looper, ten new effects (including Verbal and four new standalone reverbs), polyphonic Guitar to MIDI, a reworked Practice Tool with multitrack stems and tablature, a redesigned Riff Library and Riff Editor, five new themes, Tone 3000 Discover and Search by Audio, Pro Tools (AAX) and legacy plugin hosting, fret-by-fret tuner intonation checks, and a fast Native UI across Windows, macOS, and Linux.
 
 ### New Effects
 * **Verbal**: twelve studio-grade reverb machines in one effect (Room, Hall, Plate, Spring, Swell, Bloom, Cloud, Choir, Shimmer, Tape Echo, Nonlinear, and Reflections) with Hold/Freeze, up to 60 s decay, and 18 factory presets.
 * **Plate Reverb**: dedicated studio plate reverb with four voicings (Steel 140, Gold Foil, Vintage Tube, Bright Modern) and optional preamp drive.
 * **Hall Reverb**: dedicated hall reverb with four spaces (Concert, Cathedral, Arena, Scoring Stage) and input-driven ducking to keep leads clear.
-* **Vintage Digital / Lo-Fi Reverb**: early-digital and lo-fi reverb character with adjustable sample clock and DAC grit.
+* **Vintage Digital / Lo-Fi Reverb**: early-digital and lo-fi reverb character with adjustable sample clock and vintage converter grit.
 * **Reverse & Gated Reverb**: tempo-synced reverse swells, true reverse tails, 80s dynamic gated reverb, and Bloom Gate.
 * **Multi-band Compressor**: four-band compressor with live input/output spectrum, draggable crossovers, per-band solo/bypass, parallel Mix, and zero latency.
 * **Multi-band Distortion**: four-band distortion with per-band level-matched Drive and Character (Tape, Tube, Diode, Hard, Fuzz), draggable crossovers, and zero latency.
@@ -16,61 +16,72 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
 * **Dispersal**: frequency-focused phase dispersion that turns pick attacks into tight laser zaps, dub drops, or deep phaser textures, with zero latency.
 * **Pitch Tracking EQ** *(Experimental)*: a three-band EQ and optional low-pass filter that track the note you play, boosting or cutting the same harmonics anywhere on the neck.
 
-### Signal Chain & Effects
-* **Polyphonic Guitar to MIDI**: new **Polyphonic** and **Polyphonic + Bend (MPE)** modes use a custom trained neural network classifier to track full chords, double stops, and ringing arpeggios—with per-note pitch bend and vibrato for MPE instruments.
+### Signal Chain, Effects & Plugin Hosting
+* **Polyphonic Guitar to MIDI**: new **Polyphonic** and **Polyphonic + Bend (MPE)** modes track full chords, double stops, and ringing arpeggios—with per-note pitch bend and vibrato for MPE instruments.
 * **Splitter Routing Modes**: splitters now support **Blend** (morph between rigs), **Switch** (A/B with ringing tails), **Dynamics** (route by pick strength or volume), **Pitch** (split by note range), and **Stereo** (separate left/right rigs), alongside the default **Copy** mode.
 * **Nested Splits**: splitters placed inside another split's branch now display and edit in full in the signal chain.
+* **Multi-Rig Input Routing**: route **All Inputs**, **Input 1**, or **Input 2** independently to each rig in a Multi-Rig mix—ideal for running two guitars or a split pickup through separate rigs at once.
+* **Redesigned Composite Effects & Blends**: edit composite effects right in the main signal chain with live audio, undo/redo, and **Create Composite Effect…** in the preset menu. **Blends** and **Composite Effects** now have their own categories in the FX chooser, and **Blend Tools** is enabled by default.
+* **Legacy Plugin Hosting & Plugin Host Improvements**: host legacy `.dll`, `.vst`, and `.so` plugins alongside VST3, AU, and LV2; filter plugins by **All** or **Favourites**; double-click to load and open a plugin window; and enjoy much faster plugin loading and chain edits (editing your chain no longer reloads hosted plugins, and previously scanned plugins skip full rescans). Also adds clearer messages for incompatible plugins, Windows scaling fixes for older plugin windows, and protection against audio glitches.
 * **IR Cabinet A/B View**: IR A and IR B now sit side by side with cab artwork, quick next/previous arrows, and an optional IR list for fast pairing.
 * **Ambient Reverb Upgrade**: rebuilt with a richer, smoother reverb engine.
 * **Low Latency Octave & Pitch Shift**: Octave now includes the Low Latency engine, and both Octave and Pitch Shift default to it for tighter feel.
+* **FX Chooser Favourites & Recents**: the `+` button now opens the full FX Library with **Favourites** (star any effect) and **Recent** tabs, with categories and effects sorted alphabetically.
 
-### Looper, Tuner & Practice
-* **Guitar Looper**: record and overdub multi-layer loops synced to the metronome, save loops as projects in the Riff Library, import riffs as layers, and re-amp layers through different presets. Riff capture now uses the looper engine with a 10 ms pre-roll so pick attacks aren't clipped.
+### Looper, Riff Library, Tuner & Practice
+* **Guitar Looper**: record and overdub multi-layer loops synced to the metronome, save loops as projects in the Riff Library, import riffs as layers, and re-amp layers through different presets. Enabled by default; riff capture now uses the looper engine with a 10 ms pre-roll so pick attacks aren't clipped.
+* **Redesigned Riff Library & Riff Editor**: trim riff start and end points non-destructively on the waveform, export clean DI or processed WAV files, organise and filter riffs with tags, and optionally play riffs back through their saved preset (**Use Riff Preset**). Single-channel guitar recordings are automatically folded to mono, favourited riffs appear in **Demo Audio** for auditioning presets, and the riff storage folder is now configurable in Settings.
+* **Practice Tool Overhaul, Stems & Tablature**: redesigned around Projects & Loops with multitrack stem waveforms, automatic reloading of your last project, and **Practice Stems & Smart Metronome** enabled by default. Open Guitar Pro, MusicXML, or alphaTex scores and sync the cursor to your backing track with tap-to-sync bar markers.
 * **Tuner Intonation Check**: press **Intonation** in the tuner to check your guitar fret by fret, with grading (Excellent to Poor) and guidance on saddle adjustments and high nut slots.
-* **Practice Tool Tablature**: open Guitar Pro, MusicXML, or alphaTex scores in the Practice Tool and sync the cursor to your backing track with tap-to-sync bar markers.
 * **Built-in Scale/Chords/Arpeggio Trainer**: now runs natively in the app (no external web page) with a new **Arpeggios** tab (Sweep, 2-per-string, and Box shapes), a **Play** button and clickable notes/chords that run through your current preset, scale and chord tab, a chord wheel, and more reliable chord recognition in **Listen** mode.
 
 ### Themes & Interface
-* **Native UI (Beta) on Windows, macOS & Linux**: on Windows and macOS, switch between the Standard UI and the fast Native (Nano) UI from **App UI** in the footer's Theme flyout. The Native UI now matches every theme's styling and brings near-full feature parity with the Standard UI. Optionally use the app without requiring a system webview.
-* **Linux uses the Native UI only**: the app and plugins on Linux now always open the Native (Nano) UI, with no switch to the Standard (WebKitGTK) UI, so WebKitGTK no longer needs to be installed to run them.
+* **Native UI (Beta) on Windows, macOS & Linux**: on Windows and macOS, switch between the Standard UI and the fast Native (Nano) UI from **App UI** in the footer's Theme flyout. The Native UI matches every theme's styling and brings near-full feature parity with the Standard UI, with an optional Native-UI-only install option on Windows.
+* **Linux Uses the Native UI Only**: the app and plugins on Linux now always open the Native (Nano) UI, with no switch to the Standard UI, so a system webview no longer needs to be installed.
 * **Five New Themes**: **Studio**, **Studio 2003**, **Stage**, **Eleven**, and **Studio 1973** (woodgrain, aluminium knobs, amber receiver display, and needle VU meters).
-* **Visual Theme Picker & Custom Backgrounds**: pick themes from a visual preview flyout in the footer alongside UI zoom, and set your own **Effect Panel Background** image in Settings → UI.
+* **Visual Theme Picker & Custom Backgrounds**: pick themes from a visual preview flyout in the footer alongside UI zoom, and set your own **Effect Panel Background** image in **Settings → User Interface**.
+* **Reorganised Settings & Clearer Controls**: cleaner Settings sections (**General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, **Collections**, and **Help**) with a **Close** button (`Esc` or the gear icon returns you to your previous view), a compact per-effect DSP diagnostics table, and clearly labelled **Save** and **Save As** buttons in the preset toolbar with an unsaved-changes highlight.
+* **Automatic Mono Input Switch**: if you are set to mono and play into the other input on a two-channel audio interface, a quick prompt offers to switch inputs with one click.
 * **Custom Layout Editor**: now supports custom image filmstrips and layered knobs/switches/sliders, a built-in factory image library, a layers list, alignment tools, and automatic panel scaling.
 * **Touch & Tablet Improvements**: refined compact/tablet layout with touch-friendly controls and swipe-to-scroll / hold-to-drag in the signal chain.
 
-### Tones & Library
-* **Redesigned Tones Page & Tone 3000 Discover**: organized into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), and **Tone 3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages.
-* **Match on Tone3000** You can now refresh metadata from Tone3000 for files you already imported or local files on disk. This helps you get the equipment info, images and other matching models in the same tone pack.
-* **Resource Browser Artwork & Tone Lookup**: models and IRs now show artwork thumbnails and group by tone in both Library and Folder tabs. Use **Look up details** in the Folder tab to match local files to their published Tone 3000 tones.
-* **Models & IRs on the Tones Page**: your library and your folders on one page. Pick the library, your favourites, a saved filter or a folder on the left, and the same search, filters, sorting and row actions work on all of them. Listen to a model or IR where it is, drag it onto a node, add a file to the library with one click, see every copy of a file, and manage tags in one place: rename, merge or delete them, and add or remove them on many files at once.
-* **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert** and next/previous to step through the list (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
-* **Suggested Tags**: when you tag a model or IR, one-click suggestions come from its pack-mates, your own tags found in its name or folder, its gear and tone type, and speaker layouts such as 4x12.
-* **Saved Filters**: keep a Models & IRs search, with its kind, favourites and tag filters, under a name. It appears under Library on the left, one click away.
-* **Missing Model Recovery in DAW Projects**: projects remember which Tone 3000 models they used even if removed from your library, and offer to re-download them.
+### Tones, Tone 3000 & Library
+* **Redesigned Tones Page & Tone 3000 Discover**: organised into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), **TONE3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages, and **Library**.
+* **Tone 3000 Search by Audio & Find Similar**: drop or choose any audio clip, highlight a section on its waveform, and search Tone 3000 for matching amps, cabs, and pedals by sound—or click **Find Similar** from any Tone 3000 model's details to discover closely related captures.
+* **Tone 3000 Sign-In & Favourites**: sign in directly with your Tone 3000 account (replacing manual API keys) to browse and toggle favourites across Discover, Search, Tone pages, and the effect slot picker.
+* **Unified Library & Folders**: your imported library and local folders now live together on the **Library** tab (and in a unified **Library** tab in the effect slot picker) with artwork thumbnails, tone-pack grouping, per-role default folders (e.g. separate defaults for amps and IRs), consistent search/filtering/sorting, drag-to-chain, one-click add to library, bulk tagging, and a central tag manager to rename, merge, or delete tags.
+* **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert**, and next/previous shortcuts (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
+* **Match on Tone 3000**: look up details and refresh metadata from Tone 3000 for local files on disk or previously imported models (up to 50 files at a time), pulling in gear info, artwork, and sibling captures from the same tone pack.
+* **See Where Models & IRs Are Used**: click the **In use** badge on any model or IR to open its **Used by** tab, see every preset, blend, or composite using it, audition them in place, or jump straight to editing.
+* **Suggested Tags & Saved Filters**: one-click tag suggestions draw from pack-mates, your existing tags, gear type, and speaker layouts such as 4x12, and you can save any Library search and filter combination under a name in the sidebar.
+* **Preset Details Preview**: inspect any local or community preset in full before loading it—complete with a visual signal-chain preview (including scene switching), referenced models/IRs, and Demo Audio auditioning (plus updated built-in demo clips).
+* **Preset Chooser Filters & Safer Publishing**: filter presets by **All**, **User**, or **Factory** in both the preset chooser and Your Presets; re-publishing a shared preset or pack now updates your existing listing instead of creating duplicates; and Tone Sharing warns you before publishing a drive or amp placed after a cabinet.
+* **Missing Model Recovery & Automatic Relinking**: DAW projects remember which Tone 3000 models they used even if removed from your library and offer to re-download them, while moved or older local library files are relinked automatically.
 
 ### DAW, MIDI & Platforms
-* **Per-Effect MIDI Mappings**: map MIDI controls to a specific effect node (not just the first of its type), with toggle learn and a mode picker. (#57)
+* **Pro Tools (AAX) Support**: signed AAX plugins are now included on Windows (x64) and macOS alongside VST3, CLAP, and AU.
+* **Per-Effect MIDI Mappings & More Controls**: map MIDI controls to a specific effect node (not just the first of its type) with toggle learn and a mode picker (#57), plus MIDI Learn for **Next / Previous Preset** and MIDI / DAW automation toggle support for the **Tuner**.
 * **DAW Scene Automation Lane**: a new **Scene** automation parameter lets you automate scene changes from a single DAW lane and follows playback jumps accurately.
 * **Better DAW Automation & Playback**: touching a DAW-automated knob or switch now reports touch/latch gestures properly and won't fight playback automation; scene/setlist triggers no longer re-fire on playback start, and animated hosted plugin meters no longer trigger constant state saves.
 * **Windows on ARM (ARM64EC)**: the ARM installer now includes ARM64EC VST3 and CLAP plugins alongside native ARM64 builds for hosts like REAPER on Windows ARM (Custom Effects are not available in ARM64EC builds). (#62)
+* **Smaller macOS Installer & Cleaner Windows Setup**: macOS now installs shared UI resources once for the Standalone app and all plugin formats (cutting the installer from ~275 MB to ~160 MB), and the Windows installer checks for an existing WebView2 installation before downloading it.
 
 ### Custom Effects
 * **macOS & 32-bit Windows Support**: Custom Effects now run on Apple Silicon, Intel Macs, and 32-bit Windows (where permitted by the host).
-* **Custom Effect ABI 2**: modules now process audio in blocks (~20% lower CPU for amp modules) and support up to 32 parameters, with an updated authoring guide and examples. Legacy ABI 1 modules are no longer supported and show a clear notice.
-* **Stronger Sandboxing**: tighter CPU, memory, latency, output-level, and module-size (4 MB) limits prevent misbehaving modules from freezing audio or your DAW, and shared modules now compile once for faster preset loads.
+* **Faster Custom Effects with More Controls**: amp modules use around 20% less CPU and modules can now expose up to 32 controls, with an updated authoring guide and examples. First-generation modules are no longer supported and show a clear notice.
+* **Stronger Sandboxing**: tighter CPU, memory, latency, output-level, and module-size (4 MB) limits prevent misbehaving modules from freezing audio or your DAW, and shared modules compile once for faster preset loads.
 
 ### Performance & Fixes
-* **Lower CPU Usage**: IR Cab uses ~half the CPU for mono guitar with a mono IR; Graphic EQ skips flat and bypassed bands; NAM processing has less overhead at small buffer sizes; and idle sleep kicks in sooner when silent or when delays/reverbs are bypassed.
+* **Lower CPU Usage**: IR Cab uses ~half the CPU for mono guitar with a mono IR; Graphic EQ skips flat and bypassed bands; NAM processing has less overhead at small buffer sizes and lightweight A2 captures use ~35% less CPU; and idle sleep kicks in sooner when silent or when delays/reverbs are bypassed.
 * **Faster Startup & DAW Loading**: skips unpacking unchanged factory presets, loads large preset lists incrementally, avoids building unused startup presets when opening DAW projects, and frees retired hosted plugins while the plugin window is closed.
 * **Accurate Peak Metering**: input and output meters now capture every transient peak between display updates so short attacks and clips are never missed.
 * **Faster Pitch Tracking**: Guitar to MIDI and pitch-based effects detect new notes sooner with fewer octave-high glitches.
 * **Stability & Bug Fixes**:
-  * Chorus, Phaser, Digital Delay, and 3D Spatial recover cleanly if an upstream effect sends an invalid audio sample.
+  * Chorus, Phaser, Digital Delay, and 3D Spatial recover cleanly if an earlier effect glitches.
   * Reverbs clear stale tails when bypassed and re-enabled.
   * Reloading a preset now updates the open effect panel to show the saved settings. (#56)
-  * Android: fixed noisy/distorted audio on 24-bit-only USB audio interfaces.
   * macOS: added **Settings…** (`⌘,`) to the app menu. (#60)
-  * Updated JUCE (9.0.6), Wasmtime, SQLite, and bundled audio libraries for improved stability and security.
+  * Updated underlying audio engine and bundled libraries for improved stability and security.
 
 ## 1.7.3 (Oct 31, 2026)
 * **macOS**: choosing a template from **New Preset** now creates the preset. Before, the menu closed as you clicked and nothing happened.
