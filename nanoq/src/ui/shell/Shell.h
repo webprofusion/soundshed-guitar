@@ -440,7 +440,13 @@ class Shell
     [[nodiscard]] const guitarfx::GraphNode* SelectedNode() const;
 
     // ChainStrip.cpp
-    Ptr BuildChain();
+    Ptr BuildChain(bool dropStrip = false, const std::shared_ptr<chain::HitMap>& dropHits = nullptr);
+    /// The floating signal chain drop strip shown over the top of hidden-chain pages (Tones)
+    /// while a model or IR is dragged (web: signalPath/resourceDropStrip.ts).
+    [[nodiscard]] bool ChainVisible() const;
+    [[nodiscard]] Ptr BuildResourceDropStrip(const std::string& resourceType);
+    void ShowResourceDropStrip(const std::string& resourceType);
+    void HideResourceDropStrip();
     /// Whether the full layout's chain is drawn as icon tiles: the bar under it dragged up
     /// past the cards' height, as the web UI's splitter does (signalPath/layout.ts).
     [[nodiscard]] bool IconChain() const;
@@ -1672,7 +1678,7 @@ class Shell
     /// a card has focus in the web UI. Any other click clears it.
     bool mChainFocused = false;
     SlotPtr mFrameSlot, mEffectSlot;
-    SlotPtr mBgSlot, mRailSlot, mTopSlot, mSceneSlot, mChainSlot, mPageSlot, mTransportSlot;
+    SlotPtr mBgSlot, mRailSlot, mTopSlot, mSceneSlot, mChainSlot, mPageSlot, mDropStripSlot, mTransportSlot;
     /// The bars over the bottom of the page (the tone preview's, the Jam player's). They sit
     /// inside the page's KeyRouter, so Tab reaches their buttons after the page's and a screen
     /// reader finds them with the page.
@@ -1783,6 +1789,10 @@ class Shell
     std::string mChainSignature;
     guitarfx::uiclient::SignalFlow mSignalFlow; // what lights the cables, updated per tick
     std::shared_ptr<chain::HitMap> mHitMap;     // where the chain's cards and cables are, for drops
+    std::shared_ptr<chain::HitMap> mDropStripHitMap;
+    bool mResourceDropStripOpen = false;
+    bool mDropStripAnimating = false;
+    double mDropStripShownAt = 0.0;
     guitarfx::uiclient::PresetQuery mQuery;
     std::vector<std::string> mPresetTags;                // the tag chips that are on
     std::string mSeenPresetFolder;                       // the engine's folder choice last followed

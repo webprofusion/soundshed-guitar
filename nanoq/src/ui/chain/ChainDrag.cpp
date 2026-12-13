@@ -4,6 +4,7 @@
 #include "ui/shell/Shell.h"
 
 #include "ui/chain/ChainWires.h"
+#include "ui/input/SystemPreferences.h"
 
 #include "uiclient/ChainDropRules.h"
 #include "uiclient/ChainLayout.h"
@@ -314,19 +315,71 @@ std::optional<Shell::ResourceDropSlot> Shell::ResourceDropSlotForNode(const std:
     return std::nullopt;
 }
 
+bool Shell::ChainVisible() const
+{
+    return (PlayStageShown() && !ChainCollapsed()) || (!Split() && mPage == Page::Chain);
+}
+
+void Shell::ShowResourceDropStrip(const std::string& resourceType)
+{
+    if (mResourceDropStripOpen || ChainVisible() || !mState.activePreset || !mDropStripSlot || resourceType.empty())
+    {
+        return;
+    }
+
+    mDropStripShownAt = UiSession::Now();
+    mResourceDropStripOpen = true;
+    mDropStripAnimating = !ReducedMotion();
+    Fill(*mDropStripSlot, BuildResourceDropStrip(resourceType));
+
+    if (*mAlive)
+    {
+        mSession.View().layout(*mDropStripSlot);
+        mSession.View().refresh();
+    }
+}
+
+void Shell::HideResourceDropStrip()
+{
+    if (!mResourceDropStripOpen && !mDropStripHitMap)
+    {
+        return;
+    }
+
+    mResourceDropStripOpen = false;
+    mDropStripAnimating = false;
+    mDropStripHitMap.reset();
+
+    if (mDropStripSlot)
+    {
+        Fill(*mDropStripSlot, std::make_shared<NoHit>());
+
+        if (*mAlive)
+        {
+            mSession.View().layout(*mDropStripSlot);
+            mSession.View().refresh();
+        }
+    }
+}
+
 void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, bool done)
 {
-    if (drag.resourceType.empty())
+    if (!*mAlive || drag.resourceType.empty())
     {
         return;
     }
 
     if (!done)
     {
+        if (!mResourceDropStripOpen && !ChainVisible() && mState.activePreset)
+        {
+            ShowResourceDropStrip(drag.resourceType);
+        }
+
         if (!mDragGhost)
         {
-            const std::string tag = drag.resourceType == "ir" ? "[IR] " : "[NAM] ";
-            mDragGhost = std::make_shared<DragGhost>(mTheme, tag + drag.name);
+            const std::string badge = drag.resourceType == "ir" ? "IR" : "NAM";
+            mDragGhost = std::make_shared<DragGhost>(mTheme, drag.name, badge);
             mSession.View().add(mDragGhost);
         }
 
@@ -340,25 +393,32 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
 
     std::string hitNode;
     std::optional<ResourceDropSlot> hitSlot;
+    auto activeHits = mDropStripHitMap ? mDropStripHitMap : mHitMap;
 
-    if (mHitMap)
+    if (activeHits)
     {
-        mHitMap->compatibleNodes.clear();
-        mHitMap->hoverNode.clear();
-        mHitMap->hoverEdge.reset();
+        activeHits->compatibleNodes.clear();
+        activeHits->hoverNode.clear();
+        activeHits->hoverEdge.reset();
 
-        for (const auto& card : mHitMap->cards)
+        if (!done && mState.activePreset)
+        {
+            for (const auto& node : mState.activePreset->graph.nodes)
+            {
+                if (ResourceDropSlotForNode(node.id, drag.resourceType).has_value())
+                {
+                    activeHits->compatibleNodes.push_back(node.id);
+                }
+            }
+        }
+
+        for (const auto& card : activeHits->cards)
         {
             const auto slot = ResourceDropSlotForNode(card.nodeId, drag.resourceType);
 
             if (!slot)
             {
                 continue;
-            }
-
-            if (!done)
-            {
-                mHitMap->compatibleNodes.push_back(card.nodeId);
             }
 
             if (card.bounds.includes(to))
@@ -370,11 +430,19 @@ void Shell::DragResourceToChain(const ResourceChainDrag& drag, el::point to, boo
 
         if (!done && !hitNode.empty())
         {
-            mHitMap->hoverNode = hitNode;
+            activeHits->hoverNode = hitNode;
         }
     }
 
-    mSession.View().refresh();
+    if (done)
+    {
+        HideResourceDropStrip();
+    }
+
+    if (*mAlive)
+    {
+        mSession.View().refresh();
+    }
 
     if (!done || hitNode.empty() || !hitSlot)
     {

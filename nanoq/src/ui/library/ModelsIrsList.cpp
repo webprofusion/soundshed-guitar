@@ -218,8 +218,7 @@ void ModelsIrsPage::FillSpec(RowSpec& spec, const std::string& key)
 
 Ptr ModelsIrsPage::WithDrag(Ptr row, const std::string& key, bool available)
 {
-    // Onto the chain, which is on this page only in the full layout.
-    if (!s.mWide || !available)
+    if (!available)
     {
         return row;
     }

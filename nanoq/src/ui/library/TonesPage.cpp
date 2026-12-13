@@ -50,9 +50,9 @@ Ptr SectionTitle(const Theme& theme, const std::string& text)
 std::string Shell::TonesPageSignature() const
 {
     const auto section = ResolveTonesSection(mTonesSection);
-    const std::string head =
-        std::to_string(static_cast<int>(section)) + (TonesSectionOn(TonesSection::Community) ? "c" : "") +
-        (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + (mWide ? (ChainCollapsed() ? "w0" : "w1") : "n") + "#";
+    const std::string head = std::to_string(static_cast<int>(section)) +
+                             (TonesSectionOn(TonesSection::Community) ? "c" : "") +
+                             (TonesSectionOn(TonesSection::Tone3000) ? "t" : "") + (mWide ? "w" : "n") + "#";
 
     if (section == TonesSection::Local)
     {
@@ -1198,34 +1198,7 @@ Ptr Shell::BuildTonesPage()
     auto rule =
         Pad(padX, 0, padX, 0, FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
 
-    std::vector<Ptr> pageRows;
-
-    // In wide mode keep the signal chain strip above the Tones tabs (matching the web UI) so
-    // models and IRs from Models & IRs and Tone 3000 can be dragged onto nodes.
-    if (mWide)
-    {
-        if (ChainCollapsed())
-        {
-            auto unfold = std::make_shared<CollapseToggle>(mTheme, mIcons, "SIGNAL CHAIN", true);
-            unfold->onClick = [this] { SetChainCollapsed(false); };
-            auto collapsedRow =
-                Over(FixedHeight(metrics::kCollapsedBarHeight, Row({HGap(4), Pad(0, 2, 0, 2, unfold), Stretch()})),
-                     std::make_shared<StageBackdrop>(mTheme));
-            pageRows.push_back(collapsedRow);
-        }
-        else
-        {
-            auto chain = Over(Col({mSceneSlot, mChainSlot}), std::make_shared<StageBackdrop>(mTheme));
-            pageRows.push_back(chain);
-        }
-
-        pageRows.push_back(FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>())));
-    }
-
-    pageRows.push_back(strip);
-    pageRows.push_back(rule);
-    pageRows.push_back(content);
-    return Over(Col(std::move(pageRows)), std::make_shared<StageBackdrop>(mTheme));
+    return Over(Col({strip, rule, content}), std::make_shared<StageBackdrop>(mTheme));
 }
 
 ModelsIrsPage& Shell::ModelsIrs()

@@ -379,11 +379,13 @@ class KeyHook final : public el::proxy_base
 };
 
 /// What is being dragged, named in a chip by the pointer over everything: a layer of the view that
-/// no click reaches (an effect dragged out of the FX Library onto the chain).
+/// no click reaches (an effect dragged out of the FX Library, or a model/IR dragged onto the chain
+/// with its NAM/IR badge pill as .resource-item-drag-preview).
 class DragGhost final : public el::element
 {
   public:
-    DragGhost(const Theme& theme, std::string label) : mTheme(theme), mLabel(std::move(label))
+    DragGhost(const Theme& theme, std::string label, std::string badge = {})
+        : mTheme(theme), mLabel(std::move(label)), mBadge(std::move(badge))
     {
     }
 
@@ -396,18 +398,50 @@ class DragGhost final : public el::element
     {
         auto& cnv = ctx.canvas;
         const auto font = Font(Weight::SemiBold).size(12.0f);
-        const float w = MeasureTextWidth(mLabel, font) + 24.0f;
+
+        if (mBadge.empty())
+        {
+            const float w = MeasureTextWidth(mLabel, font) + 24.0f;
+            const el::rect chip{mAt.x + 14.0f, mAt.y + 10.0f, mAt.x + 14.0f + w, mAt.y + 38.0f};
+            {
+                auto state = cnv.new_state();
+                cnv.shadow_style(el::point{0.0f, 4.0f}, 12.0f, el::rgba(0, 0, 0, 120));
+                cnv.fill_style(mTheme.Elevated());
+                cnv.fill_round_rect(chip, 8.0f);
+            }
+            cnv.stroke_style(mTheme.Accent());
+            cnv.line_width(1.0f);
+            cnv.stroke_round_rect(chip.inset(0.5f, 0.5f), 8.0f);
+            FillText(cnv, mLabel, font, mTheme.Ink(), chip, HAlign::Centre);
+            return;
+        }
+
+        const auto badgeFont = Font(Weight::SemiBold).size(10.0f);
+        constexpr float kPadX = 12.0f;
+        constexpr float kGap = 8.0f;
+        constexpr float kMaxWidth = 280.0f;
+        const float badgeW = MeasureTextWidth(mBadge, badgeFont) + 12.0f;
+        const float nameW = MeasureTextWidth(mLabel, font);
+        const float w = std::min(kMaxWidth, kPadX + badgeW + kGap + nameW + kPadX);
         const el::rect chip{mAt.x + 14.0f, mAt.y + 10.0f, mAt.x + 14.0f + w, mAt.y + 38.0f};
         {
             auto state = cnv.new_state();
             cnv.shadow_style(el::point{0.0f, 4.0f}, 12.0f, el::rgba(0, 0, 0, 120));
             cnv.fill_style(mTheme.Elevated());
-            cnv.fill_round_rect(chip, 8.0f);
+            cnv.fill_round_rect(chip, 6.0f);
         }
         cnv.stroke_style(mTheme.Accent());
         cnv.line_width(1.0f);
-        cnv.stroke_round_rect(chip.inset(0.5f, 0.5f), 8.0f);
-        FillText(cnv, mLabel, font, mTheme.Ink(), chip, HAlign::Centre);
+        cnv.stroke_round_rect(chip.inset(0.5f, 0.5f), 6.0f);
+
+        const float cy = (chip.top + chip.bottom) * 0.5f;
+        const el::rect pill{chip.left + kPadX, cy - 8.0f, chip.left + kPadX + badgeW, cy + 8.0f};
+        cnv.fill_style(mTheme.Accent().opacity(0.22f));
+        cnv.fill_round_rect(pill, 4.0f);
+        FillTrackedText(cnv, mBadge, badgeFont, mTheme.Accent(), pill, HAlign::Centre, 0.04f);
+
+        const el::rect textBox{pill.right + kGap, chip.top, chip.right - kPadX, chip.bottom};
+        FillText(cnv, Ellipsize(cnv, mLabel, font, textBox.width()), font, mTheme.Ink(), textBox, HAlign::Left);
     }
 
     el::element* hit_test(const el::context&, el::point, bool, bool) override
@@ -418,6 +452,7 @@ class DragGhost final : public el::element
   private:
     const Theme& mTheme;
     std::string mLabel;
+    std::string mBadge;
     el::point mAt;
 };
 } // namespace nanoq::ui

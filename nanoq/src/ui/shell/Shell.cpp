@@ -337,6 +337,8 @@ void Shell::BuildRoot()
     mSceneSlot = MakeSlot();
     mChainSlot = MakeSlot();
     mPageSlot = MakeSlot();
+    mDropStripSlot = MakeSlot();
+    Fill(*mDropStripSlot, std::make_shared<NoHit>());
     mTransportSlot = MakeSlot();
     mLooperSlot = MakeSlot();
     Fill(*mLooperSlot, FixedHeight(0, std::make_shared<el::element>()));
@@ -495,13 +497,6 @@ void Shell::Rebuild()
         mEffectSignature.clear();
         mChainSignature.clear();
         mSceneSignature.clear();
-    }
-
-    // In wide mode the Tones page shows the chain strip above its tabs so resources can be
-    // dragged onto compatible nodes; make sure the chain and scenes are populated when entering.
-    if (mWide && mPage == Page::Tones && mChainSignature.empty())
-    {
-        mDirty |= kChain | kScenes;
     }
 
     EnsureSelection();
@@ -767,6 +762,17 @@ void Shell::OnTick()
         mSession.Repaint(*mChainSlot);
     }
 
+    // The resource drop strip's 140 ms slide-in over hidden-chain pages (resourceDropStrip.ts).
+    if (mResourceDropStripOpen && mDropStripAnimating)
+    {
+        if (ReducedMotion() || UiSession::Now() - mDropStripShownAt >= 0.16)
+        {
+            mDropStripAnimating = false;
+        }
+
+        mSession.View().refresh();
+    }
+
     const bool wide = WantsWide();
     const bool touch = TouchSizes();
 
@@ -784,6 +790,7 @@ void Shell::OnTick()
         mTouch = touch;
         metrics::gTouchSizes = touch;
         mPlayStageShown = false;
+        HideResourceDropStrip();
         CloseOverlay();
         CloseDropdown();
         Fill(*mFrameSlot, BuildFrame());
@@ -1043,6 +1050,7 @@ void Shell::SelectAddedNode()
         {
             mSelectAddedUntil = 0.0;
             mSelectedNode = node.id;
+            HideResourceDropStrip();
             LeavePads();
             mPage = Page::Effect;
             mDirty |= kChain | kPage | kTopBar | kRail;
@@ -1055,6 +1063,7 @@ void Shell::SelectAddedNode()
 void Shell::SelectNode(const std::string& nodeId)
 {
     mSelectedNode = nodeId;
+    HideResourceDropStrip();
     LeavePads();
     mPage = Page::Effect;
     Mark(kChain | kPage | kTopBar | kRail);
@@ -1091,6 +1100,7 @@ void Shell::ShowPage(Page page)
         mEffectSignature.clear();
     }
 
+    HideResourceDropStrip();
     LeavePads();
 
     mPage = page;

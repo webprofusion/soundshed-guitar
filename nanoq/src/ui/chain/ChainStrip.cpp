@@ -170,20 +170,25 @@ bool Shell::IconChain() const
     return native != mState.uiSettings.end() && native->is_object() && native->value("chainIcons", false);
 }
 
-Ptr Shell::BuildChain()
+Ptr Shell::BuildChain(bool dropStrip, const std::shared_ptr<chain::HitMap>& dropHits)
 {
     using namespace guitarfx::uiclient;
 
-    mHitMap = std::make_shared<chain::HitMap>();
+    auto activeHits = dropStrip ? dropHits : std::make_shared<chain::HitMap>();
 
-    if (!mState.activePreset)
+    if (!dropStrip)
+    {
+        mHitMap = activeHits;
+    }
+
+    if (!mState.activePreset || !activeHits)
     {
         return VGap(0);
     }
 
-    const bool isCompositePreset = mState.activePreset->composite.has_value();
+    const bool isCompositePreset = !dropStrip && mState.activePreset->composite.has_value();
 
-    if (!isCompositePreset && mMixTab && MultiRigShown())
+    if (!dropStrip && !isCompositePreset && mMixTab && MultiRigShown())
     {
         return BuildInlineMixer();
     }
@@ -238,15 +243,14 @@ Ptr Shell::BuildChain()
         };
 
         compositeBanner = FixedHeight(
-            32, Fill(mTheme.Card(),
-                     Pad(12, 4, 12, 4,
-                         Row({Middle(label), HGap(6), Middle(title), HGap(10), Middle(chainTabBtn), HGap(4),
-                              Middle(propsTabBtn), Stretch(), Middle(saveBtn), HGap(6), Middle(saveAsBtn), HGap(6),
-                              Middle(cancelBtn)}))));
+            32, Fill(mTheme.Card(), Pad(12, 4, 12, 4,
+                                        Row({Middle(label), HGap(6), Middle(title), HGap(10), Middle(chainTabBtn),
+                                             HGap(4), Middle(propsTabBtn), Stretch(), Middle(saveBtn), HGap(6),
+                                             Middle(saveAsBtn), HGap(6), Middle(cancelBtn)}))));
     }
 
     // Each build starts from the cards and turns to tiles again only if they still do not fit.
-    if (!std::exchange(mChainAutoPass, false))
+    if (!dropStrip && !std::exchange(mChainAutoPass, false))
     {
         mChainAutoIcons = false;
     }
@@ -281,8 +285,8 @@ Ptr Shell::BuildChain()
     std::map<std::string, float> cardHeights;
 
     // A card for a node of the graph; its width is returned too, for the wrap.
-    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights, icons](const std::string& nodeId,
-                                                                                         float& width) -> Ptr {
+    auto makeCard = [this, &graph, &isMissing, &inputId, &outputId, &cardHeights, icons, dropStrip,
+                     &activeHits](const std::string& nodeId, float& width) -> Ptr {
         NodeCard::Look look;
         const auto* node = graph.FindNode(nodeId);
         const bool input =
@@ -363,7 +367,14 @@ Ptr Shell::BuildChain()
             look.width = kIconCardSize;
         }
 
-        look.selected = nodeId == mSelectedNode;
+        look.selected = !dropStrip && nodeId == mSelectedNode;
+
+        if (dropStrip)
+        {
+            look.canBypass = false;
+            look.canRemove = false;
+        }
+
         width = look.width;
         const bool canBypass = look.canBypass;
         // Its tooltip, as the web's title: "name · type · badge".
@@ -379,6 +390,14 @@ Ptr Shell::BuildChain()
 
         auto card = std::make_shared<NodeCard>(mTheme, mIcons, std::move(look));
         cardHeights[nodeId] = card->CardHeight();
+        // Every card is somewhere to drop; effects can be dragged, the input and output stay put.
+        card->Draggable(activeHits, nodeId);
+
+        if (dropStrip)
+        {
+            return activeHits->IsCompatible(nodeId) ? Ptr(card) : Fade(0.4f, card);
+        }
+
         card->Tooltip(std::move(tip));
         card->onSelect = [this, nodeId] {
             SelectNode(nodeId);
@@ -397,8 +416,6 @@ Ptr Shell::BuildChain()
                 OpenNodeBypassMidiMenu(*n, at);
             }
         };
-        // Every card is somewhere to drop; effects can be dragged, the input and output stay put.
-        card->Draggable(mHitMap, nodeId);
 
         // Splitters and mixers stay put, as on the web (isProtectedSignalPathNode).
         if (card->BoundaryKind() == NodeCard::Boundary::None && canBypass)
@@ -451,16 +468,22 @@ Ptr Shell::BuildChain()
         return [this, from](el::rect at) { OpenEffectPicker(from, {}, at); };
     };
     // A cable with its +, which knows its edge of the graph so a dragged card can land on it.
-    auto cable = [this, &graph, &plus, rowHeight](const std::string& from, const std::string& to, int fromPort = -1,
-                                                  bool stretch = false) {
-        auto connector = std::make_shared<Connector>(mTheme, plus(from, to, fromPort), stretch);
+    auto cable = [this, &graph, &plus, rowHeight, dropStrip, &activeHits](
+                     const std::string& from, const std::string& to, int fromPort = -1, bool stretch = false) {
+        auto connector = std::make_shared<Connector>(
+            mTheme, dropStrip ? std::function<void(el::rect)>{} : plus(from, to, fromPort), stretch);
         connector->RowHeight(rowHeight);
+
+        if (dropStrip)
+        {
+            return connector;
+        }
 
         for (const auto& edge : graph.edges)
         {
             if (edge.from == from && edge.to == to && (fromPort < 0 || edge.fromPort == fromPort))
             {
-                connector->Edge(mHitMap, edge);
+                connector->Edge(activeHits, edge);
                 break;
             }
         }
@@ -517,8 +540,7 @@ Ptr Shell::BuildChain()
             }
 
             lane.parts.push_back(into(step.splitNodeId));
-            const bool hasJoin = idx + 1 < branch.items.size() &&
-                                 branch.items[idx + 1].kind == ChainItem::Kind::Node &&
+            const bool hasJoin = idx + 1 < branch.items.size() && branch.items[idx + 1].kind == ChainItem::Kind::Node &&
                                  branch.items[idx + 1].nodeId == step.joinNodeId;
             auto nested = parallelBlock(step, hasJoin);
             lane.parts.insert(lane.parts.end(), nested.parts.begin(), nested.parts.end());
@@ -582,12 +604,14 @@ Ptr Shell::BuildChain()
         auto splitter = makeCard(item.splitNodeId, splitWidth);
         float mixerWidth = 0.0f;
         Ptr mixer;
+
         if (includeJoin)
         {
             mixer = makeCard(item.joinNodeId, mixerWidth);
         }
 
         std::vector<Ptr> fg{splitter, HGap(kRailWidth), box, HGap(kRailWidth)};
+
         if (mixer)
         {
             fg.push_back(mixer);
@@ -645,8 +669,7 @@ Ptr Shell::BuildChain()
 
         // A parallel block: the splitter, each branch as a lane, the routes, and the mixer that
         // joins them, kept on one line (chainRow.ts's segments).
-        const bool hasJoin = idx + 1 < layout.items.size() &&
-                             layout.items[idx + 1].kind == ChainItem::Kind::Node &&
+        const bool hasJoin = idx + 1 < layout.items.size() && layout.items[idx + 1].kind == ChainItem::Kind::Node &&
                              layout.items[idx + 1].nodeId == item.joinNodeId;
         auto block = parallelBlock(item, hasJoin);
         segment.parts.insert(segment.parts.end(), block.parts.begin(), block.parts.end());
@@ -686,7 +709,7 @@ Ptr Shell::BuildChain()
     const float viewWidth = StageWidth();
     // Touch sizes (when the + is not in the scene row): keep the last node clear of the 40 px +
     // floated at the bottom right (touch.css).
-    const float touchRightPad = metrics::Touch() && !AddInSceneRow() ? 48.0f : 0.0f;
+    const float touchRightPad = (!dropStrip && metrics::Touch() && !AddInSceneRow()) ? 48.0f : 0.0f;
     const float room =
         mWrapChain ? std::max(200.0f, viewWidth - 2.0f * kSidePad - 2.0f * kWireEndWidth - touchRightPad) : 1e9f;
 
@@ -740,10 +763,14 @@ Ptr Shell::BuildChain()
     float total = 0.0f;
 
     // A wrap's route lights with the signal its line hands on, as the cables do (wrap.css).
-    const auto lit = [this](const auto& route, const std::string& source) {
-        mLive.Feed(route, [this, source](auto& r) {
-            return r.SetLive(!source.empty() && mSignalFlow.IsLive(source), UiSession::Now(), ReducedMotion());
-        });
+    const auto lit = [this, dropStrip](const auto& route, const std::string& source) {
+        if (!dropStrip)
+        {
+            mLive.Feed(route, [this, source](auto& r) {
+                return r.SetLive(!source.empty() && mSignalFlow.IsLive(source), UiSession::Now(), ReducedMotion());
+            });
+        }
+
         return route;
     };
 
@@ -790,9 +817,32 @@ Ptr Shell::BuildChain()
     const float padY = padTop + padBottom;
     // Unwrapped horizontal scroll: when the chain overflows, leave room past the Output card so it
     // can scroll clear of the floated + at the bottom right.
-    const float hScrollExtra = (!AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
-                                   ? (metrics::Touch() ? 48.0f : 36.0f)
-                                   : 0.0f;
+    const float hScrollExtra =
+        (!dropStrip && !AddInSceneRow() && 2.0f * kSidePad + 2.0f * kWireEndWidth + widest > viewWidth)
+            ? (metrics::Touch() ? 48.0f : 36.0f)
+            : 0.0f;
+
+    if (dropStrip)
+    {
+        const float wanted = total + padY;
+        const float floor = rowHeight + padY;
+        const float budget = mWide ? ViewSize().y * 0.5f : StageHeight() * 0.55f;
+        const float most = std::max(floor, std::min(budget, std::max(floor, StageHeight() - 48.0f)));
+        const float area = std::min(wanted, most);
+
+        if (!mWrapChain)
+        {
+            const float lineWidth = 2.0f * indent + 2.0f * kWireEndWidth + widest;
+            return FixedHeight(area, HScroll(Pad(0, padTop, 0, padBottom, FixedWidth(lineWidth, Col(rows)))));
+        }
+
+        if (wanted > area)
+        {
+            return FixedHeight(area, VScroll(Pad(0, padTop, 0, padBottom, Col(rows))));
+        }
+
+        return FixedHeight(area, Pad(0, padTop, 0, padBottom, Col(rows)));
+    }
 
     // The round + floats over the bottom right of the chain (.signal-path-add-menu) without taking
     // a vertical row of its own; compact split with touch sizes puts it in the scene row instead.
@@ -941,10 +991,12 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
     auto resolveResourceLabel = [&](const guitarfx::GraphNode& node) -> std::string {
         auto local = NodeResourceName(mState, node);
         std::string rawId;
+
         if (!node.resources.empty() && !node.resources.front().resourceId.empty())
         {
             rawId = node.resources.front().resourceId;
         }
+
         if (!rawId.empty() && (local.empty() || local == rawId))
         {
             if (const auto it = resourceNames.find(rawId); it != resourceNames.end() && !it->second.empty())
@@ -952,6 +1004,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
                 return it->second;
             }
         }
+
         return local;
     };
 
@@ -977,8 +1030,10 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         {
             const auto* type = mState.FindEffectType(node->type);
             const auto category = NodeCategory(mState, *node);
-            const auto resourceTitle = (type != nullptr && type->requiresResource) ? resolveResourceLabel(*node) : std::string{};
+            const auto resourceTitle =
+                (type != nullptr && type->requiresResource) ? resolveResourceLabel(*node) : std::string{};
             std::string blendName;
+
             if (const auto it = node->config.find("blendId"); it != node->config.end() && !it->second.empty())
             {
                 if (const auto bit = blendNames.find(it->second); bit != blendNames.end())
@@ -1005,10 +1060,12 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
             }
 
             look.detail = type != nullptr ? type->name : std::string();
+
             if (!node->title.empty() && !resourceTitle.empty())
             {
                 look.detail = resourceTitle;
             }
+
             if (look.detail == look.name)
             {
                 look.detail.clear();
@@ -1025,9 +1082,11 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
             {
                 const auto& ref = node->resources.front();
                 const auto rType = ref.resourceType.empty() ? type->resourceType : ref.resourceType;
+
                 if (!ref.resourceId.empty())
                 {
                     bool found = false;
+
                     if (const auto it = mState.resources.find(rType); it != mState.resources.end())
                     {
                         for (const auto& entry : it->second)
@@ -1039,6 +1098,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
                             }
                         }
                     }
+
                     if (!found)
                     {
                         look.missing = true;
@@ -1052,6 +1112,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
                 look.thumbnail =
                     mRemoteImages.Find("thumb:" + std::to_string(std::hash<std::string>{}(avatar)), &bytes);
             }
+
             if (!look.thumbnail)
             {
                 if (const auto image = mPresentation.EquipmentImage(node->type, category); !image.empty())
@@ -1070,6 +1131,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
 
         width = look.width;
         std::string tip = look.name;
+
         for (const auto* part : {&look.detail, &look.badge})
         {
             if (!part->empty())
@@ -1077,6 +1139,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
                 tip += " \xC2\xB7 " + *part;
             }
         }
+
         auto card = std::make_shared<NodeCard>(mTheme, mIcons, std::move(look));
         card->Tooltip(std::move(tip));
         return card;
@@ -1085,10 +1148,12 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
     auto cable = [&](bool stretch = false, std::optional<el::color> tint = std::nullopt) {
         auto connector = std::make_shared<Connector>(mTheme, std::function<void(el::rect)>{}, stretch);
         connector->RowHeight(kRowHeight);
+
         if (tint)
         {
             connector->Tint(*tint);
         }
+
         return connector;
     };
 
@@ -1117,6 +1182,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
             {
                 const auto& step = branch.items[idx];
                 lane.parts.push_back(cable(false, colour));
+
                 if (step.kind == ChainItem::Kind::Node)
                 {
                     float w = 0.0f;
@@ -1132,6 +1198,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
                     lane.parts.insert(lane.parts.end(), nested.parts.begin(), nested.parts.end());
                     lane.width += kConnectorWidth + nested.width;
                     lane.height = std::max(lane.height, nested.height);
+
                     if (hasJoin)
                     {
                         ++idx;
@@ -1167,12 +1234,14 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         auto splitter = makeCard(item.splitNodeId, splitWidth);
         float mixerWidth = 0.0f;
         Ptr mixer;
+
         if (includeJoin)
         {
             mixer = makeCard(item.joinNodeId, mixerWidth);
         }
 
         std::vector<Ptr> fg{splitter, HGap(kRailWidth), box, HGap(kRailWidth)};
+
         if (mixer)
         {
             fg.push_back(mixer);
@@ -1185,10 +1254,12 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         block.width = splitWidth + kRailWidth + boxOuterWidth + kRailWidth + mixerWidth;
         block.parts = {FixedWidth(block.width, Over(Row(fg), std::move(routes)))};
         block.height = static_cast<float>(laneCount - 1) * kLaneGap + 2.0f * kBoxInsetY;
+
         for (const float h : laneHeights)
         {
             block.height += h;
         }
+
         return block;
     };
 
@@ -1205,6 +1276,7 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         const auto& item = layout.items[idx];
         rowParts.push_back(cable(false));
         totalWidth += kConnectorWidth;
+
         if (item.kind == ChainItem::Kind::Node)
         {
             float w = 0.0f;
@@ -1213,13 +1285,13 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
         }
         else
         {
-            const bool hasJoin = idx + 1 < layout.items.size() &&
-                                 layout.items[idx + 1].kind == ChainItem::Kind::Node &&
+            const bool hasJoin = idx + 1 < layout.items.size() && layout.items[idx + 1].kind == ChainItem::Kind::Node &&
                                  layout.items[idx + 1].nodeId == item.joinNodeId;
             auto block = parallelBlock(item, hasJoin);
             rowParts.insert(rowParts.end(), block.parts.begin(), block.parts.end());
             totalWidth += block.width;
             totalHeight = std::max(totalHeight, block.height);
+
             if (hasJoin)
             {
                 ++idx;
@@ -1238,7 +1310,135 @@ Ptr Shell::BuildReadOnlyChain(const guitarfx::SignalGraph& graph, bool showMissi
     const float padBottom = 14.0f;
     auto inner = Pad(padX, padTop, padX, padBottom, FixedWidth(totalWidth, FixedHeight(totalHeight, Row(rowParts))));
     const float boxHeight = totalHeight + padTop + padBottom + 10.0f;
-    return FixedHeight(boxHeight,
-                       Over(HScroll(inner), el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f))));
+    return FixedHeight(boxHeight, Over(HScroll(inner), el::share(Surface(mTheme.Panel(), mTheme.Border(), 10.0f))));
+}
+
+namespace
+{
+/// Soft cast shadow below the floating drop strip (resource-slots.css's box-shadow).
+class DropStripShadow final : public el::element
+{
+  public:
+    void draw(const el::context& ctx) override
+    {
+        auto& cnv = ctx.canvas;
+        const auto b = ctx.bounds;
+        auto state = cnv.new_state();
+        artist::canvas::linear_gradient shadow{b.top_left(), b.bottom_left()};
+        shadow.add_color_stop(0.0f, el::rgba(0, 0, 0, 105));
+        shadow.add_color_stop(0.45f, el::rgba(0, 0, 0, 36));
+        shadow.add_color_stop(1.0f, el::rgba(0, 0, 0, 0));
+        cnv.fill_style(shadow);
+        cnv.fill_rect(b);
+    }
+
+    el::element* hit_test(const el::context&, el::point, bool, bool) override
+    {
+        return nullptr;
+    }
+};
+
+/// Non-interactive floating wrapper with the web UI's 140 ms ease-out slide-in
+/// (@keyframes resource-drop-strip-in: opacity 0 -> 1, translateY -8px -> 0).
+class DropStripLayer final : public el::proxy_base
+{
+  public:
+    DropStripLayer(Ptr subject, double shownAt, bool reducedMotion)
+        : mSubject(std::move(subject)), mShownAt(shownAt), mReducedMotion(reducedMotion)
+    {
+    }
+
+    el::element& subject() override
+    {
+        return *mSubject;
+    }
+
+    const el::element& subject() const override
+    {
+        return *mSubject;
+    }
+
+    el::element* hit_test(const el::context&, el::point, bool, bool) override
+    {
+        return nullptr;
+    }
+
+    bool wants_focus() const override
+    {
+        return false;
+    }
+
+    bool wants_control() const override
+    {
+        return false;
+    }
+
+    void draw(const el::context& ctx) override
+    {
+        if (mReducedMotion)
+        {
+            proxy_base::draw(ctx);
+            return;
+        }
+
+        const double elapsed = std::max(0.0, UiSession::Now() - mShownAt);
+        const float t = static_cast<float>(std::clamp(elapsed / 0.14, 0.0, 1.0));
+
+        if (t >= 0.999f)
+        {
+            proxy_base::draw(ctx);
+            return;
+        }
+
+        const float eased = 1.0f - (1.0f - t) * (1.0f - t);
+        auto& cnv = ctx.canvas;
+        auto state = cnv.new_state();
+        cnv.translate(0.0f, -8.0f * (1.0f - eased));
+        auto group = cnv.new_group(eased);
+        proxy_base::draw(ctx);
+    }
+
+  private:
+    Ptr mSubject;
+    double mShownAt = 0.0;
+    bool mReducedMotion = false;
+};
+} // namespace
+
+Ptr Shell::BuildResourceDropStrip(const std::string& resourceType)
+{
+    if (!mState.activePreset || resourceType.empty())
+    {
+        return std::make_shared<NoHit>();
+    }
+
+    mDropStripHitMap = std::make_shared<chain::HitMap>();
+
+    for (const auto& node : mState.activePreset->graph.nodes)
+    {
+        if (ResourceDropSlotForNode(node.id, resourceType).has_value())
+        {
+            mDropStripHitMap->compatibleNodes.push_back(node.id);
+        }
+    }
+
+    const bool hasTarget = !mDropStripHitMap->compatibleNodes.empty();
+    const bool isIr = resourceType == "ir";
+    const std::string needed = isIr ? "an IR Cabinet or IR Reverb" : "a NAM Amp or NAM Pedal";
+    const std::string hintText =
+        hasTarget ? ("Drop on a highlighted node to load this " + std::string(isIr ? "IR" : "model"))
+                  : ("Nothing here takes " + std::string(isIr ? "an IR" : "a model") + ": add " + needed + " first");
+    const el::color edgeColour = hasTarget ? mTheme.Accent() : mTheme.Warning();
+
+    auto hint = std::make_shared<Text>(mTheme, Upper(hintText), 10.0f, Weight::SemiBold);
+    hint->Colour(edgeColour).Tracking(0.06f);
+    auto hintRow = FixedHeight(18, Pad(12, 4, 12, 0, hint));
+
+    auto chain = BuildChain(true, mDropStripHitMap);
+    auto bar = Over(Col({hintRow, chain}), std::make_shared<StageBackdrop>(mTheme));
+    auto strip = Col({std::move(bar), FixedHeight(2, Fill(edgeColour, std::make_shared<el::element>())),
+                      FixedHeight(14, std::make_shared<DropStripShadow>())});
+    auto animated = std::make_shared<DropStripLayer>(std::move(strip), mDropStripShownAt, ReducedMotion());
+    return Col({std::move(animated), std::make_shared<NoHit>()});
 }
 } // namespace nanoq::ui

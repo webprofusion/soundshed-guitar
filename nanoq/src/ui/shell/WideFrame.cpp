@@ -135,6 +135,8 @@ void Shell::SetChainCollapsed(bool collapsed)
 
 Ptr Shell::BuildFrame()
 {
+    auto page = Over(Yielding(mDropStripSlot), Yielding(mPageSlot));
+
     if (mWide)
     {
         mBuiltControlsCollapsed = ControlsCollapsed();
@@ -142,15 +144,15 @@ Ptr Shell::BuildFrame()
             return FixedHeight(1, Fill(mTheme.Text().opacity(0.06f), std::make_shared<el::element>()));
         };
         return Col({FixedHeight(metrics::kTabBarHeight, Yielding(mRailSlot)), rule(),
-                    FixedHeight(WideHeaderHeight() - 1.0f, Yielding(mTopSlot)), rule(), Yielding(mPageSlot),
-                    mLooperSlot, FixedHeight(metrics::kWideFooterHeight, Yielding(mTransportSlot))});
+                    FixedHeight(WideHeaderHeight() - 1.0f, Yielding(mTopSlot)), rule(), page, mLooperSlot,
+                    FixedHeight(metrics::kWideFooterHeight, Yielding(mTransportSlot))});
     }
 
     // Stacked: the tab bar over the preset bar, the stage and the footer (BuildStackTabs).
     if (mStack)
     {
         return Col({FixedHeight(metrics::kStackTabBarHeight, Yielding(mRailSlot)),
-                    FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), Yielding(mPageSlot), mLooperSlot,
+                    FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), page, mLooperSlot,
                     FixedHeight(metrics::FooterHeight(), Yielding(mTransportSlot))});
     }
 
@@ -158,7 +160,7 @@ Ptr Shell::BuildFrame()
     // yield their minimum sizes: each is built for the window's size and rebuilt when it changes
     // (OnTick), and the window's own floor is the root's (MinSize).
     return Row({FixedWidth(metrics::kRailWidth, Yielding(mRailSlot)),
-                Col({FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), Yielding(mPageSlot), mLooperSlot,
+                Col({FixedHeight(metrics::TopBarHeight(), Yielding(mTopSlot)), page, mLooperSlot,
                      FixedHeight(metrics::FooterHeight(), Yielding(mTransportSlot))})});
 }
 

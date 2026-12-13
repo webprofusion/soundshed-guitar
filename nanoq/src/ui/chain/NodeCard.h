@@ -529,26 +529,40 @@ class NodeCard final : public el::element, public Drawn, public Focusable, publi
             }
         }
 
-        // A dragged resource can land on this node: outline it in the accent so compatible targets
-        // stand out across the chain before the pointer reaches them.
-        if (mHits && !mNodeId.empty() && mHits->IsCompatible(mNodeId) && mHits->hoverNode != mNodeId)
+        // A dragged resource can land on this node (.signal-node.resource-item-drop-compatible):
+        // dashed accent edge with a 2 px outer halo so compatible targets stand out across the chain.
+        const bool isResourceCompatible = mHits && !mNodeId.empty() && mHits->IsCompatible(mNodeId);
+
+        if (isResourceCompatible && mHits->hoverNode != mNodeId)
         {
             const el::color accent = mTheme.Accent();
-            cnv.fill_style(accent.opacity(0.08f));
+            cnv.fill_style(accent.opacity(0.06f));
             cnv.add_round_rect(r.inset(0.5f, 0.5f), kRadius - 0.5f);
             cnv.fill();
-            cnv.stroke_style(accent.opacity(0.85f));
+            cnv.stroke_style(accent.opacity(0.24f));
+            cnv.line_width(2.0f);
+            cnv.stroke_round_rect(r.inset(-1.0f, -1.0f), kRadius + 1.0f);
+            cnv.stroke_style(accent);
             cnv.line_width(1.5f);
-            cnv.stroke_round_rect(r.inset(0.75f, 0.75f), kRadius - 0.75f);
+            StrokeDashedRoundRect(cnv, r.inset(0.75f, 0.75f), kRadius - 0.75f, 5.0f, 3.0f);
         }
 
-        // A dragged card would land before this one (.signal-node.drag-over): the drop colour's
-        // edge and a 12 px dot at its left; a card held or dragged is edged in the accent.
+        // A dragged card or resource would land here (.signal-node.drag-over): solid green edge,
+        // 3 px outer halo for resource drops, and a 12 px dot at its left; a card held or dragged
+        // is edged in the accent.
         if (mHits && !mNodeId.empty() && mHits->hoverNode == mNodeId)
         {
             const el::color drop = el::rgba(72, 224, 120, 255);
+
+            if (isResourceCompatible)
+            {
+                cnv.stroke_style(drop.opacity(0.30f));
+                cnv.line_width(3.0f);
+                cnv.stroke_round_rect(r.inset(-1.5f, -1.5f), kRadius + 1.5f);
+            }
+
             cnv.stroke_style(drop);
-            cnv.line_width(1.0f);
+            cnv.line_width(isResourceCompatible ? 1.5f : 1.0f);
             cnv.stroke_round_rect(r.inset(0.5f, 0.5f), kRadius - 0.5f);
             const el::point dot{r.left - 4.0f, (r.top + r.bottom) * 0.5f};
             cnv.fill_style(drop.opacity(0.24f));
