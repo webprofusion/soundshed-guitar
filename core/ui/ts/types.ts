@@ -617,6 +617,9 @@ export interface RiffTake {
   id: string;
   filePath: string;
   durationSec: number;
+  fullDurationSec?: number;
+  trimStartRatio?: number;
+  trimEndRatio?: number;
   bars: number;
   tempoBpm: number;
   timeSigNum: number;
@@ -667,8 +670,7 @@ export interface RiffCaptureState {
   sampleRate: number;
   hasAudio?: boolean;
   waveformPeaks?: number[];
-  /** Samples from the start of recording to the nearest bar boundary (from arm trigger phase).
-   * Non-zero when recording started mid-bar in arm mode; used to auto-set the trim start. */
+  /** Samples from recording start to nearest bar boundary in arm mode (auto-sets trim start). */
   barAlignOffsetSamples?: number;
 }
 

@@ -672,6 +672,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/PluginControllerTonePreview.cpp
     src/controller/PluginControllerPresetArchive.cpp
     src/controller/PluginControllerRiffs.cpp
+    src/controller/PluginControllerRiffEdit.cpp
     src/controller/PluginControllerLayouts.cpp
     src/controller/PluginControllerAutomation.cpp
     src/controller/PluginControllerHostedPlugins.cpp

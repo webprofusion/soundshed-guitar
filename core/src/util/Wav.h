@@ -22,6 +22,21 @@ struct DecodedWav
 };
 
 [[nodiscard]] std::optional<DecodedWav> DecodePcmWav(const std::vector<std::uint8_t>& bytes);
+
+/// Detects a 2-channel recording that is actually mono — either one channel is
+/// silent / hardware noise floor (an unplugged second input), one channel is
+/// heavily attenuated correlated crosstalk from the other, or (when
+/// `collapseIdentical` is true) both channels are bit-identical dual-mono — and
+/// collapses `wav` to 1 channel holding the active signal. Genuine stereo
+/// recordings are left untouched. Returns true if collapsed.
+bool CollapseMonoStereoWav(DecodedWav& wav, bool collapseIdentical = true);
+
+/// Detects a stereo buffer where one side is effectively silent / noise floor
+/// or heavily attenuated correlated crosstalk, and copies the active channel
+/// onto the silent channel in place. Leaves identical L/R and genuine stereo
+/// untouched. Returns true if folded.
+bool FoldSilentStereoChannel(std::vector<float>& left, std::vector<float>& right);
+
 [[nodiscard]] std::vector<std::vector<float>> ConvertToSampleRate(const DecodedWav& wav, double targetRate);
 [[nodiscard]] std::vector<std::vector<float>> ConvertToSampleRate(const DecodedWav& wav, double targetRate,
                                                                   guitarfx::SampleRateConversionQuality quality);

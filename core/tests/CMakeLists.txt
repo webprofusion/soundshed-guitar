@@ -162,6 +162,7 @@ set(TEST_SOURCES
     ReverbPresetTests.cpp
     VerbalTests.cpp
     RiffCaptureNoticeTests.cpp
+    RiffEditAndExportTests.cpp
     RiffRecorderTests.cpp
     RingModEffectTests.cpp
     DispersalEffectTests.cpp

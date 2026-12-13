@@ -237,6 +237,27 @@ void DemoPreviewService::SetPreviewRegion(double startSec, double endSec, bool l
     std::atomic_store_explicit(&mPreviewRegion, region, std::memory_order_release);
 }
 
+void DemoPreviewService::SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping)
+{
+    auto buffer = std::atomic_load_explicit(&mDemoAudioBuffer, std::memory_order_acquire);
+
+    if (!buffer || buffer->channelSamples.empty() || buffer->sampleRate <= 0.0)
+    {
+        return;
+    }
+
+    const double totalSec = static_cast<double>(buffer->channelSamples[0].size()) / buffer->sampleRate;
+
+    if (totalSec <= 0.0)
+    {
+        return;
+    }
+
+    const double clampedStart = std::clamp(startRatio, 0.0, 1.0);
+    const double clampedEnd = std::clamp(endRatio, 0.0, 1.0);
+    SetPreviewRegion(clampedStart * totalSec, clampedEnd * totalSec, looping);
+}
+
 void DemoPreviewService::StartPreview(const nlohmann::json& payload)
 {
     if (mSignalTestActive.load(std::memory_order_acquire))
@@ -290,13 +311,18 @@ void DemoPreviewService::StartPreviewFromBytes(const std::vector<std::uint8_t>& 
 void DemoPreviewService::StartDecodedPreview(const std::vector<std::uint8_t>& decodedBytes, const std::string& id,
                                              const std::string& title, const nlohmann::json* regionJson, bool loopWhole)
 {
-    const auto wavData = util::DecodeAudioBytes(decodedBytes);
+    auto wavData = util::DecodeAudioBytes(decodedBytes);
 
     if (!wavData)
     {
         mReportError("Demo preview unavailable", "Unsupported audio format (expected WAV, AIFF, or MP3)");
         return;
     }
+
+    // Legacy mono takes captured into 2-channel WAVs with one silent/crosstalk side (and
+    // identical dual-mono takes) collapse to 1 channel so preview plays centered on both sides
+    // without forcing the mixer into stereo override.
+    util::CollapseMonoStereoWav(*wavData);
 
     const double hostSampleRate = mHost.GetSampleRate();
     const double targetSampleRate = hostSampleRate > 0.0 ? hostSampleRate : wavData->sampleRate;

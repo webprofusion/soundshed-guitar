@@ -8,6 +8,7 @@
 // new riff (or as another take of the riff being edited).
 
 #include "ui/dialogs/DialogChrome.h"
+#include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
 #include "ui/performance/Waveform.h"
@@ -112,10 +113,15 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
 
     // ── Save ──
     auto [titleElement, titleBox] = el::input_box("Title", Font(Weight::Regular), 1.0f);
-    auto [tagsElement, tagsBox] = el::input_box("Tags, comma separated", Font(Weight::Regular), 1.0f);
+    auto [tagsElement, tagsBox] = el::input_box("Tags", Font(Weight::Regular), 1.0f);
     std::shared_ptr<el::basic_input_box> title = titleBox, tags = tagsBox;
     auto favourite = std::make_shared<CheckBox>(mTheme, "Favourite");
     auto favouriteOn = std::make_shared<bool>(editing != nullptr && editing->favorite);
+    const std::string activePresetLabel =
+        mState.activePreset && !mState.activePreset->name.empty() ? mState.activePreset->name : mState.activePresetId;
+    auto storePreset = std::make_shared<CheckBox>(
+        mTheme, activePresetLabel.empty() ? "Store Preset (none active)" : "Store Preset: " + activePresetLabel);
+    auto storePresetOn = std::make_shared<bool>(!mState.activePresetId.empty());
 
     if (editing != nullptr)
     {
@@ -146,8 +152,8 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
     };
 
     auto sync = [this, tempo, countIn, click, record, status, wave, startText, endText, preview, repeatButton, crop,
-                 favourite, favouriteOn, save, title, marks, markedSerial, repeat, savedSerial, sampleRate,
-                 previewing] {
+                 favourite, favouriteOn, storePreset, storePresetOn, save, title, marks, markedSerial, repeat,
+                 savedSerial, sampleRate, previewing] {
         const auto& riffs = mState.riffs;
         const auto& c = riffs.capture;
 
@@ -222,13 +228,14 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         repeatButton->Set(*repeat);
         crop->Enabled(complete && c.hasAudio && (marks->first > 0.0f || marks->second < 1.0f));
         favourite->Set(*favouriteOn);
+        storePreset->Set(*storePresetOn && !mState.activePresetId.empty());
         save->Enabled(complete && c.hasAudio && !TrimText(title->get_utf8()).empty());
 
         // Each control by where it was drawn: the waveform moves four times a second while a take
         // records, and the rest of the window has nothing new.
         for (el::element* e : std::initializer_list<el::element*>{
                  tempo.get(), click.get(), record.get(), status.get(), wave.get(), startText.get(), endText.get(),
-                 preview.get(), repeatButton.get(), crop.get(), favourite.get(), save.get()})
+                 preview.get(), repeatButton.get(), crop.get(), favourite.get(), storePreset.get(), save.get()})
         {
             mSession.Repaint(*e);
         }
@@ -321,8 +328,15 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         *favouriteOn = !*favouriteOn;
         sync();
     };
+    storePreset->onClick = [this, storePresetOn, sync] {
+        if (!mState.activePresetId.empty())
+        {
+            *storePresetOn = !*storePresetOn;
+            sync();
+        }
+    };
 
-    save->OnClick([this, title, tags, favouriteOn, marks, appendRiffId, sampleRate] {
+    save->OnClick([this, title, tags, favouriteOn, storePresetOn, marks, appendRiffId, sampleRate] {
         const auto& c = mState.riffs.capture;
         const auto name = TrimText(title->get_utf8());
 
@@ -336,15 +350,24 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
         riff.title = name;
         riff.tags = guitarfx::uiclient::SplitRiffList(tags->get_utf8());
         riff.favorite = *favouriteOn;
-        // A capture keeps the tempo it was armed with; an import or an edit says its own.
-        riff.tempoBpm = c.tempoBpm > 0.0 ? c.tempoBpm : mRiffTempo;
+        riff.tempoBpm = mRiffTempo > 0.0 ? mRiffTempo : (c.tempoBpm > 0.0 ? c.tempoBpm : 120.0);
         riff.timeSigNum = c.timeSigNum;
         riff.timeSigDen = c.timeSigDen;
         // Bars from the markers, as the web UI counts them.
         const double barSeconds = 60.0 / riff.tempoBpm * (4.0 / std::max(1, riff.timeSigDen)) * riff.timeSigNum;
         const double seconds = guitarfx::uiclient::RiffCaptureSeconds(c, sampleRate()) * (marks->second - marks->first);
         riff.bars = barSeconds > 0.0 ? std::max(1, static_cast<int>(std::lround(seconds / barSeconds))) : c.bars;
-        riff.presetId = mState.activePresetId;
+        riff.hasPreset = true;
+        riff.presetId = *storePresetOn ? mState.activePresetId : std::string{};
+        riff.presetName = (*storePresetOn && mState.activePreset) ? mState.activePreset->name : std::string{};
+
+        if (marks->first > 0.0001f || marks->second < 0.9999f)
+        {
+            riff.hasTrim = true;
+            riff.trimStartRatio = marks->first;
+            riff.trimEndRatio = marks->second;
+        }
+
         mSession.Commands().SaveRiffTake(riff);
     });
     title->on_text = [sync](std::string_view) { sync(); };
@@ -379,10 +402,11 @@ void Shell::OpenRiffCapture(bool arm, const std::string& appendRiffId)
                   FixedHeight(34, Row({preview, HGap(6), Middle(repeatButton), HGap(6), crop, Stretch()})), VGap(12),
                   FixedHeight(18, label("SAVE")),
                   FixedHeight(40, Row({PadXY(0, 2, el::share(std::move(titleElement))), HGap(8), Middle(favourite)})),
-                  FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement))))}),
+                  FixedHeight(40, PadXY(0, 2, el::share(std::move(tagsElement)))), VGap(2),
+                  FixedHeight(26, Row({Middle(storePreset), Stretch()}))}),
          .actions = {close, save},
          .width = 640.0f,
-         .height = 570.0f,
+         .height = 600.0f,
          .padY = 14.0f});
 
     mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Riffs, sync));
@@ -425,13 +449,24 @@ void Shell::OpenRiffLibrary()
 std::string Shell::RiffSectionSignature() const
 {
     const auto& riffs = mState.riffs;
+    const bool useRiffPreset = frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false);
     std::string s = mState.demo.previewId + (mState.demo.playing ? "|p" : "|-") + (RiffLooperOn() ? "|L" : "|-") +
-                    (riffs.known ? "|k" : "|-") + "|f" + std::to_string(mRiffFilter) + "|q" + mRiffQuery;
+                    (riffs.known ? "|k" : "|-") + (useRiffPreset ? "|P" : "|-") + "|f" + std::to_string(mRiffFilter) +
+                    "|q" + mRiffQuery;
 
     for (const auto& r : riffs.riffs)
     {
-        s += "|" + r.id + r.title + (r.favorite ? "*" : "") + (r.used ? "u" : "") + std::to_string(r.takes.size()) +
-             JoinList(r.tags);
+        const auto* t = r.PreferredTake();
+        s += "|" + r.id + r.title + (r.favorite ? "*" : "") + (r.used ? "u" : "") + r.usedSongTitle +
+             std::to_string(r.takes.size()) + JoinList(r.categories) + JoinList(r.tags) + r.notes;
+
+        if (t != nullptr)
+        {
+            s += "|" + std::to_string(t->bars) + "|" + std::to_string(static_cast<int>(std::lround(t->tempoBpm * 10))) +
+                 "|" + std::to_string(t->timeSigNum) + "/" + std::to_string(t->timeSigDen) + "|" +
+                 std::to_string(static_cast<int>(std::lround(t->durationSec * 100))) + "|" + t->presetId + "|" +
+                 t->presetName;
+        }
     }
 
     return s;
@@ -537,7 +572,8 @@ Ptr Shell::BuildRiffRows()
             }
             else
             {
-                mSession.Commands().PreviewRiffTake(takeId);
+                const bool usePreset = frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false);
+                mSession.Commands().PreviewRiffTake(takeId, usePreset);
             }
         };
 
@@ -601,7 +637,8 @@ Ptr Shell::BuildRiffRows()
         };
 
         auto star = toolBtn(riff.favorite ? "ui-star-filled" : "ui-star",
-                            riff.favorite ? "Remove from favourites" : "Add to favourites",
+                            riff.favorite ? "Remove from favourites (also removes from Demo Audio selector)"
+                                          : "Add to favourites (also makes it available in the Demo Audio selector)",
                             [this, id = riff.id, on = riff.favorite] { mSession.Commands().SetRiffFavorite(id, !on); });
 
         if (riff.favorite)
@@ -617,11 +654,7 @@ Ptr Shell::BuildRiffRows()
             used->Lit(true);
         }
 
-        auto edit = toolBtn("ui-edit", "Edit riff", [this, id = riff.id, takeId] {
-            OpenRiffCapture(false, id);
-            mSession.Commands().LoadRiffTakeForEdit(takeId);
-        });
-        edit->Disabled(takeId.empty());
+        auto edit = toolBtn("ui-edit", "Edit riff", [this, id = riff.id, takeId] { OpenRiffEdit(id, takeId); });
 
         auto remove = toolBtn("ui-trash", "Delete riff", [this, id = riff.id, titleText = riff.title] {
             OpenConfirm("Delete riff", "Delete \"" + titleText + "\" and all of its takes? This cannot be undone.",

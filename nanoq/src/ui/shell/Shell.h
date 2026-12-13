@@ -1542,10 +1542,12 @@ class Shell
                     PromptOptions options, std::function<void(const std::string&)> onSubmit);
     /// A notice with only OK, as the web UI's showAlert; `onClose` runs however it is closed.
     void OpenAlert(const std::string& title, const std::string& message, std::function<void()> onClose = {});
-    // RiffDialogs.cpp
+    // RiffDialogs.cpp / RiffEditDialog.cpp
     /// The riff capture dialog; `arm` starts counting in at once (the footer's Rec), and
-    /// `appendRiffId` saves the take as another take of that riff (the library's Edit).
+    /// `appendRiffId` saves the take as another take of that riff.
     void OpenRiffCapture(bool arm, const std::string& appendRiffId = {});
+    /// Edits an existing library riff in place (metadata, timing, optional Advanced trim & export).
+    void OpenRiffEdit(const std::string& riffId, const std::string& takeId = {});
     /// Shows the Jam page's Riff Library section (the riff library is inline there, as the web's).
     void OpenRiffLibrary();
     /// The Riff Library's saved riffs, a row each, and what it is built from.

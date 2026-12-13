@@ -552,6 +552,8 @@ class PluginController
     void HandleTrimCapturedRiffRequest(const nlohmann::json& payload);
     void HandleLoadRiffTakeForEditRequest(const nlohmann::json& payload);
     void HandleSaveRiffTakeRequest(const nlohmann::json& payload);
+    void HandleUpdateRiffRequest(const nlohmann::json& payload);
+    void HandleExportRiffTakeRequest(const nlohmann::json& payload);
     void HandleDeleteRiffRequest(const nlohmann::json& payload);
     void HandleSetRiffFavoriteRequest(const nlohmann::json& payload);
     void HandleMarkRiffUsedRequest(const nlohmann::json& payload);

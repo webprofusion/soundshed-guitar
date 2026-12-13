@@ -53,6 +53,10 @@ class DemoPreviewService
     /// region (whole clip, played once). No-op with nothing playing.
     void SetPreviewRegion(double startSec, double endSec, bool looping);
 
+    /// Like SetPreviewRegion, but specified in [0, 1] ratios of the currently
+    /// loaded preview buffer so it works for both captured takes and library takes.
+    void SetPreviewRegionByRatio(double startRatio, double endRatio, bool looping);
+
   private:
     // Grants DemoPreviewServiceTestAccess (core/tests/DemoPreviewLoopTests.cpp)
     // the private surface needed to drive the loop wrap synchronously against a

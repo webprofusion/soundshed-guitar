@@ -324,6 +324,18 @@ bool MessageDispatcher::DispatchLibraryAndComposite(PluginController& c, const n
         return true;
     }
 
+    if (type == "updateRiff")
+    {
+        c.HandleUpdateRiffRequest(msg);
+        return true;
+    }
+
+    if (type == "exportRiffTake")
+    {
+        c.HandleExportRiffTakeRequest(msg);
+        return true;
+    }
+
     if (type == "loadRiffTakeForEdit")
     {
         c.HandleLoadRiffTakeForEditRequest(msg);

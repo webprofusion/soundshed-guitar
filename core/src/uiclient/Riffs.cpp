@@ -141,10 +141,16 @@ std::vector<Riff> ParseRiffs(const nlohmann::json& library)
                 take.id = StringOf(t, "id");
                 take.filePath = StringOf(t, "filePath");
                 take.durationSec = NumberOf(t, "durationSec");
+                take.fullDurationSec = NumberOf(t, "fullDurationSec");
+                take.trimStartRatio = NumberOf(t, "trimStartRatio", 0.0);
+                take.trimEndRatio = NumberOf(t, "trimEndRatio", 1.0);
                 take.bars = static_cast<int>(NumberOf(t, "bars"));
                 take.tempoBpm = NumberOf(t, "tempoBpm");
                 take.timeSigNum = static_cast<int>(NumberOf(t, "timeSigNum", 4));
                 take.timeSigDen = static_cast<int>(NumberOf(t, "timeSigDen", 4));
+                take.metronomeClickEnabled = t.value("metronomeClickEnabled", true);
+                take.beatPattern = StringOf(t, "beatPattern");
+                take.presetId = StringOf(t, "presetId");
                 take.presetName = StringOf(t, "presetName");
                 take.createdAt = StringOf(t, "createdAt");
 

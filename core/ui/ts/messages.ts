@@ -13,7 +13,7 @@ import { onPracticeToolTabFailed, onPracticeToolTabLoaded } from "./practiceTool
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { onGateLearnStatus } from "./gateLearn.js";
 import { onAudioDeviceLevels, onAudioDeviceState } from "./messages/audioDeviceHandlers.js";
-import { onDemoAudioRenderFailed, onDemoAudioRenderSaved, onMetronomeBeat, onPracticeToolFileLoaded, onPracticeToolPlaybackEnded, onPracticeToolSmartMetronomeState, onPracticeToolStemsState, onPracticeToolTransportState, onPreviewComplete, onPreviewStarted, onPreviewStopped, onRiffCaptureCanceled, onRiffCaptureProgress, onRiffCaptureStarted, onRiffCaptureStopped, onRiffLibraryState, onRiffSaved } from "./messages/captureHandlers.js";
+import { onDemoAudioRenderFailed, onDemoAudioRenderSaved, onMetronomeBeat, onPracticeToolFileLoaded, onPracticeToolPlaybackEnded, onPracticeToolSmartMetronomeState, onPracticeToolStemsState, onPracticeToolTransportState, onPreviewComplete, onPreviewStarted, onPreviewStopped, onRiffCaptureCanceled, onRiffCaptureProgress, onRiffCaptureStarted, onRiffCaptureStopped, onRiffExported, onRiffExportFailed, onRiffLibraryState, onRiffSaved, onRiffUpdated } from "./messages/captureHandlers.js";
 import { onAutomation, onMidiLearnCapture, onMidiLog } from "./messages/controlSurfaceHandlers.js";
 import { onLooperLayers, onLooperProjectSaved, onLooperProjects, onLooperState, onLooperWaveforms } from "./messages/looperHandlers.js";
 import { DEBUG_SNAPSHOT_SKIP_TYPES, onCaptureDebugSnapshot, onDebugSnapshotWritten, scheduleUiDebugSnapshot } from "./messages/debugSnapshot.js";
@@ -57,6 +57,9 @@ const MESSAGE_HANDLERS: Record<string, MessageHandler> = {
   "riffCaptureStopped": onRiffCaptureStopped,
   "riffCaptureCanceled": onRiffCaptureCanceled,
   "riffSaved": onRiffSaved,
+  "riffUpdated": onRiffUpdated,
+  "riffExported": onRiffExported,
+  "riffExportFailed": onRiffExportFailed,
   "riffLibraryState": onRiffLibraryState,
   "practiceToolFileLoaded": onPracticeToolFileLoaded,
   "practiceToolTransportState": onPracticeToolTransportState,

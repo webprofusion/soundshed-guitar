@@ -643,10 +643,16 @@ struct RiffTake
     std::string id;
     std::string filePath;
     double durationSec = 0.0;
+    double fullDurationSec = 0.0;
+    double trimStartRatio = 0.0;
+    double trimEndRatio = 1.0;
     int bars = 0;
     double tempoBpm = 0.0;
     int timeSigNum = 4;
     int timeSigDen = 4;
+    bool metronomeClickEnabled = true;
+    std::string beatPattern;
+    std::string presetId;
     std::string presetName;
     std::string createdAt;
 };
@@ -694,13 +700,29 @@ struct RiffCapture
     int serial = 0;                         // counts takes made complete, so a view can reset its markers
 };
 
+/// Waveform & duration loaded on demand when Edit Riff -> Advanced opens, kept separate from
+/// RiffCapture so editing a library riff never leaks into New Riff.
+struct RiffEditAudio
+{
+    std::string takeId;
+    double fullDurationSec = 0.0;
+    double sampleRate = 0.0;
+    double trimStartRatio = 0.0;
+    double trimEndRatio = 1.0;
+    std::vector<float> peaks;
+    int serial = 0;
+};
+
 struct RiffState
 {
     bool known = false; // a riff library has arrived
     std::string path;
     std::vector<Riff> riffs;
     RiffCapture capture;
-    int savedSerial = 0; // counts "riffSaved", so a dialog can close on its own save
+    RiffEditAudio editAudio;
+    int savedSerial = 0;   // counts "riffSaved", so a dialog can close on its own save
+    int updatedSerial = 0; // counts "riffUpdated", so the edit dialog can close on its own save
+    int exportSerial = 0;  // counts "riffExported" / "riffExportFailed"
     std::string lastSavedRiffId;
 
     [[nodiscard]] const Riff* Find(const std::string& riffId) const;

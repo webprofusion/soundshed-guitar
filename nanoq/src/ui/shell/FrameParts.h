@@ -16,6 +16,8 @@ namespace nanoq::ui::frame
 inline constexpr const char* kDemoClipSetting = "demoAudio.selectedId";
 inline constexpr const char* kDemoRenderRateSetting = "demoAudio.renderSampleRate";
 inline constexpr const char* kDemoRepeatSetting = "nativeUi.demoRepeat";
+/// Whether Riff Library playback switches to a riff's stored preset (never used by Demo Audio).
+inline constexpr const char* kRiffUsePresetSetting = "riffLibrary.usePresetOnPlayback";
 /// The web UI's density preference (compactMode.ts): auto, compact or full.
 inline constexpr const char* kDensitySetting = "ui.density";
 /// Touch sizes (Shell::TouchSizes): auto (a touch-first device), on or off.

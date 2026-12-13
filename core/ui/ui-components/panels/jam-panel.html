@@ -222,7 +222,15 @@
                       <button type="button" class="riff-filter-pill" data-riff-filter="favorites" aria-pressed="false">Favourites</button>
                       <button type="button" class="riff-filter-pill" data-riff-filter="unused" aria-pressed="false">Unused</button>
                     </div>
+                    <label class="riff-use-preset-toggle" title="Switch to the riff's saved preset when playing from the Riff Library">
+                      <input type="checkbox" id="riff-library-use-preset" />
+                      <span>Use Riff Preset</span>
+                    </label>
                   </div>
+
+                  <p class="riff-library-hint">
+                    Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.
+                  </p>
 
                   <div class="riff-library-list" id="riff-library-list">
                     <!-- Riff entries rendered by JS -->

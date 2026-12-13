@@ -315,7 +315,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
         return;
     }
 
-    const auto decodedOpt = util::DecodeAudioBytes(bytes);
+    auto decodedOpt = util::DecodeAudioBytes(bytes);
 
     if (!decodedOpt)
     {
@@ -323,6 +323,7 @@ void PluginController::HandleImportRiffWavRequest(const nlohmann::json& payload)
         return;
     }
 
+    util::CollapseMonoStereoWav(*decodedOpt);
     const auto& decoded = *decodedOpt;
 
     if (decoded.channelSamples.empty() || decoded.channelSamples.front().empty())
@@ -553,64 +554,48 @@ void PluginController::HandleLoadRiffTakeForEditRequest(const nlohmann::json& pa
 
     const std::size_t frameCount = decoded.channelSamples.front().size();
     const std::size_t rightChannelIndex = decoded.channelSamples.size() > 1 ? 1u : 0u;
+    const double sampleRate = decoded.sampleRate > 0.0 ? decoded.sampleRate : mHost.GetSampleRate();
+    const double fullDurationSec = sampleRate > 0.0 ? static_cast<double>(frameCount) / sampleRate : 0.0;
+    const RiffTrimRange trimRange = ReadTakeTrimRange(*take);
 
-    RiffTake imported;
-    imported.complete = true;
-    imported.takeId = BuildRiffTakeId();
-    imported.config.tempoBpm =
-        ClampValue(take->value("tempoBpm", GetEffectiveTempoBpm()), kMetronomeMinBpm, kMetronomeMaxBpm);
-    imported.config.timeSigNum = std::max(1, take->value("timeSigNum", 4));
-    imported.config.timeSigDen = std::max(1, take->value("timeSigDen", 4));
-    imported.config.bars = std::max(1, take->value("bars", 1));
-    imported.config.countInBars = 0;
-    imported.config.metronomeClickEnabled = take->value("metronomeClickEnabled", true);
-    imported.config.patternType = take->value("patternType", std::string("click"));
-    imported.config.patternId = take->value("patternId", std::string{});
-    imported.config.presetId = take->value("presetId", std::string{});
-    imported.config.presetName = take->value("presetName", std::string{});
-    imported.sampleRate = decoded.sampleRate > 0.0 ? decoded.sampleRate : mHost.GetSampleRate();
-    imported.bitsPerSample = decoded.bitsPerSample > 0 ? decoded.bitsPerSample : 16;
-    imported.left.resize(frameCount, 0.0f);
-    imported.right.resize(frameCount, 0.0f);
+    std::vector<float> left(frameCount, 0.0f);
+    std::vector<float> right(frameCount, 0.0f);
 
     for (std::size_t i = 0; i < frameCount; ++i)
     {
-        imported.left[i] = static_cast<float>(std::clamp(decoded.channelSamples[0][i], -1.0, 1.0));
-        imported.right[i] = static_cast<float>(std::clamp(decoded.channelSamples[rightChannelIndex][i], -1.0, 1.0));
+        left[i] = static_cast<float>(std::clamp(decoded.channelSamples[0][i], -1.0, 1.0));
+        right[i] = static_cast<float>(std::clamp(decoded.channelSamples[rightChannelIndex][i], -1.0, 1.0));
     }
 
-    imported.startedAt = std::chrono::steady_clock::now();
-    imported.endedAt = imported.startedAt;
-
-    auto captureSnapshot = std::make_shared<RiffTake>(std::move(imported));
-    const auto waveformPeaks = BuildWaveformPeaks(captureSnapshot->left, captureSnapshot->right, 256);
-    std::shared_ptr<RiffTake> retiredCapture;
-    {
-        std::lock_guard<std::mutex> lock(mDSPMutex);
-        retiredCapture = std::move(mRiffCapture);
-        mRiffCapture = captureSnapshot;
-    }
-    retiredCapture.reset();
+    const auto waveformPeaks = BuildWaveformPeaks(left, right, 256);
 
     nlohmann::json msg;
     msg["type"] = "riffCaptureStopped";
-    msg["takeId"] = captureSnapshot->takeId;
-    msg["capturedSamples"] = captureSnapshot->left.size();
-    msg["sampleRate"] = captureSnapshot->sampleRate;
-    msg["hasAudio"] = !captureSnapshot->left.empty() && !captureSnapshot->right.empty();
+    msg["takeId"] = takeId;
+    msg["capturedSamples"] = frameCount;
+    msg["sampleRate"] = sampleRate;
+    msg["hasAudio"] = frameCount > 0;
     msg["waveformPeaks"] = waveformPeaks;
-    msg["bars"] = captureSnapshot->config.bars;
-    msg["tempoBpm"] = captureSnapshot->config.tempoBpm;
-    msg["timeSigNum"] = captureSnapshot->config.timeSigNum;
-    msg["timeSigDen"] = captureSnapshot->config.timeSigDen;
-    msg["metronomeClickEnabled"] = captureSnapshot->config.metronomeClickEnabled;
-    msg["patternType"] = captureSnapshot->config.patternType;
+    msg["bars"] = std::max(1, take->value("bars", 1));
+    msg["tempoBpm"] = ClampValue(take->value("tempoBpm", GetEffectiveTempoBpm()), kMetronomeMinBpm, kMetronomeMaxBpm);
+    msg["timeSigNum"] = std::max(1, take->value("timeSigNum", 4));
+    msg["timeSigDen"] = std::max(1, take->value("timeSigDen", 4));
+    msg["metronomeClickEnabled"] = take->value("metronomeClickEnabled", true);
+    msg["patternType"] = take->value("patternType", std::string("click"));
 
-    if (!captureSnapshot->config.patternId.empty())
+    if (const std::string patternId = take->value("patternId", std::string{}); !patternId.empty())
     {
-        msg["patternId"] = captureSnapshot->config.patternId;
+        msg["patternId"] = patternId;
     }
 
+    if (const std::string beatPattern = take->value("beatPattern", std::string{}); !beatPattern.empty())
+    {
+        msg["beatPattern"] = beatPattern;
+    }
+
+    msg["trimStartRatio"] = trimRange.startRatio;
+    msg["trimEndRatio"] = trimRange.endRatio;
+    msg["fullDurationSec"] = fullDurationSec;
     msg["source"] = "editLoad";
     msg["originalTakeId"] = takeId;
     SendMessageToUI(msg.dump());
@@ -674,8 +659,36 @@ void PluginController::HandleSaveRiffTakeRequest(const nlohmann::json& payload)
 
     if (payload.contains("presetId") && payload["presetId"].is_string())
     {
-        config.presetId = payload.value("presetId", config.presetId);
+        const std::string requestedPresetId = payload.value("presetId", std::string{});
+
+        if (requestedPresetId.empty())
+        {
+            config.presetId.clear();
+            config.presetName.clear();
+        }
+        else
+        {
+            config.presetId = requestedPresetId;
+
+            if (requestedPresetId == mActivePresetId && mActivePreset && !mActivePreset->name.empty())
+            {
+                config.presetName = mActivePreset->name;
+            }
+            else if (const auto presetOpt = LoadPresetById(requestedPresetId); presetOpt && !presetOpt->name.empty())
+            {
+                config.presetName = presetOpt->name;
+            }
+            else if (payload.contains("presetName") && payload["presetName"].is_string())
+            {
+                config.presetName = payload["presetName"].get<std::string>();
+            }
+        }
     }
+
+    const RiffTrimRange trimRange =
+        (payload.contains("trimStartRatio") || payload.contains("trimEndRatio"))
+            ? NormalizeRiffTrimRange(payload.value("trimStartRatio", 0.0), payload.value("trimEndRatio", 1.0))
+            : RiffTrimRange{};
 
     const std::string riffId =
         payload.value("riffId", std::string{}).empty() ? BuildRiffId() : payload.value("riffId", std::string{});
@@ -693,11 +706,22 @@ void PluginController::HandleSaveRiffTakeRequest(const nlohmann::json& payload)
         return;
     }
 
+    const double fullDurationSec =
+        capture->sampleRate > 0.0 ? static_cast<double>(capture->left.size()) / capture->sampleRate : 0.0;
+    const double effectiveDurationSec = fullDurationSec * (trimRange.endRatio - trimRange.startRatio);
+
     nlohmann::json takeJson;
     takeJson["id"] = capture->takeId;
     takeJson["filePath"] = util::PathToUtf8(wavPath);
-    takeJson["durationSec"] =
-        capture->sampleRate > 0.0 ? static_cast<double>(capture->left.size()) / capture->sampleRate : 0.0;
+    takeJson["durationSec"] = effectiveDurationSec;
+    takeJson["fullDurationSec"] = fullDurationSec;
+
+    if (IsRiffTrimmed(trimRange))
+    {
+        takeJson["trimStartRatio"] = trimRange.startRatio;
+        takeJson["trimEndRatio"] = trimRange.endRatio;
+    }
+
     takeJson["bars"] = config.bars;
     takeJson["tempoBpm"] = config.tempoBpm;
     takeJson["timeSigNum"] = config.timeSigNum;
@@ -1009,6 +1033,21 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
         return;
     }
 
+    // Riff Library playback may opt into loading the riff's stored preset (or an explicit
+    // preview override from the editor). Demo Audio omits `useRiffPreset` (default false) so
+    // it always plays through the active or previewed preset.
+    if (payload.value("useRiffPreset", false))
+    {
+        const std::string targetPresetId = payload.contains("presetId") && payload["presetId"].is_string()
+                                               ? payload["presetId"].get<std::string>()
+                                               : take->value("presetId", std::string{});
+
+        if (!targetPresetId.empty() && targetPresetId != mActivePresetId && LoadPresetById(targetPresetId).has_value())
+        {
+            HandlePresetLoadRequest(nlohmann::json{{"presetId", targetPresetId}});
+        }
+    }
+
     // Stored as UTF-8: as a narrow string the path would be read in the ANSI code page.
     const auto filePath = util::PathFromUtf8(take->value("filePath", std::string{}));
 
@@ -1034,26 +1073,52 @@ void PluginController::HandlePreviewRiffTakeRequest(const nlohmann::json& payloa
         return;
     }
 
+    const RiffTrimRange savedTrim = ReadTakeTrimRange(*take);
+    const RiffTrimRange trimRange = (payload.contains("startRatio") || payload.contains("endRatio"))
+                                        ? NormalizeRiffTrimRange(payload.value("startRatio", savedTrim.startRatio),
+                                                                 payload.value("endRatio", savedTrim.endRatio))
+                                        : savedTrim;
+    const bool repeat = payload.value("repeat", true);
+
+    double totalSec = take->value("fullDurationSec", 0.0);
+
+    if (totalSec <= 0.0)
+    {
+        const auto header = util::ProbeWavHeader(filePath);
+
+        if (header.valid && header.durationSec > 0.0)
+        {
+            totalSec = header.durationSec;
+        }
+    }
+
+    if (totalSec <= 0.0)
+    {
+        totalSec = take->value("durationSec", 0.0);
+    }
+
+    const double regionStartSec = (totalSec > 0.0 && IsRiffTrimmed(trimRange)) ? trimRange.startRatio * totalSec : 0.0;
+    const double regionEndSec = (totalSec > 0.0 && IsRiffTrimmed(trimRange)) ? trimRange.endRatio * totalSec : 0.0;
+
     nlohmann::json preview;
     preview["audio"] = {{"id", takeId},
                         {"title", take->value("title", std::string("Riff Take"))},
                         {"data", util::EncodeBase64(bytes)},
                         {"contentType", "audio/wav"}};
-    // Library takes repeat until the user stops them. That used to be the UI
-    // re-requesting the whole take — re-read from disk and re-encoded — every
-    // time it ended; the engine wraps it in place instead. endSec 0 means "to
-    // the end", so the whole take is the loop.
-    preview["region"] = {{"startSec", 0.0}, {"endSec", 0.0}, {"looping", true}};
+    // Library takes repeat until the user stops them (or honour `repeat` from the editor).
+    // endSec 0 means "to the end", so an untrimmed take loops whole.
+    preview["region"] = {{"startSec", regionStartSec}, {"endSec", regionEndSec}, {"looping", repeat}};
 
     RiffCaptureConfig guideConfig;
-    guideConfig.tempoBpm =
-        ClampValue(take->value("tempoBpm", GetEffectiveTempoBpm()), kMetronomeMinBpm, kMetronomeMaxBpm);
-    guideConfig.timeSigNum = std::max(1, take->value("timeSigNum", 4));
-    guideConfig.timeSigDen = std::max(1, take->value("timeSigDen", 4));
-    guideConfig.metronomeClickEnabled = take->value("metronomeClickEnabled", true);
-    guideConfig.patternType = take->value("patternType", std::string("click"));
-    guideConfig.patternId = take->value("patternId", std::string{});
-    guideConfig.beatPattern = take->value("beatPattern", mMetronome->BeatPattern());
+    guideConfig.tempoBpm = ClampValue(payload.value("tempoBpm", take->value("tempoBpm", GetEffectiveTempoBpm())),
+                                      kMetronomeMinBpm, kMetronomeMaxBpm);
+    guideConfig.timeSigNum = std::max(1, payload.value("timeSigNum", take->value("timeSigNum", 4)));
+    guideConfig.timeSigDen = std::max(1, payload.value("timeSigDen", take->value("timeSigDen", 4)));
+    guideConfig.metronomeClickEnabled =
+        payload.value("metronomeClickEnabled", take->value("metronomeClickEnabled", true));
+    guideConfig.patternType = payload.value("patternType", take->value("patternType", std::string("click")));
+    guideConfig.patternId = payload.value("patternId", take->value("patternId", std::string{}));
+    guideConfig.beatPattern = payload.value("beatPattern", take->value("beatPattern", mMetronome->BeatPattern()));
 
     if (mDemoPreview)
     {
@@ -1138,23 +1203,31 @@ void PluginController::HandleSetRiffPreviewRegionRequest(const nlohmann::json& p
         return;
     }
 
-    std::shared_ptr<const RiffTake> capture;
-    {
-        std::lock_guard<std::mutex> lock(mDSPMutex);
-        capture = mRiffCapture;
-    }
-
-    const double totalSec =
-        capture && capture->sampleRate > 0.0 ? static_cast<double>(capture->left.size()) / capture->sampleRate : 0.0;
-
-    if (totalSec <= 0.0)
-    {
-        return;
-    }
-
     const double startRatio = std::clamp(payload.value("startRatio", 0.0), 0.0, 1.0);
     const double endRatio = std::clamp(payload.value("endRatio", 1.0), 0.0, 1.0);
-    mDemoPreview->SetPreviewRegion(startRatio * totalSec, endRatio * totalSec, payload.value("repeat", false));
+    mDemoPreview->SetPreviewRegionByRatio(startRatio, endRatio, payload.value("repeat", false));
+
+    if (payload.contains("metronomeClickEnabled") && payload["metronomeClickEnabled"].is_boolean())
+    {
+        const bool clickOn = payload["metronomeClickEnabled"].get<bool>();
+        std::lock_guard<std::mutex> lock(mDSPMutex);
+
+        if (clickOn)
+        {
+            RiffCaptureConfig guideConfig;
+            guideConfig.tempoBpm =
+                ClampValue(payload.value("tempoBpm", GetEffectiveTempoBpm()), kMetronomeMinBpm, kMetronomeMaxBpm);
+            guideConfig.timeSigNum = std::max(1, payload.value("timeSigNum", mMetronome->TimeSigNum()));
+            guideConfig.timeSigDen = std::max(1, payload.value("timeSigDen", mMetronome->TimeSigDen()));
+            guideConfig.metronomeClickEnabled = true;
+            guideConfig.beatPattern = payload.value("beatPattern", mMetronome->BeatPattern());
+            ActivateRiffGuidance(guideConfig, true);
+        }
+        else
+        {
+            DeactivateRiffGuidance(true);
+        }
+    }
 }
 
 std::filesystem::path PluginController::ResolveRiffLibraryPath() const
@@ -1383,12 +1456,34 @@ void PluginController::CreateLooper(const std::function<void(const std::string&)
             return false;
         }
 
-        const auto decoded =
+        auto decoded =
             util::DecodePcmWav(util::ReadFileBytes(util::PathFromUtf8((*take)["filePath"].get<std::string>())));
 
         if (!decoded || decoded->channelSamples.empty())
         {
             return false;
+        }
+
+        util::CollapseMonoStereoWav(*decoded);
+
+        const RiffTrimRange trimRange = ReadTakeTrimRange(*take);
+
+        if (IsRiffTrimmed(trimRange) && !decoded->channelSamples.front().empty())
+        {
+            std::size_t totalFrames = decoded->channelSamples.front().size();
+
+            for (const auto& channel : decoded->channelSamples)
+            {
+                totalFrames = std::min(totalFrames, channel.size());
+            }
+
+            const auto [startFrame, endFrame] = ResolveRiffTrimFrames(totalFrames, trimRange);
+
+            for (auto& channel : decoded->channelSamples)
+            {
+                channel.assign(channel.begin() + static_cast<std::ptrdiff_t>(startFrame),
+                               channel.begin() + static_cast<std::ptrdiff_t>(endFrame));
+            }
         }
 
         audio = util::ConvertToSampleRate(*decoded, sampleRate);
@@ -1491,6 +1586,7 @@ void PluginController::FinishRecordedRiff()
     audio.Rotate();
     take->left = std::move(audio.left);
     take->right = std::move(audio.right);
+    util::FoldSilentStereoChannel(take->left, take->right);
     take->complete = !take->left.empty() && !take->right.empty();
     take->endedAt = std::chrono::steady_clock::now();
 

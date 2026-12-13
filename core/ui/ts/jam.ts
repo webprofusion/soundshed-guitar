@@ -16,6 +16,7 @@ import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
 import { isJamEnabled } from "./buildFlags.js";
 import { FEATURE_FLAGS_CHANGED_EVENT, isJamExperienceEnabled } from "./featureFlags.js";
+import { isUseRiffPresetOnPlaybackEnabled } from "./riffEditorSupport.js";
 import { renderRiffLibraryPanel } from "./riffLibrary.js";
 import { renderPracticeToolPanel } from "./practiceTool.js";
 import { fetchBackingTracks } from "./jam/search.js";
@@ -211,6 +212,10 @@ function bindPanelActions(): void {
 }
 
 export function applyJamAppSettings(): void {
+  const usePresetToggle = document.getElementById("riff-library-use-preset") as HTMLInputElement | null;
+  if (usePresetToggle) {
+    usePresetToggle.checked = isUseRiffPresetOnPlaybackEnabled();
+  }
   if (!isJamEnabled() || !isJamExperienceEnabled()) {
     return;
   }

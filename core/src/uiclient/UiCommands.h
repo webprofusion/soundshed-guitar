@@ -246,9 +246,11 @@ class UiCommands
     void RemoveLocalIndexEntry(const std::string& entryId);
     /// Recursive/health query against local-index.db ("queryLocalIndex" -> "localIndexResults").
     void QueryLocalIndex(const nlohmann::json& payload);
-    /// Updates display name, category and tags directly on a local-index.db entry (syncing Resource Library if present).
+    /// Updates display name, category and tags directly on a local-index.db entry (syncing Resource Library if
+    /// present).
     void UpdateLocalIndexEntry(const nlohmann::json& payload);
-    /// Batch tag updates (add/remove/rename/delete) across local-index.db entries (syncing Resource Library if present).
+    /// Batch tag updates (add/remove/rename/delete) across local-index.db entries (syncing Resource Library if
+    /// present).
     void BatchUpdateLocalIndexEntries(const nlohmann::json& payload);
     /// Removes all missing locations/entries from local-index.db.
     void RemoveMissingLocalIndexEntries();
@@ -423,6 +425,8 @@ class UiCommands
     void PreviewCapturedRiff(double startRatio, double endRatio, bool repeat);
     /// Moves a playing preview's region; a UI calls it at most every 80 ms while dragging.
     void SetRiffPreviewRegion(double startRatio, double endRatio, bool repeat);
+    void SetRiffPreviewRegion(double startRatio, double endRatio, bool repeat, bool clickEnabled, double tempoBpm,
+                              int timeSigNum, int timeSigDen, const std::string& beatPattern = {});
 
     struct RiffSave
     {
@@ -436,11 +440,57 @@ class UiCommands
         int timeSigNum = 4;
         int timeSigDen = 4;
         int bars = 0;
+        bool hasPreset = false;
         std::string presetId;
+        std::string presetName;
+        bool hasTrim = false;
+        double trimStartRatio = 0.0;
+        double trimEndRatio = 1.0;
     };
 
     /// Saves the pending take (riffSaved, then riffLibraryState).
     void SaveRiffTake(const RiffSave& save);
+
+    struct RiffUpdate
+    {
+        std::string riffId;
+        std::string takeId;
+        std::string title;
+        std::vector<std::string> categories;
+        std::vector<std::string> tags;
+        std::string notes;
+        bool favorite = false;
+        bool used = false;
+        std::string usedSongTitle;
+        bool hasTiming = false;
+        double tempoBpm = 120.0;
+        int timeSigNum = 4;
+        int timeSigDen = 4;
+        bool metronomeClickEnabled = true;
+        std::string beatPattern;
+        bool hasPreset = false;
+        std::string presetId;
+        std::string presetName;
+        bool hasTrim = false;
+        double trimStartRatio = 0.0;
+        double trimEndRatio = 1.0;
+    };
+
+    /// Updates an existing riff's metadata, timing, and/or non-destructive trim bounds in place.
+    void UpdateRiff(const RiffUpdate& update);
+
+    struct RiffExport
+    {
+        std::string takeId;
+        std::string mode = "di"; // "di" or "rendered"
+        bool hasTrim = false;
+        double startRatio = 0.0;
+        double endRatio = 1.0;
+        int renderSampleRate = 0; // 0 = device rate
+    };
+
+    /// Exports a riff take as DI or rendered 16-bit stereo WAV.
+    void ExportRiffTake(const RiffExport& req);
     void DeleteRiff(const std::string& riffId);
     /// Where the takes and their index are kept (the web's Storage > Set Path); a riffLibraryState
     /// with the folder's riffs follows.
@@ -454,8 +504,13 @@ class UiCommands
     void SetRiffFavorite(const std::string& riffId, bool favorite);
     void MarkRiffUsed(const std::string& riffId, bool used, const std::string& songTitle = {});
     /// Plays a library take, looping, with the guidance click (the riff list's Preview).
-    void PreviewRiffTake(const std::string& takeId);
-    /// Makes a library take the pending one again, under a new take id (riffCaptureStopped, editLoad).
+    /// When `useRiffPreset` is true, loads the riff's stored preset (if any) first.
+    void PreviewRiffTake(const std::string& takeId, bool useRiffPreset = false);
+    /// Plays a library take with explicit trim bounds, repeat, and timing/click overrides (editor).
+    void PreviewRiffTakeRange(const std::string& takeId, double startRatio, double endRatio, bool repeat, bool click,
+                              double tempoBpm, int timeSigNum, int timeSigDen, const std::string& beatPattern = {},
+                              bool useRiffPreset = false, const std::string& presetId = {});
+    /// Loads a library take's waveform and saved trim bounds for the editor's Advanced section.
     void LoadRiffTakeForEdit(const std::string& takeId);
 
     // ── Looper (Topic::Looper) ────────────────────────────────────────────────────────

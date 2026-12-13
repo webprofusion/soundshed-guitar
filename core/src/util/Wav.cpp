@@ -38,6 +38,100 @@ bool HasStandardExtensibleGuidTail(const std::uint8_t* data)
 
     return std::memcmp(data + 4, kGuidTail.data(), kGuidTail.size()) == 0;
 }
+
+struct StereoBalanceAnalysis
+{
+    bool singleSidedMono = false;
+    bool identicalDualMono = false;
+    bool activeIsRight = false;
+};
+
+template <typename SampleT>
+StereoBalanceAnalysis AnalyzeStereoBalance(const std::vector<SampleT>& left, const std::vector<SampleT>& right)
+{
+    StereoBalanceAnalysis result;
+    const std::size_t n = std::min(left.size(), right.size());
+
+    if (n == 0)
+    {
+        return result;
+    }
+
+    double peakL = 0.0;
+    double peakR = 0.0;
+    double sumSqL = 0.0;
+    double sumSqR = 0.0;
+    double dot = 0.0;
+    double maxDiff = 0.0;
+
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const double l = static_cast<double>(left[i]);
+        const double r = static_cast<double>(right[i]);
+        const double al = std::abs(l);
+        const double ar = std::abs(r);
+
+        if (al > peakL)
+        {
+            peakL = al;
+        }
+
+        if (ar > peakR)
+        {
+            peakR = ar;
+        }
+
+        const double diff = std::abs(l - r);
+
+        if (diff > maxDiff)
+        {
+            maxDiff = diff;
+        }
+
+        sumSqL += l * l;
+        sumSqR += r * r;
+        dot += l * r;
+    }
+
+    if (maxDiff <= 1.0e-5)
+    {
+        result.identicalDualMono = true;
+        return result;
+    }
+
+    const double invN = 1.0 / static_cast<double>(n);
+    const double rmsL = std::sqrt(sumSqL * invN);
+    const double rmsR = std::sqrt(sumSqR * invN);
+
+    result.activeIsRight = (rmsR > rmsL) || (rmsR == rmsL && peakR > peakL);
+    const double hiPeak = result.activeIsRight ? peakR : peakL;
+    const double loPeak = result.activeIsRight ? peakL : peakR;
+    const double hiRms = result.activeIsRight ? rmsR : rmsL;
+    const double loRms = result.activeIsRight ? rmsL : rmsR;
+
+    // Require an audible active channel (-60 dBFS peak, -80 dBFS RMS) before folding.
+    if (hiPeak < 1.0e-3 || hiRms < 1.0e-4)
+    {
+        return result;
+    }
+
+    // Case 1: silent / hardware noise-floor side channel (e.g. unplugged interface input).
+    // Quiet side is <= -54 dBFS peak, >= 40 dB below active peak, and >= 34 dB below active RMS.
+    const bool silentSide = (loPeak <= 2.0e-3) && (loPeak <= hiPeak * 0.01) && (loRms <= hiRms * 0.02);
+
+    // Case 2: analog crosstalk-only side channel (>= 24 dB below active in both peak & RMS
+    // and strongly correlated with the active channel, proving it is bleed rather than stereo).
+    bool crosstalkSide = false;
+
+    if (!silentSide && loPeak <= hiPeak * 0.063 && loRms <= hiRms * 0.063 && sumSqL > 0.0 && sumSqR > 0.0)
+    {
+        const double corr = dot / std::sqrt(sumSqL * sumSqR);
+        crosstalkSide = std::abs(corr) >= 0.75;
+    }
+
+    result.singleSidedMono = silentSide || crosstalkSide;
+    return result;
+}
 } // namespace
 
 namespace guitarfx::util
@@ -219,6 +313,63 @@ std::optional<DecodedWav> DecodePcmWav(const std::vector<std::uint8_t>& bytes)
     }
 
     return wav;
+}
+
+bool CollapseMonoStereoWav(DecodedWav& wav, bool collapseIdentical)
+{
+    if (wav.channelSamples.size() != 2 || wav.channelSamples[0].empty() || wav.channelSamples[1].empty())
+    {
+        return false;
+    }
+
+    const auto analysis = AnalyzeStereoBalance(wav.channelSamples[0], wav.channelSamples[1]);
+
+    if (analysis.singleSidedMono)
+    {
+        if (analysis.activeIsRight)
+        {
+            wav.channelSamples[0] = std::move(wav.channelSamples[1]);
+        }
+
+        wav.channelSamples.resize(1);
+        wav.channels = 1;
+        return true;
+    }
+
+    if (collapseIdentical && analysis.identicalDualMono)
+    {
+        wav.channelSamples.resize(1);
+        wav.channels = 1;
+        return true;
+    }
+
+    return false;
+}
+
+bool FoldSilentStereoChannel(std::vector<float>& left, std::vector<float>& right)
+{
+    if (left.empty() || right.empty() || left.size() != right.size())
+    {
+        return false;
+    }
+
+    const auto analysis = AnalyzeStereoBalance(left, right);
+
+    if (!analysis.singleSidedMono)
+    {
+        return false;
+    }
+
+    if (analysis.activeIsRight)
+    {
+        left = right;
+    }
+    else
+    {
+        right = left;
+    }
+
+    return true;
 }
 
 std::vector<std::vector<float>> ConvertToSampleRate(const DecodedWav& wav, double targetRate)

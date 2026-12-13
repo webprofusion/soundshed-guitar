@@ -1,4 +1,5 @@
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
+import { isUseRiffPresetOnPlaybackEnabled, setUseRiffPresetOnPlayback } from "./riffEditorSupport.js";
 import type { RiffEntry } from "./types.js";
 import { escapeHtml } from "./utils.js";
 
@@ -104,7 +105,9 @@ export function renderRiffCard(riff: RiffEntry, activePreviewTakeId: string, loo
     ? `<div class="riff-card-tags">${chips.join("")}${noteHtml}</div>`
     : "";
 
-  const favLabel = riff.favorite ? "Remove from favourites" : "Add to favourites";
+  const favLabel = riff.favorite
+    ? "Remove from favourites (also removes from Demo Audio selector)"
+    : "Add to favourites (also makes it available in the Demo Audio selector)";
   const usedTip = riff.used ? "Mark as unused" : "Mark as used";
   const playTip = playing ? "Stop preview" : "Preview";
   const playBtn =
@@ -150,6 +153,11 @@ export function renderRiffLibraryListDom(options: {
   activePreviewTakeId: string;
   looperOn: boolean;
 }): void {
+  const usePresetToggle = document.getElementById("riff-library-use-preset") as HTMLInputElement | null;
+  if (usePresetToggle) {
+    usePresetToggle.checked = isUseRiffPresetOnPlaybackEnabled();
+  }
+
   const list = document.getElementById("riff-library-list");
   const countEl = document.getElementById("riff-library-count");
   if (!list) {
@@ -243,6 +251,15 @@ export function bindRiffLibraryToolbar(callbacks: {
         });
         callbacks.onFilter(mode);
       }
+    });
+  }
+
+  const usePresetToggle = document.getElementById("riff-library-use-preset") as HTMLInputElement | null;
+  if (usePresetToggle && usePresetToggle.dataset.bound !== "true") {
+    usePresetToggle.dataset.bound = "true";
+    usePresetToggle.checked = isUseRiffPresetOnPlaybackEnabled();
+    usePresetToggle.addEventListener("change", () => {
+      setUseRiffPresetOnPlayback(usePresetToggle.checked);
     });
   }
 }

@@ -9,6 +9,7 @@ import { appendLog } from "../logging.js";
 import { applyMetronomeBeat } from "../metronome.js";
 import { showNotification } from "../notifications.js";
 import { applyPracticeToolFileLoaded, applyPracticeToolPlaybackEnded, applyPracticeToolSmartMetronomeState, applyPracticeToolStemsState, applyPracticeToolTransportState } from "../practiceTool.js";
+import { handleRiffEditAudioLoaded, handleRiffEditPreviewPhase, handleRiffExportFinished } from "../riffEditorModal.js";
 import { applyRiffCaptureProgress, applyRiffCaptureState, applyRiffLibraryState, handleCapturedPreviewComplete, handleRiffPreviewPlayback, handleSavedRiffPreviewComplete } from "../riffLibrary.js";
 import { onScaleGuidePlaybackEnded, onScaleGuidePlaybackStarted, SCALE_GUIDE_PREVIEW_ID } from "../scaleGuide/playback.js";
 import { uiState } from "../state.js";
@@ -56,6 +57,19 @@ export function onRiffCaptureStarted(payload: IncomingPayload): void {
 export function onRiffCaptureStopped(payload: IncomingPayload): void {
   appendLog(`riff capture stopped ← ${(payload as { takeId?: string }).takeId ?? "take"}`);
   const source = (payload as { source?: string }).source ?? "capture";
+  if (source === "editLoad") {
+    handleRiffEditAudioLoaded(payload as {
+      takeId?: string;
+      originalTakeId?: string;
+      capturedSamples?: number;
+      sampleRate?: number;
+      waveformPeaks?: number[];
+      trimStartRatio?: number;
+      trimEndRatio?: number;
+      fullDurationSec?: number;
+    });
+    return;
+  }
   applyRiffCaptureState({
     active: false,
     complete: true,
@@ -82,8 +96,6 @@ export function onRiffCaptureStopped(payload: IncomingPayload): void {
   showNotification(
     source === "import"
       ? "Riff WAV imported"
-      : source === "editLoad"
-        ? "Riff take loaded for edit"
       : source === "trim"
         ? "Riff cropped to markers"
       : source === "looper"
@@ -120,6 +132,41 @@ export function onRiffSaved(payload: IncomingPayload): void {
   refreshDemoAudioSelectors();
 }
 
+export function onRiffUpdated(payload: IncomingPayload): void {
+  appendLog(`riff updated ← ${(payload as { riffId?: string }).riffId ?? "riff"}`);
+  const riffLibrary = (payload as { library?: RiffLibrary }).library;
+  if (riffLibrary) {
+    applyRiffLibraryState(riffLibrary);
+  } else {
+    getRiffLibrary();
+  }
+  showNotification("Riff updated");
+  refreshDemoAudioSelectors();
+}
+
+export function onRiffExported(payload: IncomingPayload): void {
+  handleRiffExportFinished();
+  const info = payload as { mode?: string; path?: string; sampleRate?: number };
+  const label = info.mode === "rendered" ? "Riff rendered" : "Riff DI exported";
+  const rate = typeof info.sampleRate === "number" && info.sampleRate > 0
+    ? `${Math.round(info.sampleRate / 100) / 10} kHz`
+    : "";
+  appendLog(`${label.toLowerCase()} ← ${info.path ?? "unknown"}${rate ? ` @ ${rate}` : ""}`);
+  showNotification(label, rate ? `${rate} - ${info.path ?? ""}` : info.path ?? "");
+}
+
+export function onRiffExportFailed(payload: IncomingPayload): void {
+  handleRiffExportFinished();
+  const info = payload as { mode?: string; message?: string; canceled?: boolean };
+  if (info.canceled) {
+    appendLog("riff export cancelled");
+    return;
+  }
+  const label = info.mode === "rendered" ? "Riff render failed" : "Riff DI export failed";
+  appendLog(`${label.toLowerCase()} ← ${info.message ?? "unknown"}`);
+  showNotification(label, info.message ?? "");
+}
+
 export function onPracticeToolFileLoaded(payload: IncomingPayload): void {
   const info = payload as { path?: string; title?: string; durationSec?: number; waveformPeaksL?: unknown[]; waveformPeaksR?: unknown[] };
   applyPracticeToolFileLoaded(info);
@@ -148,9 +195,11 @@ export function onPreviewStarted(payload: IncomingPayload): void {
     return;
   }
 
-  appendLog(`preview started ← ${(payload as { title?: string; id?: string }).title ?? (payload as { id?: string }).id ?? "demo"}`);
-  handleRiffPreviewPlayback("start", (payload as { id?: string }).id ?? "");
-  syncDemoAudioSelectionFromPreview((payload as { id?: string }).id ?? null);
+  const previewId = (payload as { id?: string }).id ?? "";
+  appendLog(`preview started ← ${(payload as { title?: string; id?: string }).title ?? (previewId || "demo")}`);
+  handleRiffEditPreviewPhase("start", previewId);
+  handleRiffPreviewPlayback("start", previewId);
+  syncDemoAudioSelectionFromPreview(previewId || null);
   onDemoAudioStarted();
   showNotification("Playing demo audio", (payload as { title?: string }).title ?? "Demo");
 }
@@ -163,6 +212,7 @@ export function onPreviewComplete(payload: IncomingPayload): void {
 
   appendLog(`preview complete ← ${(payload as { title?: string; id?: string }).title ?? (payload as { id?: string }).id ?? "demo"}`);
   const previewId = (payload as { id?: string }).id ?? "";
+  handleRiffEditPreviewPhase("stop", previewId);
   const savedRiffLooped = handleSavedRiffPreviewComplete(previewId);
   if (savedRiffLooped) {
     return;
@@ -183,8 +233,10 @@ export function onPreviewStopped(payload: IncomingPayload): void {
     return;
   }
 
-  appendLog(`preview stopped ← ${(payload as { title?: string; id?: string }).title ?? (payload as { id?: string }).id ?? "demo"}`);
-  handleRiffPreviewPlayback("stop", (payload as { id?: string }).id ?? "");
+  const previewId = (payload as { id?: string }).id ?? "";
+  appendLog(`preview stopped ← ${(payload as { title?: string; id?: string }).title ?? (previewId || "demo")}`);
+  handleRiffEditPreviewPhase("stop", previewId);
+  handleRiffPreviewPlayback("stop", previewId);
   onDemoAudioStopped();
   showNotification("Demo playback stopped", (payload as { title?: string }).title ?? "Demo");
 }

@@ -312,8 +312,47 @@ export function saveRiffTake(payload: {
   patternType?: "click" | "drum";
   patternId?: string;
   presetId?: string;
+  presetName?: string;
+  trimStartRatio?: number;
+  trimEndRatio?: number;
 }): void {
   postMessage({ type: "saveRiffTake", ...payload });
+}
+
+export function updateRiff(payload: {
+  riffId: string;
+  takeId?: string;
+  title?: string;
+  categories?: string[];
+  tags?: string[];
+  notes?: string;
+  favorite?: boolean;
+  used?: boolean;
+  usedSongTitle?: string;
+  tempoBpm?: number;
+  timeSigNum?: number;
+  timeSigDen?: number;
+  metronomeClickEnabled?: boolean;
+  patternType?: "click" | "drum";
+  patternId?: string;
+  beatPattern?: string;
+  presetId?: string;
+  presetName?: string;
+  trimStartRatio?: number;
+  trimEndRatio?: number;
+}): void {
+  postMessage({ type: "updateRiff", ...payload });
+}
+
+export function exportRiffTake(payload: {
+  takeId: string;
+  mode: "di" | "rendered";
+  startRatio?: number;
+  endRatio?: number;
+  renderSampleRate?: number;
+  suggestedName?: string;
+}): void {
+  postMessage({ type: "exportRiffTake", ...payload });
 }
 
 export function setRiffFavorite(riffId: string, favorite: boolean): void {
@@ -328,8 +367,23 @@ export function deleteRiff(riffId: string): void {
   postMessage({ type: "deleteRiff", riffId });
 }
 
-export function previewRiffTake(takeId: string, enableGuidance = true): void {
-  postMessage({ type: "previewRiffTake", takeId, enableGuidance });
+export function previewRiffTake(
+  takeId: string,
+  enableGuidance = true,
+  options?: {
+    startRatio?: number;
+    endRatio?: number;
+    repeat?: boolean;
+    tempoBpm?: number;
+    timeSigNum?: number;
+    timeSigDen?: number;
+    metronomeClickEnabled?: boolean;
+    beatPattern?: string;
+    useRiffPreset?: boolean;
+    presetId?: string;
+  },
+): void {
+  postMessage({ type: "previewRiffTake", takeId, enableGuidance, ...(options ?? {}) });
 }
 
 /** Renders a demo clip (by `clipId`, from the engine's own list) or a riff take through the current preset. */
@@ -359,9 +413,20 @@ export function previewCapturedRiffRange(startRatio: number, endRatio: number, r
 }
 
 /** Retunes the range of the preview already playing — for a marker dragged
- * mid-preview, and for toggling Repeat without restarting. */
-export function setRiffPreviewRegion(startRatio: number, endRatio: number, repeat: boolean): void {
-  postMessage({ type: "setRiffPreviewRegion", startRatio, endRatio, repeat });
+ * mid-preview, and for toggling Repeat or guidance click without restarting. */
+export function setRiffPreviewRegion(
+  startRatio: number,
+  endRatio: number,
+  repeat: boolean,
+  options?: {
+    metronomeClickEnabled?: boolean;
+    tempoBpm?: number;
+    timeSigNum?: number;
+    timeSigDen?: number;
+    beatPattern?: string;
+  },
+): void {
+  postMessage({ type: "setRiffPreviewRegion", startRatio, endRatio, repeat, ...(options ?? {}) });
 }
 
 export function stopPreviewPlayback(): void {

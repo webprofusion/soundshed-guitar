@@ -11,6 +11,7 @@
 // plays in the browser. Scales is the Scale Guide, drawn natively (ScaleGuidePage.cpp). The
 // Practice Tool is PracticeToolPage.cpp's.
 
+#include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
 #include "Log.h"
@@ -866,9 +867,26 @@ Ptr Shell::BuildRiffSection()
         toolbarItems.push_back(Middle(pill));
     }
 
+    const bool useRiffPreset = frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false);
+    auto usePresetBtn = std::make_shared<IconButton>(mTheme, mIcons, "", IconButton::Look::Chip);
+    usePresetBtn->Size(108.0f, 30.0f).Label("Use Riff Preset", 11.0f).Lit(useRiffPreset);
+    usePresetBtn->AccessName("Switch to the riff's saved preset when playing from the Riff Library");
+    usePresetBtn->onClick = [this, useRiffPreset] {
+        mSession.Commands().SetSetting(frame::kRiffUsePresetSetting, !useRiffPreset);
+        Mark(kPage);
+    };
+    toolbarItems.push_back(HGap(8));
+    toolbarItems.push_back(Middle(usePresetBtn));
+
     auto toolbar = FixedHeight(34, Row(std::move(toolbarItems)));
 
-    return KeptVScroll(FixedWidth(width, Col({header, VGap(10), toolbar, VGap(12), BuildRiffRows(), VGap(16)})),
+    auto hint = std::make_shared<Text>(
+        mTheme, "Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.",
+        11.0f);
+    hint->Colour(mTheme.TextMuted());
+
+    return KeptVScroll(FixedWidth(width, Col({header, VGap(10), toolbar, VGap(6), FixedHeight(18, hint), VGap(10),
+                                              BuildRiffRows(), VGap(16)})),
                        mJamScroll);
 }
 

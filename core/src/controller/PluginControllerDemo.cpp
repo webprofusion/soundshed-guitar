@@ -204,9 +204,10 @@ void PluginController::HandleRenderDemoAudioRequest(const nlohmann::json& payloa
                     return;
                 }
 
+                const RiffTrimRange trimRange = ReadTakeTrimRange(*take);
                 auto prepared = PrepareOfflineRenderBuffer(
                     bytes, renderSampleRate, takeId,
-                    payloadCopy.value("title", take->value("title", std::string("Riff Take"))), error);
+                    payloadCopy.value("title", take->value("title", std::string("Riff Take"))), error, trimRange);
 
                 if (!prepared)
                 {

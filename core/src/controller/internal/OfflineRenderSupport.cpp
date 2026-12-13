@@ -199,9 +199,10 @@ void TrimOfflineRenderBufferTrailingSilence(OfflineRenderBuffer& buffer, float t
 
 std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<std::uint8_t>& bytes,
                                                               double targetSampleRate, const std::string& id,
-                                                              const std::string& title, std::string& error)
+                                                              const std::string& title, std::string& error,
+                                                              const std::optional<RiffTrimRange>& trimRange)
 {
-    const auto wavData = guitarfx::util::DecodeAudioBytes(bytes);
+    auto wavData = guitarfx::util::DecodeAudioBytes(bytes);
 
     if (!wavData)
     {
@@ -213,6 +214,30 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
     {
         error = "Target sample rate is invalid";
         return std::nullopt;
+    }
+
+    // Collapse one-sided / dual-mono 2ch takes before trimming or resampling so offline renders
+    // stay centered instead of forcing stereo override on a silent side channel.
+    guitarfx::util::CollapseMonoStereoWav(*wavData);
+
+    const bool hasExplicitTrim = trimRange.has_value() && IsRiffTrimmed(*trimRange);
+
+    if (hasExplicitTrim && !wavData->channelSamples.empty() && !wavData->channelSamples.front().empty())
+    {
+        std::size_t totalFrames = wavData->channelSamples.front().size();
+
+        for (const auto& channel : wavData->channelSamples)
+        {
+            totalFrames = std::min(totalFrames, channel.size());
+        }
+
+        const auto [startFrame, endFrame] = ResolveRiffTrimFrames(totalFrames, *trimRange);
+
+        for (auto& channel : wavData->channelSamples)
+        {
+            channel.assign(channel.begin() + static_cast<std::ptrdiff_t>(startFrame),
+                           channel.begin() + static_cast<std::ptrdiff_t>(endFrame));
+        }
     }
 
     auto resampled =
@@ -256,9 +281,14 @@ std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<
     buffer.title = title;
     buffer.sampleRate = targetSampleRate;
     buffer.channelSamples = std::move(resampled);
-    const std::size_t requiredQuietFrames =
-        std::max<std::size_t>(1, static_cast<std::size_t>(std::llround(targetSampleRate * 0.05)));
-    TrimOfflineRenderBufferTrailingSilence(buffer, 3.0e-4f, requiredQuietFrames);
+
+    if (!hasExplicitTrim)
+    {
+        const std::size_t requiredQuietFrames =
+            std::max<std::size_t>(1, static_cast<std::size_t>(std::llround(targetSampleRate * 0.05)));
+        TrimOfflineRenderBufferTrailingSilence(buffer, 3.0e-4f, requiredQuietFrames);
+    }
+
     return buffer;
 }
 

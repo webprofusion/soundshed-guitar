@@ -4,29 +4,136 @@
           <h3 id="riff-save-modal-title">Save Take</h3>
           <button id="riff-save-modal-close" class="modal-close" type="button">&times;</button>
         </div>
-        <div class="modal-body">
+        <div class="modal-body riff-save-modal-body">
           <div class="settings-row">
             <label for="riff-save-title">Title</label>
             <input type="text" id="riff-save-title" placeholder="Palm-muted verse riff" />
-            <label class="toggle-switch">
+            <label class="toggle-switch" title="Favourited riffs also appear in the Demo Audio selector when previewing presets">
               <input type="checkbox" id="riff-save-favorite" />
               <span class="toggle-slider"></span>
             </label>
-            <span class="settings-unit">Favorite</span>
+            <span class="settings-unit" title="Favourited riffs also appear in the Demo Audio selector when previewing presets">Favorite</span>
           </div>
-          <div class="settings-row">
-            <label for="riff-save-categories">Categories</label>
-            <input type="text" id="riff-save-categories" placeholder="metal, rhythm" />
-            <span class="settings-unit">CSV</span>
+          <div class="settings-row riff-edit-pill-row">
+            <label>Categories</label>
+            <div id="riff-save-categories-pills" class="riff-edit-pill-host"></div>
           </div>
-          <div class="settings-row">
-            <label for="riff-save-tags">Tags</label>
-            <input type="text" id="riff-save-tags" placeholder="drop C, tight, intro" />
-            <span class="settings-unit">CSV</span>
+          <div class="settings-row riff-edit-pill-row">
+            <label>Tags</label>
+            <div id="riff-save-tags-pills" class="riff-edit-pill-host"></div>
           </div>
           <div class="settings-row">
             <label for="riff-save-notes">Notes</label>
             <input type="text" id="riff-save-notes" placeholder="Works with modern high-gain presets" />
+          </div>
+          <div id="riff-edit-used-row" class="settings-row riff-edit-used-row">
+            <label for="riff-save-used">Used</label>
+            <label class="toggle-switch">
+              <input type="checkbox" id="riff-save-used" />
+              <span class="toggle-slider"></span>
+            </label>
+            <input type="text" id="riff-save-used-song" placeholder="Song or project title (optional)" />
+          </div>
+          <div id="riff-edit-preset-row" class="settings-row riff-edit-preset-row">
+            <label for="riff-save-preset">Preset</label>
+            <div class="riff-edit-preset-controls">
+              <select id="riff-save-preset" class="themed-select riff-edit-select riff-edit-preset-select" aria-label="Preset stored with riff">
+                <option value="">None (use active preset)</option>
+              </select>
+              <button
+                id="riff-save-preset-use-active"
+                type="button"
+                class="riff-edit-btn"
+                title="Store the currently loaded preset with this riff"
+              >
+                Use Active
+              </button>
+            </div>
+          </div>
+          <div id="riff-edit-timing-row" class="settings-row riff-edit-timing-row">
+            <label for="riff-save-tempo">Timing</label>
+            <div class="riff-edit-timing-controls">
+              <input type="number" id="riff-save-tempo" min="30" max="300" step="0.5" value="120" aria-label="Tempo BPM" />
+              <span class="settings-unit">BPM</span>
+              <div class="riff-timesig-inline">
+                <input type="number" id="riff-save-timesig-num" min="1" max="16" step="1" value="4" aria-label="Time signature numerator" />
+                <span>/</span>
+                <input type="number" id="riff-save-timesig-den" min="1" max="16" step="1" value="4" aria-label="Time signature denominator" />
+              </div>
+              <label class="toggle-switch riff-edit-click-toggle" title="Switch metronome click on or off">
+                <input type="checkbox" id="riff-save-click" checked />
+                <span class="toggle-slider"></span>
+              </label>
+              <span class="settings-unit">Click</span>
+              <button
+                id="riff-edit-metronome-btn"
+                type="button"
+                class="riff-edit-btn riff-edit-metro-btn"
+                title="Open Metronome to fine-tune tempo, meter, beat pattern, and click sound"
+              >
+                Metronome&hellip;
+              </button>
+            </div>
+          </div>
+
+          <div id="riff-edit-advanced-section" class="riff-edit-advanced-section" hidden>
+            <button
+              id="riff-edit-advanced-toggle"
+              class="riff-edit-advanced-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="riff-edit-advanced-panel"
+            >
+              <span class="riff-edit-advanced-chevron" aria-hidden="true">&#9656;</span>
+              <span class="riff-edit-advanced-label">Advanced</span>
+              <span class="riff-edit-advanced-sub">Start/End Trim &amp; Export (DI / Rendered)</span>
+            </button>
+            <div id="riff-edit-advanced-panel" class="riff-edit-advanced-panel" hidden>
+              <div class="riff-edit-trim-header">
+                <span class="riff-edit-section-label">Start / End Bounds</span>
+                <div class="riff-edit-trim-readout">
+                  <span>Start <strong id="riff-edit-trim-start">0.00s</strong></span>
+                  <span>End <strong id="riff-edit-trim-end">0.00s</strong></span>
+                  <span id="riff-edit-trim-summary" class="riff-edit-trim-summary">0.00s &middot; 1 bar</span>
+                </div>
+              </div>
+              <div class="riff-waveform-wrap">
+                <canvas id="riff-edit-waveform" class="riff-capture-waveform waveform-range" width="640" height="120" tabindex="0" aria-label="Riff trim waveform"></canvas>
+              </div>
+              <div class="riff-edit-transport-row">
+                <button id="riff-edit-preview-btn" type="button" class="riff-edit-btn riff-edit-play-btn" title="Preview trimmed range" aria-label="Preview trimmed range"></button>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="riff-edit-repeat" checked />
+                  <span class="toggle-slider"></span>
+                </label>
+                <span class="settings-unit">Repeat</span>
+                <button id="riff-edit-trim-reset" type="button" class="riff-edit-btn">Reset Bounds</button>
+                <span class="riff-edit-trim-hint">Non-destructive &mdash; full recording stays on disk.</span>
+              </div>
+
+              <div class="riff-edit-export-box">
+                <div class="riff-edit-export-header">
+                  <span class="riff-edit-section-label">Export WAV (16-bit)</span>
+                  <span id="riff-edit-export-preset-hint" class="riff-edit-export-hint"></span>
+                </div>
+                <div class="riff-edit-export-controls">
+                  <button id="riff-edit-export-di" type="button" class="riff-edit-btn">Export DI</button>
+                  <button id="riff-edit-export-rendered" type="button" class="riff-edit-btn riff-edit-btn-accent">Export Rendered</button>
+                  <label class="riff-edit-export-rate" title="Sample rate for rendered WAV export">
+                    <span class="settings-unit">Render Rate</span>
+                    <select id="riff-edit-export-rate" class="themed-select riff-edit-select" aria-label="Rendered export sample rate">
+                      <option value="0">Device rate</option>
+                      <option value="44100">44.1 kHz</option>
+                      <option value="48000">48 kHz</option>
+                      <option value="88200">88.2 kHz</option>
+                      <option value="96000">96 kHz</option>
+                      <option value="176400">176.4 kHz</option>
+                      <option value="192000">192 kHz</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div class="modal-footer">

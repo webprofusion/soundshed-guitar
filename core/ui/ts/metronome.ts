@@ -61,6 +61,7 @@ const metronomeState = {
 let metronomeModal: HTMLElement | null = null;
 let metronomeCloseBtn: HTMLElement | null = null;
 let metronomeIconButton: HTMLButtonElement | null = null;
+let onMetronomeCloseCallback: (() => void) | null = null;
 let metronomeVolumeKnob: GenericKnob | null = null;
 let metronomePanKnob: GenericKnob | null = null;
 let timeSignatureDropdown: MetronomeDropdown | null = null;
@@ -293,6 +294,7 @@ function syncMetronomeControls(): void {
 
   syncDropdowns(editable);
   syncBeatGrid(editable);
+  window.dispatchEvent(new CustomEvent("metronomeStateChanged"));
 }
 
 function initializeMetronomeKnobs(): void {
@@ -424,12 +426,20 @@ function openMetronome(): void {
   syncMetronomeControls();
 }
 
+export function openMetronomeModal(onClose?: () => void): void {
+  onMetronomeCloseCallback = onClose ?? null;
+  openMetronome();
+}
+
 function closeMetronome(): void {
   if (!metronomeModal) return;
   metronomeModal.style.display = "none";
   metronomeState.isOpen = false;
   metronomeIconButton?.classList.remove("active");
   beatGrid?.clearPulse();
+  const callback = onMetronomeCloseCallback;
+  onMetronomeCloseCallback = null;
+  callback?.();
 }
 
 const tapTimes: number[] = [];

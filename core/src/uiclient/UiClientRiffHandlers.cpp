@@ -85,8 +85,25 @@ void UiClient::RegisterRiffHandlers()
     // A take to trim, preview and save: captured, imported, cropped, loaded for editing, or a
     // looper layer exported as a riff (`source`).
     On("riffCaptureStopped", [this](const nlohmann::json& m) {
-        auto& c = mState.riffs.capture;
         const std::string source = m.value("source", std::string{});
+
+        if (source == "editLoad")
+        {
+            auto& edit = mState.riffs.editAudio;
+            edit.takeId = m.value("originalTakeId", m.value("takeId", std::string{}));
+            edit.sampleRate = m.value("sampleRate", 0.0);
+            const auto samples = m.value("capturedSamples", static_cast<std::int64_t>(0));
+            const double derivedSec = edit.sampleRate > 0.0 ? static_cast<double>(samples) / edit.sampleRate : 0.0;
+            edit.fullDurationSec = m.value("fullDurationSec", derivedSec);
+            edit.trimStartRatio = m.value("trimStartRatio", 0.0);
+            edit.trimEndRatio = m.value("trimEndRatio", 1.0);
+            edit.peaks = PeaksOf(m, "waveformPeaks");
+            ++edit.serial;
+            Notify(Topic::Riffs);
+            return;
+        }
+
+        auto& c = mState.riffs.capture;
         c.phase = RiffCapture::Phase::Complete;
         c.takeId = m.value("takeId", c.takeId);
         c.bars = m.value("bars", c.bars);
@@ -120,6 +137,40 @@ void UiClient::RegisterRiffHandlers()
         riffs.lastSavedRiffId = m.value("riffId", std::string{});
         ++riffs.savedSerial;
         PostNotification({Notification::Kind::Info, "Riff saved", m.value("path", std::string{})});
+        Notify(Topic::Riffs);
+    });
+
+    On("riffUpdated", [this](const nlohmann::json& m) {
+        auto& riffs = mState.riffs;
+
+        if (const auto lib = m.find("library"); lib != m.end() && lib->is_object())
+        {
+            riffs.riffs = ParseRiffs(*lib);
+        }
+
+        ++riffs.updatedSerial;
+        PostNotification({Notification::Kind::Info, "Riff updated", ""});
+        Notify(Topic::Riffs);
+    });
+
+    On("riffExported", [this](const nlohmann::json& m) {
+        ++mState.riffs.exportSerial;
+        const std::string mode = m.value("mode", std::string("di"));
+        const std::string title = mode == "rendered" ? "Riff rendered" : "Riff DI exported";
+        PostNotification({Notification::Kind::Info, title, m.value("path", std::string{})});
+        Notify(Topic::Riffs);
+    });
+
+    On("riffExportFailed", [this](const nlohmann::json& m) {
+        ++mState.riffs.exportSerial;
+
+        if (!m.value("canceled", false))
+        {
+            const std::string mode = m.value("mode", std::string("di"));
+            const std::string title = mode == "rendered" ? "Riff render failed" : "Riff DI export failed";
+            PostNotification({Notification::Kind::Error, title, m.value("message", std::string{})});
+        }
+
         Notify(Topic::Riffs);
     });
 }
@@ -186,6 +237,22 @@ void UiCommands::SetRiffPreviewRegion(double startRatio, double endRatio, bool r
     mClient.Send("setRiffPreviewRegion", {{"startRatio", startRatio}, {"endRatio", endRatio}, {"repeat", repeat}});
 }
 
+void UiCommands::SetRiffPreviewRegion(double startRatio, double endRatio, bool repeat, bool clickEnabled,
+                                      double tempoBpm, int timeSigNum, int timeSigDen, const std::string& beatPattern)
+{
+    nlohmann::json payload = {{"startRatio", startRatio}, {"endRatio", endRatio},
+                              {"repeat", repeat},         {"metronomeClickEnabled", clickEnabled},
+                              {"tempoBpm", tempoBpm},     {"timeSigNum", timeSigNum},
+                              {"timeSigDen", timeSigDen}};
+
+    if (!beatPattern.empty())
+    {
+        payload["beatPattern"] = beatPattern;
+    }
+
+    mClient.Send("setRiffPreviewRegion", payload);
+}
+
 void UiCommands::SaveRiffTake(const RiffSave& save)
 {
     nlohmann::json payload = {{"title", save.title}, {"categories", save.categories}, {"tags", save.tags},
@@ -208,12 +275,89 @@ void UiCommands::SaveRiffTake(const RiffSave& save)
         payload["bars"] = save.bars;
     }
 
-    if (!save.presetId.empty())
+    if (save.hasPreset || !save.presetId.empty())
     {
         payload["presetId"] = save.presetId;
+
+        if (!save.presetId.empty() && !save.presetName.empty())
+        {
+            payload["presetName"] = save.presetName;
+        }
+    }
+
+    if (save.hasTrim)
+    {
+        payload["trimStartRatio"] = save.trimStartRatio;
+        payload["trimEndRatio"] = save.trimEndRatio;
     }
 
     mClient.Send("saveRiffTake", payload);
+}
+
+void UiCommands::UpdateRiff(const RiffUpdate& update)
+{
+    nlohmann::json payload = {{"riffId", update.riffId},
+                              {"title", update.title},
+                              {"categories", update.categories},
+                              {"tags", update.tags},
+                              {"notes", update.notes},
+                              {"favorite", update.favorite},
+                              {"used", update.used},
+                              {"usedSongTitle", update.used ? update.usedSongTitle : std::string{}}};
+
+    if (!update.takeId.empty())
+    {
+        payload["takeId"] = update.takeId;
+    }
+
+    if (update.hasTiming)
+    {
+        payload["tempoBpm"] = update.tempoBpm;
+        payload["timeSigNum"] = update.timeSigNum;
+        payload["timeSigDen"] = update.timeSigDen;
+        payload["metronomeClickEnabled"] = update.metronomeClickEnabled;
+
+        if (!update.beatPattern.empty())
+        {
+            payload["beatPattern"] = update.beatPattern;
+        }
+    }
+
+    if (update.hasPreset)
+    {
+        payload["presetId"] = update.presetId;
+
+        if (!update.presetId.empty() && !update.presetName.empty())
+        {
+            payload["presetName"] = update.presetName;
+        }
+    }
+
+    if (update.hasTrim)
+    {
+        payload["trimStartRatio"] = update.trimStartRatio;
+        payload["trimEndRatio"] = update.trimEndRatio;
+    }
+
+    mClient.Send("updateRiff", payload);
+}
+
+void UiCommands::ExportRiffTake(const RiffExport& req)
+{
+    nlohmann::json payload = {{"takeId", req.takeId}, {"mode", req.mode}};
+
+    if (req.hasTrim)
+    {
+        payload["startRatio"] = req.startRatio;
+        payload["endRatio"] = req.endRatio;
+    }
+
+    if (req.renderSampleRate > 0)
+    {
+        payload["renderSampleRate"] = req.renderSampleRate;
+    }
+
+    mClient.Send("exportRiffTake", payload);
 }
 
 void UiCommands::DeleteRiff(const std::string& riffId)
@@ -231,9 +375,32 @@ void UiCommands::MarkRiffUsed(const std::string& riffId, bool used, const std::s
     mClient.Send("markRiffUsed", {{"riffId", riffId}, {"used", used}, {"songTitle", songTitle}});
 }
 
-void UiCommands::PreviewRiffTake(const std::string& takeId)
+void UiCommands::PreviewRiffTake(const std::string& takeId, bool useRiffPreset)
 {
-    mClient.Send("previewRiffTake", {{"takeId", takeId}, {"enableGuidance", true}});
+    mClient.Send("previewRiffTake", {{"takeId", takeId}, {"enableGuidance", true}, {"useRiffPreset", useRiffPreset}});
+}
+
+void UiCommands::PreviewRiffTakeRange(const std::string& takeId, double startRatio, double endRatio, bool repeat,
+                                      bool click, double tempoBpm, int timeSigNum, int timeSigDen,
+                                      const std::string& beatPattern, bool useRiffPreset, const std::string& presetId)
+{
+    nlohmann::json payload = {{"takeId", takeId},         {"startRatio", startRatio},
+                              {"endRatio", endRatio},     {"repeat", repeat},
+                              {"enableGuidance", click},  {"metronomeClickEnabled", click},
+                              {"tempoBpm", tempoBpm},     {"timeSigNum", timeSigNum},
+                              {"timeSigDen", timeSigDen}, {"useRiffPreset", useRiffPreset}};
+
+    if (!beatPattern.empty())
+    {
+        payload["beatPattern"] = beatPattern;
+    }
+
+    if (useRiffPreset && !presetId.empty())
+    {
+        payload["presetId"] = presetId;
+    }
+
+    mClient.Send("previewRiffTake", payload);
 }
 
 void UiCommands::LoadRiffTakeForEdit(const std::string& takeId)

@@ -1,0 +1,338 @@
+/* ===== Riff Editor Modal (Metadata + Pill Tags + Metronome + Advanced Trim & Export) ===== */
+
+.riff-save-modal-content {
+  width: min(680px, 92vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.riff-save-modal-body {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.riff-edit-pill-row {
+  align-items: flex-start;
+}
+
+.riff-edit-pill-row > label {
+  padding-top: 8px;
+}
+
+.riff-edit-pill-host {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.riff-edit-used-row input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.riff-edit-used-row input[type="text"]:disabled {
+  opacity: 0.45;
+}
+
+.riff-edit-preset-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.riff-edit-preset-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.riff-use-preset-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle, var(--border-medium));
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.riff-use-preset-toggle:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.riff-use-preset-toggle:has(input:checked) {
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-tertiary));
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  color: var(--color-primary);
+}
+
+.riff-use-preset-toggle input {
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.riff-library-hint {
+  margin: -4px 0 10px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.riff-edit-timing-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+.riff-edit-timing-controls input[type="number"] {
+  width: 72px;
+}
+
+.riff-edit-timing-controls .riff-timesig-inline input[type="number"] {
+  width: 48px;
+}
+
+.riff-edit-click-toggle {
+  margin-left: 4px;
+}
+
+.riff-edit-metro-btn {
+  margin-left: auto;
+}
+
+/* Shared themed buttons inside the Riff Editor body (modal-footer rules don't apply here). */
+.riff-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.riff-edit-btn:hover:not(:disabled) {
+  background: var(--bg-elevated, var(--bg-card));
+  border-color: var(--color-primary);
+  color: var(--text-primary);
+}
+
+.riff-edit-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.riff-edit-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.riff-edit-btn-accent {
+  background: color-mix(in srgb, var(--color-primary) 16%, var(--bg-tertiary));
+  border-color: color-mix(in srgb, var(--color-primary) 55%, var(--border-medium));
+}
+
+.riff-edit-btn-accent:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-primary) 26%, var(--bg-tertiary));
+  border-color: var(--color-primary);
+}
+
+.riff-edit-play-btn {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+}
+
+.riff-edit-play-btn svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  pointer-events: none;
+}
+
+.riff-edit-play-btn.is-playing {
+  background: color-mix(in srgb, var(--color-primary) 22%, var(--bg-card));
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.riff-edit-advanced-section {
+  margin-top: 12px;
+  border-top: 1px solid var(--border-medium);
+  padding-top: 10px;
+}
+
+.riff-edit-advanced-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle, var(--border-medium));
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.riff-edit-advanced-toggle:hover {
+  background: var(--bg-elevated, var(--bg-card));
+  border-color: var(--border-medium);
+}
+
+.riff-edit-advanced-chevron {
+  display: inline-block;
+  width: 12px;
+  text-align: center;
+  color: var(--text-secondary);
+  transition: transform 0.14s ease;
+}
+
+.riff-edit-advanced-toggle[aria-expanded="true"] .riff-edit-advanced-chevron {
+  transform: rotate(90deg);
+}
+
+.riff-edit-advanced-sub {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.riff-edit-advanced-panel {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.riff-edit-advanced-panel[hidden] {
+  display: none;
+}
+
+.riff-edit-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.riff-edit-trim-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.riff-edit-trim-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.riff-edit-trim-readout strong {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.riff-edit-trim-summary {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.riff-edit-transport-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.riff-edit-trim-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.riff-edit-export-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle, var(--border-medium));
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.riff-edit-export-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.riff-edit-export-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.riff-edit-export-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.riff-edit-export-rate {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.riff-edit-select {
+  height: 32px;
+  min-width: 112px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}

@@ -6,6 +6,8 @@
  */
 .metronome-modal {
   background: rgba(0, 0, 0, 0.7);
+  /* Stack above secondary modals (such as Edit Riff at z-index 1010) when opened from them. */
+  z-index: var(--z-modal-priority, 1100);
 }
 
 .metronome-modal .metronome-content {

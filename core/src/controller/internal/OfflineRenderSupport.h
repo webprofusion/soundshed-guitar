@@ -11,6 +11,8 @@
  * that padding leaves behind.
  */
 
+#include "controller/internal/RiffSupport.h"
+
 #include <cstdint>
 #include <mutex>
 #include <optional>
@@ -53,12 +55,12 @@ void TrimOfflineRenderBufferTrailingSilence(OfflineRenderBuffer& buffer, float t
                                             std::size_t requiredQuietFrames);
 
 /// Decodes and resamples source bytes into a buffer ready for the mixer.
+/// When `trimRange` is supplied, the decoded audio is sliced to that range before resampling
+/// and source trailing silence is preserved (the user chose the exact window).
 /// On failure returns nullopt and sets `error`.
-[[nodiscard]] std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(const std::vector<std::uint8_t>& bytes,
-                                                                            double targetSampleRate,
-                                                                            const std::string& id,
-                                                                            const std::string& title,
-                                                                            std::string& error);
+[[nodiscard]] std::optional<OfflineRenderBuffer> PrepareOfflineRenderBuffer(
+    const std::vector<std::uint8_t>& bytes, double targetSampleRate, const std::string& id, const std::string& title,
+    std::string& error, const std::optional<RiffTrimRange>& trimRange = std::nullopt);
 
 /// Runs `source` through `mixer` faster than real time, writing stereo output
 /// into renderedLeft/renderedRight. Takes `dspMutex` for the duration and
