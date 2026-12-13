@@ -1,13 +1,7 @@
 #include "controller/LocalFolderIndexer.h"
 
 #include "MessageHandlerRegistry.h"
-#include "controller/internal/NamResourceMetadata.h"
-#include "models/ContentHash.h"
-#include "resources/ResourceLibrary.h"
-#include "util/FileSystem.h"
 #include "util/PathEncoding.h"
-#include "util/Sha256.h"
-#include "util/Wav.h"
 
 #ifdef _WIN32
     #ifndef NOMINMAX
@@ -17,59 +11,16 @@
 #endif
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
-#include <cstdio>
-#include <fstream>
-#include <set>
 
 namespace guitarfx
 {
 namespace
 {
-std::string LowerExt(const std::filesystem::path& p)
-{
-    std::string ext = util::PathToUtf8(p.extension());
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ext;
-}
-
-std::string ResourceTypeForPath(const std::filesystem::path& p)
-{
-    const std::string ext = LowerExt(p);
-
-    if (ext == ".nam")
-    {
-        return "nam";
-    }
-
-    if (ext == ".wav" || ext == ".ir" || ext == ".flac")
-    {
-        return "ir";
-    }
-
-    return {};
-}
-
-std::int64_t FileMtimeNs(const std::filesystem::path& p)
-{
-    std::error_code ec;
-    const auto ftime = std::filesystem::last_write_time(p, ec);
-
-    if (ec)
-    {
-        return 0;
-    }
-
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(ftime.time_since_epoch()).count();
-}
-
-std::int64_t NowEpochSeconds()
-{
-    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
-        .count();
-}
+/// The wait after a timed pass is this many times as long as the pass took, when that is longer
+/// than the usual interval: a slow drive is looked at less often, and never more than this cap.
+constexpr int kRefreshBackoffFactor = 20;
+constexpr std::chrono::minutes kRefreshBackoffCap{10};
 
 void LowerCurrentThreadPriority()
 {
@@ -222,12 +173,67 @@ void LocalFolderIndexer::RequestIndexRoots(std::vector<IndexedFolderRoot> roots)
     mPendingRoots = std::move(roots);
     mHasPendingRequest = true;
     ++mGeneration;
+    StartWorkerLocked();
+    mCv.notify_one();
+}
 
+void LocalFolderIndexer::StartWorkerLocked()
+{
     if (!mWorker.joinable())
     {
         mWorker = std::thread([this] { WorkerLoop(); });
     }
+}
 
+void LocalFolderIndexer::SetActiveRefresh(bool enabled, std::vector<IndexedFolderRoot> roots)
+{
+    if (!mAllowBackgroundMaintenance)
+    {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(mMutex);
+
+    if (mStop)
+    {
+        return;
+    }
+
+    if (enabled && !mActiveRefresh)
+    {
+        mNextRefresh = Clock::now();
+    }
+
+    mActiveRefresh = enabled;
+    mActiveRoots = enabled ? std::move(roots) : std::vector<IndexedFolderRoot>();
+
+    if (enabled && !mActiveRoots.empty())
+    {
+        StartWorkerLocked();
+    }
+
+    mCv.notify_one();
+}
+
+void LocalFolderIndexer::SetActiveRefreshPaused(bool paused)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+
+    if (mActiveRefreshPaused != paused)
+    {
+        // Let go after the next pass fell due, that pass runs now.
+        mActiveRefreshPaused = paused;
+        mCv.notify_one();
+    }
+}
+
+void LocalFolderIndexer::SetActiveRefreshTimingForTesting(std::chrono::milliseconds interval,
+                                                          std::chrono::milliseconds recheck)
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    mRefreshInterval = interval;
+    mRecheckDelay = recheck;
+    mNextRefresh = Clock::now();
     mCv.notify_one();
 }
 
@@ -278,15 +284,10 @@ storage::LocalIndexPruneResult LocalFolderIndexer::IndexRootsSynchronously(const
         return {};
     }
 
-    std::int64_t scanned = 0;
-    std::int64_t hashed = 0;
-    std::int64_t skipped = 0;
-    const std::uint64_t gen = mGeneration;
-
-    for (const auto& root : roots)
-    {
-        IndexSingleRoot(root, gen, false, scanned, hashed, skipped);
-    }
+    ScanPass pass;
+    pass.generation = mGeneration;
+    bool cancelled = false;
+    IndexRoots(roots, pass, cancelled);
 
     auto pruned = PruneRemovedRoots(roots);
 
@@ -305,260 +306,136 @@ void LocalFolderIndexer::WorkerLoop()
     while (true)
     {
         std::vector<IndexedFolderRoot> roots;
-        std::uint64_t generation = 0;
+        ScanPass pass;
+        pass.background = true;
 
         {
             std::unique_lock<std::mutex> lock(mMutex);
-            mCv.wait(lock, [this] { return mStop || mHasPendingRequest; });
 
-            if (mStop)
+            // A requested scan first; failing that, active indexing's next timed pass.
+            while (true)
             {
-                return;
-            }
-
-            roots = std::move(mPendingRoots);
-            mPendingRoots.clear();
-            mHasPendingRequest = false;
-            generation = mGeneration;
-        }
-
-        if (!mIndex.IsOpen())
-        {
-            continue;
-        }
-
-        mRunning.store(true, std::memory_order_relaxed);
-        std::int64_t scanned = 0;
-        std::int64_t hashed = 0;
-        std::int64_t skipped = 0;
-        EmitStatus(true, scanned, hashed, skipped);
-
-        bool cancelled = false;
-
-        for (const auto& root : roots)
-        {
-            {
-                std::lock_guard<std::mutex> lock(mMutex);
-
-                if (mStop || mGeneration != generation)
+                if (mStop)
                 {
-                    cancelled = true;
+                    return;
+                }
+
+                if (mHasPendingRequest)
+                {
+                    roots = std::move(mPendingRoots);
+                    mPendingRoots.clear();
+                    mHasPendingRequest = false;
                     break;
                 }
+
+                if (!mActiveRefresh || mActiveRefreshPaused || mActiveRoots.empty())
+                {
+                    mCv.wait(lock);
+                    continue;
+                }
+
+                if (Clock::now() >= mNextRefresh)
+                {
+                    roots = mActiveRoots;
+                    pass.timed = true;
+                    break;
+                }
+
+                mCv.wait_until(lock, mNextRefresh);
             }
-            IndexSingleRoot(root, generation, true, scanned, hashed, skipped);
+
+            pass.generation = mGeneration;
         }
 
+        const auto started = Clock::now();
+        bool cancelled = !mIndex.IsOpen();
+
+        if (!cancelled && !pass.timed)
+        {
+            mRunning.store(true, std::memory_order_relaxed);
+            EmitStatus(true, 0, 0, 0);
+        }
+
+        IndexRoots(roots, pass, cancelled);
+
         if (!cancelled)
+        {
+            // A timed pass has the roots the last requested scan pruned to, so it prunes nothing,
+            // and it has nothing to tell anyone unless it changed the index.
+            if (!pass.timed)
+            {
+                const auto pruned = PruneRemovedRoots(roots);
+
+                if (mOnScanComplete)
+                {
+                    mOnScanComplete(pruned);
+                }
+            }
+            else if (pass.changed && mOnScanComplete)
+            {
+                mOnScanComplete({});
+            }
+        }
+
+        // A requested scan reads every file it finds, so nothing is left waiting after one.
+        mUnsettled = pass.timed && !cancelled ? std::move(pass.unsettled) : decltype(mUnsettled)();
+
+        if (mRunning.exchange(false, std::memory_order_relaxed))
+        {
+            EmitStatus(false, pass.scanned, pass.hashed, pass.skipped);
+        }
+
         {
             std::lock_guard<std::mutex> lock(mMutex);
-            cancelled = mStop || mGeneration != generation;
+            const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started);
+            const auto longest = std::max<std::chrono::milliseconds>(mRefreshInterval, kRefreshBackoffCap);
+            mNextRefresh = Clock::now() + (pass.timed && pass.recheckSoon && !cancelled
+                                               ? mRecheckDelay
+                                               : std::clamp(took * kRefreshBackoffFactor, mRefreshInterval, longest));
         }
-
-        if (!cancelled)
-        {
-            const auto pruned = PruneRemovedRoots(roots);
-
-            if (mOnScanComplete)
-            {
-                mOnScanComplete(pruned);
-            }
-        }
-
-        mRunning.store(false, std::memory_order_relaxed);
-        EmitStatus(false, scanned, hashed, skipped);
     }
 }
 
-void LocalFolderIndexer::IndexSingleRoot(const IndexedFolderRoot& root, std::uint64_t generation,
-                                         bool yieldBetweenFiles, std::int64_t& scanned, std::int64_t& hashed,
-                                         std::int64_t& skipped)
+void LocalFolderIndexer::IndexRoots(const std::vector<IndexedFolderRoot>& roots, ScanPass& pass, bool& cancelled)
 {
-    const auto cancelled = [this, generation]() {
+    const auto superseded = [this, &pass] {
         std::lock_guard<std::mutex> lock(mMutex);
-        return mStop || mGeneration != generation;
+        return mStop || mGeneration != pass.generation;
     };
 
-    std::error_code ec;
-
-    if (!std::filesystem::exists(root.path, ec) || ec || !std::filesystem::is_directory(root.path, ec) || ec)
+    for (const auto& root : roots)
     {
-        // Unmounted removable drive / offline NAS: preserve entries, mark offline.
-        mIndex.MarkRootOffline(root.id);
-        return;
+        pass.rootIds.insert(root.id);
     }
 
-    std::set<std::string> seenNormalizedPaths;
-    auto lastEmit = std::chrono::steady_clock::now();
-    const std::int64_t nowSec = NowEpochSeconds();
-
-    const auto opts = std::filesystem::directory_options::skip_permission_denied;
-    std::filesystem::recursive_directory_iterator it(root.path, opts, ec);
-    std::filesystem::recursive_directory_iterator end;
-
-    for (; !ec && it != end; it.increment(ec))
+    for (const auto& root : roots)
     {
-        if (cancelled())
+        cancelled = cancelled || superseded();
+
+        if (cancelled)
         {
             return;
         }
 
-        std::error_code entryEc;
-
-        if (it->is_symlink(entryEc) || entryEc)
-        {
-            it.disable_recursion_pending();
-            continue;
-        }
-
-        if (!it->is_regular_file(entryEc) || entryEc)
-        {
-            continue;
-        }
-
-        const std::filesystem::path entryPath = it->path();
-        const std::string resourceType = ResourceTypeForPath(entryPath);
-
-        if (resourceType.empty())
-        {
-            continue;
-        }
-
-        const std::string displayPath = util::PathToUtf8(entryPath);
-        const std::string normPath = storage::NormalizeIndexPath(displayPath);
-        seenNormalizedPaths.insert(normPath);
-        ++scanned;
-
-        const std::int64_t sizeBytes = static_cast<std::int64_t>(it->file_size(entryEc));
-        const std::int64_t mtimeNs = FileMtimeNs(entryPath);
-
-        // Stat-only fast-skip: unchanged file needs zero reads or hashing.
-        if (auto fast = mIndex.GetLocationFastCheck(normPath))
-        {
-            if (fast->sizeBytes == sizeBytes && fast->mtimeNs == mtimeNs)
-            {
-                if (fast->status != "present" || fast->rootId != root.id)
-                {
-                    mIndex.TouchLocationPresent(normPath, root.id, nowSec);
-                }
-
-                ++skipped;
-                continue;
-            }
-        }
-
-        // New or modified file: compute content hash + parse header metadata.
-        std::optional<std::string> contentHash = ContentHashOfFile(resourceType, entryPath);
-
-        if (!contentHash || contentHash->empty())
-        {
-            // Fallback for non-standard files (e.g. .flac / .ir): raw file SHA-256.
-            std::ifstream in(entryPath, std::ios::binary | std::ios::ate);
-
-            if (in)
-            {
-                const auto sz = in.tellg();
-
-                if (sz > 0)
-                {
-                    in.seekg(0, std::ios::beg);
-                    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(sz));
-
-                    if (in.read(reinterpret_cast<char*>(bytes.data()), sz))
-                    {
-                        contentHash = "file-sha256:" + util::Sha256Hex(bytes);
-                    }
-                }
-            }
-        }
-
-        if (!contentHash || contentHash->empty())
-        {
-            continue;
-        }
-
-        nlohmann::json fileMeta = nlohmann::json::object();
-        std::string defaultName = util::PathToUtf8(entryPath.stem());
-
-        if (resourceType == "nam")
-        {
-            LibraryResource temp;
-            controller_detail::EnrichNamResourceMetadata(temp, entryPath);
-
-            for (const auto& [k, v] : temp.metadata)
-            {
-                if (!v.empty())
-                {
-                    fileMeta[k] = v;
-                }
-            }
-
-            if (const auto nameIt = temp.metadata.find("namName");
-                nameIt != temp.metadata.end() && !nameIt->second.empty())
-            {
-                defaultName = nameIt->second;
-            }
-        }
-        else if (LowerExt(entryPath) == ".wav")
-        {
-            const util::WavHeaderInfo wav = util::ProbeWavHeader(entryPath);
-
-            if (wav.valid)
-            {
-                if (wav.sampleRate > 0)
-                {
-                    fileMeta["sampleRate"] = std::to_string(wav.sampleRate);
-                }
-
-                if (wav.channels > 0)
-                {
-                    fileMeta["channels"] = std::to_string(wav.channels);
-                }
-
-                if (wav.bitsPerSample > 0)
-                {
-                    fileMeta["bitsPerSample"] = std::to_string(wav.bitsPerSample);
-                }
-
-                if (wav.durationSec > 0.0)
-                {
-                    char buf[32];
-                    std::snprintf(buf, sizeof(buf), "%.3f", wav.durationSec);
-                    fileMeta["durationSec"] = std::string(buf);
-                }
-            }
-        }
-
-        storage::IndexedFileUpsert upsert;
-        upsert.contentHash = *contentHash;
-        upsert.resourceType = resourceType;
-        upsert.rootId = root.id;
-        upsert.displayPath = displayPath;
-        upsert.fileName = util::PathToUtf8(entryPath.filename());
-        upsert.defaultDisplayName = defaultName;
-        upsert.sizeBytes = sizeBytes;
-        upsert.mtimeNs = mtimeNs;
-        upsert.fileMetadata = std::move(fileMeta);
-        mIndex.UpsertFile(upsert);
-        ++hashed;
-
-        if (yieldBetweenFiles)
-        {
-            const auto now = std::chrono::steady_clock::now();
-
-            if (now - lastEmit >= std::chrono::milliseconds(400))
-            {
-                lastEmit = now;
-                EmitStatus(true, scanned, hashed, skipped);
-            }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        }
+        IndexSingleRoot(root, pass);
     }
 
-    if (!cancelled())
+    cancelled = cancelled || superseded();
+}
+
+void LocalFolderIndexer::NoteChanged(ScanPass& pass)
+{
+    if (pass.changed)
     {
-        mIndex.MarkUnseenUnderRootMissing(root.id, seenNormalizedPaths);
+        return;
+    }
+
+    pass.changed = true;
+
+    if (pass.timed)
+    {
+        mRunning.store(true, std::memory_order_relaxed);
+        EmitStatus(true, pass.scanned, pass.hashed, pass.skipped);
     }
 }
 

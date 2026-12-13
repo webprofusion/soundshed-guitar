@@ -262,6 +262,43 @@ std::optional<LocationFastCheck> LocalResourceIndex::GetLocationFastCheck(const 
     return result;
 }
 
+std::unordered_map<std::string, LocationFastCheck> LocalResourceIndex::GetLocationFastChecksForRoot(
+    const std::string& rootId) const
+{
+    std::lock_guard<std::mutex> lock(mMutex);
+    std::unordered_map<std::string, LocationFastCheck> result;
+
+    if (mDb == nullptr || rootId.empty())
+    {
+        return result;
+    }
+
+    sqlite3_stmt* stmt = nullptr;
+    static constexpr const char* kSql =
+        "SELECT normalized_path, entry_id, size_bytes, mtime_ns, status FROM index_locations WHERE root_id = ?1;";
+
+    if (sqlite3_prepare_v2(mDb, kSql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return result;
+    }
+
+    sqlite3_bind_text(stmt, 1, rootId.c_str(), static_cast<int>(rootId.size()), SQLITE_TRANSIENT);
+
+    while (sqlite3_step(stmt) == SQLITE_ROW)
+    {
+        LocationFastCheck check;
+        check.entryId = ColumnText(stmt, 1);
+        check.rootId = rootId;
+        check.sizeBytes = sqlite3_column_int64(stmt, 2);
+        check.mtimeNs = sqlite3_column_int64(stmt, 3);
+        check.status = ColumnText(stmt, 4);
+        result.emplace(ColumnText(stmt, 0), std::move(check));
+    }
+
+    sqlite3_finalize(stmt);
+    return result;
+}
+
 bool LocalResourceIndex::TouchLocationPresent(const std::string& normalizedPath, const std::string& rootId,
                                               std::int64_t seenAt)
 {
@@ -384,13 +421,13 @@ ON CONFLICT(normalized_path) DO UPDATE SET
     return entryId;
 }
 
-bool LocalResourceIndex::MarkRootOffline(const std::string& rootId)
+int LocalResourceIndex::MarkRootOffline(const std::string& rootId)
 {
     std::lock_guard<std::mutex> lock(mMutex);
 
     if (mDb == nullptr || rootId.empty())
     {
-        return false;
+        return 0;
     }
 
     sqlite3_stmt* stmt = nullptr;
@@ -399,13 +436,13 @@ bool LocalResourceIndex::MarkRootOffline(const std::string& rootId)
 
     if (sqlite3_prepare_v2(mDb, kSql, -1, &stmt, nullptr) != SQLITE_OK)
     {
-        return false;
+        return 0;
     }
 
     sqlite3_bind_text(stmt, 1, rootId.c_str(), static_cast<int>(rootId.size()), SQLITE_TRANSIENT);
-    const bool ok = sqlite3_step(stmt) == SQLITE_DONE;
+    const int marked = sqlite3_step(stmt) == SQLITE_DONE ? sqlite3_changes(mDb) : 0;
     sqlite3_finalize(stmt);
-    return ok;
+    return marked;
 }
 
 int LocalResourceIndex::MarkUnseenUnderRootMissing(const std::string& rootId,

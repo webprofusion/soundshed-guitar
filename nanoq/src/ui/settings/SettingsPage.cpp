@@ -450,10 +450,8 @@ Ptr Shell::BuildSettingsPage()
             guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::ResourceLibrary);
         const bool showRiffLib = guitarfx::uiclient::IsFeatureEnabled(mState, guitarfx::uiclient::Feature::RiffLibrary);
 
-        if (showResourceLib || showRiffLib)
-        {
-            heading("Library");
-        }
+        // Library Indexing is under it whatever is switched off.
+        heading("Library");
 
         if (showResourceLib)
         {
@@ -475,6 +473,15 @@ Ptr Shell::BuildSettingsPage()
                      "scope.");
             endCard();
         }
+
+        // Active indexing (the engine's kActiveIndexingSettingKey): only the standalone scans.
+        beginCard("Library Indexing");
+        toggle(
+            "Active indexing", [boolOr] { return boolOr("resources.folderBrowser.activeIndexing", false); },
+            setBool("resources.folderBrowser.activeIndexing"));
+        describe("Checks your model and IR folders for added, changed and removed files every few seconds while "
+                 "the standalone app is open. When off, folders are scanned at startup and when you choose Rescan.");
+        endCard();
 
         if (showRiffLib)
         {

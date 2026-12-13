@@ -479,6 +479,7 @@ bool PluginController::ApplySettingsToRuntime(SettingsApplyMode mode)
     settingsChanged |= ApplyDspLevelTargetSettingsFromAppSettings();
     settingsChanged |= ApplyPresetSwitchSettingsFromAppSettings();
     ApplyMultiCoreSettingFromAppSettings();
+    ApplyActiveIndexingSettingFromAppSettings();
     ApplyNamEngineSettingFromAppSettings();
     ApplyCustomEffectsSettingFromAppSettings();
     ApplyMonoOutputUnityFromAppSettings();
@@ -901,6 +902,7 @@ bool PluginController::CleanupLegacyAppSettingsOnLoad()
     // Tone3000 retired POST /api/v1/auth/session (personal API key auth). Drop the legacy key
     // and ensure public browsing routes through the Soundshed proxy.
     eraseKeyIfPresent("tone3000.apiKey");
+
     if (const auto it = mAppSettings.find(kTone3000UseSoundshedApiSettingKey);
         it != mAppSettings.end() && it->is_boolean() && !it->get<bool>())
     {

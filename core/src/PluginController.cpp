@@ -305,6 +305,38 @@ void PluginController::ScheduleLocalFolderIndexFromSettings()
     }
 }
 
+void PluginController::ApplyActiveIndexingSettingFromAppSettings()
+{
+    if (!mHost.IsStandalone() || !mLocalFolderIndexer)
+    {
+        return;
+    }
+
+    bool enabled = kActiveIndexingDefault;
+    std::vector<IndexedFolderRoot> roots;
+
+    if (mAppSettings.is_object())
+    {
+        if (const auto it = mAppSettings.find(kActiveIndexingSettingKey); it != mAppSettings.end() && it->is_boolean())
+        {
+            enabled = it->get<bool>();
+        }
+
+        if (const auto it = mAppSettings.find(kLocalFolderRootsSettingKey); enabled && it != mAppSettings.end())
+        {
+            roots = LocalFolderIndexer::ParseRootsFromSetting(*it);
+        }
+    }
+
+    if (!roots.empty())
+    {
+        // Opened here: the worker skips its pass while the index is closed.
+        (void)LocalIndex();
+    }
+
+    mLocalFolderIndexer->SetActiveRefresh(enabled, std::move(roots));
+}
+
 void PluginController::Initialize()
 {
     mResourceRoot = mHost.GetUserDataPath();

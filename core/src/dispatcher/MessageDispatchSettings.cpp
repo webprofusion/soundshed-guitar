@@ -1,5 +1,6 @@
 #include "MessageDispatcher.h"
 #include "PluginController.h"
+#include "controller/LocalFolderIndexer.h"
 #include "controller/TelemetryPublisher.h"
 
 namespace guitarfx
@@ -100,6 +101,12 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
         if (key == "resources.folderBrowser.roots")
         {
             c.ScheduleLocalFolderIndexFromSettings();
+        }
+
+        if (key == "resources.folderBrowser.roots" || key == "resources.folderBrowser.activeIndexing")
+        {
+            // The timed passes follow the switch, and the folder list as it now is.
+            c.ApplyActiveIndexingSettingFromAppSettings();
         }
 
         if (key == "audio.processing.multiCore.standalone" || key == "audio.processing.multiCore.plugin")
@@ -249,6 +256,13 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
         // and per-node timing that fill them are pure cost on the audio thread. Switch the
         // DSP off at the source too, so a hidden editor is genuinely free.
         c.mPresetMixer.SetSignalDiagnosticsEnabled(visible);
+
+        // Active indexing finds changes for the lists on screen; with no screen it waits.
+        if (c.mLocalFolderIndexer)
+        {
+            c.mLocalFolderIndexer->SetActiveRefreshPaused(!visible);
+        }
+
         return true;
     }
 

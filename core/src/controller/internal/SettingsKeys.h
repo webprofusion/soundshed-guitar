@@ -65,6 +65,14 @@ inline constexpr const char* kMultiCorePluginSettingKey = "audio.processing.mult
 inline constexpr bool kMultiCoreStandaloneDefault = true;
 inline constexpr bool kMultiCorePluginDefault = false;
 
+// ── Library indexing ────────────────────────────────────────────────
+// "Active indexing": whether the standalone keeps looking over the saved model and IR folders
+// while it runs (LocalFolderIndexer::SetActiveRefresh), or only scans them at startup, when the
+// folder list changes and when asked. A plugin never scans, whatever this says. Absent means off.
+inline constexpr const char* kLocalFolderRootsSettingKey = "resources.folderBrowser.roots";
+inline constexpr const char* kActiveIndexingSettingKey = "resources.folderBrowser.activeIndexing";
+inline constexpr bool kActiveIndexingDefault = false;
+
 // ── NAM engine ──────────────────────────────────────────────────────
 // "Fast NAM Engine": whether NAM models run on the fused WaveNet pass where their shape allows
 // (dsp/nam/FusedWaveNet.h), or always on the NAM core. One key for the standalone and plugins:

@@ -263,13 +263,18 @@ class LocalResourceIndex
 
     // Fast-path scanning helpers
     [[nodiscard]] std::optional<LocationFastCheck> GetLocationFastCheck(const std::string& normalizedPath) const;
+    /// `GetLocationFastCheck` for every location filed under `rootId`, keyed by normalised path,
+    /// in one statement: what a scan of that root compares the files it finds against.
+    [[nodiscard]] std::unordered_map<std::string, LocationFastCheck> GetLocationFastChecksForRoot(
+        const std::string& rootId) const;
     bool TouchLocationPresent(const std::string& normalizedPath, const std::string& rootId, std::int64_t seenAt);
     /// Upserts the content entry (preserving user tags/name/externalMetadata if already present)
     /// and registers/updates `displayPath` as a present location. Returns the stable entry ID.
     std::string UpsertFile(const IndexedFileUpsert& item);
 
     /// Marks present locations under `rootId` as `offline` (for unplugged removable drives / NAS).
-    bool MarkRootOffline(const std::string& rootId);
+    /// Returns how many it marked: none when the root was already offline.
+    int MarkRootOffline(const std::string& rootId);
     /// After a complete scan of a mounted `rootId`, marks any previously present/offline
     /// locations under `rootId` not in `seenNormalizedPaths` as `missing`.
     int MarkUnseenUnderRootMissing(const std::string& rootId, const std::set<std::string>& seenNormalizedPaths);

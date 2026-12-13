@@ -1146,6 +1146,9 @@ class PluginController
     void OpenLocalResourceIndex() const;
     /// Standalone-only: queues a lightweight incremental background index over configured folder roots.
     void ScheduleLocalFolderIndexFromSettings();
+    /// Standalone-only: turns the indexer's timed passes on or off as the Active indexing setting
+    /// says, over the folder roots saved now.
+    void ApplyActiveIndexingSettingFromAppSettings();
     /// Message thread: heals library resources, stored/active presets, effect presets, and
     /// global chain references whose paths pointed into removed folders or missing files when
     /// a surviving copy is present in `LocalIndex()`.

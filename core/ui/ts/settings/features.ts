@@ -159,7 +159,8 @@ export function syncFeatureVisibility(): void {
   const footerDebugCaptureButton = document.getElementById("footer-capture-debug-state-btn") as HTMLElement | null;
 
   setSectionVisibility(tone3000SettingsHeading, tone3000SettingsSection, tone3000Enabled);
-  setElementVisibility(libraryToolsHeading, resourceLibraryEnabled || riffLibraryEnabled);
+  // Library Indexing is under this heading whatever is switched off.
+  setElementVisibility(libraryToolsHeading, true);
   setElementVisibility(libraryToolsSection, resourceLibraryEnabled);
   setElementVisibility(riffStorageSettingsSection, riffLibraryEnabled);
 

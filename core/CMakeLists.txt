@@ -649,6 +649,7 @@ set(GUITARFX_CORE_SOURCES
     src/controller/ResourceFolderScanner.cpp
     src/controller/LocalFolderIndexer.h
     src/controller/LocalFolderIndexer.cpp
+    src/controller/LocalFolderIndexerScan.cpp
     src/controller/ResourceThumbnailService.h
     src/controller/ResourceThumbnailService.cpp
     src/controller/UiBackgroundService.h

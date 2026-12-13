@@ -114,6 +114,12 @@ export const ZOOM_LEVEL_OPTIONS = [
 export const UPDATE_CHECK_ENABLED_SETTING = "app.updateCheckEnabled";
 
 /**
+ * Active indexing: the standalone app keeps looking over the saved model and IR folders while it
+ * runs. Off by default (the engine's kActiveIndexingSettingKey).
+ */
+export const ACTIVE_INDEXING_SETTING = "resources.folderBrowser.activeIndexing";
+
+/**
  * Shows the Channels (Follow/Mono) choice in effect panel headers. Off by default, as an advanced
  * control; it only hides the choice, and a node's channel mode still applies while it is off.
  */

@@ -12,6 +12,7 @@ import {
   initZoomControls,
   refreshWheelAdjustToggle,
 } from "./settings/appearance.js";
+import { initActiveIndexingToggle, refreshActiveIndexingToggle } from "./settings/activeIndexing.js";
 import { initAudioDeviceSettings, syncAudioDeviceSettingsAvailability } from "./settings/audioDevice.js";
 import { channelModeControlToggle, dspNominalLevelInput, dspOutputLimiterToggle, dspProtectionCeilingInput, factoryArchiveExportEffectPresetsToggle, factoryArchiveLoadingToggle, namAntiAliasPhaseSelect, namAutoInputCalibrationToggle, namInterfaceCalibrationLevelInput, namOversamplingSelect, namSlimmableSizeInput, presetSwitchTailSelect, updateCheckToggle } from "./settings/dom.js";
 import { initChannelModeControlToggle, initDspLevelTargetControls,initFactoryArchiveExportEffectPresetsToggle, initFactoryArchiveLoadingToggle, initPresetSwitchControls, initUpdateCheckToggle } from "./settings/dspSettings.js";
@@ -67,6 +68,7 @@ export function initSettingsPanel(): void {
   initMultiCoreToggle();
   initNamEngineToggle();
   initMonoOutputUnityToggle();
+  initActiveIndexingToggle();
   initLibraryTabs();
   initLibraryExport();
 
@@ -86,6 +88,7 @@ export function refreshSettingsView(): void {
   refreshNativeEditorToggle();
   refreshNamEngineToggle();
   refreshMonoOutputUnityToggle();
+  refreshActiveIndexingToggle();
   if (factoryArchiveLoadingToggle) {
     const factoryArchiveLoadingEnabled = getSettingValue(FACTORY_ARCHIVE_LOADING_SETTING);
     factoryArchiveLoadingToggle.checked = factoryArchiveLoadingEnabled === null ? true : Boolean(factoryArchiveLoadingEnabled);
