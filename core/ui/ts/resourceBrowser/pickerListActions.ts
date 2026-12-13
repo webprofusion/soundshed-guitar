@@ -13,7 +13,7 @@ import { uiState } from "../state.js";
 import { lookUpOnTone3000 } from "../tone3000ContentHash.js";
 import { tone3000ToneFromResource } from "../tone3000Shared.js";
 import type { Tone3000Tone } from "../tone3000ApiTypes.js";
-import { toggleTag, type ModelsFilter } from "../tonesPanel/models/model.js";
+import { toggleTag, type ModelsFilter, type ModelsSourceGroup } from "../tonesPanel/models/model.js";
 import type { LibraryResource } from "../types.js";
 import { findResourceById } from "../utils.js";
 import type { EditPopoverOptions } from "./editPopover.js";
@@ -32,7 +32,7 @@ import type { FolderListingFile, ResourceBrowserOptions, ResourceType } from "./
 
 export interface PickerListActionsHost {
   getOptions(): ResourceBrowserOptions | null;
-  getSourceGroup(): "library" | "folders";
+  getSourceGroup(): ModelsSourceGroup;
   getFilter(): ModelsFilter;
   setFilter(patch: Partial<ModelsFilter>): void;
   clearFilters(): void;
@@ -73,10 +73,15 @@ export async function handlePickerListClick(event: Event, host: PickerListAction
   if (emptyAction === "clear") { host.clearFilters(); return; }
   if (emptyAction === "add-folder") { host.addFolder(); return; }
 
-  if (host.getSourceGroup() === "library") {
+  const group = host.getSourceGroup();
+  if (group === "library") {
     await handleLibraryClick(event, target, host);
-  } else {
+  } else if (group === "folders") {
     await handleFolderClick(event, target, host);
+  } else if (target.closest('[data-kind="file"], [data-kind="dir"], [data-kind="group"]')) {
+    await handleFolderClick(event, target, host);
+  } else {
+    await handleLibraryClick(event, target, host);
   }
 }
 
@@ -128,12 +133,18 @@ async function handleLibraryClick(event: Event, target: HTMLElement, host: Picke
   }
 
   const creatorBtn = target.closest<HTMLElement>("[data-filter-creator]");
-  if (creatorBtn) { host.setFilter({ creator: creatorBtn.dataset.filterCreator ?? "" }); return; }
+  if (creatorBtn) {
+    const creator = creatorBtn.dataset.filterCreator ?? "";
+    host.setFilter(host.getSourceGroup() === "library" ? { creator } : { query: creator });
+    return;
+  }
   const tagBtn = target.closest<HTMLElement>("[data-filter-tag]");
   if (tagBtn?.dataset.filterTag) {
     host.setFilter({ tags: toggleTag(host.getFilter().tags, tagBtn.dataset.filterTag) });
     return;
   }
+  const jumpBtn = target.closest<HTMLElement>("[data-jump-folder]");
+  if (jumpBtn?.dataset.jumpFolder) { host.openFolderPath(jumpBtn.dataset.jumpFolder); return; }
   const revealBtn = target.closest<HTMLButtonElement>(".resource-browser-reveal-path-btn");
   if (revealBtn?.dataset.path) { revealPath(revealBtn.dataset.path); return; }
   const changePathBtn = target.closest<HTMLButtonElement>(".resource-browser-change-path-btn");
@@ -152,6 +163,7 @@ async function handleLibraryClick(event: Event, target: HTMLElement, host: Picke
   const resourceId = item.dataset.resourceId ?? "";
   if (!resourceId || item.closest(".is-unavailable") || target.closest(".resource-browser-item-details-panel")) return;
   host.cancelTone3000Preview();
+  host.folders.selectedFolderPath = "";
   host.setSelectedResourceId(resourceId);
   host.applyLibrarySelectionHighlight();
   host.updateSelectButtonState();
@@ -189,6 +201,8 @@ async function handleFolderClick(event: Event, target: HTMLElement, host: Picker
     host.setFilter({ tags: toggleTag(host.getFilter().tags, tagBtn.dataset.filterTag) });
     return;
   }
+  const jumpBtn = target.closest<HTMLElement>("[data-jump-folder]");
+  if (jumpBtn?.dataset.jumpFolder) { host.openFolderPath(jumpBtn.dataset.jumpFolder); return; }
   const revealBtn = target.closest<HTMLButtonElement>(".resource-browser-reveal-path-btn");
   if (revealBtn?.dataset.path) { revealPath(revealBtn.dataset.path); return; }
   const copyBtn = target.closest<HTMLButtonElement>(".resource-browser-local-path-copy-btn");
@@ -241,10 +255,13 @@ export function handlePickerListDoubleClick(event: Event, host: PickerListAction
   const options = host.getOptions();
   if (!target || !options || isDoubleClickExempt(target) || target.closest(".is-unavailable")) return;
 
-  if (host.getSourceGroup() === "library") {
+  const group = host.getSourceGroup();
+  const isFileRow = Boolean(target.closest('[data-kind="file"]'));
+  if (group === "library" || (group === "all" && !isFileRow)) {
     const item = target.closest<HTMLElement>(".resource-browser-item");
     const resourceId = item?.dataset.resourceId ?? host.getSelectedResourceId();
     if (!resourceId) return;
+    host.folders.selectedFolderPath = "";
     host.setSelectedResourceId(resourceId);
     host.confirmSelection();
     return;
@@ -255,6 +272,7 @@ export function handlePickerListDoubleClick(event: Event, host: PickerListAction
   if (!path) return;
   const file = host.folders.findFileByPath(path);
   if (!file || file.resourceType !== options.resourceType) return;
+  host.setSelectedResourceId("");
   host.folders.selectedFolderPath = path;
   host.folders.confirmFolderSelection(path);
 }
@@ -262,8 +280,10 @@ export function handlePickerListDoubleClick(event: Event, host: PickerListAction
 export function handlePickerListContextMenu(event: MouseEvent, host: PickerListActionsHost): void {
   const target = event.target as Element | null;
   if (!target) return;
-  if (host.getSourceGroup() === "library") {
-    const id = target.closest<HTMLElement>(".resource-browser-item-row[data-resource-id]")?.dataset.resourceId ?? "";
+  const group = host.getSourceGroup();
+  const libRow = target.closest<HTMLElement>(".resource-browser-item-row[data-resource-id]");
+  if (group === "library" || (group === "all" && libRow)) {
+    const id = libRow?.dataset.resourceId ?? "";
     if (!id) return;
     event.preventDefault();
     void openLibraryRowMenu(id, null, { x: event.clientX, y: event.clientY }, host);
@@ -277,7 +297,8 @@ export function handlePickerListContextMenu(event: MouseEvent, host: PickerListA
 }
 
 export function handlePickerListPointerDown(event: PointerEvent, host: PickerListActionsHost): void {
-  if (host.getSourceGroup() !== "folders" || event.button !== 0) return;
+  const group = host.getSourceGroup();
+  if ((group !== "folders" && group !== "all") || event.button !== 0) return;
   const target = event.target as Element | null;
   if (!target || target.closest("button, a, input, select")) return;
   const fileEntry = target.closest<HTMLElement>('[data-kind="file"]');

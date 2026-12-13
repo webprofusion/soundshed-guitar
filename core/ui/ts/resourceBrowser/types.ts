@@ -4,6 +4,7 @@
  */
 
 import type { Tone3000Architecture, Tone3000Model, Tone3000Tone } from "../tone3000ApiTypes.js";
+import type { LibraryResource } from "../types.js";
 
 export type ResourceBrowserOptions = {
   resourceType: "nam" | "ir";
@@ -175,7 +176,9 @@ export type FolderVirtualEntry =
   | { key: string; kind: "dir"; dir: FolderListingDir }
   | { key: string; kind: "group"; group: FolderFileGroup; open: boolean; holdsSelected: boolean }
   /** `groupMember`: drawn under its group's header. */
-  | { key: string; kind: "file"; file: FolderListingFile; groupMember?: boolean };
+  | { key: string; kind: "file"; file: FolderListingFile; groupMember?: boolean }
+  | { key: string; kind: "library"; resource: LibraryResource }
+  | { key: string; kind: "foot"; text: string };
 
 export interface PersistedResourceBrowserState {
   activeTab: ResourceBrowserTab;

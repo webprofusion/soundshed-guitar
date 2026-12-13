@@ -92,7 +92,11 @@ PickerLibraryPane::PickerLibraryPane(Shell& shell, Config config)
     // Resolve initial source from memory.
     const auto& key = config.memory.sourceKey;
 
-    if (!mPickOnly && key == "folders:all")
+    if (!mPickOnly && key == "all" && LibraryOn())
+    {
+        mSource = Source::All;
+    }
+    else if (!mPickOnly && key == "folders:all")
     {
         mSource = Source::AllFolders;
     }
@@ -164,7 +168,7 @@ void PickerLibraryPane::InitializeFromConfig()
         resolvedCat = held ? chosenCat : std::string();
     }
 
-    if (!resolvedCat.empty() && !IsFolderSource())
+    if (!resolvedCat.empty() && !IsFolderSource() && !IsAllSource())
     {
         mFilter.category = resolvedCat;
         mCategoryFromSlotHint = true;
@@ -272,6 +276,11 @@ bool PickerLibraryPane::LibraryOn() const
     return mPickOnly || IsFeatureEnabled(s.mState, Feature::ResourceLibrary);
 }
 
+bool PickerLibraryPane::IsAllSource() const
+{
+    return !mPickOnly && mSource == Source::All;
+}
+
 bool PickerLibraryPane::IsFolderSource() const
 {
     return !mPickOnly && (mSource == Source::AllFolders || mSource == Source::Folder);
@@ -284,6 +293,11 @@ bool PickerLibraryPane::ShowRail() const
 
 bool PickerLibraryPane::IndexView() const
 {
+    if (IsAllSource())
+    {
+        return mFolderStatus != "inLibrary" && !mFilter.favoritesOnly;
+    }
+
     if (!IsFolderSource())
     {
         return false;
@@ -297,6 +311,8 @@ std::string PickerLibraryPane::SourceKey() const
 {
     switch (mSource)
     {
+    case Source::All:
+        return "all";
     case Source::Favourites:
         return "library:favourites";
     case Source::SavedFilter:
@@ -388,6 +404,7 @@ mi::IndexQuery PickerLibraryPane::WantedQuery() const
     query.status = mFolderStatus;
     query.tags = mFilter.tags;
     query.favourites = mFilter.favoritesOnly;
+    query.excludeInLibrary = IsAllSource();
     query.sort = mFilter.sort == "recent" || mFilter.sort == "size" ? mFilter.sort : std::string("name");
     return query;
 }
@@ -407,8 +424,10 @@ std::string PickerLibraryPane::SourceLabel() const
 {
     switch (mSource)
     {
-    case Source::Library:
+    case Source::All:
         return "All";
+    case Source::Library:
+        return "Library";
     case Source::Favourites:
         return "Favourites";
     case Source::SavedFilter:
@@ -539,7 +558,7 @@ void PickerLibraryPane::ViewChanged(unsigned parts)
 
 void PickerLibraryPane::EnsureData(bool force)
 {
-    if (!IsFolderSource())
+    if (!IsFolderSource() && !IsAllSource())
     {
         return;
     }
@@ -556,6 +575,14 @@ void PickerLibraryPane::EnsureData(bool force)
             s.mSession.Commands().QueryLocalIndex(mi::IndexRequest(query, requestId, 0));
         }
 
+        return;
+    }
+
+    if (IsAllSource())
+    {
+        mAskedOnce = false;
+        mPages = {};
+        mListedFiles.clear();
         return;
     }
 
@@ -580,7 +607,7 @@ void PickerLibraryPane::EnsureData(bool force)
 
 void PickerLibraryPane::SetSource(Source source, const std::string& id)
 {
-    if (mPickOnly && (source == Source::AllFolders || source == Source::Folder))
+    if (mPickOnly && (source == Source::All || source == Source::AllFolders || source == Source::Folder))
     {
         return;
     }
@@ -591,7 +618,7 @@ void PickerLibraryPane::SetSource(Source source, const std::string& id)
     }
 
     const bool wasSaved = mSource == Source::SavedFilter;
-    const bool wasFolder = IsFolderSource();
+    const bool wasNonLibrary = IsFolderSource() || IsAllSource();
     mSource = source;
 
     if (source == Source::SavedFilter)
@@ -647,7 +674,7 @@ void PickerLibraryPane::SetSource(Source source, const std::string& id)
         }
     }
 
-    if (IsFolderSource() && !wasFolder && mCategoryFromSlotHint)
+    if ((IsFolderSource() || IsAllSource()) && !wasNonLibrary && mCategoryFromSlotHint)
     {
         mFilter.category = "all";
         mCategoryFromSlotHint = false;
@@ -742,7 +769,7 @@ void PickerLibraryPane::SetSearch(const std::string& text)
 
 int PickerLibraryPane::FiltersSet() const
 {
-    if (!IsFolderSource())
+    if (!IsFolderSource() && !IsAllSource())
     {
         return (mResourceType != "ir" && mFilter.architecture != "all" ? 1 : 0) + (mFilter.source != "all" ? 1 : 0) +
                (mFilter.usage != "all" ? 1 : 0);
@@ -754,7 +781,8 @@ int PickerLibraryPane::FiltersSet() const
 bool PickerLibraryPane::AnythingFiltered() const
 {
     return !mFilter.query.empty() || mFilter.category != "all" || mFilter.favoritesOnly || !mFilter.tags.empty() ||
-           (!IsFolderSource() ? (mFilter.creator != "all" || FiltersSet() > 0) : !mFolderStatus.empty());
+           ((!IsFolderSource() && !IsAllSource()) ? (mFilter.creator != "all" || FiltersSet() > 0)
+                                                  : !mFolderStatus.empty());
 }
 
 void PickerLibraryPane::ClearChips()
@@ -967,13 +995,13 @@ void PickerLibraryPane::OnFoldersChanged()
         mScanning = s.mState.localIndex.running;
         parts |= kRail | kToolbar | kPath;
 
-        if (finished && IsFolderSource())
+        if (finished && (IsFolderSource() || IsAllSource()))
         {
             EnsureData(true);
         }
     }
 
-    if (IsFolderSource() && IndexView())
+    if ((IsFolderSource() || IsAllSource()) && IndexView())
     {
         if (mPages.Accept(s.mState.localIndexResults))
         {
@@ -1030,6 +1058,10 @@ void PickerLibraryPane::OnLibraryChanged()
     if (IsFolderSource())
     {
         RebuildFiles();
+    }
+    else if (IsAllSource() && IndexView())
+    {
+        EnsureData(true);
     }
 
     Refresh(kRail | kToolbar | kCount | kList);
@@ -1118,9 +1150,20 @@ Ptr PickerLibraryPane::BuildRail()
             }
         }
 
+        if (!mPickOnly)
+        {
+            auto combined = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All",
+                                                        mi::Grouped(mi::AggregatedTotalCount(s.mState, mResourceType)),
+                                                        mSource == Source::All);
+            combined->Tooltip("Everything in your library and indexed folders");
+            combined->onClick = [this] { SetSource(Source::All); };
+            column.push_back(combined);
+        }
+
         column.push_back(heading("LIBRARY"));
-        auto all = std::make_shared<RailEntry>(
-            s.mTheme, s.mIcons, "All", mi::Grouped(static_cast<std::int64_t>(libCount)), mSource == Source::Library);
+        auto all =
+            std::make_shared<RailEntry>(s.mTheme, s.mIcons, mPickOnly ? "All" : "All library",
+                                        mi::Grouped(static_cast<std::int64_t>(libCount)), mSource == Source::Library);
         all->onClick = [this] { SetSource(Source::Library); };
         column.push_back(all);
 
@@ -1196,7 +1239,7 @@ Ptr PickerLibraryPane::BuildRail()
 Ptr PickerLibraryPane::BuildToolbar()
 {
     const auto& theme = s.mTheme;
-    const bool library = !IsFolderSource();
+    const bool library = !IsFolderSource() && !IsAllSource();
 
     if (!mSearchBox)
     {
@@ -1342,7 +1385,7 @@ Ptr PickerLibraryPane::BuildCount()
 
 Ptr PickerLibraryPane::BuildChips()
 {
-    const bool library = !IsFolderSource();
+    const bool library = !IsFolderSource() && !IsAllSource();
     std::vector<Ptr> chips;
     const auto add = [this, &chips](const std::string& label, std::function<void()> remove, bool warn = false) {
         auto chip = std::make_shared<FilterChip>(s.mTheme, s.mIcons, label, true, warn);
@@ -1410,7 +1453,7 @@ Ptr PickerLibraryPane::BuildChips()
 
 Ptr PickerLibraryPane::BuildPath()
 {
-    if (!IsFolderSource())
+    if (!IsFolderSource() && !IsAllSource())
     {
         return FixedHeight(0, std::make_shared<el::element>());
     }
@@ -1558,8 +1601,15 @@ void PickerLibraryPane::OpenSourceMenu(el::rect anchor)
 
     if (LibraryOn())
     {
+        if (!mPickOnly)
+        {
+            items.push_back({"All (" + mi::Grouped(mi::AggregatedTotalCount(s.mState, mResourceType)) + ")",
+                             mSource == Source::All, false, [this] { SetSource(Source::All); }});
+        }
+
         items.push_back({"Library", false, true, {}});
-        items.push_back({"All", mSource == Source::Library, false, [this] { SetSource(Source::Library); }});
+        items.push_back({mPickOnly ? "All" : "All library", mSource == Source::Library, false,
+                         [this] { SetSource(Source::Library); }});
         items.push_back(
             {"Favourites", mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
 
@@ -1826,7 +1876,7 @@ void PickerLibraryPane::OpenTagManager()
 
 void PickerLibraryPane::OpenSortMenu(el::rect anchor)
 {
-    const bool library = !IsFolderSource();
+    const bool library = !IsFolderSource() && !IsAllSource();
     std::vector<MenuItem> items;
 
     for (const auto& sort : kSorts)
@@ -1847,7 +1897,7 @@ void PickerLibraryPane::OpenSortMenu(el::rect anchor)
 
 void PickerLibraryPane::OpenFiltersMenu(el::rect anchor)
 {
-    const bool library = !IsFolderSource();
+    const bool library = !IsFolderSource() && !IsAllSource();
     const auto choice = [this](const std::string& label, bool chosen, std::function<void()> set) {
         return MenuItem{label, chosen, false, [this, set = std::move(set)] {
                             set();
@@ -1939,7 +1989,7 @@ void PickerLibraryPane::OpenToolsMenu(el::rect anchor)
             items.push_back(std::move(rescan));
         }
 
-        if (IsFeatureEnabled(s.mState, Feature::Tone3000) && IsFolderSource())
+        if (IsFeatureEnabled(s.mState, Feature::Tone3000) && (IsFolderSource() || IsAllSource()))
         {
             const auto& lookup = s.mSession.FolderLookup();
             std::size_t pending = 0;

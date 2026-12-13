@@ -179,14 +179,14 @@ export class ResourceBrowserModal {
       this.libraryView.filter = { ...this.libraryView.filter, category: "all" };
       if (matchedId) {
         this.selectedResourceId = matchedId;
-        this.libraryView.draw(false);
+        this.libraryView.refreshAfterLibraryChange();
         this.libraryView.scrollSelectedLibraryItemIntoView();
         this.updateSelectButtonState();
         this.saveCurrentStateForResourceType();
         return;
       }
     }
-    this.libraryView.draw(false);
+    this.libraryView.refreshAfterLibraryChange();
   };
 
   private handleResourceRemovedEvent = (event: Event): void => {
@@ -200,7 +200,7 @@ export class ResourceBrowserModal {
         this.updateSelectButtonState();
       }
     }
-    this.libraryView.draw(false);
+    this.libraryView.refreshAfterLibraryChange();
   };
 
   private initialize(): void {
@@ -799,7 +799,7 @@ export class ResourceBrowserModal {
     const inLibraryTab = this.activeTab === "library";
     const hasSelection = inLibraryTab && (this.libraryView.isFolderMode()
       ? Boolean(this.libraryView.folders.selectedFolderPath)
-      : Boolean(this.selectedResourceId));
+      : Boolean(this.selectedResourceId || (this.libraryView.isAllMode() && this.libraryView.folders.selectedFolderPath)));
     this.selectBtn.disabled = !hasSelection;
     this.selectBtn.textContent = "OK";
   }
@@ -873,11 +873,11 @@ export class ResourceBrowserModal {
   private navigateSelection(offset: number): void {
     const next = this.adjacentForCurrentMode(offset);
     if (!next) return;
-    if (this.libraryView.isFolderMode() && next.filePath) {
-      this.libraryView.selectFolderPathAndPreview(next.filePath);
-      return;
+    if (next.filePath && (this.libraryView.isFolderMode() || !next.resourceId)) {
+      this.selectedResourceId = ""; this.libraryView.selectFolderPathAndPreview(next.filePath); return;
     }
     if (!next.resourceId) return;
+    this.libraryView.folders.selectedFolderPath = "";
     this.selectedResourceId = next.resourceId;
     this.libraryView.draw(false);
     this.updateSelectButtonState();
@@ -886,10 +886,9 @@ export class ResourceBrowserModal {
 
   private confirmSelection(): void {
     if (!this.options) return;
-    if (this.activeTab === "library" && this.libraryView.isFolderMode()) {
-      const path = this.libraryView.folders.selectedFolderPath;
-      if (path) this.libraryView.folders.confirmFolderSelection(path);
-      return;
+    const path = this.libraryView.folders.selectedFolderPath;
+    if (this.activeTab === "library" && path && (this.libraryView.isFolderMode() || this.libraryView.isAllMode())) {
+      this.libraryView.folders.confirmFolderSelection(path); return;
     }
     if (!this.selectedResourceId) return;
     if (this.previewState?.active) this.cancelPreview(false);

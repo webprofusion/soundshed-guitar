@@ -43,7 +43,7 @@ export class PickerFolderState {
   folderLoading = false;
 
   indexListing: IndexListing | null = null;
-  private indexQuery: { filter: ModelsFilter; folderPath: string } | null = null;
+  private indexQuery: { filter: ModelsFilter; folderPath: string; excludeInLibrary: boolean } | null = null;
   private indexSeq = 0;
 
   selectedFolderPath = "";
@@ -171,10 +171,10 @@ export class PickerFolderState {
     postMessage({ type: "listResourceFolder", path });
   }
 
-  requestIndex(filter: ModelsFilter, folderPath: string): void {
+  requestIndex(filter: ModelsFilter, folderPath: string, excludeInLibrary = false): void {
     this.indexSeq += 1;
     const requestId = `picker-idx-${this.indexSeq}`;
-    this.indexQuery = { filter: { ...filter, tags: [...filter.tags] }, folderPath };
+    this.indexQuery = { filter: { ...filter, tags: [...filter.tags] }, folderPath, excludeInLibrary };
     this.indexListing = {
       ...emptyIndexListing(requestId),
       files: this.indexListing?.files ?? [],
@@ -182,7 +182,7 @@ export class PickerFolderState {
       tagCounts: this.indexListing?.tagCounts ?? [],
     };
     this.folderLoading = false;
-    postMessage(buildIndexQuery({ filter, folderPath, offset: 0, requestId }));
+    postMessage(buildIndexQuery({ filter, folderPath, offset: 0, requestId, excludeInLibrary }));
   }
 
   requestNextIndexPage(): boolean {

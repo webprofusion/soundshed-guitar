@@ -32,9 +32,9 @@ import { uiState } from "../../state.js";
 import { readSavedLibraryFilters, withSavedLibraryFilter, writeSavedLibraryFilters } from "../savedFilters.js";
 import { bulkModel } from "./bulk.js";
 import {
-  aggregatedFacets, bindModelsData, clearFolderListing, clearIndexListing, favouriteIds, fileRows, folderView, indexListing,
-  libraryRows, localIndexStatus, readRowWorld, requestFolderListing, requestIndexListing, requestLocalIndexStatus,
-  requestNextIndexPage, type ModelsDataChange,
+  aggregatedFacets, aggregatedTotalCount, bindModelsData, buildAllRows, clearFolderListing, clearIndexListing,
+  favouriteIds, fileRows, folderView, indexListing, libraryRows, localIndexStatus, readRowWorld,
+  requestFolderListing, requestIndexListing, requestLocalIndexStatus, requestNextIndexPage, type ModelsDataChange,
 } from "./data.js";
 import { estimateEntryHeight, listedRows, packEntries, renderEntry, rowEntries, type ListEntry } from "./list.js";
 import {
@@ -230,7 +230,19 @@ function listIndex(): Listing {
   };
 }
 
+function listAll(): Listing {
+  state.mode = "all";
+  syncAggregatedSelectors();
+  const filter = effectiveFilter();
+  const built = buildAllRows(filter, usesIndex(state.source, filter));
+  const entries = rowEntries(built.rows);
+  if (built.hasMore || (built.loading && built.rows.length > 0)) entries.push({ key: "foot", kind: "foot", text: "Loading more…" });
+  const empty: EmptyState | null = built.rows.length ? null : built.loading ? "loading" : built.narrowed ? "no-match" : "library-empty";
+  return { entries, shown: built.shown, total: built.total, empty, message: "" };
+}
+
 function computeListing(): Listing {
+  if (state.source.group === "all") return listAll();
   if (state.source.group === "library") return listLibrary();
   return usesIndex(state.source, state.filter) ? listIndex() : listDirectory();
 }
@@ -252,6 +264,7 @@ function railModel(): RailModel {
   const total = localIndexStatus().stats?.totalEntries;
   return {
     library: libraryOn(),
+    allCount: libraryOn() ? aggregatedTotalCount() : null,
     libraryCount,
     favouriteCount,
     savedFilters: readSavedLibraryFilters().map((saved) => saved.name),
@@ -291,7 +304,7 @@ function drawToolbar(listing: Listing): void {
   const folder = activeFolder();
   const stats = localIndexStatus().stats ?? {};
   const problem = filter.status === "not-found" || filter.status === "offline" ? filter.status : "";
-  const problems = group === "folders" ? renderProblems(stats.missingLocations ?? 0, stats.offlineLocations ?? 0, problem) : "";
+  const problems = (group === "folders" || group === "all") ? renderProblems(stats.missingLocations ?? 0, stats.offlineLocations ?? 0, problem) : "";
   els.path.hidden = !(folder || problems);
   els.upBtn.hidden = !folder;
   els.crumbs.hidden = !folder;
@@ -349,20 +362,15 @@ function redrawRows(): void {
 
 /** Asks the engine for what the source and the filter need, then draws. */
 function load(resetScroll = true): void {
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  }
+  if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
   const source = state.source;
-  if (source.group === "folders") {
-    const folder = activeFolder();
-    if (usesIndex(source, state.filter)) {
-      clearFolderListing();
-      requestIndexListing(state.filter, folder ? state.folderPath || folder.path : "");
-    } else if (folder) {
-      clearIndexListing();
-      requestFolderListing(state.folderPath || folder.path);
-    }
+  const folder = activeFolder();
+  if ((source.group === "folders" || source.group === "all") && usesIndex(source, state.filter)) {
+    clearFolderListing();
+    requestIndexListing(state.filter, folder ? state.folderPath || folder.path : "", source.group === "all");
+  } else if (source.group === "folders" && folder) {
+    clearIndexListing();
+    requestFolderListing(state.folderPath || folder.path);
   } else {
     clearIndexListing();
     clearFolderListing();
@@ -456,7 +464,7 @@ function onData(what: ModelsDataChange): void {
     return;
   }
   if (what === "index-changed") {
-    if (isShown() && state.source.group === "folders") load(false);
+    if (isShown() && (state.source.group === "folders" || state.source.group === "all")) load(false);
     else view.request();
     return;
   }
@@ -678,7 +686,7 @@ function bindToolbar(elements: Elements): void {
     const problem = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-problem]")?.dataset.problem : undefined;
     if (problem !== "not-found" && problem !== "offline") return;
     const status = state.filter.status === problem ? "all" : problem;
-    if (state.source.group === "folders" && state.source.id === "all") setFilter({ status, copiesOf: null });
+    if ((state.source.group === "folders" && state.source.id === "all") || state.source.group === "all") setFilter({ status, copiesOf: null });
     else { state.filter = { ...state.filter, status, copiesOf: null }; setSource({ group: "folders", id: "all" }); }
   });
   elements.importInput.addEventListener("change", () => {
@@ -747,12 +755,13 @@ function start(): boolean {
     openFolder,
     addFolder,
     togglePack: (packKey, open) => { packToggles.set(packKey, open); if (!open) state.packSections.delete(packKey); draw(); },
-    nextPage: () => { if (state.mode === "index") requestNextIndexPage(); },
+    nextPage: () => { if (state.mode === "index" || state.mode === "all") requestNextIndexPage(); },
   });
   bindModelsData(onData);
   document.addEventListener("resource-browser:folder-picked", onFolderPicked);
-  document.addEventListener("resource-browser:resource-imported", () => view.request());
-  registerLibraryRefreshListener(() => view.request());
+  const onLibraryChanged = (): void => { if (isShown() && state.source.group === "all") load(false); else view.request(); };
+  document.addEventListener("resource-browser:resource-imported", onLibraryChanged);
+  registerLibraryRefreshListener(onLibraryChanged);
   return true;
 }
 

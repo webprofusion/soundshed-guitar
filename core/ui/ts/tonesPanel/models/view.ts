@@ -21,6 +21,8 @@ export interface RailFolder {
 export interface RailModel {
   /** The library group shows only with the Resource Library feature on. */
   library: boolean;
+  /** Combined deduplicated count across Library and Indexed Folders (null when unknown). */
+  allCount?: number | null;
   libraryCount: number;
   favouriteCount: number;
   savedFilters: string[];
@@ -50,10 +52,12 @@ const railCount = (value: number | null): string => (value === null ? "" : `<spa
 export function renderRail(model: RailModel): string {
   const parts: string[] = [];
   if (model.library) {
+    const combined: ModelsSource = { group: "all", id: "all" };
     const all: ModelsSource = { group: "library", id: "all" };
     const favourites: ModelsSource = { group: "library", id: "favourites" };
+    parts.push(railRow(combined, model.active, railButton(combined, model.active, "All", railCount(model.allCount ?? null), "Everything in your library and indexed folders")));
     parts.push(`<div class="models-rail-heading">Library</div>`);
-    parts.push(railRow(all, model.active, railButton(all, model.active, "All", railCount(model.libraryCount))));
+    parts.push(railRow(all, model.active, railButton(all, model.active, "All library", railCount(model.libraryCount))));
     parts.push(railRow(favourites, model.active, railButton(favourites, model.active, "Favourites", railCount(model.favouriteCount))));
     for (const name of model.savedFilters) {
       const source: ModelsSource = { group: "library", id: "saved", name };
@@ -91,6 +95,7 @@ export function renderRail(model: RailModel): string {
 /** What the folded rail's button says: the current source. */
 export function sourceLabel(model: RailModel): string {
   const source = model.active;
+  if (source.group === "all") return "All";
   if (source.group === "library") {
     return source.id === "saved" ? source.name : source.id === "favourites" ? "Favourites" : "Library";
   }
@@ -100,7 +105,7 @@ export function sourceLabel(model: RailModel): string {
 
 export const ADD_FOLDER_MENU_ID = "add-folder";
 
-/** The rail as a menu, for the compact layout: the same entries under the same two headings. */
+/** The rail as a menu, for the compact layout: top-level All, then Library and Folders. */
 export function railMenuItems(model: RailModel): PopupMenuItem[] {
   const items: PopupMenuItem[] = [];
   const entry = (source: ModelsSource, label: string, hint?: string): PopupMenuItem => ({
@@ -111,8 +116,9 @@ export function railMenuItems(model: RailModel): PopupMenuItem[] {
     checked: sameSource(source, model.active),
   });
   if (model.library) {
-    items.push({ id: "", label: "Library", note: true });
-    items.push(entry({ group: "library", id: "all" }, "All", count(model.libraryCount)));
+    items.push(entry({ group: "all", id: "all" }, "All", model.allCount == null ? undefined : count(model.allCount)));
+    items.push({ id: "", label: "Library", note: true, separator: true });
+    items.push(entry({ group: "library", id: "all" }, "All library", count(model.libraryCount)));
     items.push(entry({ group: "library", id: "favourites" }, "Favourites", count(model.favouriteCount)));
     for (const name of model.savedFilters) items.push(entry({ group: "library", id: "saved", name }, name));
   }

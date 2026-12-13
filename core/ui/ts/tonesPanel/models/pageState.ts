@@ -28,7 +28,7 @@ export interface PageState {
   packSections: Map<string, PackSection>;
   entries: ListEntry[];
   rows: ResourceRow[];
-  mode: "library" | "directory" | "index";
+  mode: "library" | "directory" | "index" | "all";
   tagCounts: Array<{ tag: string; count: number }>;
   kindOptions: KindOption[];
 }

@@ -141,6 +141,8 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
     expect(tabs).toEqual(["library", "tone3000"]);
 
     const rail = document.getElementById("resource-browser-rail")!;
+    expect(rail.querySelector('[data-source="all"]')).not.toBeNull();
+    expect(rail.querySelector('[data-source="all"]')?.textContent).toContain("16");
     expect(rail.querySelector('[data-source="library:all"]')).not.toBeNull();
     expect(rail.querySelector('[data-source="library:favourites"]')).not.toBeNull();
     expect(rail.querySelector('[data-source="folders:all"]')).not.toBeNull();
@@ -195,5 +197,66 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
       folderPath: "D:/IRs/Cabs",
       category: "cab",
     });
+  });
+
+  it("supports top-level All source searching both Library and Indexed Folders without duplicates", () => {
+    const modal = new ResourceBrowserModal();
+    modal.open({
+      resourceType: "ir",
+      nodeId: "cab-node",
+      libraryCategoryHint: "cab",
+      contextKey: "ir-cab",
+      currentResourceId: "cab-1",
+      onSelect: () => {},
+    });
+
+    const rail = document.getElementById("resource-browser-rail")!;
+    postMessageMock.mockClear();
+    rail.querySelector<HTMLElement>('[data-source="all"]')!.click();
+
+    const indexCall = postMessageMock.mock.calls.find(
+      (call) => (call[0] as { type?: string })?.type === "queryLocalIndex",
+    );
+    expect(indexCall).toBeDefined();
+    const req = indexCall![0] as { requestId: string; resourceType: string; library: string; category?: string };
+    expect(req).toMatchObject({
+      type: "queryLocalIndex",
+      resourceType: "ir",
+      library: "notIn",
+    });
+    expect(req.category).toBeUndefined();
+
+    // Deliver indexed folder results containing one unimported file and one duplicate of cab-1.
+    document.dispatchEvent(new CustomEvent("resource-browser:local-index-results", {
+      detail: {
+        requestId: req.requestId,
+        total: 2,
+        offset: 0,
+        hasMore: false,
+        files: [
+          {
+            name: "AlnicoBlue.wav",
+            displayName: "Alnico Blue 2x12",
+            path: "D:/IRs/Cabs/AlnicoBlue.wav",
+            resourceType: "ir",
+            indexStatus: "present",
+          },
+          {
+            name: "Greenback.wav",
+            displayName: "Greenback 4x12",
+            path: "D:/IRs/Cabs/Greenback.wav",
+            resourceType: "ir",
+            indexStatus: "present",
+          },
+        ],
+      },
+    }));
+
+    const list = document.getElementById("resource-browser-library-list")!;
+    const names = [...list.querySelectorAll<HTMLElement>(".resource-row-name")].map((el) => el.textContent);
+    expect(names).toEqual(["Alnico Blue 2x12", "Greenback 4x12"]);
+    // One library row and one folder file row rendered together.
+    expect(list.querySelectorAll('[data-source="library"]').length).toBe(1);
+    expect(list.querySelectorAll('[data-kind="file"]').length).toBe(1);
   });
 });

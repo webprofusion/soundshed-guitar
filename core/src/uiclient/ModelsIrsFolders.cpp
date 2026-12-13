@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <functional>
+#include <unordered_set>
 
 namespace guitarfx::uiclient::models_irs
 {
@@ -265,6 +267,10 @@ nlohmann::json IndexRequest(const IndexQuery& query, const std::string& requestI
     }
 
     const bool index = query.status == "missing" || query.status == "offline";
+    const char* libraryFilter =
+        (query.excludeInLibrary && query.status != "offline")
+            ? "notIn"
+            : (query.status == "inLibrary" ? "in" : (query.status == "notInLibrary" ? "notIn" : ""));
     nlohmann::json request{
         {"requestId", requestId},
         {"scope", query.folderPath.empty() ? "all" : "subfolders"},
@@ -275,7 +281,7 @@ nlohmann::json IndexRequest(const IndexQuery& query, const std::string& requestI
         {"status", index ? query.status : ""},
         {"duplicatesOnly", false},
         {"tags", std::move(tags)},
-        {"library", query.status == "inLibrary" ? "in" : (query.status == "notInLibrary" ? "notIn" : "")},
+        {"library", libraryFilter},
         {"favorites", query.favourites},
         {"contentHash", query.contentHash},
         {"sort", query.sort == "recent" ? "modified" : (query.sort == "size" ? "size" : "name")},
@@ -395,5 +401,298 @@ std::vector<std::pair<std::string, int>> AggregatedTagCounts(const ClientState& 
     }
 
     return library_manager::TagCounts(items);
+}
+
+int AggregatedTotalCount(const ClientState& state, const std::string& filterType)
+{
+    if (state.localIndex.facets.known)
+    {
+        int total = 0;
+
+        for (const auto& entry : state.localIndex.facets.categories)
+        {
+            if (entry.count <= 0)
+            {
+                continue;
+            }
+
+            if (filterType.empty() || filterType == "all")
+            {
+                if (entry.resourceType == "nam" || entry.resourceType == "ir")
+                {
+                    total += entry.count;
+                }
+            }
+            else if (entry.resourceType == filterType)
+            {
+                total += entry.count;
+            }
+        }
+
+        return total;
+    }
+
+    auto items = LibraryItems(state);
+
+    if (filterType == "nam" || filterType == "ir")
+    {
+        std::erase_if(items, [&filterType](const library_manager::Item& item) { return item.type != filterType; });
+    }
+
+    return static_cast<int>(items.size());
+}
+
+namespace
+{
+/// Parses an ISO-8601 UTC timestamp ("YYYY-MM-DDTHH:MM:SS...") into epoch milliseconds (0 on failure).
+std::int64_t ParseIsoTimestampMs(const std::string& text)
+{
+    if (text.size() < 10)
+    {
+        return 0;
+    }
+
+    auto digits = [&](std::size_t pos, std::size_t len, int& out) -> bool {
+        if (pos + len > text.size())
+        {
+            return false;
+        }
+
+        int value = 0;
+
+        for (std::size_t i = 0; i < len; ++i)
+        {
+            const unsigned char c = static_cast<unsigned char>(text[pos + i]);
+
+            if (c < '0' || c > '9')
+            {
+                return false;
+            }
+
+            value = value * 10 + (c - '0');
+        }
+
+        out = value;
+        return true;
+    };
+
+    int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+
+    if (!digits(0, 4, year) || text[4] != '-' || !digits(5, 2, month) || text[7] != '-' || !digits(8, 2, day))
+    {
+        return 0;
+    }
+
+    if (text.size() >= 19 && (text[10] == 'T' || text[10] == ' '))
+    {
+        (void)digits(11, 2, hour);
+        (void)digits(14, 2, minute);
+        (void)digits(17, 2, second);
+    }
+
+    std::tm tm{};
+    tm.tm_year = year - 1900;
+    tm.tm_mon = month - 1;
+    tm.tm_mday = day;
+    tm.tm_hour = hour;
+    tm.tm_min = minute;
+    tm.tm_sec = second;
+#if defined(_WIN32)
+    const std::time_t secs = _mkgmtime(&tm);
+#else
+    const std::time_t secs = timegm(&tm);
+#endif
+    return secs > 0 ? static_cast<std::int64_t>(secs) * 1000 : 0;
+}
+
+std::int64_t LibraryTimestampMs(const LibraryResource& r)
+{
+    for (const char* key : {"importedAt", "createdAt"})
+    {
+        const auto it = r.metadata.find(key);
+
+        if (it != r.metadata.end() && it->is_string())
+        {
+            if (const auto ms = ParseIsoTimestampMs(it->get<std::string>()); ms > 0)
+            {
+                return ms;
+            }
+        }
+    }
+
+    return 0;
+}
+} // namespace
+
+MergedAllRows MergeAllItems(const std::vector<library_manager::Item>& libraryItems,
+                            const std::vector<ResourceFolderListing::File>& indexFiles, int indexTotal,
+                            bool indexHasMore, const std::string& sort)
+{
+    std::unordered_set<std::string> libIds;
+    std::unordered_set<std::string> libPaths;
+    std::unordered_set<std::string> libHashes;
+    libIds.reserve(libraryItems.size());
+    libPaths.reserve(libraryItems.size());
+    libHashes.reserve(libraryItems.size());
+
+    for (const auto& item : libraryItems)
+    {
+        if (item.resource == nullptr)
+        {
+            continue;
+        }
+
+        const auto& r = *item.resource;
+
+        if (!r.id.empty())
+        {
+            libIds.insert(r.id);
+        }
+
+        if (!r.filePath.empty())
+        {
+            libPaths.insert(ComparablePath(r.filePath));
+        }
+
+        if (const auto hash = ContentKey(r); !hash.empty())
+        {
+            libHashes.insert(item.type + ":" + hash);
+        }
+    }
+
+    std::vector<std::size_t> libOrder;
+    libOrder.reserve(libraryItems.size());
+
+    for (std::size_t i = 0; i < libraryItems.size(); ++i)
+    {
+        if (libraryItems[i].resource != nullptr)
+        {
+            libOrder.push_back(i);
+        }
+    }
+
+    std::vector<std::size_t> idxOrder;
+    idxOrder.reserve(indexFiles.size());
+    std::size_t dropped = 0;
+
+    for (std::size_t j = 0; j < indexFiles.size(); ++j)
+    {
+        const auto& f = indexFiles[j];
+        const bool dup = (!f.libraryId.empty() && libIds.count(f.libraryId) > 0) ||
+                         (!f.path.empty() && libPaths.count(ComparablePath(f.path)) > 0) ||
+                         (!f.contentHash.empty() && libHashes.count(f.resourceType + ":" + f.contentHash) > 0);
+
+        if (dup)
+        {
+            ++dropped;
+            continue;
+        }
+
+        idxOrder.push_back(j);
+    }
+
+    struct SortEntry
+    {
+        bool isLibrary = true;
+        std::size_t index = 0;
+        std::string name;
+        std::string key;
+        std::int64_t timestampMs = 0;
+        std::int64_t sizeBytes = 0;
+    };
+
+    const auto makeLib = [&](std::size_t i) -> SortEntry {
+        const auto& item = libraryItems[i];
+        const auto& r = *item.resource;
+        return {true,
+                i,
+                r.name.empty() ? r.id : r.name,
+                "lib:" + item.type + ":" + r.id,
+                sort == "recent" ? LibraryTimestampMs(r) : 0,
+                static_cast<std::int64_t>(r.fileSizeBytes)};
+    };
+    const auto makeFile = [&](std::size_t j) -> SortEntry {
+        const auto& f = indexFiles[j];
+        return {false, j, ListedName(f), "file:" + f.path, f.mtimeNs / 1000000, f.sizeBytes};
+    };
+
+    std::vector<SortEntry> libSorted;
+    libSorted.reserve(libOrder.size());
+
+    for (const auto i : libOrder)
+    {
+        libSorted.push_back(makeLib(i));
+    }
+
+    std::vector<SortEntry> idxSorted;
+    idxSorted.reserve(idxOrder.size());
+
+    for (const auto j : idxOrder)
+    {
+        idxSorted.push_back(makeFile(j));
+    }
+
+    const auto less = [&sort](const SortEntry& a, const SortEntry& b) {
+        if (sort == "recent" && a.timestampMs != b.timestampMs)
+        {
+            return a.timestampMs > b.timestampMs;
+        }
+
+        if (sort == "size" && a.sizeBytes != b.sizeBytes)
+        {
+            return a.sizeBytes > b.sizeBytes;
+        }
+
+        if (const int order = CompareNames(a.name, b.name); order != 0)
+        {
+            return order < 0;
+        }
+
+        if (a.isLibrary != b.isLibrary)
+        {
+            return a.isLibrary;
+        }
+
+        return a.key < b.key;
+    };
+
+    std::stable_sort(libSorted.begin(), libSorted.end(), less);
+    std::stable_sort(idxSorted.begin(), idxSorted.end(), less);
+
+    MergedAllRows out;
+    out.order.reserve(libSorted.size() + idxSorted.size());
+    std::size_t i = 0;
+    std::size_t j = 0;
+
+    while (i < libSorted.size() && j < idxSorted.size())
+    {
+        if (!less(idxSorted[j], libSorted[i]))
+        {
+            out.order.push_back({true, libSorted[i++].index});
+        }
+        else
+        {
+            out.order.push_back({false, idxSorted[j++].index});
+        }
+    }
+
+    while (j < idxSorted.size())
+    {
+        out.order.push_back({false, idxSorted[j++].index});
+    }
+
+    if (!(indexHasMore && !idxSorted.empty()))
+    {
+        while (i < libSorted.size())
+        {
+            out.order.push_back({true, libSorted[i++].index});
+        }
+    }
+
+    const std::size_t effectiveIndex = static_cast<std::size_t>(
+        std::max<std::int64_t>(0, static_cast<std::int64_t>(indexTotal) - static_cast<std::int64_t>(dropped)));
+    out.shown = libSorted.size() + effectiveIndex;
+    out.hasMore = indexHasMore;
+    return out;
 }
 } // namespace guitarfx::uiclient::models_irs

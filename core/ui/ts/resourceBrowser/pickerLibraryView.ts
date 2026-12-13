@@ -7,8 +7,6 @@
 import { postMessage } from "../bridge.js";
 import { Features, isFeatureEnabled } from "../featureFlags.js";
 import { showNotification } from "../notifications.js";
-import { deduplicateResourcesByHashAndPath, resolveResourceIdAlias } from "../resourceDedup.js";
-import { uiState } from "../state.js";
 import type { Tone3000Tone } from "../tone3000ApiTypes.js";
 import {
   countLabel, EMPTY_FILTER, filterChips, filterForGroup, fromSavedFilter, parseSourceKey, popoverFilterCount,
@@ -37,8 +35,9 @@ import {
   type PickerListActionsHost,
 } from "./pickerListActions.js";
 import {
-  buildPickerFolderRowState, buildPickerLibraryRowContext, renderPickerFolderEntry, renderPickerFoldersList,
-  renderPickerLibraryList, type PickerRenderContext,
+  applyPickerFolderSelectionHighlight, applyPickerLibrarySelectionHighlight, buildPickerFolderRowState,
+  buildPickerLibraryRowContext, renderPickerAllList, renderPickerFolderEntry, renderPickerFoldersList,
+  renderPickerLibraryItemRow, renderPickerLibraryList, type PickerRenderContext,
 } from "./pickerListRender.js";
 import {
   deletePickerSavedFilter, openPickerFiltersMenu, openPickerFolderMenu, openPickerKindMenu, openPickerSortMenu,
@@ -139,7 +138,11 @@ export class PickerLibraryView {
     getScrollElement: () => this.els?.list ?? null,
     estimateHeight: (entry) => (entry.kind === "dir"
       ? FOLDER_VIRTUAL_ESTIMATED_DIR_HEIGHT
-      : FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT + (entry.kind === "file" && this.expandedFolderItemPath === entry.file.path ? 140 : 0)),
+      : entry.kind === "foot"
+        ? 32
+        : FOLDER_VIRTUAL_ESTIMATED_FILE_HEIGHT
+          + (entry.kind === "file" && this.expandedFolderItemPath === entry.file.path ? 140 : 0)
+          + (entry.kind === "library" && this.expandedLibraryItemId === entry.resource.id ? 160 : 0)),
     renderEntry: (entry) => this.renderFolderEntry(entry),
   });
 
@@ -150,14 +153,14 @@ export class PickerLibraryView {
     this.folders = new PickerFolderState({
       getOptions: () => this.host.getOptions(),
       isModalOpen: () => this.host.isModalOpen(),
-      isFolderSourceActive: () => this.source.group === "folders",
+      isFolderSourceActive: () => this.source.group === "folders" || this.source.group === "all",
       setLibraryPreviewActive: (active) => this.host.setLibraryPreviewActive(active),
       setResourceFavorite: (id, fav) => this.host.setResourceFavorite(id, fav),
       resolveDefaultImportCategory: (fallback) => this.host.resolveDefaultImportCategory(fallback),
       updateSelectButtonState: () => this.host.updateSelectButtonState(),
       closeModal: () => this.host.closeModal(),
       onDataChanged: (resetScroll = false, targetScrollTop = 0) => {
-        if (this.source.group === "folders") {
+        if (this.source.group === "folders" || this.source.group === "all") {
           const root = this.activeFolderRoot();
           if (root) this.offlineFolders.delete(root.id);
           this.draw(resetScroll, targetScrollTop);
@@ -314,7 +317,7 @@ export class PickerLibraryView {
       const problem = (event.target as Element | null)?.closest<HTMLElement>("[data-problem]")?.dataset.problem;
       if (problem !== "not-found" && problem !== "offline") return;
       const status = this.filter.status === problem ? "all" : problem;
-      if (this.source.group === "folders" && this.source.id === "all") this.setFilter({ status, copiesOf: null });
+      if ((this.source.group === "folders" && this.source.id === "all") || this.source.group === "all") this.setFilter({ status, copiesOf: null });
       else { this.filter = { ...this.filter, status, copiesOf: null }; this.setSource({ group: "folders", id: "all" }); }
     });
 
@@ -323,7 +326,7 @@ export class PickerLibraryView {
     els.list.addEventListener("contextmenu", (event) => handlePickerListContextMenu(event, this.actionsHost));
     els.list.addEventListener("pointerdown", (event) => handlePickerListPointerDown(event, this.actionsHost));
     els.list.addEventListener("scroll", () => {
-      if (this.source.group !== "folders") return;
+      if (this.source.group !== "folders" && this.source.group !== "all") return;
       this.folderVirtualList.renderWindow();
       if (this.isIndexView() && this.folders.indexListing?.hasMore && !this.folders.indexListing.loading) {
         const remaining = els.list.scrollHeight - (els.list.scrollTop + els.list.clientHeight);
@@ -390,7 +393,7 @@ export class PickerLibraryView {
       savedFilterNames: pickerSavedFilterNames(options.resourceType),
       rootIds: roots.map((r) => r.id),
     });
-    if (this.source.group === "folders" && this.categoryFromSlotHint) {
+    if ((this.source.group === "folders" || this.source.group === "all") && this.categoryFromSlotHint) {
       this.filter.category = "all";
       this.categoryFromSlotHint = false;
     }
@@ -423,7 +426,13 @@ export class PickerLibraryView {
     persisted.libraryStatus = this.filter.status;
   }
 
+  refreshAfterLibraryChange(): void {
+    if (this.source.group === "all") this.load(false);
+    else this.draw(false);
+  }
+
   isFolderMode(): boolean { return this.source.group === "folders"; }
+  isAllMode(): boolean { return this.source.group === "all"; }
   isIndexView(): boolean { return usesIndex(this.source, this.effectiveFilter()); }
 
   activeFolderRoot(): FolderRoot | null {
@@ -472,7 +481,7 @@ export class PickerLibraryView {
       this.filter = { ...EMPTY_FILTER, type: options.resourceType, tags: [], sort: this.filter.sort };
       this.categoryFromSlotHint = false;
     }
-    if (resolved.group === "folders" && this.categoryFromSlotHint) {
+    if ((resolved.group === "folders" || resolved.group === "all") && this.categoryFromSlotHint) {
       this.filter = { ...this.filter, category: "all" };
       this.categoryFromSlotHint = false;
     }
@@ -535,12 +544,14 @@ export class PickerLibraryView {
 
   load(resetScroll = true): void {
     if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null; }
-    if (this.source.group === "folders") {
+    if (this.source.group === "folders" || this.source.group === "all") {
       const root = this.activeFolderRoot();
       if (this.isIndexView()) {
-        this.folders.requestIndex(this.effectiveFilter(), root ? (this.folders.folderCurrentPath || root.path) : "");
-      } else if (root) {
+        this.folders.requestIndex(this.effectiveFilter(), root ? (this.folders.folderCurrentPath || root.path) : "", this.source.group === "all");
+      } else if (this.source.group === "folders" && root) {
         this.folders.requestDirectory(this.folders.folderCurrentPath || root.path, false);
+      } else {
+        this.folders.clearListings();
       }
     }
     this.draw(resetScroll, 0);
@@ -550,8 +561,9 @@ export class PickerLibraryView {
     if (!this.els || !this.host.getOptions()) return;
     const options = this.host.getOptions()!;
     this.kindOptions = pickerKindOptions(options.resourceType);
-    if (this.source.group === "library") this.drawLibrary(options);
-    else this.drawFolders(options, resetScroll, targetScrollTop);
+    if (this.source.group === "all") renderPickerAllList(this.renderContext(options), resetScroll, targetScrollTop);
+    else if (this.source.group === "library") renderPickerLibraryList(this.renderContext(options));
+    else renderPickerFoldersList(this.renderContext(options), resetScroll, targetScrollTop);
     this.updateNavigationButtons();
     this.host.updateSelectButtonState();
   }
@@ -587,7 +599,7 @@ export class PickerLibraryView {
     const root = this.activeFolderRoot();
     const stats = localIndexStatus().stats ?? {};
     const problem = filter.status === "not-found" || filter.status === "offline" ? filter.status : "";
-    const problems = this.source.group === "folders"
+    const problems = (this.source.group === "folders" || this.source.group === "all")
       ? renderProblems(stats.missingLocations ?? 0, stats.offlineLocations ?? 0, problem)
       : "";
     els.path.hidden = !(root || problems);
@@ -635,8 +647,6 @@ export class PickerLibraryView {
     };
   }
 
-  private drawLibrary(options: ResourceBrowserOptions): void { renderPickerLibraryList(this.renderContext(options)); }
-  private drawFolders(options: ResourceBrowserOptions, resetScroll: boolean, targetScrollTop?: number): void { renderPickerFoldersList(this.renderContext(options), resetScroll, targetScrollTop); }
   private buildFolderRowState(): FolderRowState {
     return buildPickerFolderRowState(this.host.getOptions(), this.activeFolderRoot(), this.folders, this.isIndexView(), this.expandedFolderItemPath, (id) => this.host.isResourceFavorite(id));
   }
@@ -646,30 +656,28 @@ export class PickerLibraryView {
       this.rowStateForPass = this.buildFolderRowState();
       queueMicrotask(() => { this.rowStateForPass = null; });
     }
-    return renderPickerFolderEntry(entry, this.rowStateForPass);
+    const options = this.host.getOptions();
+    return renderPickerFolderEntry(entry, this.rowStateForPass, options ? (res) => renderPickerLibraryItemRow(res, {
+      resourceType: options.resourceType,
+      rowContext: this.libraryRowContext(),
+      selected: Boolean(this.host.getSelectedResourceId()) && res.id === this.host.getSelectedResourceId(),
+      expanded: this.expandedLibraryItemId === res.id,
+      tone3000: isFeatureEnabled(Features.Tone3000),
+      hideCategory: this.filter.category !== "all",
+    }) : undefined);
   }
 
   scrollSelectedLibraryItemIntoView(): void {
     const selectedId = this.host.getSelectedResourceId();
-    if (!this.els || this.source.group !== "library" || !selectedId) return;
+    if (!this.els || (this.source.group !== "library" && this.source.group !== "all") || !selectedId) return;
     const item = this.els.list.querySelector<HTMLElement>(`.resource-browser-item[data-resource-id="${CSS.escape(selectedId)}"]`);
     item?.scrollIntoView({ behavior: "instant", block: "center" });
   }
 
   applyLibrarySelectionHighlight(): void {
     const options = this.host.getOptions();
-    if (!this.els || !options || this.source.group !== "library") return;
-    const selectedId = this.host.getSelectedResourceId();
-    const dedup = deduplicateResourcesByHashAndPath(uiState.resourceLibrary[options.resourceType] ?? [], { preferredResourceIds: selectedId ? [selectedId] : [] });
-    const resolvedId = resolveResourceIdAlias(selectedId, dedup.aliasById);
-    this.els.list.querySelectorAll<HTMLElement>(".resource-browser-item-row[data-resource-id]").forEach((row) => {
-      const id = row.dataset.resourceId ?? "";
-      const isSelected = Boolean(id) && (id === selectedId || id === resolvedId);
-      row.classList.toggle("is-selected", isSelected);
-      const btn = row.querySelector<HTMLElement>(".resource-browser-item-select");
-      btn?.classList.toggle("is-active", isSelected);
-      btn?.setAttribute("aria-pressed", isSelected ? "true" : "false");
-    });
+    if (!this.els || !options || (this.source.group !== "library" && this.source.group !== "all")) return;
+    applyPickerLibrarySelectionHighlight(this.els.list, options.resourceType, this.host.getSelectedResourceId(), this.source.group === "all");
     this.updateNavigationButtons();
   }
 
@@ -677,6 +685,7 @@ export class PickerLibraryView {
     const options = this.host.getOptions();
     if (!options) return;
     this.host.cancelTone3000Preview();
+    if (this.source.group === "all") this.host.setSelectedResourceId("");
     this.folders.selectedFolderPath = path;
     if (options.nodeId && (this.folders.folderPreviewPath !== path || !this.folders.folderPreviewActive)) {
       this.host.setLibraryPreviewActive(false);
@@ -694,15 +703,7 @@ export class PickerLibraryView {
     }
     this.host.updateSelectButtonState();
     if (!this.els) return;
-    this.els.list.querySelectorAll<HTMLElement>('[data-kind="file"][data-path]').forEach((entry) => {
-      const p = entry.dataset.path ?? "";
-      const isSelected = Boolean(p) && this.folders.selectedFolderPath === p;
-      entry.classList.toggle("is-previewing", Boolean(p) && this.folders.folderPreviewPath === p);
-      entry.classList.toggle("is-selected", isSelected);
-      const btn = entry.querySelector<HTMLElement>(".resource-browser-folder-select-preview");
-      btn?.classList.toggle("is-active", isSelected);
-      btn?.setAttribute("aria-pressed", isSelected ? "true" : "false");
-    });
+    applyPickerFolderSelectionHighlight(this.els.list, this.folders.selectedFolderPath, this.folders.folderPreviewPath, this.source.group === "all");
     this.updateNavigationButtons();
   }
 

@@ -48,6 +48,7 @@ class ModelsIrsPage
     /// What the rail picks.
     enum class Source
     {
+        All,
         Library,
         Favourites,
         SavedFilter,
@@ -117,6 +118,7 @@ class ModelsIrsPage
     void OpenFolderMenu(const SavedFolder& folder, el::rect anchor);
     void OpenSourceMenu(el::rect anchor);
     [[nodiscard]] std::string SourceLabel() const;
+    [[nodiscard]] bool AllSource() const;
     [[nodiscard]] bool LibrarySource() const;
     /// A folder source shown through the index: every folder, or one with a search, a tag, a
     /// status, the star filter or a file's copies in force.
@@ -150,6 +152,7 @@ class ModelsIrsPage
 
     // ── ModelsIrsList.cpp ──
     [[nodiscard]] Ptr BuildList();
+    void AddAllRows(std::vector<VirtualRow>& rows);
     void AddLibraryRows(std::vector<VirtualRow>& rows);
     void AddFolderRows(std::vector<VirtualRow>& rows);
     void AddIndexRows(std::vector<VirtualRow>& rows);

@@ -133,6 +133,8 @@ struct KindOption
 /// have not arrived yet). Pass `"nam"` or `"ir"` for a single-type effect slot picker.
 [[nodiscard]] std::vector<std::pair<std::string, int>> AggregatedTagCounts(const ClientState& state,
                                                                            const std::string& filterType = {});
+/// Total deduplicated item count across Library and Local Index (optionally scoped to `"nam"` or `"ir"`).
+[[nodiscard]] int AggregatedTotalCount(const ClientState& state, const std::string& filterType = {});
 /// A folder source's kinds: "All kinds", "Models", "IRs" (its files carry no category to trust).
 [[nodiscard]] std::vector<KindOption> FolderKindOptions();
 
@@ -204,11 +206,35 @@ struct IndexQuery
     std::string status;
     std::vector<std::string> tags;
     bool favourites = false;
-    std::string contentHash; // only this file, one row per place it lies
+    bool excludeInLibrary = false; // for the combined "All" view: only files not already in the library
+    std::string contentHash;       // only this file, one row per place it lies
     std::string sort = "name";
 
     [[nodiscard]] bool operator==(const IndexQuery&) const = default;
 };
+
+/// One entry in a merged "All" (Library + Indexed Folders) listing.
+struct AllRowRef
+{
+    bool isLibrary = true;
+    std::size_t index = 0;
+};
+
+/// Result of merging filtered Library items and paged unimported Indexed Folder files.
+struct MergedAllRows
+{
+    std::vector<AllRowRef> order;
+    std::size_t shown = 0;
+    bool hasMore = false;
+};
+
+/// Merges filtered Library items and paged unimported Indexed Folder files in the active sort order
+/// ("name", "recent", or "size"), deduplicating by library id, path, and content hash. While more
+/// index pages remain (`indexHasMore`), library items sorting after the last loaded index file wait
+/// for subsequent pages so the visible prefix stays in global sort order.
+[[nodiscard]] MergedAllRows MergeAllItems(const std::vector<library_manager::Item>& libraryItems,
+                                          const std::vector<ResourceFolderListing::File>& indexFiles, int indexTotal,
+                                          bool indexHasMore, const std::string& sort);
 
 /// The queryLocalIndex payload for one page of `query`, starting at `offset`.
 [[nodiscard]] nlohmann::json IndexRequest(const IndexQuery& query, const std::string& requestId, int offset);

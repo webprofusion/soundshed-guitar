@@ -594,6 +594,85 @@ void TestAggregatedFacetsAndCategoryQuery()
     q.category = "Amps";
     const auto req = mi::IndexRequest(q, "req-1", 0);
     Expect(req.value("category", std::string()) == "Amps", "IndexRequest carries category filter");
+
+    Expect(mi::AggregatedTotalCount(state) == 29 && mi::AggregatedTotalCount(state, "nam") == 20 &&
+               mi::AggregatedTotalCount(state, "ir") == 9,
+           "AggregatedTotalCount matches full and per-type totals");
+
+    q.excludeInLibrary = true;
+    q.status = "missing";
+    const auto allMissingReq = mi::IndexRequest(q, "req-2", 0);
+    Expect(allMissingReq.value("status", std::string()) == "missing" &&
+               allMissingReq.value("library", std::string()) == "notIn",
+           "excludeInLibrary combines with missing status");
+    q.status = "offline";
+    const auto allOfflineReq = mi::IndexRequest(q, "req-3", 0);
+    Expect(allOfflineReq.value("status", std::string()) == "offline" &&
+               allOfflineReq.value("library", std::string()).empty(),
+           "offline status clears notIn library filter");
+}
+
+void TestMergeAllItems()
+{
+    LibraryResource a = Entry("l1", "nam", "amp", "h1");
+    a.name = "Amp 10";
+    a.filePath = "D:/lib/amp10.nam";
+    a.fileSizeBytes = 100;
+    LibraryResource b = Entry("l2", "nam", "amp", "h2");
+    b.name = "Clean Twin";
+    b.filePath = "D:/Captures/clean.nam";
+    b.fileSizeBytes = 300;
+    LibraryResource c = Entry("l3", "nam", "amp", "h3");
+    c.name = "Zed Fuzz";
+    c.filePath = "D:/lib/zed.nam";
+    c.fileSizeBytes = 50;
+
+    std::vector<lm::Item> lib{{&a, "nam"}, {&b, "nam"}, {&c, "nam"}};
+
+    auto f1 = File("Amp 2.nam", 200, 1000);
+    f1.displayName = "Amp 2";
+    f1.contentHash = "h4";
+    auto dup = File("clean.nam", 300, 2000);
+    dup.path = "d:\\captures\\CLEAN.nam";
+    dup.displayName = "Clean Twin";
+    dup.contentHash = "h2";
+    auto f2 = File("Deluxe.nam", 400, 3000);
+    f2.displayName = "Deluxe";
+    f2.contentHash = "h5";
+    std::vector<ResourceFolderListing::File> idx{f1, dup, f2};
+
+    const auto full = mi::MergeAllItems(lib, idx, 3, false, "name");
+    std::vector<std::string> got;
+
+    for (const auto& ref : full.order)
+    {
+        got.push_back(ref.isLibrary ? lib[ref.index].resource->name : mi::ListedName(idx[ref.index]));
+    }
+
+    Expect(Joined(got) == "Amp 2|Amp 10|Clean Twin|Deluxe|Zed Fuzz" && full.shown == 5 && !full.hasMore,
+           "MergeAllItems deduplicates and merges in natural name order: " + Joined(got));
+
+    const auto paged = mi::MergeAllItems(lib, idx, 10, true, "name");
+    got.clear();
+
+    for (const auto& ref : paged.order)
+    {
+        got.push_back(ref.isLibrary ? lib[ref.index].resource->name : mi::ListedName(idx[ref.index]));
+    }
+
+    Expect(Joined(got) == "Amp 2|Amp 10|Clean Twin|Deluxe" && paged.shown == 12 && paged.hasMore,
+           "MergeAllItems holds back trailing library items while more index pages remain: " + Joined(got));
+
+    const auto bySize = mi::MergeAllItems(lib, idx, 3, false, "size");
+    got.clear();
+
+    for (const auto& ref : bySize.order)
+    {
+        got.push_back(ref.isLibrary ? lib[ref.index].resource->name : mi::ListedName(idx[ref.index]));
+    }
+
+    Expect(Joined(got) == "Deluxe|Clean Twin|Amp 2|Amp 10|Zed Fuzz",
+           "MergeAllItems sorts by size descending across library and index: " + Joined(got));
 }
 } // namespace
 
@@ -611,6 +690,7 @@ int main()
     TestReviewRegressions();
     TestUsedByItemsParsing();
     TestAggregatedFacetsAndCategoryQuery();
+    TestMergeAllItems();
 
     if (gFailures == 0)
     {

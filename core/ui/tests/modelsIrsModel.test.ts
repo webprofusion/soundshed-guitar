@@ -10,11 +10,12 @@ import { parseTagList, uniqueTags, hasTag } from "../ts/resourceBrowser/tagList.
 import type { ResourceRow } from "../ts/resourceBrowser/resourceRow.js";
 import type { FolderListingFile } from "../ts/resourceBrowser/types.js";
 import {
-  applyIndexReply, buildIndexQuery, buildKindOptions, buildKindOptionsFromCounts, cleanupResultText, countLabel, EMPTY_FILTER, emptyIndexListing,
+  ALL_SOURCES, applyIndexReply, buildIndexQuery, buildKindOptions, buildKindOptionsFromCounts, cleanupResultText, countLabel, EMPTY_FILTER, emptyIndexListing,
   filterChips, filterForGroup, filterLibraryRows, fromSavedFilter, INDEX_PAGE_SIZE, isFilterActive, kindLabelFor, kindMenuItems,
-  kindName, parseSourceKey, popoverFilterCount, pruneSelection, rangeKeys, resolveSource, sameCategory, sortRows, sortsFor,
+  kindName, mergeAllRows, parseSourceKey, popoverFilterCount, pruneSelection, rangeKeys, resolveSource, sameCategory, sortRows, sortsFor,
   sourceKey, statusesFor, toggleTag, toSavedFilter, usesIndex, withoutChip, type ModelsFilter, type ModelsSource,
 } from "../ts/tonesPanel/models/model.js";
+import { railMenuItems, renderRail, sourceLabel } from "../ts/tonesPanel/models/view.js";
 
 const filter = (over: Partial<ModelsFilter> = {}): ModelsFilter => ({ ...EMPTY_FILTER, tags: [], ...over });
 
@@ -57,6 +58,7 @@ const noneUsed = { usedKeys: new Set<string>() };
 
 describe("sources", () => {
   const all: ModelsSource[] = [
+    ALL_SOURCES,
     { group: "library", id: "all" },
     { group: "library", id: "favourites" },
     { group: "library", id: "saved", name: "Clean: amps" },
@@ -66,7 +68,30 @@ describe("sources", () => {
 
   it("round-trips every source through its key", () => {
     for (const source of all) expect(parseSourceKey(sourceKey(source))).toEqual(source);
-    expect(sourceKey(all[2])).toBe("library:saved:Clean: amps");
+    expect(sourceKey(ALL_SOURCES)).toBe("all");
+    expect(sourceKey(all[3])).toBe("library:saved:Clean: amps");
+  });
+
+  it("renders a top-level All option above Library and Folders in the rail and menu", () => {
+    const rail = {
+      library: true,
+      allCount: 520,
+      libraryCount: 120,
+      favouriteCount: 12,
+      savedFilters: [],
+      indexCount: 450,
+      folders: [],
+      active: ALL_SOURCES,
+    };
+    const html = renderRail(rail);
+    expect(html.indexOf('data-source="all"')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-source="all"')).toBeLessThan(html.indexOf("Library"));
+    expect(html).toContain("All library");
+    expect(html).toContain("520");
+    expect(sourceLabel(rail)).toBe("All");
+    const menu = railMenuItems(rail);
+    expect(menu[0]).toMatchObject({ id: "all", label: "All", hint: "520", checked: true });
+    expect(menu[2]).toMatchObject({ id: "library:all", label: "All library" });
   });
 
   it("reads nothing from a key it does not know", () => {
@@ -77,6 +102,7 @@ describe("sources", () => {
 
   it("falls back to what still exists", () => {
     const available = { library: true, savedFilterNames: ["Clean"], rootIds: ["a", "b"] };
+    expect(resolveSource(ALL_SOURCES, available)).toEqual(ALL_SOURCES);
     expect(resolveSource(null, available)).toEqual({ group: "library", id: "all" });
     expect(resolveSource({ group: "library", id: "saved", name: "clean" }, available)).toEqual({ group: "library", id: "saved", name: "Clean" });
     expect(resolveSource({ group: "library", id: "saved", name: "Gone" }, available)).toEqual({ group: "library", id: "all" });
@@ -85,6 +111,8 @@ describe("sources", () => {
   });
 
   it("has no library sources with the library feature off", () => {
+    expect(resolveSource(ALL_SOURCES, { library: false, savedFilterNames: [], rootIds: ["a"] }))
+      .toEqual({ group: "folders", id: "root", rootId: "a" });
     expect(resolveSource({ group: "library", id: "favourites" }, { library: false, savedFilterNames: [], rootIds: ["a"] }))
       .toEqual({ group: "folders", id: "root", rootId: "a" });
     expect(resolveSource(null, { library: false, savedFilterNames: [], rootIds: [] })).toEqual({ group: "folders", id: "all" });
@@ -287,6 +315,42 @@ describe("index listings", () => {
     }
     expect(buildIndexQuery({ filter: filter({ type: "nam", category: "Amps" }), folderPath: "", offset: 0, requestId: "r1" }).category).toBe("Amps");
     expect(usesIndex({ group: "library", id: "all" }, filter({ query: "x" }))).toBe(false);
+    expect(usesIndex(ALL_SOURCES, filter())).toBe(true);
+    expect(usesIndex(ALL_SOURCES, filter({ status: "in-library" }))).toBe(false);
+    expect(usesIndex(ALL_SOURCES, filter({ favouritesOnly: true }))).toBe(false);
+    expect(buildIndexQuery({ filter: filter({ status: "not-found" }), folderPath: "", offset: 0, requestId: "r", excludeInLibrary: true }))
+      .toMatchObject({ status: "missing", library: "notIn" });
+    expect(buildIndexQuery({ filter: filter({ status: "offline" }), folderPath: "", offset: 0, requestId: "r", excludeInLibrary: true }))
+      .toMatchObject({ status: "offline", library: "" });
+  });
+
+  it("merges library and paged indexed folder rows without duplicates in global sort order", () => {
+    const lib = [
+      row({ name: "Amp 10", libraryId: "l1", filePath: "D:/lib/amp10.nam", contentHash: "h1", sizeBytes: 100 }),
+      row({ name: "Clean Twin", libraryId: "l2", filePath: "D:/Captures/clean.nam", contentHash: "h2", sizeBytes: 300 }),
+      row({ name: "Zed Fuzz", libraryId: "l3", filePath: "D:/lib/zed.nam", contentHash: "h3", sizeBytes: 50 }),
+    ];
+    const idx = [
+      row({ key: "file:D:/Captures/amp2.nam", origin: "file", libraryId: "", name: "Amp 2", filePath: "D:/Captures/amp2.nam", contentHash: "h4", sizeBytes: 200 }),
+      // Duplicate of Clean Twin by path — must be dropped.
+      row({ key: "file:D:/Captures/clean.nam", origin: "file", libraryId: "", name: "Clean Twin", filePath: "d:\\captures\\CLEAN.nam", contentHash: "h2", sizeBytes: 300 }),
+      row({ key: "file:D:/Captures/deluxe.nam", origin: "file", libraryId: "", name: "Deluxe", filePath: "D:/Captures/deluxe.nam", contentHash: "h5", sizeBytes: 400 }),
+    ];
+
+    const full = mergeAllRows({ libraryRows: lib, indexRows: idx, indexTotal: 3, indexHasMore: false, sort: "name" });
+    expect(names(full.rows)).toEqual(["Amp 2", "Amp 10", "Clean Twin", "Deluxe", "Zed Fuzz"]);
+    expect(full.shown).toBe(5);
+    expect(full.hasMore).toBe(false);
+
+    // While more index pages remain, library rows sorting after the last loaded index row ("Deluxe") wait.
+    const paged = mergeAllRows({ libraryRows: lib, indexRows: idx, indexTotal: 10, indexHasMore: true, sort: "name" });
+    expect(names(paged.rows)).toEqual(["Amp 2", "Amp 10", "Clean Twin", "Deluxe"]);
+    expect(paged.shown).toBe(12);
+    expect(paged.hasMore).toBe(true);
+
+    // Size sort puts largest first across both sources.
+    const bySize = mergeAllRows({ libraryRows: lib, indexRows: idx, indexTotal: 3, indexHasMore: false, sort: "size" });
+    expect(names(bySize.rows)).toEqual(["Deluxe", "Clean Twin", "Amp 2", "Amp 10", "Zed Fuzz"]);
   });
 
   it("asks the engine to filter, sort and page", () => {

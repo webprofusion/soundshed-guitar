@@ -437,14 +437,14 @@ export function bindRowEvents(list: HTMLElement, bulk: HTMLElement, host: Models
   // ── Paging and windowing ──
   list.addEventListener("scroll", () => {
     virtualList.queueWindowRender();
-    if (state.mode === "index" && virtualList.distanceFromEnd() < NEAR_END_PX) host.nextPage();
+    if ((state.mode === "index" || state.mode === "all") && virtualList.distanceFromEnd() < NEAR_END_PX) host.nextPage();
   }, { passive: true });
 
   // ── Files dropped in: imported to the library ──
   const droppedFiles = (event: DragEvent): File[] =>
     Array.from(event.dataTransfer?.files ?? []).filter((file) => inferDroppedLocalResourceType(file.name) !== null);
   const takesFiles = (event: DragEvent): boolean =>
-    state.source.group === "library" && Array.from(event.dataTransfer?.types ?? []).includes("Files");
+    (state.source.group === "library" || state.source.group === "all") && Array.from(event.dataTransfer?.types ?? []).includes("Files");
   list.addEventListener("dragover", (event) => {
     if (!takesFiles(event)) return;
     event.preventDefault();

@@ -131,6 +131,11 @@ void PickerLibraryPane::RebuildFiles()
 
 Ptr PickerLibraryPane::BuildList()
 {
+    if (IsAllSource())
+    {
+        return VScroll(Pad(0, 0, 10, 0, BuildAllList()));
+    }
+
     if (!IsFolderSource())
     {
         mFolderList.reset();
@@ -138,6 +143,302 @@ Ptr PickerLibraryPane::BuildList()
     }
 
     return VScroll(Pad(0, 0, 10, 0, BuildFoldersList()));
+}
+
+Ptr PickerLibraryPane::BuildAllList()
+{
+    mAllSteps.clear();
+    const auto message = [this](const std::string& text, el::color colour) -> Ptr {
+        mFolderList.reset();
+        auto t = std::make_shared<Text>(s.mTheme, text, 12.0f);
+        t->Colour(colour).Alignment(Text::Align::Centre);
+        return FixedHeight(60, t);
+    };
+
+    std::vector<Item> libItems;
+
+    if (mFolderStatus != "notInLibrary" && mFolderStatus != "offline")
+    {
+        if (const auto it = s.mState.resources.find(mResourceType); it != s.mState.resources.end())
+        {
+            const std::set<std::string> preferred =
+                mSelectedId.empty() ? std::set<std::string>{} : std::set<std::string>{mSelectedId};
+            const auto dedup = DeduplicateResources(it->second, preferred);
+            std::unordered_set<std::string> keepIds;
+            keepIds.reserve(dedup.deduped.size());
+
+            for (const auto* r : dedup.deduped)
+            {
+                keepIds.insert(r->id);
+            }
+
+            Filter libFilter = EffectiveFilter();
+            libFilter.architecture = "all";
+            libFilter.source = "all";
+            libFilter.creator = "all";
+            libFilter.usage = mFolderStatus == "missing" ? "missing" : "all";
+
+            for (const auto& item : lm::Filtered(s.mState, libFilter))
+            {
+                if (item.resource != nullptr && item.type == mResourceType && keepIds.count(item.resource->id) > 0)
+                {
+                    libItems.push_back(item);
+                }
+            }
+        }
+    }
+
+    const bool wantsIndex = IndexView();
+    const bool loadingIndex = wantsIndex && (!mPages.answered || (mPages.loading && mPages.files.empty()));
+    const std::vector<File> emptyFiles;
+    const auto& idxFiles = wantsIndex ? mListedFiles : emptyFiles;
+    const int idxTotal = wantsIndex ? mPages.total : 0;
+    const bool idxHasMore = wantsIndex && mPages.hasMore;
+    const auto merged = mi::MergeAllItems(libItems, idxFiles, idxTotal, idxHasMore, mFilter.sort);
+
+    mShown = merged.shown;
+    const auto aggTotal = static_cast<std::size_t>(std::max(0, mi::AggregatedTotalCount(s.mState, mResourceType)));
+    mTotal = std::max(aggTotal, mShown);
+
+    if (merged.order.empty())
+    {
+        if (loadingIndex)
+        {
+            return message("Loading\xE2\x80\xA6", s.mTheme.TextMuted());
+        }
+
+        return message(AnythingFiltered()
+                           ? std::string("No ") + (mResourceType == "ir" ? "IRs" : "models") +
+                                 " match the current filters."
+                           : "Nothing in your library yet. Add a folder on the left, or click File\xE2\x80\xA6 to add "
+                             "one file.",
+                       s.mTheme.TextMuted());
+    }
+
+    const float listWidth = ListWidth();
+    const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::Tone3000);
+    const auto https = [](std::string url) {
+        return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ? url : std::string();
+    };
+
+    std::vector<std::string> thumbIds;
+    std::vector<VirtualRow> rows;
+    rows.reserve(merged.order.size() + 1);
+
+    for (const auto& ref : merged.order)
+    {
+        if (ref.isLibrary)
+        {
+            const auto* r = libItems[ref.index].resource;
+            const std::string id = r->id;
+            thumbIds.push_back(id);
+
+            if (!r->fileMissing)
+            {
+                mAllSteps.push_back({false, id, {}});
+            }
+
+            const bool expanded = mExpandedId == id;
+            rows.push_back(
+                {expanded ? -1.0f : kFileRowHeight, [this, id, listWidth, tone3000On]() -> Ptr {
+                     const auto* entry = s.mState.FindLibraryResource(mResourceType, id);
+
+                     if (entry == nullptr)
+                     {
+                         return VGap(kFileRowHeight);
+                     }
+
+                     RowSpec spec;
+                     spec.type = mResourceType;
+                     spec.entry = entry;
+                     spec.pick = true;
+                     spec.selected = entry->id == mSelectedId && mSelectedPath.empty();
+                     spec.picture = [this, id] { return mCb.thumbnailFor ? mCb.thumbnailFor(id) : nullptr; };
+                     spec.onClick = [this, id] {
+                         mSelectedId = id;
+                         mSelectedPath.clear();
+
+                         if (mCb.onPreview)
+                         {
+                             mCb.onPreview(id, {}, false);
+                         }
+
+                         Refresh(kToolbar | kList);
+                     };
+                     spec.onListen = spec.onClick;
+                     spec.onConfirm = [this, id] {
+                         mSelectedId = id;
+                         mSelectedPath.clear();
+
+                         if (mCb.onConfirm)
+                         {
+                             mCb.onConfirm(id, {}, false);
+                         }
+                     };
+                     spec.onDetails = [this, id] {
+                         mExpandedId = mExpandedId == id ? std::string() : id;
+                         mExpandedPath.clear();
+                         Refresh(kList);
+                     };
+                     auto row = s.MakeResourceRow(spec);
+
+                     if (mExpandedId != id)
+                     {
+                         return row;
+                     }
+
+                     std::function<void()> openTone;
+
+                     if (const auto tone = tone3000On ? t3::SourceToneOf(*entry) : std::nullopt)
+                     {
+                         openTone = [this, tone = *tone, arch = MetaText(entry->metadata, "architectureVersion")] {
+                             if (mCb.onOpenSource)
+                             {
+                                 mCb.onOpenSource(tone, arch);
+                             }
+                         };
+                     }
+
+                     Shell::DetailsHooks hooks;
+                     hooks.onOpenTone = openTone;
+                     hooks.redraw = [this] { Refresh(kList); };
+                     hooks.onMatched = [this](const std::string& resourceId, const std::string& toneId) {
+                         RevealLibraryEntry(resourceId, "tone:" + toneId);
+                     };
+                     auto panel = s.LibraryDetailsPanel(mResourceType, id, std::max(220.0f, listWidth), hooks);
+                     return Col({row, panel});
+                 }});
+        }
+        else if (ref.index < idxFiles.size())
+        {
+            const File file = idxFiles[ref.index];
+            const bool available = file.indexStatus != "missing" && file.indexStatus != "offline";
+
+            if (available)
+            {
+                mAllSteps.push_back({true, {}, file.path});
+            }
+
+            const bool expanded = mExpandedPath == file.path;
+            rows.push_back({expanded ? -1.0f : kFileRowHeight, [this, file, listWidth, https]() -> Ptr {
+                                const auto details = s.mSession.FolderLookup().DetailsFor(file);
+                                const auto* entry = mi::LibraryEntryOf(s.mState, file);
+                                const auto libraryId = entry != nullptr ? entry->id : std::string();
+
+                                RowSpec spec;
+                                spec.type = file.resourceType;
+                                spec.file = &file;
+                                spec.entry = entry;
+                                spec.pick = true;
+                                spec.showFolder = true;
+                                spec.selected = !mSelectedPath.empty() &&
+                                                ComparablePath(file.path) == ComparablePath(mSelectedPath);
+                                const auto tonePicture =
+                                    details != nullptr ? https(MetaText(*details, "imageUrl")) : std::string();
+                                spec.picture = [this, libraryId, tonePicture]() -> std::shared_ptr<artist::image> {
+                                    if (!libraryId.empty())
+                                    {
+                                        if (auto img = mCb.thumbnailFor ? mCb.thumbnailFor(libraryId) : nullptr)
+                                        {
+                                            return img;
+                                        }
+                                    }
+
+                                    return tonePicture.empty() ? nullptr : s.RemoteImage(tonePicture);
+                                };
+                                spec.onClick = [this, path = file.path, libraryId] {
+                                    mSelectedId = libraryId;
+                                    mSelectedPath = path;
+
+                                    if (mCb.onPreview)
+                                    {
+                                        mCb.onPreview(libraryId, path, true);
+                                    }
+
+                                    Refresh(kToolbar | kList);
+                                };
+                                spec.onListen = spec.onClick;
+                                spec.onConfirm = [this, path = file.path, libraryId] {
+                                    mSelectedId = libraryId;
+                                    mSelectedPath = path;
+
+                                    if (mCb.onConfirm)
+                                    {
+                                        mCb.onConfirm(libraryId, path, true);
+                                    }
+                                };
+                                spec.onDetails = [this, path = file.path] {
+                                    mExpandedPath = mExpandedPath == path ? std::string() : path;
+                                    mExpandedId.clear();
+                                    Refresh(kList);
+                                };
+                                spec.onAdd = [this, file](bool) {
+                                    SaveFolderFile(file, std::nullopt, std::nullopt, std::nullopt, false);
+                                    Refresh(kList);
+                                };
+                                spec.onChanged = [this] { EnsureData(true); };
+                                auto row = s.MakeResourceRow(spec);
+
+                                if (mExpandedPath != file.path)
+                                {
+                                    return row;
+                                }
+
+                                Shell::DetailsHooks hooks;
+                                hooks.redraw = [this] { Refresh(kList); };
+                                auto panel =
+                                    s.FolderFileDetailsPanel(file, details, std::max(220.0f, listWidth), hooks);
+                                return Col({row, panel});
+                            }});
+        }
+    }
+
+    if (merged.hasMore)
+    {
+        rows.push_back({40.0f, [this]() -> Ptr {
+                            auto more = std::make_shared<Button>(
+                                s.mTheme,
+                                mPages.loading
+                                    ? std::string("Loading\xE2\x80\xA6")
+                                    : mi::ShowMoreLabel(mPages.files.size(), static_cast<std::size_t>(mPages.total)),
+                                [this] {
+                                    if (const auto reqId = mPages.More(); !reqId.empty())
+                                    {
+                                        s.mSession.Commands().QueryLocalIndex(
+                                            mi::IndexRequest(mAsked, reqId, static_cast<int>(mPages.files.size())));
+                                        Refresh(kList);
+                                    }
+                                },
+                                Button::Style::Flat);
+                            more->Enabled(!mPages.loading).TextSize(11.5f);
+                            return Pad(0, 4, 0, 4, Row({Stretch(), Middle(more), Stretch()}));
+                        }});
+    }
+
+    if (mCb.thumbnails != nullptr && !thumbIds.empty())
+    {
+        mCb.thumbnails->Request(mResourceType, thumbIds);
+    }
+
+    for (std::size_t i = 0; i + 1 < rows.size(); ++i)
+    {
+        auto& row = rows[i];
+        row.height = row.height < 0.0f ? row.height : row.height + kFolderRowGap;
+        row.make = [make = std::move(row.make)] { return Pad(0, 0, 0, kFolderRowGap, make()); };
+    }
+
+    auto list = std::make_shared<VirtualList>(std::make_shared<VirtualRows>(std::move(rows)), kFolderOverscan);
+    const std::string key =
+        "all\n" + mFilter.query + "\n" + mFilter.category + "\n" + mFilter.sort + "\n" + mFolderStatus;
+
+    if (const auto old = mFolderList.lock(); old && mFolderListKey == key)
+    {
+        list->StartAt(old->Scrolled());
+    }
+
+    mFolderList = list;
+    mFolderListKey = key;
+    return list;
 }
 
 Ptr PickerLibraryPane::BuildLibraryList()
@@ -685,6 +986,16 @@ Ptr PickerLibraryPane::BuildFoldersList()
 
 bool PickerLibraryPane::CanStep(int) const
 {
+    if (IsAllSource())
+    {
+        const bool selectedShown = std::any_of(mAllSteps.begin(), mAllSteps.end(), [this](const AllStepItem& item) {
+            return item.isFolder
+                       ? (!mSelectedPath.empty() && ComparablePath(item.path) == ComparablePath(mSelectedPath))
+                       : (!mSelectedId.empty() && mSelectedPath.empty() && item.id == mSelectedId);
+        });
+        return !mAllSteps.empty() && !(selectedShown && mAllSteps.size() < 2);
+    }
+
     if (!IsFolderSource())
     {
         const auto order = NavigationOrder(s.mState, FilteredLibraryEntries());
@@ -702,6 +1013,55 @@ bool PickerLibraryPane::CanStep(int) const
 void PickerLibraryPane::StepSelection(int delta)
 {
     const int dir = delta >= 0 ? 1 : -1;
+
+    if (IsAllSource())
+    {
+        if (mAllSteps.empty())
+        {
+            return;
+        }
+
+        const auto at = std::find_if(mAllSteps.begin(), mAllSteps.end(), [this](const AllStepItem& item) {
+            return item.isFolder
+                       ? (!mSelectedPath.empty() && ComparablePath(item.path) == ComparablePath(mSelectedPath))
+                       : (!mSelectedId.empty() && mSelectedPath.empty() && item.id == mSelectedId);
+        });
+        const int count = static_cast<int>(mAllSteps.size());
+
+        if (at != mAllSteps.end() && count < 2)
+        {
+            return;
+        }
+
+        const int idx = at == mAllSteps.end()
+                            ? (dir > 0 ? 0 : count - 1)
+                            : ((static_cast<int>(at - mAllSteps.begin()) + dir) % count + count) % count;
+        const auto& step = mAllSteps[static_cast<std::size_t>(idx)];
+
+        if (step.isFolder)
+        {
+            mSelectedId.clear();
+            mSelectedPath = step.path;
+
+            if (mCb.onPreview)
+            {
+                mCb.onPreview({}, step.path, true);
+            }
+        }
+        else
+        {
+            mSelectedId = step.id;
+            mSelectedPath.clear();
+
+            if (mCb.onPreview)
+            {
+                mCb.onPreview(step.id, {}, false);
+            }
+        }
+
+        Refresh(kToolbar | kList);
+        return;
+    }
 
     if (!IsFolderSource())
     {

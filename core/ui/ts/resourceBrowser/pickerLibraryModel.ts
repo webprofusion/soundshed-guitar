@@ -43,7 +43,16 @@ export function pickerSavedFilterNames(resourceType: ResourceType): string[] {
     .map((saved) => saved.name);
 }
 
-/** Rail description scoped to one slot's resourceType (Library + Folders). */
+/** Deduplicated total across Library + Indexed Folders for one resourceType. */
+export function pickerAllCount(resourceType: ResourceType): number {
+  let total = 0;
+  for (const entry of aggregatedFacets().categories) {
+    if (entry.resourceType === resourceType && entry.count > 0) total += entry.count;
+  }
+  return total;
+}
+
+/** Rail description scoped to one slot's resourceType (All + Library + Folders). */
 export function pickerRailModel(
   resourceType: ResourceType,
   active: ModelsSource,
@@ -65,6 +74,7 @@ export function pickerRailModel(
   const indexCount = typeof totalEntries === "number" ? totalEntries : null;
   return {
     library: libraryOn,
+    allCount: libraryOn ? pickerAllCount(resourceType) : null,
     libraryCount,
     favouriteCount,
     savedFilters: pickerSavedFilterNames(resourceType),

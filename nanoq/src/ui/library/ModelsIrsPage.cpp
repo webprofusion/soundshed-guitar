@@ -46,6 +46,11 @@ bool ModelsIrsPage::LibraryOn() const
     return IsFeatureEnabled(s.mState, Feature::ResourceLibrary);
 }
 
+bool ModelsIrsPage::AllSource() const
+{
+    return mSource == Source::All;
+}
+
 bool ModelsIrsPage::LibrarySource() const
 {
     return mSource == Source::Library || mSource == Source::Favourites || mSource == Source::SavedFilter;
@@ -56,6 +61,11 @@ bool ModelsIrsPage::IndexView() const
     if (LibrarySource())
     {
         return false;
+    }
+
+    if (AllSource())
+    {
+        return mFolderStatus != "inLibrary" && !mFilter.favoritesOnly;
     }
 
     return mSource == Source::AllFolders || !mFilter.query.empty() || mFilter.category != "all" ||
@@ -95,6 +105,7 @@ mi::IndexQuery ModelsIrsPage::WantedQuery() const
     if (!mCopiesKey.empty())
     {
         query.contentHash = mCopiesKey;
+        query.excludeInLibrary = AllSource();
         return query;
     }
 
@@ -105,6 +116,7 @@ mi::IndexQuery ModelsIrsPage::WantedQuery() const
     query.status = mFolderStatus;
     query.tags = mFilter.tags;
     query.favourites = mFilter.favoritesOnly;
+    query.excludeInLibrary = AllSource();
     query.sort = mFilter.sort == "recent" || mFilter.sort == "size" ? mFilter.sort : std::string("name");
     return query;
 }
@@ -116,7 +128,9 @@ std::size_t ModelsIrsPage::IndexStamp() const
 
     for (const auto part :
          {static_cast<std::int64_t>(index.running), static_cast<std::int64_t>(index.maintenanceAvailable),
-          index.totalEntries, index.missingLocations, index.offlineLocations})
+          index.totalEntries, index.missingLocations, index.offlineLocations,
+          static_cast<std::int64_t>(index.facets.categories.size()),
+          static_cast<std::int64_t>(mi::AggregatedTotalCount(s.mState))})
     {
         stamp = stamp * 1099511628211ull ^ std::hash<std::int64_t>{}(part);
     }
@@ -194,6 +208,8 @@ std::string ModelsIrsPage::SourceKey() const
 {
     switch (mSource)
     {
+    case Source::All:
+        return "all";
     case Source::Favourites:
         return "library:favourites";
     case Source::SavedFilter:
@@ -219,7 +235,14 @@ void ModelsIrsPage::RestoreSource()
     const auto key = left.get<std::string>();
     mRememberedSource = key;
 
-    if (key == "folders:all")
+    if (key == "all")
+    {
+        if (LibraryOn())
+        {
+            mSource = Source::All;
+        }
+    }
+    else if (key == "folders:all")
     {
         mSource = Source::AllFolders;
     }
@@ -269,7 +292,7 @@ void ModelsIrsPage::RememberSource()
 
 void ModelsIrsPage::Validate()
 {
-    if (LibrarySource() && !LibraryOn())
+    if ((LibrarySource() || AllSource()) && !LibraryOn())
     {
         mSource = Source::AllFolders;
     }
@@ -464,9 +487,15 @@ Ptr ModelsIrsPage::BuildRail()
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
             return IsResourceFavorite(s.mState, item.resource->id);
         });
+        auto combined = std::make_shared<RailEntry>(
+            s.mTheme, s.mIcons, "All", mi::Grouped(mi::AggregatedTotalCount(s.mState)), mSource == Source::All);
+        combined->Tooltip("Everything in your library and indexed folders");
+        combined->onClick = [this] { SetSource(Source::All); };
+        column.push_back(combined);
         column.push_back(heading("LIBRARY"));
-        auto everything = std::make_shared<RailEntry>(
-            s.mTheme, s.mIcons, "All", mi::Grouped(static_cast<std::int64_t>(all.size())), mSource == Source::Library);
+        auto everything =
+            std::make_shared<RailEntry>(s.mTheme, s.mIcons, "All library",
+                                        mi::Grouped(static_cast<std::int64_t>(all.size())), mSource == Source::Library);
         everything->onClick = [this] { SetSource(Source::Library); };
         column.push_back(everything);
         auto starred = std::make_shared<RailEntry>(s.mTheme, s.mIcons, "Favourites",
@@ -534,6 +563,8 @@ std::string ModelsIrsPage::SourceLabel() const
 {
     switch (mSource)
     {
+    case Source::All:
+        return "All";
     case Source::Library:
         return "Library";
     case Source::Favourites:
@@ -564,9 +595,11 @@ void ModelsIrsPage::OpenSourceMenu(el::rect anchor)
         const auto favourites = std::count_if(all.begin(), all.end(), [this](const lm::Item& item) {
             return IsResourceFavorite(s.mState, item.resource->id);
         });
+        items.push_back({"All (" + mi::Grouped(mi::AggregatedTotalCount(s.mState)) + ")", mSource == Source::All, false,
+                         [this] { SetSource(Source::All); }});
         items.push_back({"Library", false, true, {}});
-        items.push_back({"All (" + mi::Grouped(static_cast<std::int64_t>(all.size())) + ")", mSource == Source::Library,
-                         false, [this] { SetSource(Source::Library); }});
+        items.push_back({"All library (" + mi::Grouped(static_cast<std::int64_t>(all.size())) + ")",
+                         mSource == Source::Library, false, [this] { SetSource(Source::Library); }});
         items.push_back({"Favourites (" + mi::Grouped(static_cast<std::int64_t>(favourites)) + ")",
                          mSource == Source::Favourites, false, [this] { SetSource(Source::Favourites); }});
 
@@ -789,8 +822,8 @@ void ModelsIrsPage::SetSource(Source source, const std::string& id)
     }
     default:
 
-        // Leaving a saved filter for the whole library takes its filter off.
-        if (wasSaved && source == Source::Library)
+        // Leaving a saved filter for the whole library or All takes its filter off.
+        if (wasSaved && (source == Source::Library || source == Source::All))
         {
             const auto sort = mFilter.sort;
             mFilter = Filter{};
@@ -902,6 +935,13 @@ void ModelsIrsPage::EnsureData(bool force)
     // A directory: listed when it is not the one held, and asked for once.
     mAskedOnce = false;
 
+    if (AllSource())
+    {
+        mPages = {};
+        RebuildFiles();
+        return;
+    }
+
     if (mFolderPath.empty())
     {
         return;
@@ -965,6 +1005,11 @@ void ModelsIrsPage::RebuildFiles()
 
 void ModelsIrsPage::LibraryChanged()
 {
+    if (AllSource() && IndexView())
+    {
+        EnsureData(true);
+    }
+
     // The rail's counts, the count and the rows all follow what the library holds; the menus
     // work their figures out as they open.
     Refresh(kRail | kCount | kList | kBulk);
@@ -976,9 +1021,13 @@ void ModelsIrsPage::SettingsChanged()
     Validate();
 
     // A list the engine filters by the stars is asked for again.
-    if (IndexView() && mAsked.favourites)
+    if (IndexView() && (mAsked.favourites || AllSource()))
     {
         EnsureData(true);
+    }
+    else if (AllSource())
+    {
+        EnsureData(false);
     }
 
     Refresh(kRail | kList | kCount | (source != mSource ? kAll : 0u));

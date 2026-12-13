@@ -56,7 +56,7 @@ Ptr ModelsIrsPage::BuildBulk()
     const auto& theme = s.mTheme;
     const auto selected = SelectedRows();
     const bool library = LibrarySource();
-    std::size_t entries = 0, editable = 0, notAdded = 0, toIdentify = 0;
+    std::size_t entries = 0, editable = 0, libEditable = 0, notAdded = 0, toIdentify = 0;
     bool allStarred = true;
 
     for (const auto* row : selected)
@@ -65,7 +65,9 @@ Ptr ModelsIrsPage::BuildBulk()
         {
             ++entries;
             const auto* entry = s.mState.FindLibraryResource(row->type, row->id);
-            editable += entry != nullptr && lm::CanEdit({entry, row->type}) ? 1 : 0;
+            const bool canEdit = entry != nullptr && lm::CanEdit({entry, row->type});
+            editable += canEdit ? 1 : 0;
+            libEditable += (!row->file && canEdit) ? 1 : 0;
             allStarred = allStarred && IsResourceFavorite(s.mState, row->id);
         }
         else if (row->file && row->available)
@@ -127,7 +129,7 @@ Ptr ModelsIrsPage::BuildBulk()
         });
     }
 
-    if (library && editable > 0)
+    if ((library || AllSource()) && libEditable > 0)
     {
         action("Set category\xE2\x80\xA6", [this] { SetCategoryOfSelection(); });
     }
@@ -169,7 +171,7 @@ Ptr ModelsIrsPage::BuildBulk()
         identify->Enabled(!s.mSession.FolderLookup().Running());
     }
 
-    if (library && editable > 0)
+    if ((library || AllSource()) && libEditable > 0)
     {
         action("Delete\xE2\x80\xA6", [this] { DeleteSelection(); });
     }
@@ -195,7 +197,8 @@ void ModelsIrsPage::SetCategoryOfSelection()
 
     for (const auto* row : SelectedRows())
     {
-        const auto* entry = row->id.empty() ? nullptr : s.mState.FindLibraryResource(row->type, row->id);
+        const auto* entry =
+            (!row->file && !row->id.empty()) ? s.mState.FindLibraryResource(row->type, row->id) : nullptr;
 
         if (entry != nullptr && lm::CanEdit({entry, row->type}))
         {
@@ -295,7 +298,8 @@ void ModelsIrsPage::DeleteSelection()
 
     for (const auto* row : SelectedRows())
     {
-        const auto* entry = row->id.empty() ? nullptr : s.mState.FindLibraryResource(row->type, row->id);
+        const auto* entry =
+            (!row->file && !row->id.empty()) ? s.mState.FindLibraryResource(row->type, row->id) : nullptr;
 
         if (entry != nullptr && lm::CanEdit({entry, row->type}))
         {

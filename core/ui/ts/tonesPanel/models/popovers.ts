@@ -7,7 +7,7 @@
 
 import { htmlAttrs, htmlTag, htmlText } from "../../htmlBuild.js";
 import { closePopupMenu, openPopupPanel } from "../../popupMenu.js";
-import { SOURCE_LABELS, STATUS_LABELS, statusesFor, type ModelsFilter } from "./model.js";
+import { SOURCE_LABELS, STATUS_LABELS, statusesFor, type ModelsFilter, type ModelsSourceGroup } from "./model.js";
 
 export interface TagsPopoverHost {
   /** Every tag with how many of the rows in view carry it, and which are on. Read on each draw. */
@@ -77,7 +77,7 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
 
 export interface FiltersPopoverHost {
   filter(): ModelsFilter;
-  group(): "library" | "folders";
+  group(): ModelsSourceGroup;
   groupPacks(): boolean;
   /** Whether "Save these filters…" is shown at all (false in the effect slot picker). */
   showSave?: boolean;

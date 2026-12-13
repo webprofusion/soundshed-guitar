@@ -162,7 +162,7 @@ export async function openPickerToolsMenu(anchor: HTMLElement, host: PickerMenus
   } else {
     items.push({ id: "rescan", label: status.running ? "Scanning…" : "Rescan folders", disabled: Boolean(status.running) });
   }
-  const pendingIdentify = host.getSource().group === "folders" && isFeatureEnabled(Features.Tone3000)
+  const pendingIdentify = (host.getSource().group === "folders" || host.getSource().group === "all") && isFeatureEnabled(Features.Tone3000)
     ? host.getListedFolderFiles().filter((file) => needsFolderLookup(file))
     : [];
   if (pendingIdentify.length > 0) {

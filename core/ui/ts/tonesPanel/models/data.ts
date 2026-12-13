@@ -23,7 +23,7 @@ import type {
 import { inferResourceOrigin } from "../../settings/libraryData.js";
 import { buildUsedResourceSet, getActiveChainResources } from "../../settings/resourceUsage.js";
 import { uiState } from "../../state.js";
-import { applyIndexReply, buildIndexQuery, emptyIndexListing, type IndexListing, type ModelsFilter } from "./model.js";
+import { applyIndexReply, buildIndexQuery, emptyIndexListing, filterLibraryRows, isFilterActive, mergeAllRows, type IndexListing, type ModelsFilter } from "./model.js";
 
 // ── Favourites ─────────────────────────────────────────────────────────────────
 
@@ -92,6 +92,42 @@ export function fileRows(files: FolderListingFile[], world: RowWorld): ResourceR
   return files.map((file) => rowFromFolderFile(file, world.context));
 }
 
+/** Deduplicated total of models and IRs across Library and Indexed Folders. */
+export function aggregatedTotalCount(resourceType?: ResourceType): number {
+  let total = 0;
+  for (const entry of aggregatedFacets().categories) {
+    if (entry.count <= 0) continue;
+    if (resourceType && entry.resourceType !== resourceType) continue;
+    total += entry.count;
+  }
+  return total;
+}
+
+/** Builds the merged Library + Indexed Folders row list for the top-level "All" source. */
+export function buildAllRows(filter: ModelsFilter, wantsIndex: boolean): {
+  rows: ResourceRow[];
+  shown: number;
+  total: number;
+  loading: boolean;
+  hasMore: boolean;
+  narrowed: boolean;
+} {
+  const world = readRowWorld({ basePath: "" });
+  const libMatches = filterLibraryRows(libraryRows(world), filter, world);
+  const listing = wantsIndex ? indexListing() : null;
+  const idxRows = wantsIndex && listing ? fileRows(listing.files, world) : [];
+  const merged = mergeAllRows({
+    libraryRows: libMatches,
+    indexRows: idxRows,
+    indexTotal: wantsIndex && listing ? listing.total : 0,
+    indexHasMore: Boolean(wantsIndex && listing?.hasMore),
+    sort: filter.sort,
+  });
+  const total = Math.max(aggregatedTotalCount(), merged.shown);
+  const loading = Boolean(wantsIndex && (!listing || (listing.loading && !listing.files.length)));
+  return { rows: merged.rows, shown: merged.shown, total, loading, hasMore: merged.hasMore, narrowed: isFilterActive(filter) };
+}
+
 /** What arrived: a directory, its files' details, an index page, the index's totals, or word that the index itself changed. */
 export type ModelsDataChange = "listing" | "metadata" | "index" | "status" | "index-changed";
 
@@ -112,7 +148,7 @@ export interface FolderView {
 
 const folder: FolderView = { path: "", listing: null, loading: false, error: "" };
 let index: IndexListing | null = null;
-let indexQuery: { filter: ModelsFilter; folderPath: string } | null = null;
+let indexQuery: { filter: ModelsFilter; folderPath: string; excludeInLibrary: boolean } | null = null;
 let indexSeq = 0;
 let listener: (what: ModelsDataChange) => void = () => {};
 let bound = false;
@@ -144,12 +180,12 @@ export function clearFolderListing(): void {
 }
 
 /** Starts an index listing at its first page; whatever was held is replaced when the reply lands. */
-export function requestIndexListing(filter: ModelsFilter, folderPath: string): void {
+export function requestIndexListing(filter: ModelsFilter, folderPath: string, excludeInLibrary = false): void {
   indexSeq += 1;
   const requestId = `models-${indexSeq}`;
-  indexQuery = { filter: { ...filter, tags: [...filter.tags] }, folderPath };
+  indexQuery = { filter: { ...filter, tags: [...filter.tags] }, folderPath, excludeInLibrary };
   index = { ...emptyIndexListing(requestId), files: index?.files ?? [], total: index?.total ?? 0, tagCounts: index?.tagCounts ?? [] };
-  postMessage(buildIndexQuery({ filter, folderPath, offset: 0, requestId }));
+  postMessage(buildIndexQuery({ filter, folderPath, offset: 0, requestId, excludeInLibrary }));
 }
 
 export function clearIndexListing(): void {

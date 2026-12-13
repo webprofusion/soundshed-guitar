@@ -13,6 +13,7 @@ import { formatBytes } from "../../resourceBrowser/helpers.js";
 import type { ResourceRow } from "../../resourceBrowser/resourceRow.js";
 import type { FolderListingFile, LocalIndexStatusPayload } from "../../resourceBrowser/types.js";
 import { getAppDataCleanupSummary } from "../../settings/libraryCleanup.js";
+import type { ModelsSourceGroup } from "./model.js";
 
 export type ToolId = "import" | "rescan" | "identify" | "remove-not-found" | "remove-unused" | "manage-tags";
 
@@ -29,13 +30,13 @@ export function filesToIdentify(rows: ResourceRow[]): FolderListingFile[] {
 }
 
 export function toolsMenuItems(options: {
-  group: "library" | "folders";
+  group: ModelsSourceGroup;
   status: LocalIndexStatusPayload;
   /** The rows listed now: what "Identify on Tone3000" works through. */
   rows: ResourceRow[];
 }): PopupMenuItem[] {
   const items: PopupMenuItem[] = [];
-  if (options.group === "library") {
+  if (options.group === "library" || options.group === "all") {
     items.push({ id: "import", label: "Import files…" });
   }
 

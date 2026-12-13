@@ -13,23 +13,29 @@ import type { LibraryFilterState } from "../savedFilters.js";
 
 // ── Sources (the rail) ─────────────────────────────────────────────────────────
 
+export type ModelsSourceGroup = "all" | "library" | "folders";
+
 export type ModelsSource =
+  | { group: "all"; id: "all" }
   | { group: "library"; id: "all" | "favourites" }
   | { group: "library"; id: "saved"; name: string }
   | { group: "folders"; id: "all" }
   | { group: "folders"; id: "root"; rootId: string };
 
+export const ALL_SOURCES: ModelsSource = { group: "all", id: "all" };
 export const LIBRARY_ALL: ModelsSource = { group: "library", id: "all" };
 export const FOLDERS_ALL: ModelsSource = { group: "folders", id: "all" };
 
 /** What the page's last source is remembered as. */
 export function sourceKey(source: ModelsSource): string {
+  if (source.group === "all") return "all";
   if (source.group === "library") return source.id === "saved" ? `library:saved:${source.name}` : `library:${source.id}`;
   return source.id === "root" ? `folders:root:${source.rootId}` : "folders:all";
 }
 
 export function parseSourceKey(key: unknown): ModelsSource | null {
   if (typeof key !== "string") return null;
+  if (key === "all") return ALL_SOURCES;
   if (key === "library:all" || key === "library:favourites") return { group: "library", id: key.slice(8) as "all" | "favourites" };
   if (key.startsWith("library:saved:") && key.length > 14) return { group: "library", id: "saved", name: key.slice(14) };
   if (key === "folders:all") return FOLDERS_ALL;
@@ -54,6 +60,7 @@ export function resolveSource(
     ? LIBRARY_ALL
     : available.rootIds.length ? { group: "folders", id: "root", rootId: available.rootIds[0] } : FOLDERS_ALL;
   if (!wanted) return fallback;
+  if (wanted.group === "all") return available.library ? ALL_SOURCES : fallback;
   if (wanted.group === "library") {
     if (!available.library) return fallback;
     if (wanted.id === "saved") {
@@ -134,18 +141,18 @@ export const STATUS_LABELS: Record<ModelsStatus, string> = {
 
 export const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
 
-/** The sorts a source offers: folders have no creator or usage to sort by. */
-export function sortsFor(group: "library" | "folders"): ModelsSort[] {
+/** The sorts a source offers: folders and All have no creator or usage to sort by. */
+export function sortsFor(group: ModelsSourceGroup): ModelsSort[] {
   return group === "library" ? [...SORTS] : ["name", "recent", "size"];
 }
 
 /** The statuses the Filters popover offers; "Not found" and "Drive not connected" come from the path row's chips. */
-export function statusesFor(group: "library" | "folders"): ModelsStatus[] {
+export function statusesFor(group: ModelsSourceGroup): ModelsStatus[] {
   return group === "library" ? [...LIBRARY_STATUSES] : ["all", "in-library", "not-in-library"];
 }
 
 /** `filter` with whatever the other group of sources cannot show put back to its default. */
-export function filterForGroup(filter: ModelsFilter, group: "library" | "folders"): ModelsFilter {
+export function filterForGroup(filter: ModelsFilter, group: ModelsSourceGroup): ModelsFilter {
   const statuses = group === "library" ? LIBRARY_STATUSES : FOLDER_STATUSES;
   return {
     ...filter,
@@ -395,7 +402,8 @@ export function filterLibraryRows(rows: ResourceRow[], filter: ModelsFilter, con
     if (filter.source !== "all" && row.source.toLowerCase() !== filter.source) return false;
     if (filter.status === "used" && !context.usedKeys.has(rowUsageKey(row))) return false;
     if (filter.status === "unused" && context.usedKeys.has(rowUsageKey(row))) return false;
-    if (filter.status === "missing" && row.status !== "notFound") return false;
+    if ((filter.status === "missing" || filter.status === "not-found") && row.status !== "notFound") return false;
+    if (filter.status === "not-in-library" || filter.status === "offline") return false;
     if (creator && row.creator.trim().toLowerCase() !== creator) return false;
     if (tagKeys.length) {
       const have = row.tags.map((tag) => tag.toLowerCase());
@@ -455,11 +463,13 @@ export function filterFolderFiles(files: FolderListingFile[], filter: ModelsFilt
 // ── Folder sources: directory or index ─────────────────────────────────────────
 
 /**
- * Whether a folder source lists from the index: always for "All folders", and for a saved
- * folder as soon as there is search text, a tag, a status, the favourites switch or a copies
- * view. Otherwise the folder is listed as a directory, subfolders first.
+ * Whether a source lists from the index: for "All" whenever unimported folder files can match,
+ * always for "All folders", and for a saved folder as soon as there is search text, a category,
+ * a tag, a status, the favourites switch or a copies view. Otherwise a saved folder is listed as
+ * a directory, subfolders first.
  */
 export function usesIndex(source: ModelsSource, filter: ModelsFilter): boolean {
+  if (source.group === "all") return filter.status !== "in-library" && !filter.favouritesOnly;
   if (source.group !== "folders") return false;
   if (source.id === "all") return true;
   return Boolean(filter.query.trim()) || filter.category !== "all" || filter.tags.length > 0 || filter.status !== "all" || filter.favouritesOnly || filter.copiesOf !== null;
@@ -474,9 +484,14 @@ export function buildIndexQuery(options: {
   folderPath: string;
   offset: number;
   requestId: string;
+  /** Exclude files already in the Resource Library (used by the combined "All" source). */
+  excludeInLibrary?: boolean;
 }): Record<string, unknown> {
   const { filter } = options;
   const copies = filter.copiesOf;
+  const library = options.excludeInLibrary && filter.status !== "offline"
+    ? "notIn"
+    : copies ? "" : filter.status === "in-library" ? "in" : filter.status === "not-in-library" ? "notIn" : "";
   return {
     type: "queryLocalIndex",
     scope: options.folderPath && !copies ? "subfolders" : "all",
@@ -487,7 +502,7 @@ export function buildIndexQuery(options: {
     status: copies ? "" : filter.status === "not-found" ? "missing" : filter.status === "offline" ? "offline" : "",
     duplicatesOnly: false,
     tags: copies ? [] : [...filter.tags],
-    library: copies ? "" : filter.status === "in-library" ? "in" : filter.status === "not-in-library" ? "notIn" : "",
+    library,
     favorites: !copies && filter.favouritesOnly,
     ...(copies ? { contentHash: copies.contentHash } : {}),
     sort: filter.sort === "recent" ? "modified" : filter.sort === "size" ? "size" : "name",
@@ -496,6 +511,82 @@ export function buildIndexQuery(options: {
     limit: INDEX_PAGE_SIZE,
     requestId: options.requestId,
   };
+}
+
+function rowTimestampMs(row: ResourceRow): number {
+  if (row.origin === "file") return Math.floor((row.file?.mtimeNs ?? 0) / 1e6);
+  const raw = addedAt(row);
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function compareAllRows(a: ResourceRow, b: ResourceRow, sort: ModelsSort): number {
+  if (sort === "recent") {
+    const ta = rowTimestampMs(a);
+    const tb = rowTimestampMs(b);
+    if (ta !== tb) return tb - ta;
+  } else if (sort === "size") {
+    if (a.sizeBytes !== b.sizeBytes) return b.sizeBytes - a.sizeBytes;
+  }
+  const order = compareNames(a.name, b.name);
+  if (order) return order;
+  if (a.origin !== b.origin) return a.origin === "library" ? -1 : 1;
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
+/**
+ * Merges filtered Library rows and paged unimported Indexed Folder rows into one deduplicated,
+ * sorted list for the top-level "All" source. While more index pages remain (`indexHasMore`),
+ * library rows sorting after the last loaded index row wait for subsequent pages.
+ */
+export function mergeAllRows(options: {
+  libraryRows: ResourceRow[];
+  indexRows: ResourceRow[];
+  indexTotal: number;
+  indexHasMore: boolean;
+  sort: ModelsSort;
+}): { rows: ResourceRow[]; shown: number; hasMore: boolean } {
+  const norm = (path: string): string => path.replace(/\\/g, "/").toLowerCase();
+  const libIds = new Set<string>();
+  const libPaths = new Set<string>();
+  const libHashes = new Set<string>();
+  for (const row of options.libraryRows) {
+    if (row.libraryId) libIds.add(row.libraryId);
+    if (row.filePath) libPaths.add(norm(row.filePath));
+    if (row.contentHash) libHashes.add(`${row.resourceType}:${row.contentHash}`);
+  }
+
+  let dropped = 0;
+  const uniqueIndex: ResourceRow[] = [];
+  for (const row of options.indexRows) {
+    const duplicate = (row.libraryId && row.libraryId !== "?" && libIds.has(row.libraryId))
+      || (row.filePath && libPaths.has(norm(row.filePath)))
+      || (row.contentHash && libHashes.has(`${row.resourceType}:${row.contentHash}`));
+    if (duplicate) {
+      dropped += 1;
+      continue;
+    }
+    uniqueIndex.push(row);
+  }
+
+  const cmp = (a: ResourceRow, b: ResourceRow): number => compareAllRows(a, b, options.sort);
+  const libSorted = [...options.libraryRows].sort(cmp);
+  const idxSorted = uniqueIndex.sort(cmp);
+  const merged: ResourceRow[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < libSorted.length && j < idxSorted.length) {
+    if (cmp(libSorted[i], idxSorted[j]) <= 0) merged.push(libSorted[i++]);
+    else merged.push(idxSorted[j++]);
+  }
+  while (j < idxSorted.length) merged.push(idxSorted[j++]);
+  if (!(options.indexHasMore && idxSorted.length > 0)) {
+    while (i < libSorted.length) merged.push(libSorted[i++]);
+  }
+
+  const shown = libSorted.length + Math.max(0, options.indexTotal - dropped);
+  return { rows: merged, shown, hasMore: options.indexHasMore };
 }
 
 export interface IndexListing {

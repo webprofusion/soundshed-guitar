@@ -182,7 +182,7 @@ Ptr ModelsIrsPage::BuildCount()
 {
     std::string text;
 
-    if (!LibrarySource() && IndexView())
+    if (!LibrarySource() && !AllSource() && IndexView())
     {
         // The engine's total, whatever part of it has been fetched.
         text = mPages.answered ? mi::Grouped(mPages.total > 0 ? mPages.total : static_cast<int>(mPages.files.size()))
@@ -554,7 +554,7 @@ void ModelsIrsPage::OpenToolsMenu(el::rect anchor)
     };
     std::vector<MenuItem> items;
 
-    if (library)
+    if (library || AllSource())
     {
         MenuItem import{"Import files\xE2\x80\xA6", false, false, later([this] { ImportFiles(); })};
         import.tooltip = "Add a model (.nam) or an IR (.wav) to your library";
@@ -725,6 +725,19 @@ Ptr ModelsIrsPage::BuildPath()
         return VGap(0);
     }
 
+    const auto& index = s.mState.localIndex;
+
+    if (AllSource())
+    {
+        const bool showMissing = index.missingLocations > 0 && mFolderStatus != "missing";
+        const bool showOffline = index.offlineLocations > 0 && mFolderStatus != "offline";
+
+        if (!showMissing && !showOffline)
+        {
+            return VGap(0);
+        }
+    }
+
     const auto& theme = s.mTheme;
     std::vector<Ptr> row;
 
@@ -787,6 +800,10 @@ Ptr ModelsIrsPage::BuildPath()
         trail.push_back(Stretch());
         row.push_back(Stretch(HScroll(Row(trail)), 1.0));
     }
+    else if (AllSource())
+    {
+        row.push_back(Stretch());
+    }
     else
     {
         auto every = std::make_shared<Text>(theme, "Every file in your saved folders", 11.5f);
@@ -806,9 +823,8 @@ Ptr ModelsIrsPage::BuildPath()
         row.push_back(HGap(6));
         row.push_back(Middle(chip));
     };
-    const auto& index = s.mState.localIndex;
 
-    if (mSource == Source::AllFolders)
+    if (mSource == Source::AllFolders || AllSource())
     {
         if (index.missingLocations > 0 && mFolderStatus != "missing")
         {

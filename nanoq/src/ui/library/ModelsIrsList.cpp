@@ -87,7 +87,11 @@ Ptr ModelsIrsPage::BuildList()
     mChain = mi::ActiveChainUse(s.mState);
     std::vector<VirtualRow> rows;
 
-    if (LibrarySource())
+    if (AllSource())
+    {
+        AddAllRows(rows);
+    }
+    else if (LibrarySource())
     {
         AddLibraryRows(rows);
     }
@@ -482,8 +486,20 @@ void ModelsIrsPage::AddEntryRow(std::vector<VirtualRow>& rows, const Item& item,
         spec.picture = [this, type, id] { return Thumbnail(type, id); };
         FillSpec(spec, key);
         spec.onCreator = [this](const std::string& creator) {
-            mFilter.creator = creator;
-            ViewChanged();
+            if (LibrarySource())
+            {
+                mFilter.creator = creator;
+                ViewChanged();
+            }
+            else
+            {
+                if (mSearchBox)
+                {
+                    mSearchBox->set_text(creator);
+                }
+
+                SetSearch(creator);
+            }
         };
         return WithDrag(s.MakeResourceRow(spec), key, !entry->fileMissing);
     });
@@ -561,6 +577,116 @@ void ModelsIrsPage::OpenPackMenu(const std::string& title, std::vector<std::pair
                          });
                      }});
     s.OpenDropdown(anchor, std::move(items), 200.0f);
+}
+
+void ModelsIrsPage::AddAllRows(std::vector<VirtualRow>& rows)
+{
+    const auto allLib = mi::LibraryItems(s.mState);
+    std::vector<Item> libItems;
+
+    if (mFolderStatus != "notInLibrary" && mFolderStatus != "offline")
+    {
+        if (!mCopiesKey.empty())
+        {
+            libItems = mi::CopiesOf(allLib, mCopiesKey);
+        }
+        else
+        {
+            Filter libFilter = EffectiveFilter();
+            libFilter.architecture = "all";
+            libFilter.source = "all";
+            libFilter.creator = "all";
+            libFilter.usage = mFolderStatus == "missing" ? "missing" : "all";
+            libItems = mi::ModelsAndIrs(lm::Filtered(s.mState, libFilter));
+        }
+    }
+
+    const bool wantsIndex = IndexView();
+    const bool loadingIndex = wantsIndex && (!mPages.answered || (mPages.loading && mPages.files.empty()));
+    const auto& idxFiles = wantsIndex ? mPages.files : std::vector<File>{};
+    const int idxTotal = wantsIndex ? mPages.total : 0;
+    const bool idxHasMore = wantsIndex && mPages.hasMore;
+    const auto merged = mi::MergeAllItems(libItems, idxFiles, idxTotal, idxHasMore, mFilter.sort);
+
+    mShown = merged.shown;
+    const auto aggTotal = static_cast<std::size_t>(std::max(0, mi::AggregatedTotalCount(s.mState)));
+    mTotal = std::max(aggTotal, mShown);
+
+    if (merged.order.empty())
+    {
+        if (loadingIndex)
+        {
+            AddMessage(rows, "Loading\xE2\x80\xA6", "Searching your library and folders.");
+        }
+        else if (AnythingFiltered())
+        {
+            AddMessage(rows, "Nothing matches", {}, "Clear filters", [this] { ResetFilters(); });
+        }
+        else
+        {
+            AddMessage(rows, "Nothing in your library yet",
+                       s.mWide ? "Add a folder on the left, or import files from the \xE2\x8B\xAF menu."
+                               : "Add a folder, or import files from the \xE2\x8B\xAF menu.",
+                       "Import files\xE2\x80\xA6", [this] { ImportFiles(); });
+        }
+
+        return;
+    }
+
+    std::map<std::string, std::vector<std::string>> thumbIds;
+
+    for (const auto& ref : merged.order)
+    {
+        if (ref.isLibrary)
+        {
+            const auto& item = libItems[ref.index];
+            thumbIds[item.type].push_back(item.resource->id);
+        }
+    }
+
+    for (const auto& [type, list] : thumbIds)
+    {
+        mThumbnails->Request(type, list);
+    }
+
+    const auto copies = mi::CopyCounts(allLib);
+    const auto copiesOf = [&copies](const lm::Item& item) {
+        const auto at = copies.find(mi::ContentKey(*item.resource));
+        return at == copies.end() ? 0 : at->second;
+    };
+
+    for (const auto& ref : merged.order)
+    {
+        if (ref.isLibrary)
+        {
+            AddEntryRow(rows, libItems[ref.index], copiesOf(libItems[ref.index]), {});
+        }
+        else if (ref.index < mFiles.size())
+        {
+            AddFileRow(rows, mFiles[ref.index], true);
+        }
+    }
+
+    if (merged.hasMore)
+    {
+        Push(rows, 40.0f, [this]() -> Ptr {
+            auto more = std::make_shared<Button>(
+                s.mTheme,
+                mPages.loading ? std::string("Loading\xE2\x80\xA6")
+                               : mi::ShowMoreLabel(mPages.files.size(), static_cast<std::size_t>(mPages.total)),
+                [this] {
+                    if (const auto id = mPages.More(); !id.empty())
+                    {
+                        s.mSession.Commands().QueryLocalIndex(
+                            mi::IndexRequest(mAsked, id, static_cast<int>(mPages.files.size())));
+                        Refresh(kList);
+                    }
+                },
+                Button::Style::Flat);
+            more->Enabled(!mPages.loading).TextSize(11.5f);
+            return Pad(0, 4, 0, 4, Row({Stretch(), Middle(more), Stretch()}));
+        });
+    }
 }
 
 void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)

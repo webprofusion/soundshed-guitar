@@ -65,6 +65,7 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
 
     enum class Source
     {
+        All,
         Library,
         Favourites,
         SavedFilter,
@@ -127,6 +128,7 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     void OnLibraryChanged();
     void OnSettingsChanged();
 
+    [[nodiscard]] bool IsAllSource() const;
     [[nodiscard]] bool IsFolderSource() const;
 
     [[nodiscard]] const std::vector<File>& ListedFolderFiles() const
@@ -191,6 +193,7 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
 
     // ── ResourceBrowserLibraryList.cpp ──
     [[nodiscard]] Ptr BuildList();
+    [[nodiscard]] Ptr BuildAllList();
     [[nodiscard]] Ptr BuildLibraryList();
     [[nodiscard]] Ptr BuildFoldersList();
     [[nodiscard]] std::vector<const guitarfx::uiclient::LibraryResource*> FilteredLibraryEntries(
@@ -232,6 +235,15 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     guitarfx::uiclient::models_irs::IndexQuery mAsked;
     bool mAskedOnce = false;
     std::string mListingAsked;
+
+    struct AllStepItem
+    {
+        bool isFolder = false;
+        std::string id;
+        std::string path;
+    };
+
+    std::vector<AllStepItem> mAllSteps;
     std::vector<File> mListedFiles;
     std::vector<guitarfx::uiclient::ResourceFolderListing::Dir> mDirs;
     std::string mFilesPath;
