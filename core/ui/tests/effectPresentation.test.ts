@@ -23,14 +23,15 @@ describe("the shared presentation table reproduces the web UI's old tables", () 
   it("FX library categories: names, colours and order", () => {
     expect(Object.entries(CATEGORY_METADATA)).toEqual([
       ["amp", { name: "Amplifiers", color: "#e07848" }],
-      ["cab", { name: "Cabinets", color: "#a86830" }],
       ["blend", { name: "Blends", color: "#d05898" }],
+      ["cab", { name: "Cabinets", color: "#a86830" }],
+      ["composite", { name: "Composite Effects", color: "#58a8c8" }],
+      ["delay", { name: "Delay", color: "#48e0a8" }],
       ["drive", { name: "Drive", color: "#e04848" }],
       ["dynamics", { name: "Dynamics", color: "#e08030" }],
       ["eq", { name: "Equalizers", color: "#48a8e0" }],
       ["modulation", { name: "Modulation", color: "#9048e0" }],
       ["pitch", { name: "Pitch", color: "#c040e0" }],
-      ["delay", { name: "Delay", color: "#48e0a8" }],
       ["reverb", { name: "Reverb", color: "#4878e0" }],
       ["synth", { name: "Synth", color: "#7a8a02" }],
       ["utility", { name: "Utility", color: "#808080" }],

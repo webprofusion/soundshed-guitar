@@ -2,18 +2,18 @@
   "$comment": "How each effect and category looks, for both UIs: Soundshed Guitar's web UI (through core/ui/ts/generated/effectPresentation.ts, which node tools/gen-effect-presentation.mjs writes from this file) and Soundshed Nano Q (core/src/uiclient/EffectPresentation.cpp). Effects are keyed by their EffectGuids constant, each with its guid; tools/check-effect-presentation.mjs holds the guids to core/src/dsp/EffectGuids.h, the icons and images to the files, and the generated module to this file. categoryOrder is the FX library's categories, in order; a category not in it (channel) only styles chain nodes. nodeCategoryAliases fold a category into another for backgrounds and images; nodeClasses give the chain node's colour class (defaultNodeClass otherwise); blendCategories put a blend's gear category into an FX library category (defaultBlendCategory otherwise). visualBackground is the effect view's gradient, first colour to second. Icons name files in images/icons (no extension); images are relative to core/ui.",
   "categoryOrder": [
     "amp",
-    "cab",
     "blend",
+    "cab",
+    "composite",
+    "delay",
     "drive",
     "dynamics",
     "eq",
     "modulation",
     "pitch",
-    "delay",
     "reverb",
     "synth",
-    "utility",
-    "composite"
+    "utility"
   ],
   "nodeCategoryAliases": {
     "pedal": "amp",

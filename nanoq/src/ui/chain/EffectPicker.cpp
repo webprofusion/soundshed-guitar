@@ -87,10 +87,12 @@ std::vector<FxLibraryItem> Shell::OfferedEffects() const
                 {
                     return true;
                 }
+
                 if (!visited.insert(id).second)
                 {
                     return false;
                 }
+
                 for (const auto& c : mState.composites)
                 {
                     if (c.id == id)
@@ -103,9 +105,11 @@ std::vector<FxLibraryItem> Shell::OfferedEffects() const
                                 return true;
                             }
                         }
+
                         break;
                     }
                 }
+
                 return false;
             };
 
@@ -200,24 +204,9 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
         }
     }
 
-    // Categories that have something in them, in the shared table's order.
-    std::vector<std::string> categories;
-
-    for (const auto& id : mPresentation.CategoryOrder())
-    {
-        if (std::any_of(offered.begin(), offered.end(), [&id](const FxLibraryItem& e) { return e.category == id; }))
-        {
-            categories.push_back(id);
-        }
-    }
-
-    for (const auto& effect : offered)
-    {
-        if (std::find(categories.begin(), categories.end(), effect.category) == categories.end())
-        {
-            categories.push_back(effect.category);
-        }
-    }
+    // Categories that have something in them, sorted alphabetically by display name
+    // (Favourites and Recent are inserted at the top below).
+    auto categories = guitarfx::uiclient::OrderedFxCategories(offered, mPresentation);
 
     if (categories.empty())
     {
@@ -438,7 +427,8 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
 
             // A search looks through every tab, by name, type, category and description
             // (fxBrowser.ts).
-            const std::string& displayCat = !effect.compositeCategory.empty() ? effect.compositeCategory : effect.category;
+            const std::string& displayCat =
+                !effect.compositeCategory.empty() ? effect.compositeCategory : effect.category;
             const auto* category = mPresentation.Category(effect.category);
             const auto* displayLook = mPresentation.Category(displayCat);
             const std::string displayCatName = displayLook != nullptr ? displayLook->name : displayCat;
@@ -474,10 +464,9 @@ void Shell::OpenEffectPicker(const std::string& afterNodeId, const std::string& 
                 thumb = mImages.Find(mPresentation.EquipmentImage(effect.type, displayCat));
             }
 
-            auto row = std::make_shared<EffectRow>(mTheme, mIcons, mPresentation.IconFor(effect.type, displayCat),
-                                                   thumb, effect.name, displayCatName,
-                                                   Theme::Argb(mPresentation.CategoryColour(displayCat)),
-                                                   effect.Key() == currentKey);
+            auto row = std::make_shared<EffectRow>(
+                mTheme, mIcons, mPresentation.IconFor(effect.type, displayCat), thumb, effect.name, displayCatName,
+                Theme::Argb(mPresentation.CategoryColour(displayCat)), effect.Key() == currentKey);
             row->onClick = [choose, item = effect] { choose(item); };
 
             // Dragged onto the chain, it goes where it is let go; replacing too, as the web's.

@@ -55,18 +55,18 @@ export interface EffectPresentation {
 /** The FX library's categories, in order. */
 export const CATEGORY_ORDER: readonly string[] = [
   "amp",
-  "cab",
   "blend",
+  "cab",
+  "composite",
+  "delay",
   "drive",
   "dynamics",
   "eq",
   "modulation",
   "pitch",
-  "delay",
   "reverb",
   "synth",
   "utility",
-  "composite",
 ];
 
 /** Categories folded into another for the effect view's background and artwork. */

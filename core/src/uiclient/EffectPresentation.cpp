@@ -108,8 +108,8 @@ std::optional<Argb> ParseCssColour(const std::string& raw)
 EffectPresentation::EffectPresentation()
 {
     // Enough to draw something sensible when the table cannot be read.
-    mCategoryOrder = {"amp",   "cab",   "blend", "drive",  "dynamics", "eq",
-                      "modulation", "pitch", "delay", "reverb", "synth", "utility"};
+    mCategoryOrder = {"amp", "blend",      "cab",   "composite", "delay", "drive",  "dynamics",
+                      "eq",  "modulation", "pitch", "reverb",    "synth", "utility"};
 }
 
 EffectPresentation EffectPresentation::Load(const std::filesystem::path& file)

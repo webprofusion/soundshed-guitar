@@ -79,12 +79,12 @@ export function getCatalogEffects(options?: { excludeTypes?: string[] }): Effect
 }
 
 export function getOrderedFxCategories(items: Array<{ category: string }>): string[] {
-  const categoriesWithContent = new Set(items.map((item) => item.category).filter(Boolean));
-  const metadataOrder = Object.keys(CATEGORY_METADATA);
-  return [
-    ...metadataOrder.filter((id) => categoriesWithContent.has(id)),
-    ...[...categoriesWithContent].filter((id) => !CATEGORY_METADATA[id]).sort(),
-  ];
+  const categoriesWithContent = [...new Set(items.map((item) => item.category).filter(Boolean))];
+  const label = (id: string): string => CATEGORY_METADATA[id]?.name ?? id;
+  return categoriesWithContent.sort(
+    (a, b) => label(a).localeCompare(label(b), undefined, { numeric: true, sensitivity: "base" })
+      || a.localeCompare(b),
+  );
 }
 
 /** Every entry, in the order the library lists them: effects, blends, custom effects, composites. */

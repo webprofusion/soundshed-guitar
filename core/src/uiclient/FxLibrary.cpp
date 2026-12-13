@@ -2,6 +2,9 @@
 
 #include "dsp/EffectGuids.h"
 #include "uiclient/FxMarks.h"
+#include "uiclient/PresetBrowse.h"
+
+#include <algorithm>
 
 namespace guitarfx::uiclient
 {
@@ -15,6 +18,7 @@ FxLibraryItem FxItemForEffect(const EffectTypeInfo& info)
     FxLibraryItem item;
     item.type = info.type;
     item.name = info.name;
+
     if (info.type.rfind("composite:", 0) == 0)
     {
         item.compositeCategory = info.category.empty() ? std::string("channel") : info.category;
@@ -24,6 +28,7 @@ FxLibraryItem FxItemForEffect(const EffectTypeInfo& info)
     {
         item.category = info.category;
     }
+
     item.requiresResource = info.requiresResource;
     item.resourceType = info.resourceType;
     return item;
@@ -76,5 +81,35 @@ std::vector<FxLibraryItem> CustomEffectFxItems(const ClientState& state)
     }
 
     return items;
+}
+
+std::vector<std::string> OrderedFxCategories(const std::vector<FxLibraryItem>& items, const EffectPresentation& look)
+{
+    std::vector<std::string> categories;
+
+    for (const auto& item : items)
+    {
+        if (!item.category.empty() &&
+            std::find(categories.begin(), categories.end(), item.category) == categories.end())
+        {
+            categories.push_back(item.category);
+        }
+    }
+
+    const auto displayName = [&look](const std::string& id) -> const std::string& {
+        const auto* cat = look.Category(id);
+        return cat != nullptr ? cat->name : id;
+    };
+
+    std::sort(categories.begin(), categories.end(), [&displayName](const std::string& a, const std::string& b) {
+        if (const int cmp = CompareNamesNaturally(displayName(a), displayName(b)); cmp != 0)
+        {
+            return cmp < 0;
+        }
+
+        return a < b;
+    });
+
+    return categories;
 }
 } // namespace guitarfx::uiclient

@@ -20,7 +20,7 @@ struct FxLibraryItem
 {
     std::string type; // the effect type of the node it adds
     std::string name;
-    std::string category; // the FX Library category it is listed under
+    std::string category;          // the FX Library category it is listed under
     std::string compositeCategory; // for composites: the chosen FX category from Properties
     std::string description;
     std::string thumbnailDataUrl;
@@ -42,4 +42,8 @@ struct FxLibraryItem
 
 /// The saved Custom Effects: Custom Effect nodes that load their module, with their settings.
 [[nodiscard]] std::vector<FxLibraryItem> CustomEffectFxItems(const ClientState& state);
+
+/// Categories present in `items`, sorted alphabetically by display name (as catalog.ts getOrderedFxCategories).
+[[nodiscard]] std::vector<std::string> OrderedFxCategories(const std::vector<FxLibraryItem>& items,
+                                                           const EffectPresentation& look);
 } // namespace guitarfx::uiclient

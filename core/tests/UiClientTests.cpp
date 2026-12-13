@@ -1419,6 +1419,22 @@ void TestEffectPresentationTable()
     Expect(ParseCssColour("rgba(255, 0, 0, 0.5)").value_or(0) == 0x80ff0000 &&
                ParseCssColour("#abc").value_or(0) == 0xffaabbcc,
            "css colours parse");
+
+    // FX chooser categories sort alphabetically by display name (including custom/unlisted categories).
+    std::vector<FxLibraryItem> sampleItems;
+
+    for (const char* cat :
+         {"utility", "reverb", "delay", "cab", "eq", "eqa", "blend", "amp", "composite", "filter", ""})
+    {
+        FxLibraryItem item;
+        item.category = cat;
+        sampleItems.push_back(std::move(item));
+    }
+
+    const std::vector<std::string> expectedCategories = {"amp", "blend", "cab",    "composite", "delay",
+                                                         "eqa", "eq",    "filter", "reverb",    "utility"};
+    Expect(OrderedFxCategories(sampleItems, table) == expectedCategories,
+           "FX categories sort alphabetically by display name");
 }
 
 void TestLayoutDecisions()

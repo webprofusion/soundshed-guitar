@@ -331,4 +331,39 @@ describe("the chooser's library", () => {
     search.dispatchEvent(new Event("input"));
     expect(listed(dropdown)).toEqual(["test-auto-arp", "test-band-2", "test-band-10", "test-wah", "test-whammy"]);
   });
+
+  it("sorts categories alphabetically by display name while keeping Favourites and Recent at the top", () => {
+    library.items = [
+      effect("test-utility", "Gain", "utility"),
+      effect("test-reverb", "Room", "reverb"),
+      effect("test-delay", "Digital Delay", "delay"),
+      effect("test-cab", "IR Cab", "cab"),
+      effect("test-eq", "Parametric EQ", "eq"),
+      effect("test-eqa", "Custom EQA", "eqa"),
+      effect("test-blend", "My Blend", "blend"),
+      effect("test-amp", "NAM Amp", "amp"),
+      effect("test-composite", "My Strip", "composite"),
+      effect("test-filter", "Auto Filter", "filter"),
+    ];
+
+    const dropdown = openFrom("amp", "__output__");
+    const tabs = Array.from(dropdown.querySelectorAll<HTMLElement>(".fx-category")).map((tab) => tab.dataset.category);
+
+    // Favourites and Recent stay first; the rest sort alphabetically by display name
+    // ("eqa" precedes "Equalizers", "filter" sits between "Equalizers" and "Reverb").
+    expect(tabs).toEqual([
+      "favorites",
+      "recent",
+      "amp",
+      "blend",
+      "cab",
+      "composite",
+      "delay",
+      "eqa",
+      "eq",
+      "filter",
+      "reverb",
+      "utility",
+    ]);
+  });
 });
