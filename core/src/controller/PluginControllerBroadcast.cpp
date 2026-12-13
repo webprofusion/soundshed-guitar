@@ -395,6 +395,7 @@ void PluginController::BroadcastState(StateScope scope)
             {"audioDeviceSettings", mHost.SupportsAudioDeviceSettings()},
             {"nativeEditor", mHost.SupportsNativeEditor()},
             {"nativeEditorOnly", mHost.NativeEditorOnly()},
+            {"runeNativeEditor", mHost.SupportsRuneNativeEditor()},
             {"version", GUITARFX_APP_VERSION},
 #if defined(_WIN32)
             {"os", "Windows"},

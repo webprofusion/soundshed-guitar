@@ -83,6 +83,6 @@ endif()
 
 if(WIN32)
     target_link_libraries(soundshed_rune_bridge PRIVATE
-        ws2_32 advapi32 userenv ntdll shell32 ole32 avrt winhttp bcrypt
+        ws2_32 advapi32 userenv ntdll shell32 ole32 avrt winhttp bcrypt winmm
     )
 endif()

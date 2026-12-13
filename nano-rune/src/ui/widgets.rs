@@ -21,6 +21,16 @@ pub fn icon_el(assets: &Assets, name: &str, size: f32, color: Color) -> El {
     }
 }
 
+/// Appends a filled 24-segment circle polygon to a Rune `Shape`.
+pub fn fill_circle(sh: Shape, center: [f32; 2], r: f32, col: Color) -> Shape {
+    let mut pts = Vec::with_capacity(24);
+    for i in 0..24 {
+        let a = (i as f32 / 24.0) * std::f32::consts::TAU;
+        pts.push([center[0] + a.cos() * r, center[1] + a.sin() * r]);
+    }
+    sh.fill(pts, col)
+}
+
 /// Dresses a container with a theme `Backdrop` (base colour + texture/gradient layers) underneath `content`.
 pub fn dressed(_theme: &Theme, assets: &Assets, fallback: Color, bd: &Backdrop, radius: f32, content: El) -> El {
     let base = if visible(bd.colour) { argb(bd.colour) } else { fallback };
@@ -109,12 +119,11 @@ where
                 theme.accent()
             }
         }
+        ButtonLook::Tool => theme.text_secondary(),
         _ => {
             if let Some((ks, _)) = skin_key {
                 if ks.drawn && visible(ks.ink) {
                     argb(ks.ink)
-                } else if matches!(look, ButtonLook::Tool) {
-                    theme.text_secondary()
                 } else {
                     theme.text()
                 }
@@ -440,7 +449,7 @@ where
         )
 }
 
-/// Parameter knob bound directly to a node's `EffectParamInfo`.
+/// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn).
 pub fn param_knob(
     node_id: &str,
     param: &EffectParamInfo,
@@ -455,6 +464,8 @@ pub fn param_knob(
     let nid = node_id.to_string();
     let p_clone = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
+    let midi_target = format!("node:{node_id}:{}", param.key);
+    let midi_label = display_label.to_string();
 
     rotary_knob(
         &key,
@@ -472,6 +483,10 @@ pub fn param_knob(
             s.request_response_if_needed();
         },
     )
+    .on_secondary_press(move |s: &mut AppState, p, _tx| {
+        s.close_all_popovers();
+        s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
+    })
 }
 
 /// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented LED bar.

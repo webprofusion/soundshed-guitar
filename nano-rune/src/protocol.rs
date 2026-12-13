@@ -1,17 +1,18 @@
 #![allow(dead_code)]
 
-use crate::bridge::EngineBridge;
+use crate::bridge::EngineTransport;
 use crate::model::*;
+use crate::protocol_ext;
 use serde_json::{Value, json};
 
 pub struct ProtocolClient {
-    pub bridge: Option<EngineBridge>,
+    pub bridge: Option<EngineTransport>,
     pub roster_seq: i64,
     pub roster_keys: Vec<(String, String)>, // (owner::nodeId, nodeId)
 }
 
 impl ProtocolClient {
-    pub fn new(bridge: Option<EngineBridge>) -> Self {
+    pub fn new(bridge: Option<EngineTransport>) -> Self {
         Self {
             bridge,
             roster_seq: -1,
@@ -39,6 +40,7 @@ impl ProtocolClient {
         self.send("getEffectPresets", json!({}));
         self.send("getTheme", json!({}));
         self.send("setSignalDiagnosticsEnabled", json!({ "enabled": true }));
+        protocol_ext::start_extended(self);
     }
 
     /// Drains all queued JSON messages from the engine and applies them to `ClientState`.
@@ -71,6 +73,50 @@ impl ProtocolClient {
             }
             "presetLoaded" => {
                 self.apply_preset_loaded(m, state);
+                true
+            }
+            "signalPathNodeParamUpdated" => {
+                if let (Some(nid), Some(key)) = (
+                    m.get("nodeId").and_then(|v| v.as_str()),
+                    m.get("key").and_then(|v| v.as_str()),
+                ) {
+                    let val = m
+                        .get("value")
+                        .and_then(|v| v.as_f64().or_else(|| v.as_bool().map(|b| if b { 1.0 } else { 0.0 })));
+                    if let Some(v) = val {
+                        if let Some(p) = &mut state.active_preset {
+                            if let Some(n) = p.graph.find_node_mut(nid) {
+                                n.params.insert(key.to_string(), v);
+                            }
+                            if let Some(sc) = p.scenes.iter_mut().find(|s| s.id == state.active_scene_id) {
+                                if let Some(n) = sc.graph.find_node_mut(nid) {
+                                    n.params.insert(key.to_string(), v);
+                                }
+                            }
+                        }
+                        return true;
+                    }
+                }
+                false
+            }
+            "signalPathNodeConfigUpdated" => {
+                if let (Some(nid), Some(key), Some(val)) = (
+                    m.get("nodeId").and_then(|v| v.as_str()),
+                    m.get("key").and_then(|v| v.as_str()),
+                    m.get("value").and_then(|v| v.as_str()),
+                ) {
+                    if let Some(p) = &mut state.active_preset {
+                        if let Some(n) = p.graph.find_node_mut(nid) {
+                            n.config.insert(key.to_string(), val.to_string());
+                        }
+                    }
+                    return true;
+                }
+                false
+            }
+            "globalSignalChain" | "globalChainState" => {
+                let gc = m.get("globalSignalChain").unwrap_or(m);
+                parse_global_chain(gc, &mut state.global_chain);
                 true
             }
             "effectCatalog" => {
@@ -200,17 +246,7 @@ impl ProtocolClient {
                 }
                 true
             }
-            "dspPerformance" => {
-                if let Some(stats) = m.get("stats").and_then(|v| v.as_object()) {
-                    if let Some(load) = stats.get("dspLoadPercent").and_then(|v| v.as_f64()) {
-                        state.telemetry.dsp_load_percent = load;
-                    }
-                }
-                if let Some(sr) = m.get("sampleRate").and_then(|v| v.as_f64()) {
-                    state.telemetry.sample_rate = sr;
-                }
-                false
-            }
+            "dspPerformance" => protocol_ext::apply_extended_message(msg_type, m, state),
             "effectResponse" => {
                 let node_id = m
                     .get("nodeId")
@@ -236,6 +272,25 @@ impl ProtocolClient {
                         freqs_hz: freqs,
                         mags_db: mags,
                     });
+                    state.response_bands_db = m
+                        .get("bandsDb")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|b| {
+                                    b.as_array().map(|xs| xs.iter().filter_map(|x| x.as_f64()).collect())
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    state.response_summary.clear();
+                    if let Some(sum) = m.get("summary").and_then(|v| v.as_object()) {
+                        for (k, sv) in sum {
+                            if let Some(f) = sv.as_f64() {
+                                state.response_summary.insert(k.clone(), f);
+                            }
+                        }
+                    }
                     return true;
                 }
                 false
@@ -275,7 +330,7 @@ impl ProtocolClient {
                 }
                 false
             }
-            _ => false,
+            _ => protocol_ext::apply_extended_message(msg_type, m, state),
         }
     }
 
@@ -360,7 +415,11 @@ impl ProtocolClient {
         if let Some(missing) = m.get("missingNodeResources").and_then(|v| v.as_array()) {
             state.missing_node_resources = missing
                 .iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .filter_map(|v| {
+                    v.as_str()
+                        .map(|s| s.to_string())
+                        .or_else(|| v.get("nodeId").and_then(|x| x.as_str()).map(|s| s.to_string()))
+                })
                 .collect();
         }
         if let Some(clips) = m.get("demoClips").and_then(|v| v.as_array()) {
@@ -392,13 +451,30 @@ impl ProtocolClient {
                 state.metronome_enabled = en;
             }
         }
+        protocol_ext::apply_extended_state(m, state);
     }
 
     fn apply_preset_loaded(&mut self, m: &Value, state: &mut ClientState) {
         if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
             let mut preset = parse_preset(preset_val);
+            let prev_id = state.active_preset_id.clone();
             if !preset.id.is_empty() {
                 state.active_preset_id = preset.id.clone();
+            }
+            if !state.active_preset_id.is_empty() && state.active_preset_id != prev_id {
+                let current_at_pos = state.preset_trail.get(state.preset_trail_pos).cloned();
+                if current_at_pos.as_deref() != Some(state.active_preset_id.as_str()) {
+                    if !state.preset_trail.is_empty() && state.preset_trail_pos + 1 < state.preset_trail.len() {
+                        state.preset_trail.truncate(state.preset_trail_pos + 1);
+                    }
+                    state.preset_trail.push(state.active_preset_id.clone());
+                    state.preset_trail_pos = state.preset_trail.len() - 1;
+                }
+                state.chain_history.undo_stack.clear();
+                state.chain_history.redo_stack.clear();
+                state.chain_history.slot_a = None;
+                state.chain_history.slot_b = None;
+                state.chain_history.active_slot_b = false;
             }
             if let Some(sc) = m.get("sceneId").and_then(|v| v.as_str()) {
                 state.active_scene_id = sc.to_string();
@@ -614,12 +690,198 @@ impl ProtocolClient {
         self.send("setOutputMuted", json!({ "muted": muted }));
     }
 
-    pub fn set_global_param(&self, param: &str, value: Value) {
-        self.send("setParameter", json!({ "param": param, "value": value }));
+    pub fn set_global_chain_param(&self, path: &str, value: Value) {
+        self.send("setGlobalChainParam", json!({ "path": path, "value": value }));
+    }
+
+    pub fn set_global_param(&self, path: &str, value: Value) {
+        self.set_global_chain_param(path, value);
+    }
+
+    pub fn request_effect_response_for(&self, node: &GraphNode) {
+        let is_eq = node.node_type.eq_ignore_ascii_case(GUID_PARAMETRIC_EQ);
+        self.send(
+            "getEffectResponse",
+            json!({
+                "requestId": format!("resp:{}", node.id),
+                "nodeId": node.id,
+                "effectType": node.node_type,
+                "params": node.params,
+                "points": 96,
+                "bands": is_eq
+            }),
+        );
     }
 
     pub fn request_effect_response(&self, node_id: &str) {
-        self.send("getEffectResponse", json!({ "nodeId": node_id }));
+        self.send("getEffectResponse", json!({ "requestId": format!("resp:{node_id}"), "nodeId": node_id }));
+    }
+
+    pub fn apply_effect_preset(&self, node_id: &str, effect_type: &str, preset_id: &str) {
+        self.send(
+            "applyEffectPreset",
+            json!({
+                "nodeId": node_id,
+                "effectType": effect_type,
+                "presetId": preset_id
+            }),
+        );
+    }
+
+    pub fn reorder_node_to_edge(&self, node_id: &str, edge: &GraphEdge) {
+        self.send(
+            "reorderSignalPathNode",
+            json!({
+                "nodeId": node_id,
+                "edge": {
+                    "from": edge.from,
+                    "to": edge.to,
+                    "fromPort": edge.from_port,
+                    "toPort": edge.to_port
+                }
+            }),
+        );
+    }
+
+    pub fn sync_graph_to_engine(&self, state: &ClientState) {
+        let Some(p) = &state.active_preset else { return };
+        let nodes: Vec<Value> = p
+            .graph
+            .nodes
+            .iter()
+            .map(|n| {
+                let mut obj = json!({
+                    "id": n.id,
+                    "type": n.node_type,
+                    "title": n.title,
+                    "label": n.label,
+                    "enabled": n.enabled,
+                    "bypassed": !n.enabled,
+                    "channelMode": n.channel_mode,
+                    "params": n.params,
+                    "config": n.config,
+                });
+                if let Some(r) = &n.resource {
+                    obj["resource"] = json!({
+                        "resourceType": r.resource_type,
+                        "resourceId": r.resource_id,
+                        "filePath": r.file_path,
+                    });
+                }
+                if !n.resources.is_empty() {
+                    obj["resources"] = Value::Array(
+                        n.resources
+                            .iter()
+                            .map(|r| {
+                                json!({
+                                    "resourceType": r.resource_type,
+                                    "resourceId": r.resource_id,
+                                    "filePath": r.file_path,
+                                })
+                            })
+                            .collect(),
+                    );
+                }
+                obj
+            })
+            .collect();
+        let edges: Vec<Value> = p
+            .graph
+            .edges
+            .iter()
+            .map(|e| {
+                json!({
+                    "from": e.from,
+                    "to": e.to,
+                    "fromPort": e.from_port,
+                    "toPort": e.to_port,
+                })
+            })
+            .collect();
+        let graph_json = json!({ "nodes": nodes, "edges": edges });
+        let scenes_json: Vec<Value> = p
+            .scenes
+            .iter()
+            .map(|sc| {
+                if sc.id == state.active_scene_id {
+                    json!({ "id": sc.id, "title": sc.title, "graph": graph_json })
+                } else {
+                    let sn: Vec<Value> = sc
+                        .graph
+                        .nodes
+                        .iter()
+                        .map(|n| {
+                            json!({
+                                "id": n.id,
+                                "type": n.node_type,
+                                "title": n.title,
+                                "label": n.label,
+                                "enabled": n.enabled,
+                                "bypassed": !n.enabled,
+                                "channelMode": n.channel_mode,
+                                "params": n.params,
+                                "config": n.config,
+                            })
+                        })
+                        .collect();
+                    let se: Vec<Value> = sc
+                        .graph
+                        .edges
+                        .iter()
+                        .map(|e| {
+                            json!({
+                                "from": e.from,
+                                "to": e.to,
+                                "fromPort": e.from_port,
+                                "toPort": e.to_port,
+                            })
+                        })
+                        .collect();
+                    json!({ "id": sc.id, "title": sc.title, "graph": { "nodes": sn, "edges": se } })
+                }
+            })
+            .collect();
+        self.send(
+            "loadPreset",
+            json!({
+                "preset": {
+                    "id": p.id,
+                    "name": p.name,
+                    "category": p.category,
+                    "description": p.description,
+                    "tags": p.tags,
+                    "graph": graph_json,
+                    "scenes": scenes_json,
+                    "activeSceneId": state.active_scene_id,
+                },
+                "sceneId": state.active_scene_id,
+            }),
+        );
+    }
+
+    pub fn play_demo_source(&self, state: &mut ClientState) {
+        let sel = state.active_demo_clip_id.clone();
+        if let Some(take_id) = sel.strip_prefix("riff:") {
+            self.send(
+                "previewRiffTake",
+                json!({ "takeId": take_id, "enableGuidance": false }),
+            );
+        } else {
+            let clip_id = if sel.is_empty() {
+                state
+                    .demo_clips
+                    .first()
+                    .map(|c| c.id.clone())
+                    .unwrap_or_else(|| "di-riff-01".to_string())
+            } else {
+                sel
+            };
+            state.active_demo_clip_id = clip_id.clone();
+            self.send(
+                "previewDemoAudio",
+                json!({ "clipId": clip_id, "repeat": state.demo_repeat }),
+            );
+        }
     }
 
     pub fn toggle_demo_play(&self, state: &mut ClientState) {
@@ -628,22 +890,51 @@ impl ProtocolClient {
             self.send("stopDemoAudio", json!({}));
         } else {
             state.demo_playing = true;
+            self.play_demo_source(state);
+        }
+    }
+
+    pub fn render_demo_audio(&self, state: &ClientState) {
+        let preset_name = state
+            .active_preset
+            .as_ref()
+            .map(|p| p.name.as_str())
+            .unwrap_or("Preset");
+        let sel = &state.active_demo_clip_id;
+        if let Some(take_id) = sel.strip_prefix("riff:") {
             self.send(
-                "playDemoAudio",
-                json!({ "clipId": state.active_demo_clip_id, "loop": state.demo_repeat }),
+                "renderDemoAudio",
+                json!({
+                    "takeId": take_id,
+                    "title": preset_name,
+                    "suggestedName": format!("{preset_name}-demo.wav"),
+                    "renderSampleRate": state.demo_render_sample_rate,
+                }),
+            );
+        } else {
+            self.send(
+                "renderDemoAudio",
+                json!({
+                    "clipId": sel,
+                    "title": preset_name,
+                    "suggestedName": format!("{preset_name}-demo.wav"),
+                    "renderSampleRate": state.demo_render_sample_rate,
+                }),
             );
         }
     }
 
     pub fn toggle_metronome(&self, state: &mut ClientState) {
         state.metronome_enabled = !state.metronome_enabled;
-        self.send("setMetronomeEnabled", json!({ "enabled": state.metronome_enabled }));
+        state.ext.metronome.enabled = state.metronome_enabled;
+        self.send_metronome(&state.ext.metronome);
     }
 
     pub fn set_metronome_bpm(&self, state: &mut ClientState, bpm: f64) {
         let clamped = bpm.clamp(30.0, 300.0);
         state.metronome_bpm = clamped;
-        self.send("setMetronomeBpm", json!({ "bpm": clamped }));
+        state.ext.metronome.bpm = clamped;
+        self.send_metronome(&state.ext.metronome);
     }
 
     pub fn save_preset(&self, state: &ClientState) {
@@ -805,6 +1096,11 @@ fn parse_preset(v: &Value) -> Preset {
     let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let category = v.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string();
     let description = v.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let tags = v
+        .get("tags")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+        .unwrap_or_default();
     let graph = v
         .get("graph")
         .or_else(|| v.get("signalGraph"))
@@ -836,6 +1132,7 @@ fn parse_preset(v: &Value) -> Preset {
         name,
         category,
         description,
+        tags,
         graph,
         scenes,
         active_scene_id,
@@ -923,6 +1220,19 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
                     .and_then(|x| x.as_array())
                     .map(|a| a.iter().filter_map(|l| l.as_str().map(|s| s.to_string())).collect())
                     .unwrap_or_default(),
+                label_info: p
+                    .get("labelInfo")
+                    .and_then(|x| x.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .map(|li| ParamLabelInfo {
+                                group: li.get("group").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                subgroup: li.get("subgroup").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                                detail: li.get("detail").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
                 control: p.get("control").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 visible_when_key: vw_key,
                 visible_when_values: vw_vals,
@@ -996,54 +1306,104 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
             .map(|a| a.iter().filter_map(|t| t.as_str().map(|s| s.to_string())).collect())
             .unwrap_or_default(),
         favorite: obj.get("favorite").and_then(|x| x.as_bool()).unwrap_or(false),
+        input_level_dbu: obj
+            .get("inputLevelDbu")
+            .and_then(|x| x.as_f64())
+            .or_else(|| meta.and_then(|m| m.get("inputLevelDbu")).and_then(|x| x.as_f64())),
+        output_level_dbu: obj
+            .get("outputLevelDbu")
+            .and_then(|x| x.as_f64())
+            .or_else(|| meta.and_then(|m| m.get("outputLevelDbu")).and_then(|x| x.as_f64())),
+        file_missing: obj.get("fileMissing").and_then(|x| x.as_bool()).unwrap_or(false),
+        sample_rate: obj
+            .get("sampleRate")
+            .and_then(|x| x.as_i64())
+            .or_else(|| meta.and_then(|m| m.get("sampleRate")).and_then(|x| x.as_i64()))
+            .unwrap_or(0) as i32,
     })
 }
 
 fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
-    if let Some(n) = v.get("inputGainDb").and_then(|x| x.as_f64()) {
+    if let Some(n) = v.get("inputGain").or_else(|| v.get("inputGainDb")).and_then(|x| x.as_f64()) {
         gc.input_gain_db = n;
     }
     if let Some(s) = v.get("inputMode").and_then(|x| x.as_str()) {
         gc.input_mode = s.to_string();
     }
-    if let Some(b) = v.get("outputGainDb").and_then(|x| x.as_f64()) {
+    if let Some(b) = v.get("outputGain").or_else(|| v.get("outputGainDb")).and_then(|x| x.as_f64()) {
         gc.output_gain_db = b;
     }
-    // Check pre/post nodes if globalSignalChain stores nodes array
-    for section in ["pre", "post"] {
+    if let Some(lim) = v.get("limiterEnabled").and_then(|x| x.as_bool()) {
+        gc.limiter_enabled = lim;
+    }
+    for section in ["preChainGraph", "postChainGraph", "pre", "post"] {
         if let Some(nodes) = v.get(section).and_then(|s| s.get("nodes")).and_then(|n| n.as_array()) {
             for node in nodes {
                 let id = node.get("id").and_then(|x| x.as_str()).unwrap_or("");
-                let en = node.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false);
+                let en = node
+                    .get("bypassed")
+                    .and_then(|x| x.as_bool())
+                    .map(|b| !b)
+                    .or_else(|| node.get("enabled").and_then(|x| x.as_bool()))
+                    .unwrap_or(false);
                 let params = node.get("params").and_then(|x| x.as_object());
+                let pnum = |k: &str| params.and_then(|p| p.get(k)).and_then(|x| x.as_f64());
                 match id {
-                    "global-input" | "input" => {
-                        if let Some(g) = params.and_then(|p| p.get("gain")).and_then(|x| x.as_f64()) {
+                    "global_input" | "global-input" | "input" => {
+                        if let Some(g) = pnum("gain") {
                             gc.input_gain_db = g;
                         }
                     }
-                    "global-gate" | "gate" => {
+                    "global_gate" | "global-gate" | "gate" => {
                         gc.gate_enabled = en;
-                        if let Some(t) = params.and_then(|p| p.get("threshold")).and_then(|x| x.as_f64()) {
-                            gc.gate_threshold_db = t;
+                        if let Some(t) = pnum("threshold") { gc.gate_threshold_db = t; }
+                        if let Some(a) = pnum("attack") { gc.gate_attack_ms = a; }
+                        if let Some(h) = pnum("hold") { gc.gate_hold_ms = h; }
+                        if let Some(r) = pnum("release") { gc.gate_release_ms = r; }
+                        if let Some(hy) = pnum("hysteresis") { gc.gate_hysteresis_db = hy; }
+                        if let Some(rg) = pnum("range") { gc.gate_range_db = rg; }
+                        if let Some(sl) = pnum("stereoLink") { gc.gate_stereo_link = sl >= 0.5; }
+                    }
+                    "global_pickup" | "global-pickup" | "pickup" => {
+                        gc.pickup_enabled = en;
+                        if let Some(po) = params {
+                            for (k, pv) in po {
+                                if let Some(f) = pv.as_f64() {
+                                    gc.pickup_params.insert(k.clone(), f);
+                                }
+                            }
                         }
                     }
-                    "global-transpose" | "transpose" => {
-                        if let Some(s) = params.and_then(|p| p.get("semitones")).and_then(|x| x.as_f64()) {
-                            gc.transpose_semitones = s;
+                    "global_transpose" | "global-transpose" | "transpose" => {
+                        if let Some(s) = pnum("semitones") {
+                            gc.transpose_semitones = if en { s } else { 0.0 };
                         }
                     }
-                    "global-eq" | "eq" => {
+                    "global_eq" | "global-eq" | "eq" => {
                         gc.eq_enabled = en;
+                        if let Some(g) = pnum("lowGain") { gc.eq_bands[0].gain_db = g; }
+                        if let Some(f) = pnum("lowFreq") { gc.eq_bands[0].freq_hz = f; }
+                        if let Some(q) = pnum("lowQ") { gc.eq_bands[0].q = q; }
+                        if let Some(s) = pnum("lowShape") { gc.eq_low_shape = s.round() as i32; }
+                        if let Some(g) = pnum("lowMidGain") { gc.eq_bands[1].gain_db = g; }
+                        if let Some(f) = pnum("lowMidFreq") { gc.eq_bands[1].freq_hz = f; }
+                        if let Some(q) = pnum("lowMidQ") { gc.eq_bands[1].q = q; }
+                        if let Some(g) = pnum("highMidGain") { gc.eq_bands[2].gain_db = g; }
+                        if let Some(f) = pnum("highMidFreq") { gc.eq_bands[2].freq_hz = f; }
+                        if let Some(q) = pnum("highMidQ") { gc.eq_bands[2].q = q; }
+                        if let Some(g) = pnum("highGain") { gc.eq_bands[3].gain_db = g; }
+                        if let Some(f) = pnum("highFreq") { gc.eq_bands[3].freq_hz = f; }
+                        if let Some(q) = pnum("highQ") { gc.eq_bands[3].q = q; }
+                        if let Some(s) = pnum("highShape") { gc.eq_high_shape = s.round() as i32; }
                     }
-                    "global-doubler" | "doubler" => {
+                    "global_doubler" | "global-doubler" | "doubler" => {
                         gc.doubler_enabled = en;
-                        if let Some(d) = params.and_then(|p| p.get("delay")).and_then(|x| x.as_f64()) {
-                            gc.doubler_delay_ms = d;
-                        }
+                        if let Some(d) = pnum("delay") { gc.doubler_delay_ms = d; }
+                        if let Some(mx) = pnum("mix") { gc.doubler_mix = mx; }
+                        if let Some(dt) = pnum("detune") { gc.doubler_detune = dt; }
                     }
-                    "global-output" | "output" => {
-                        if let Some(g) = params.and_then(|p| p.get("gain")).and_then(|x| x.as_f64()) {
+                    "global_output" | "global-output" | "output" => {
+                        if let Some(g) = pnum("gain") {
                             gc.output_gain_db = g;
                         }
                     }

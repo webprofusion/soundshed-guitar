@@ -1,13 +1,15 @@
 #![allow(dead_code)]
 
 use crate::assets::{Assets, resolve_ui_asset_root};
-use crate::bridge::EngineBridge;
+use crate::bridge::{EmbeddedHostLink, EngineBridge, EngineTransport};
 use crate::model::*;
 use crate::protocol::ProtocolClient;
 use crate::theme::Theme;
 use rune::TextEdit;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
 pub struct AppState {
@@ -28,13 +30,53 @@ pub struct AppState {
 
     // Popovers, sheets & modals
     pub preset_chooser_open: bool,
+    pub preset_chooser_tab: usize, // 0=Presets, 1=Multi-Rig
+    pub preset_chooser_folder: String, // ""=All, "__recents__", "__favorites__", or folder id
     pub preset_search: TextEdit,
     pub preset_filter: PresetFilter,
+    pub preset_new_folder_name: TextEdit,
+    pub new_preset_menu_open: bool,
+    pub preset_extra_menu_open: bool,
+    pub save_preset_modal_open: bool,
+    pub save_preset_as_mode: bool,
+    pub save_preset_name: TextEdit,
+    pub save_preset_category: TextEdit,
+    pub save_preset_desc: TextEdit,
+    pub save_preset_tags: TextEdit,
+    pub save_preset_folder_id: String,
+    pub confirm_delete_preset_id: Option<String>,
+    pub confirm_delete_scene_id: Option<String>,
+    pub preset_details_id: Option<String>,
     pub theme_flyout_open: bool,
     pub controls_sheet_open: bool,
     pub options_sheet_open: bool,
     pub global_eq_open: bool,
+    pub input_levelling_flyout_open: bool,
+    pub input_levelling_tab: usize, // 0=Levelling, 1=Pickup Match
+    pub input_levelling_modal_open: bool,
+    pub input_levelling_name: TextEdit,
+    pub input_mode_flyout_open: bool,
+    pub gate_settings_flyout_open: bool,
+    pub output_status_flyout_open: bool,
+    pub bpm_popover_open: bool,
+    pub demo_clip_menu_open: bool,
+    pub tuner_modal_open: bool,
+    pub metronome_modal_open: bool,
+    pub midi_modal_open: bool,
+    pub midi_modal_tab: usize, // 0=Mappings, 1=Keyboard, 2=MIDI Log
+    pub looper_strip_open: bool,
+    pub looper_layers_open: bool,
+    pub looper_projects_open: bool,
+    pub looper_options_open: bool,
+    pub looper_title_edit: TextEdit,
     pub effect_presets_menu_open: bool,
+    pub effect_preset_save_name: TextEdit,
+    pub effect_dsp_drawer_open: bool,
+    pub effect_rename_node_id: Option<String>,
+    pub effect_rename_edit: TextEdit,
+    pub scene_rename_id: Option<String>,
+    pub scene_rename_edit: TextEdit,
+    pub ir_slot_drawer_open: bool,
     pub effect_picker: Option<PickerTarget>,
     pub picker_category: String,
     pub picker_search: TextEdit,
@@ -42,14 +84,69 @@ pub struct AppState {
     pub resource_search: TextEdit,
     pub context_menu: Option<ContextMenuState>,
     pub enum_menu: Option<EnumMenuState>,
+    pub midi_learn_menu: Option<(String, String, f32, f32)>, // (slot_id, label, x, y)
+    pub chain_mixer_view: bool,
+
+    // Tones panel state
+    pub tones_tab: usize, // 0=Community, 1=Your Presets, 2=TONE3000, 3=Library
+    pub tones_community_section: usize, // 0=Presets, 1=Packs, 2=Installed, 3=My Content
+    pub tones_community_search: TextEdit,
+    pub tones_community_list_view: bool,
+    pub tones_local_folder: String,
+    pub tones_local_search: TextEdit,
+    pub tones_local_filter: PresetFilter,
+    pub tones_local_sort_rating: bool,
+    pub tones_local_setlist_open: bool,
+    pub tones_t3k_mode: usize, // 0=Discover, 1=Search, 2=Favourites
+    pub tones_t3k_search: TextEdit,
+    pub tones_t3k_category: String,
+    pub tones_t3k_sort: String,
+    pub tones_lib_source: String, // "all"|"library"|"favorites"
+    pub tones_lib_kind: String,   // "all"|"nam"|"ir"
+    pub tones_lib_search: TextEdit,
+    pub tones_lib_arch: String,   // "any"|"A1"|"A2"
+    pub tones_lib_page: usize,
+    pub tones_lib_selected: std::collections::HashSet<String>,
+
+    // Jam panel state
+    pub jam_section: usize, // 0=Backing Search, 1=Backing Favs, 2=Scale Guide, 3=Riff Library, 4=Practice Tool
+    pub jam_backing_search: TextEdit,
+    pub jam_practice_tab: usize, // 0=Loops, 1=Tablature, 2=Stems & Beat, 3=Links
+    pub jam_practice_link_title: TextEdit,
+    pub jam_practice_link_url: TextEdit,
+    pub jam_riff_search: TextEdit,
+    pub jam_riff_filter: usize, // 0=All, 1=Favourites, 2=Unused
+    pub jam_riff_capture_open: bool,
+    pub jam_riff_save_title: TextEdit,
+
+    // Setlist / Performance Pads state
+    pub setlist_editing_bank: bool,
+    pub setlist_bank_name_edit: TextEdit,
+
+    // Settings panel state
+    pub settings_tab: usize,      // 0=General, 1=Audio&MIDI, 2=DSP Perf, 3=UI, 4=Collections, 5=Help
+    pub settings_perf_subtab: usize, // 0=Diagnostics, 1=Processing, 2=Levels & Switching
+    pub settings_ui_subtab: usize,   // 0=Interface, 1=Features
+    pub settings_col_subtab: usize,  // 0=Composites, 1=Blends, 2=Layouts
+    pub page_before_settings: Page,
 
     // Drag-to-reorder state on signal chain
     pub dragging_node_id: Option<String>,
     pub drag_hover_target: Option<String>,
 
-    // Last node for which we requested a frequency response
+    // Last node for which we requested a frequency response / IR alignment
     pub last_response_node_id: String,
     pub last_response_sig: String,
+    pub last_ir_align_sig: String,
+    pub lease_last_renew: Instant,
+    pub gate_learn_applied_sig: String,
+    pub eq_drag_start: Option<(f32, f32)>,
+    pub spatial_drag_start: Option<(f32, f32)>,
+    pub enum_picker_search: TextEdit,
+    pub enum_picker_group: String,
+    pub youtube_api_key_edit: TextEdit,
+    pub hosted_plugin_search: TextEdit,
+    pub hosted_plugin_favs_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,34 +162,46 @@ impl AppState {
         let asset_root = resolve_ui_asset_root();
         let profile = std::env::var("SOUNDSHED_RUNE_PROFILE").ok();
         let bridge = match EngineBridge::load(profile.as_deref(), &asset_root) {
-            Ok(b) => Some(b),
+            Ok(b) => Some(EngineTransport::Standalone(b)),
             Err(e) => {
                 eprintln!("[nano-rune] bridge unavailable ({e}); running with built-in demo state");
                 None
             }
         };
+        Self::from_transport(asset_root, bridge, true)
+    }
+
+    /// Creates `AppState` hosted inside JUCE (`RuneUiEditor`) where audio stays 100% in JUCE.
+    pub fn new_embedded(asset_root: PathBuf, link: EmbeddedHostLink) -> Self {
+        Self::from_transport(asset_root, Some(EngineTransport::Embedded(link)), false)
+    }
+
+    fn from_transport(asset_root: PathBuf, bridge: Option<EngineTransport>, pump_sync: bool) -> Self {
         let has_bridge = bridge.is_some();
         let mut proto = ProtocolClient::new(bridge);
         let mut client = ClientState::default();
 
         if has_bridge {
             proto.start();
-            // Pump briefly so initial state (presets, catalog, active preset) arrives before frame 1
-            // (crucial for deterministic headless `--snap` rendering!).
-            let start = std::time::Instant::now();
-            while start.elapsed() < std::time::Duration::from_millis(1200) {
-                proto.drain(&mut client);
-                if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
-                    // Drain any follow-up presetList/favorites messages that arrived in the same burst
-                    std::thread::sleep(std::time::Duration::from_millis(40));
+            if pump_sync {
+                // Pump briefly so initial state (presets, catalog, active preset) arrives before frame 1
+                // (crucial for deterministic headless `--snap` rendering!).
+                let start = Instant::now();
+                while start.elapsed() < std::time::Duration::from_millis(1200) {
                     proto.drain(&mut client);
-                    break;
+                    if client.have_state && client.active_preset.is_some() && !client.catalog.is_empty() {
+                        std::thread::sleep(std::time::Duration::from_millis(40));
+                        proto.drain(&mut client);
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(10));
+            } else {
+                proto.drain(&mut client);
             }
         }
 
-        if client.active_preset.is_none() {
+        if pump_sync && client.active_preset.is_none() {
             seed_fallback_state(&mut client);
         }
 
@@ -132,13 +241,53 @@ impl AppState {
             chain_icons_mode: false,
             chain_area_height: 220.0,
             preset_chooser_open: false,
+            preset_chooser_tab: 0,
+            preset_chooser_folder: String::new(),
             preset_search: TextEdit::new(""),
             preset_filter: PresetFilter::All,
+            preset_new_folder_name: TextEdit::new(""),
+            new_preset_menu_open: false,
+            preset_extra_menu_open: false,
+            save_preset_modal_open: false,
+            save_preset_as_mode: false,
+            save_preset_name: TextEdit::new(""),
+            save_preset_category: TextEdit::new(""),
+            save_preset_desc: TextEdit::new(""),
+            save_preset_tags: TextEdit::new(""),
+            save_preset_folder_id: String::new(),
+            confirm_delete_preset_id: None,
+            confirm_delete_scene_id: None,
+            preset_details_id: None,
             theme_flyout_open: false,
             controls_sheet_open: false,
             options_sheet_open: false,
             global_eq_open: false,
+            input_levelling_flyout_open: false,
+            input_levelling_tab: 0,
+            input_levelling_modal_open: false,
+            input_levelling_name: TextEdit::new(""),
+            input_mode_flyout_open: false,
+            gate_settings_flyout_open: false,
+            output_status_flyout_open: false,
+            bpm_popover_open: false,
+            demo_clip_menu_open: false,
+            tuner_modal_open: false,
+            metronome_modal_open: false,
+            midi_modal_open: false,
+            midi_modal_tab: 0,
+            looper_strip_open: false,
+            looper_layers_open: false,
+            looper_projects_open: false,
+            looper_options_open: false,
+            looper_title_edit: TextEdit::new("Untitled Loop"),
             effect_presets_menu_open: false,
+            effect_preset_save_name: TextEdit::new(""),
+            effect_dsp_drawer_open: false,
+            effect_rename_node_id: None,
+            effect_rename_edit: TextEdit::new(""),
+            scene_rename_id: None,
+            scene_rename_edit: TextEdit::new(""),
+            ir_slot_drawer_open: false,
             effect_picker: None,
             picker_category: "all".to_string(),
             picker_search: TextEdit::new(""),
@@ -146,10 +295,57 @@ impl AppState {
             resource_search: TextEdit::new(""),
             context_menu: None,
             enum_menu: None,
+            midi_learn_menu: None,
+            chain_mixer_view: false,
+            tones_tab: 1, // Default to Your Presets (always populated locally)
+            tones_community_section: 0,
+            tones_community_search: TextEdit::new(""),
+            tones_community_list_view: false,
+            tones_local_folder: String::new(),
+            tones_local_search: TextEdit::new(""),
+            tones_local_filter: PresetFilter::All,
+            tones_local_sort_rating: false,
+            tones_local_setlist_open: true,
+            tones_t3k_mode: 0,
+            tones_t3k_search: TextEdit::new(""),
+            tones_t3k_category: "all".to_string(),
+            tones_t3k_sort: "popular".to_string(),
+            tones_lib_source: "all".to_string(),
+            tones_lib_kind: "all".to_string(),
+            tones_lib_search: TextEdit::new(""),
+            tones_lib_arch: "any".to_string(),
+            tones_lib_page: 0,
+            tones_lib_selected: std::collections::HashSet::new(),
+            jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
+            jam_backing_search: TextEdit::new(""),
+            jam_practice_tab: 0,
+            jam_practice_link_title: TextEdit::new(""),
+            jam_practice_link_url: TextEdit::new(""),
+            jam_riff_search: TextEdit::new(""),
+            jam_riff_filter: 0,
+            jam_riff_capture_open: false,
+            jam_riff_save_title: TextEdit::new("New Riff"),
+            setlist_editing_bank: false,
+            setlist_bank_name_edit: TextEdit::new(""),
+            settings_tab: 0,
+            settings_perf_subtab: 0,
+            settings_ui_subtab: 0,
+            settings_col_subtab: 0,
+            page_before_settings: Page::Chain,
             dragging_node_id: None,
             drag_hover_target: None,
             last_response_node_id: String::new(),
             last_response_sig: String::new(),
+            last_ir_align_sig: String::new(),
+            lease_last_renew: Instant::now(),
+            gate_learn_applied_sig: String::new(),
+            eq_drag_start: None,
+            spatial_drag_start: None,
+            enum_picker_search: TextEdit::new(""),
+            enum_picker_group: String::new(),
+            youtube_api_key_edit: TextEdit::new(""),
+            hosted_plugin_search: TextEdit::new(""),
+            hosted_plugin_favs_only: false,
         }
     }
 
@@ -173,16 +369,46 @@ impl AppState {
     }
 
     pub fn close_all_popovers(&mut self) {
+        let was_midi = self.midi_modal_open;
+        let was_tuner = self.tuner_modal_open;
         self.preset_chooser_open = false;
+        self.new_preset_menu_open = false;
+        self.preset_extra_menu_open = false;
+        self.save_preset_modal_open = false;
+        self.confirm_delete_preset_id = None;
+        self.confirm_delete_scene_id = None;
+        self.preset_details_id = None;
         self.theme_flyout_open = false;
         self.controls_sheet_open = false;
         self.options_sheet_open = false;
         self.global_eq_open = false;
+        self.input_levelling_flyout_open = false;
+        self.input_levelling_modal_open = false;
+        self.input_mode_flyout_open = false;
+        self.gate_settings_flyout_open = false;
+        self.output_status_flyout_open = false;
+        self.bpm_popover_open = false;
+        self.demo_clip_menu_open = false;
+        self.tuner_modal_open = false;
+        self.metronome_modal_open = false;
+        self.midi_modal_open = false;
+        if was_midi {
+            self.proto.send("setMidiLogEnabled", serde_json::json!({ "enabled": false }));
+            self.proto.send("cancelMidiLearn", serde_json::json!({}));
+            self.proto.send("armKeyLearn", serde_json::json!({ "slotId": "" }));
+            self.client.ext.automation.midi_learn_slot_id.clear();
+            self.client.ext.automation.key_learn_slot_id.clear();
+        }
+        if was_tuner {
+            self.proto.tuner_action("stop", serde_json::json!({}));
+        }
+        self.jam_riff_capture_open = false;
         self.effect_presets_menu_open = false;
         self.effect_picker = None;
         self.resource_picker = None;
         self.context_menu = None;
         self.enum_menu = None;
+        self.midi_learn_menu = None;
     }
 
     pub fn select_node(&mut self, node_id: String) {
@@ -239,7 +465,30 @@ impl AppState {
         if sig != self.last_response_sig || self.selected_node_id != self.last_response_node_id {
             self.last_response_node_id = self.selected_node_id.clone();
             self.last_response_sig = sig;
-            self.proto.request_effect_response(&self.selected_node_id);
+            if let Some(node) = self
+                .client
+                .active_preset
+                .as_ref()
+                .and_then(|p| p.graph.find_node(&self.selected_node_id))
+            {
+                self.proto.request_effect_response_for(node);
+                self.proto.watch_spectrum("preset", &node.id);
+                if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
+                    let ir_a = node.resource_at(0);
+                    let ir_b = node.resource_at(1);
+                    let a_id = ir_a.map(|r| r.resource_id.as_str()).unwrap_or("");
+                    let b_id = ir_b.map(|r| r.resource_id.as_str()).unwrap_or("");
+                    if !a_id.is_empty() || !b_id.is_empty() {
+                        let ia_sig = format!("{a_id}|{b_id}");
+                        if ia_sig != self.last_ir_align_sig {
+                            self.last_ir_align_sig = ia_sig;
+                            self.proto.analyze_ir_alignment(ir_a, ir_b);
+                        }
+                        let off = node.param("slotBOffset", 0.0);
+                        self.proto.request_ir_alignment_response(ir_a, ir_b, off, serde_json::json!(node.params));
+                    }
+                }
+            }
         }
     }
 
@@ -248,6 +497,49 @@ impl AppState {
         if changed {
             self.ensure_valid_selection();
             self.request_response_if_needed();
+            // Auto-apply Gate Learn threshold when engine reports "done"
+            let gl = &self.client.ext.gate_learn;
+            if gl.state == "done" {
+                let sig = format!("{}:{}:{:.2}:{}", gl.scope, gl.node_id, gl.threshold_db, gl.bands_threshold_db.len());
+                if sig != self.gate_learn_applied_sig {
+                    self.gate_learn_applied_sig = sig;
+                    if gl.scope == "global" || gl.node_id == "global_gate" {
+                        self.client.global_chain.gate_threshold_db = gl.threshold_db;
+                        self.proto.set_global_chain_param("gate.threshold", serde_json::json!(gl.threshold_db));
+                    } else if !gl.node_id.is_empty() {
+                        let nid = gl.node_id.clone();
+                        let bands = gl.bands_threshold_db.clone();
+                        let thr = gl.threshold_db;
+                        if !bands.is_empty() {
+                            for (i, bt) in bands.iter().enumerate() {
+                                self.proto.set_node_param(&mut self.client, &nid, &format!("threshold{}", i + 1), *bt);
+                            }
+                        } else {
+                            self.proto.set_node_param(&mut self.client, &nid, "threshold", thr);
+                        }
+                    }
+                }
+            } else if gl.state == "listening" {
+                self.gate_learn_applied_sig.clear();
+            }
+        }
+        // Renew 5-second engine leases every 2 seconds while relevant panels are visible
+        if self.lease_last_renew.elapsed() >= std::time::Duration::from_millis(2000) {
+            self.lease_last_renew = Instant::now();
+            if self.global_eq_open {
+                self.proto.watch_spectrum("post", "global_eq");
+            } else if matches!(self.page, Page::Chain | Page::Effect) && !self.selected_node_id.is_empty() {
+                self.proto.watch_spectrum("preset", &self.selected_node_id);
+            }
+            if self.effect_dsp_drawer_open && !self.selected_node_id.is_empty() {
+                self.proto.watch_loudness("preset", &self.selected_node_id);
+            }
+            if self.output_status_flyout_open {
+                self.proto.watch_loudness("output", "");
+            }
+            if self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings {
+                self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
+            }
         }
         changed
     }
@@ -258,6 +550,7 @@ impl AppState {
                 self.client.chain_history.redo_stack.push(p.graph.clone());
                 p.graph = prev;
                 self.ensure_valid_selection();
+                self.proto.sync_graph_to_engine(&self.client);
             }
         }
     }
@@ -268,6 +561,7 @@ impl AppState {
                 self.client.chain_history.undo_stack.push(p.graph.clone());
                 p.graph = next;
                 self.ensure_valid_selection();
+                self.proto.sync_graph_to_engine(&self.client);
             }
         }
     }
@@ -290,6 +584,7 @@ impl AppState {
                 self.client.chain_history.active_slot_b = true;
             }
             self.ensure_valid_selection();
+            self.proto.sync_graph_to_engine(&self.client);
         }
     }
 
@@ -407,6 +702,7 @@ fn seed_fallback_state(client: &mut ClientState) {
         name: "Black Album (Full Rig)".to_string(),
         category: "Metal".to_string(),
         description: "Demo preset".to_string(),
+        tags: Vec::new(),
         graph: graph.clone(),
         scenes: vec![
             PresetScene { id: "rhythm".to_string(), title: "Rhythm".to_string(), graph: graph.clone() },

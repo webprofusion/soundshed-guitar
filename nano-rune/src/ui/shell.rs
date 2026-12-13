@@ -4,10 +4,12 @@ use crate::app_state::AppState;
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
-use crate::ui::{chain, control_bar, effect_panel, footer};
+use crate::ui::{chain, control_bar, effect_panel, footer, jam, setlist, settings, tones, tools_modals};
 use rune::{Color, Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use serde_json::json;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
+    cx.zoom(s.client.zoom);
     let theme = s.theme();
     let wide = s.is_wide();
     let split = s.is_split();
@@ -16,35 +18,38 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 
     let frame = if wide {
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
-        col()
+        let mut c = col()
             .w_full()
             .h_full()
             .child(build_wide_tab_bar(s, &theme))
             .child(hairline())
             .child(control_bar::build_wide_control_bar(s, &theme))
             .child(hairline())
-            .child(stage_content)
-            .child(hairline())
-            .child(footer::build_wide_footer(s, &theme))
+            .child(stage_content);
+        if s.looper_strip_open {
+            c = c.child(hairline()).child(tools_modals::build_looper_strip(s, &theme));
+        }
+        c.child(hairline()).child(footer::build_wide_footer(s, &theme))
     } else {
         let hairline = || el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08));
         let vline = || el().w(1.0).h_full().fill(set_alpha(theme.text(), 0.08));
+        let mut right_col = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .h_full()
+            .child(control_bar::build_compact_top_bar(s, &theme))
+            .child(hairline())
+            .child(stage_content);
+        if s.looper_strip_open {
+            right_col = right_col.child(hairline()).child(tools_modals::build_looper_strip(s, &theme));
+        }
+        right_col = right_col.child(hairline()).child(footer::build_compact_footer(s, &theme));
         row()
             .w_full()
             .h_full()
             .child(build_compact_rail(s, &theme, split))
             .child(vline())
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .h_full()
-                    .child(control_bar::build_compact_top_bar(s, &theme))
-                    .child(hairline())
-                    .child(stage_content)
-                    .child(hairline())
-                    .child(footer::build_compact_footer(s, &theme)),
-            )
+            .child(right_col)
     };
 
     let mut root = el()
@@ -65,6 +70,39 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.preset_chooser_open {
         root = root.child(footer::build_preset_chooser_overlay(s, &theme));
     }
+    if s.new_preset_menu_open {
+        root = root.child(control_bar::build_new_preset_menu_overlay(s, &theme));
+    }
+    if s.preset_extra_menu_open {
+        root = root.child(control_bar::build_preset_extra_menu_overlay(s, &theme));
+    }
+    if s.save_preset_modal_open {
+        root = root.child(control_bar::build_save_preset_modal_overlay(s, &theme));
+    }
+    if s.preset_details_id.is_some() {
+        root = root.child(control_bar::build_preset_details_modal_overlay(s, &theme));
+    }
+    if s.input_mode_flyout_open {
+        root = root.child(control_bar::build_input_mode_flyout_overlay(s, &theme));
+    }
+    if s.input_levelling_flyout_open {
+        root = root.child(control_bar::build_input_levelling_flyout_overlay(s, &theme));
+    }
+    if s.input_levelling_modal_open {
+        root = root.child(control_bar::build_input_levelling_modal_overlay(s, &theme));
+    }
+    if s.gate_settings_flyout_open {
+        root = root.child(control_bar::build_gate_settings_flyout_overlay(s, &theme));
+    }
+    if s.output_status_flyout_open {
+        root = root.child(control_bar::build_output_status_flyout_overlay(s, &theme));
+    }
+    if s.bpm_popover_open {
+        root = root.child(footer::build_bpm_popover_overlay(s, &theme));
+    }
+    if s.demo_clip_menu_open {
+        root = root.child(footer::build_demo_clip_menu_overlay(s, &theme));
+    }
     if s.theme_flyout_open {
         root = root.child(footer::build_theme_flyout_overlay(s, &theme));
     }
@@ -76,6 +114,18 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
     if s.global_eq_open {
         root = root.child(control_bar::build_global_eq_overlay(s, &theme));
+    }
+    if s.tuner_modal_open {
+        root = root.child(tools_modals::build_tuner_modal_overlay(s, &theme));
+    }
+    if s.metronome_modal_open {
+        root = root.child(tools_modals::build_metronome_modal_overlay(s, &theme));
+    }
+    if s.midi_modal_open {
+        root = root.child(tools_modals::build_midi_modal_overlay(s, &theme));
+    }
+    if s.jam_riff_capture_open {
+        root = root.child(jam::build_riff_capture_modal_overlay(s, &theme));
     }
     if s.effect_picker.is_some() {
         root = root.child(chain::build_effect_picker_overlay(s, &theme));
@@ -91,6 +141,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
     if s.context_menu.is_some() {
         root = root.child(chain::build_node_context_menu_overlay(s, &theme));
+    }
+    if s.midi_learn_menu.is_some() {
+        root = root.child(tools_modals::build_midi_learn_menu_overlay(s, &theme));
     }
 
     // Toast notification banner
@@ -166,29 +219,34 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         false,
         |s| {
             s.close_all_popovers();
-            s.page = if s.page == Page::Settings { Page::Chain } else { Page::Settings };
+            if s.page == Page::Settings {
+                s.page = s.page_before_settings;
+            } else {
+                s.page_before_settings = s.page;
+                s.page = Page::Settings;
+            }
         },
     );
 
     let inner = row()
         .w_full()
-        .h(36.0)
-        .px(12.0)
+        .h(40.0)
+        .px(14.0)
         .center_y()
         .child(
             row()
                 .center_y()
-                .gap(6.0)
-                .w(120.0)
+                .gap(7.0)
+                .w(180.0)
                 .child(
-                    el().size(8.0, 8.0)
-                        .radius(4.0)
+                    el().size(7.0, 7.0)
+                        .radius(3.5)
                         .fill(if s.proto.bridge.is_some() { theme.success() } else { theme.warning() }),
                 )
                 .child(
-                    text("RUNE")
-                        .font(theme.ui_font(9.5, 700.0).tracking(1.2))
-                        .color(theme.text_muted()),
+                    text("Soundshed Guitar")
+                        .font(theme.title_font(12.5))
+                        .color(theme.text()),
                 ),
         )
         .child(spacer())
@@ -200,7 +258,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                 .child(tab("JAM", s.page == Page::Jam, Page::Jam)),
         )
         .child(spacer())
-        .child(row().w(120.0).justify_end().center_y().child(settings_btn));
+        .child(row().w(180.0).justify_end().center_y().gap(6.0).child(settings_btn));
 
     dressed(
         theme,
@@ -211,7 +269,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
         inner,
     )
     .w_full()
-    .h(36.0)
+    .h(40.0)
 }
 
 /// 60 px compact left rail (identical to Nano Q `ShellFrame.cpp` and `nq-ref-dark.png`).
@@ -278,15 +336,27 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
     let bottom_items = col()
         .items_center()
         .gap(6.0)
-        .child(tool_btn("rail/tuner", "ui-tuner", false, |s| {
-            s.client.toast = Some("Tuner not yet wired in this Rune prototype".to_string());
+        .child(tool_btn("rail/tuner", "ui-tuner", s.tuner_modal_open, |s| {
+            let open = !s.tuner_modal_open;
+            s.close_all_popovers();
+            s.tuner_modal_open = open;
+            s.proto.tuner_action(if open { "start" } else { "stop" }, json!({}));
         }))
-        .child(tool_btn("rail/looper", "ui-loop", false, |s| {
-            s.client.toast = Some("Looper not yet wired in this Rune prototype".to_string());
+        .child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
+            s.looper_strip_open = !s.looper_strip_open;
+            if s.looper_strip_open {
+                s.proto.set_looper(json!({ "enabled": true }));
+                s.proto.send("getLooperState", json!({}));
+            }
         }))
         .child(tool_btn("rail/settings", "ui-gear", s.page == Page::Settings, |s| {
             s.close_all_popovers();
-            s.page = if s.page == Page::Settings { Page::Chain } else { Page::Settings };
+            if s.page == Page::Settings {
+                s.page = s.page_before_settings;
+            } else {
+                s.page_before_settings = s.page;
+                s.page = Page::Settings;
+            }
         }));
 
     let inner = col()
@@ -321,28 +391,10 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
                 effect_panel::build_effect_stage(s, theme, wide)
             }
         }
-        Page::Tones => build_placeholder_panel(
-            s,
-            theme,
-            "ui-tones",
-            "Tones & Community Library",
-            "Left unimplemented for the initial Rust Rune cut. Switch back to PLAY to edit the signal chain, effects, presets, and themes.",
-        ),
-        Page::Jam => build_placeholder_panel(
-            s,
-            theme,
-            "ui-jam",
-            "Jam & Practice Tools",
-            "Left unimplemented for the initial Rust Rune cut. Backing tracks, Scale Guide, and Practice Tool will follow once core parity is validated.",
-        ),
-        Page::Setlist => build_placeholder_panel(
-            s,
-            theme,
-            "ui-pads",
-            "Setlists & Performance Pads",
-            "Not part of the initial Rust Rune cut. Use the preset bar or preset chooser to switch presets.",
-        ),
-        Page::Settings => build_settings_panel(s, theme),
+        Page::Tones => tones::build_tones_page(s, theme),
+        Page::Jam => jam::build_jam_page(s, theme),
+        Page::Setlist => setlist::build_setlist_page(s, theme),
+        Page::Settings => settings::build_settings_page(s, theme),
     };
 
     dressed(

@@ -2,9 +2,179 @@
 
 use libloading::Library;
 use rune::Waker;
+use std::collections::VecDeque;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::{Arc, Mutex};
+
+/// C ABI callback table passed by an external host (e.g. JUCE `RuneUiEditor`) so Rune runs
+/// directly on top of the host's `PluginController` while all audio remains in the host.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RuneHostCallbacks {
+    pub user_data: *mut c_void,
+    pub send_to_engine: Option<extern "C" fn(user_data: *mut c_void, json_utf8: *const c_char)>,
+    pub http_request: Option<
+        extern "C" fn(
+            user_data: *mut c_void,
+            request_id: *const c_char,
+            method: *const c_char,
+            url: *const c_char,
+            headers_json: *const c_char,
+            body: *const u8,
+            body_len: i32,
+            as_binary: i32,
+        ),
+    >,
+    pub open_url: Option<extern "C" fn(user_data: *mut c_void, url_utf8: *const c_char)>,
+    pub resolve_layout_image: Option<
+        extern "C" fn(
+            user_data: *mut c_void,
+            image_id: *const c_char,
+            out_buf: *mut c_char,
+            out_cap: i32,
+        ) -> i32,
+    >,
+    pub wake_host: Option<extern "C" fn(user_data: *mut c_void)>,
+}
+
+unsafe impl Send for RuneHostCallbacks {}
+unsafe impl Sync for RuneHostCallbacks {}
+
+/// Transport used when Rune is embedded inside JUCE (`soundshed_nano_rune_ui.dll`).
+pub struct EmbeddedHostLink {
+    pub callbacks: RuneHostCallbacks,
+    pub inbox: Arc<Mutex<VecDeque<String>>>,
+}
+
+impl EmbeddedHostLink {
+    pub fn new(callbacks: RuneHostCallbacks, inbox: Arc<Mutex<VecDeque<String>>>) -> Self {
+        Self { callbacks, inbox }
+    }
+
+    pub fn send(&self, json: &str) {
+        if let (Some(f), Ok(c)) = (self.callbacks.send_to_engine, CString::new(json)) {
+            f(self.callbacks.user_data, c.as_ptr());
+        }
+    }
+
+    pub fn poll_all(&self) -> Vec<String> {
+        let mut q = self.inbox.lock().unwrap_or_else(|e| e.into_inner());
+        q.drain(..).collect()
+    }
+
+    pub fn resolve_layout_image(&self, image_id: &str) -> Option<String> {
+        let f = self.callbacks.resolve_layout_image?;
+        let c = CString::new(image_id).ok()?;
+        let mut buf = vec![0u8; 1024];
+        let n = f(
+            self.callbacks.user_data,
+            c.as_ptr(),
+            buf.as_mut_ptr() as *mut c_char,
+            buf.len() as i32,
+        );
+        if n <= 0 {
+            return None;
+        }
+        let s = CStr::from_bytes_until_nul(&buf).ok()?.to_string_lossy().into_owned();
+        if s.is_empty() { None } else { Some(s) }
+    }
+
+    pub fn http_request(
+        &self,
+        request_id: &str,
+        method: &str,
+        url: &str,
+        headers_json: &str,
+        body: &[u8],
+        as_binary: bool,
+    ) {
+        let Some(f) = self.callbacks.http_request else { return };
+        let (Ok(c_id), Ok(c_method), Ok(c_url), Ok(c_hdr)) = (
+            CString::new(request_id),
+            CString::new(method),
+            CString::new(url),
+            CString::new(headers_json),
+        ) else {
+            return;
+        };
+        let b_ptr = if body.is_empty() { ptr::null() } else { body.as_ptr() };
+        f(
+            self.callbacks.user_data,
+            c_id.as_ptr(),
+            c_method.as_ptr(),
+            c_url.as_ptr(),
+            c_hdr.as_ptr(),
+            b_ptr,
+            body.len() as i32,
+            if as_binary { 1 } else { 0 },
+        );
+    }
+
+    pub fn open_url(&self, url: &str) {
+        if let (Some(f), Ok(c)) = (self.callbacks.open_url, CString::new(url)) {
+            f(self.callbacks.user_data, c.as_ptr());
+        }
+    }
+}
+
+/// Unified transport for `ProtocolClient`: either the standalone bridge DLL or an embedded host.
+pub enum EngineTransport {
+    Standalone(EngineBridge),
+    Embedded(EmbeddedHostLink),
+}
+
+impl EngineTransport {
+    pub fn set_waker(&mut self, waker: Waker) {
+        if let Self::Standalone(b) = self {
+            b.set_waker(waker);
+        }
+    }
+
+    pub fn send(&self, json: &str) {
+        match self {
+            Self::Standalone(b) => b.send(json),
+            Self::Embedded(h) => h.send(json),
+        }
+    }
+
+    pub fn poll_all(&self) -> Vec<String> {
+        match self {
+            Self::Standalone(b) => b.poll_all(),
+            Self::Embedded(h) => h.poll_all(),
+        }
+    }
+
+    pub fn resolve_layout_image(&self, image_id: &str) -> Option<String> {
+        match self {
+            Self::Standalone(b) => b.resolve_layout_image(image_id),
+            Self::Embedded(h) => h.resolve_layout_image(image_id),
+        }
+    }
+
+    pub fn http_request(
+        &self,
+        request_id: &str,
+        method: &str,
+        url: &str,
+        headers_json: &str,
+        body: &[u8],
+        as_binary: bool,
+    ) {
+        match self {
+            Self::Standalone(b) => b.http_request(request_id, method, url, headers_json, body, as_binary),
+            Self::Embedded(h) => h.http_request(request_id, method, url, headers_json, body, as_binary),
+        }
+    }
+
+    pub fn open_url(&self, url: &str) {
+        match self {
+            Self::Standalone(b) => b.open_url(url),
+            Self::Embedded(h) => h.open_url(url),
+        }
+    }
+}
 
 type SsgWakeCallback = extern "C" fn(*mut c_void);
 type CreateFn = unsafe extern "C" fn(*const c_char, *const c_char) -> *mut c_void;
@@ -14,6 +184,17 @@ type SendFn = unsafe extern "C" fn(*mut c_void, *const c_char);
 type PollFn = unsafe extern "C" fn(*mut c_void, *mut *mut c_char) -> i32;
 type FreeStrFn = unsafe extern "C" fn(*mut c_char);
 type ResolveImgFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_char;
+type HttpReqFn = unsafe extern "C" fn(
+    *mut c_void,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    i32,
+    i32,
+);
+type OpenUrlFn = unsafe extern "C" fn(*const c_char);
 
 extern "C" fn wake_trampoline(user_data: *mut c_void) {
     if !user_data.is_null() {
@@ -31,6 +212,8 @@ pub struct EngineBridge {
     poll_fn: PollFn,
     free_str_fn: FreeStrFn,
     resolve_img_fn: ResolveImgFn,
+    http_req_fn: Option<HttpReqFn>,
+    open_url_fn: Option<OpenUrlFn>,
     wake_box: Option<Box<Waker>>,
 }
 
@@ -62,6 +245,8 @@ impl EngineBridge {
             let resolve_img_fn: ResolveImgFn = *lib
                 .get::<ResolveImgFn>(b"ssg_bridge_resolve_layout_image\0")
                 .map_err(|e| e.to_string())?;
+            let http_req_fn = lib.get::<HttpReqFn>(b"ssg_bridge_http_request\0").ok().map(|f| *f);
+            let open_url_fn = lib.get::<OpenUrlFn>(b"ssg_bridge_open_url\0").ok().map(|f| *f);
 
             let c_profile = profile_dir.and_then(|s| CString::new(s).ok());
             let c_assets = CString::new(asset_root.to_string_lossy().as_ref())
@@ -84,6 +269,8 @@ impl EngineBridge {
                 poll_fn,
                 free_str_fn,
                 resolve_img_fn,
+                http_req_fn,
+                open_url_fn,
                 wake_box: None,
             })
         }
@@ -130,6 +317,51 @@ impl EngineBridge {
         let s = unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() };
         unsafe { (self.free_str_fn)(ptr) };
         Some(s)
+    }
+
+    pub fn http_request(
+        &self,
+        request_id: &str,
+        method: &str,
+        url: &str,
+        headers_json: &str,
+        body: &[u8],
+        as_binary: bool,
+    ) {
+        let Some(f) = self.http_req_fn else { return };
+        let (Ok(c_id), Ok(c_method), Ok(c_url), Ok(c_hdr)) = (
+            CString::new(request_id),
+            CString::new(method),
+            CString::new(url),
+            CString::new(headers_json),
+        ) else {
+            return;
+        };
+        let b_ptr = if body.is_empty() {
+            ptr::null()
+        } else {
+            body.as_ptr() as *const c_char
+        };
+        unsafe {
+            f(
+                self.handle,
+                c_id.as_ptr(),
+                c_method.as_ptr(),
+                c_url.as_ptr(),
+                c_hdr.as_ptr(),
+                b_ptr,
+                body.len() as i32,
+                if as_binary { 1 } else { 0 },
+            );
+        }
+    }
+
+    pub fn open_url(&self, url: &str) {
+        if let (Some(f), Ok(c)) = (self.open_url_fn, CString::new(url)) {
+            unsafe {
+                f(c.as_ptr());
+            }
+        }
     }
 }
 

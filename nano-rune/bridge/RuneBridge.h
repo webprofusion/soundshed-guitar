@@ -45,6 +45,18 @@ SSG_BRIDGE_API void ssg_bridge_free_str(char* ptr);
 /// Resolves a custom layout image ID to an absolute UTF-8 file path (or null if not found).
 SSG_BRIDGE_API char* ssg_bridge_resolve_layout_image(SsgRuneBridge* bridge, const char* image_id);
 
+/// Fires a non-blocking HTTP request on the bridge's HttpWorkers pool.
+/// When finished, posts a `{"type":"runeHttpResponse", ...}` message to the UI outbox and wakes the UI.
+/// `headers_json`: optional JSON object of `{"Header": "Value"}` pairs (or null/empty).
+/// `body`: optional request body bytes (or null if `body_len == 0`).
+/// `as_binary`: if non-zero, encodes response body as `bodyBase64`; otherwise returns UTF-8 `bodyText`.
+SSG_BRIDGE_API void ssg_bridge_http_request(SsgRuneBridge* bridge, const char* request_id, const char* method,
+                                            const char* url, const char* headers_json, const char* body,
+                                            int32_t body_len, int32_t as_binary);
+
+/// Opens an external http/https URL in the user's default browser.
+SSG_BRIDGE_API void ssg_bridge_open_url(const char* url_utf8);
+
 #ifdef __cplusplus
 }
 #endif

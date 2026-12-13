@@ -117,6 +117,7 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     void HandleAudioDeviceRequest(const std::string& requestJson) override;
     [[nodiscard]] bool SupportsNativeEditor() const override;
     [[nodiscard]] bool NativeEditorOnly() const override;
+    [[nodiscard]] bool SupportsRuneNativeEditor() const override;
     void NotifyStateChanged() override;
     void NotifyDeferredStateRestored() override;
     void NotifyLatencyChanged(int latencySamples) override;
@@ -149,10 +150,19 @@ class PluginProcessorAdapter : public juce::AudioProcessor,
     void setWindowChromeHandler(WindowChromeHandler handler);
 
     // ── Editor switch (experimental) ───────────────────────────────
+    enum class EditorKind
+    {
+        WebView,
+        NanoQ,
+        Rune,
+    };
+
     /// True when the next editor should be the native UI: built in (SupportsNativeEditor), and
     /// either the only one this copy may use (NativeEditorOnly) or chosen in Settings
     /// (guitarfx::kNativeEditorSettingKey). Message thread.
     [[nodiscard]] bool wantsNativeEditor() const;
+    [[nodiscard]] bool wantsRuneNativeEditor() const;
+    [[nodiscard]] EditorKind desiredEditorKind() const;
 
     /// The standalone's command line (--native-ui, --web-ui): the editor to choose before the
     /// first one is built. The first createEditor stores it as the setting, as Settings would,

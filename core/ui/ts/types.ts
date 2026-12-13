@@ -575,6 +575,8 @@ export interface EnvironmentState {
   audioDeviceSettings?: boolean;
   /** The host can draw the app with the native UI instead: Settings shows the switch. */
   nativeEditor?: boolean;
+  /** The host can launch the experimental Rust + Rune UI when Native (Nano) UI is selected. */
+  runeNativeEditor?: boolean;
   version?: string;
   os?: string;
   cpu?: string;

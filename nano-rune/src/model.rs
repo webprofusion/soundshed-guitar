@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::model_ext::ExtendedState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const INPUT_NODE_ID: &str = "__input__";
@@ -97,6 +98,7 @@ pub struct Preset {
     pub name: String,
     pub category: String,
     pub description: String,
+    pub tags: Vec<String>,
     pub graph: SignalGraph,
     pub scenes: Vec<PresetScene>,
     pub active_scene_id: String,
@@ -113,6 +115,13 @@ pub struct PresetSummary {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct ParamLabelInfo {
+    pub group: String,
+    pub subgroup: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct EffectParamInfo {
     pub key: String,
     pub name: String,
@@ -125,6 +134,7 @@ pub struct EffectParamInfo {
     pub advanced: bool,
     pub log_taper: bool,
     pub labels: Vec<String>,
+    pub label_info: Vec<ParamLabelInfo>,
     pub control: String,
     pub visible_when_key: String,
     pub visible_when_values: Vec<i32>,
@@ -178,6 +188,10 @@ pub struct LibraryResource {
     pub file_path: String,
     pub tags: Vec<String>,
     pub favorite: bool,
+    pub input_level_dbu: Option<f64>,
+    pub output_level_dbu: Option<f64>,
+    pub file_missing: bool,
+    pub sample_rate: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -193,12 +207,25 @@ pub struct GlobalChainConfig {
     pub input_mode: String,
     pub gate_enabled: bool,
     pub gate_threshold_db: f64,
+    pub gate_attack_ms: f64,
+    pub gate_hold_ms: f64,
+    pub gate_release_ms: f64,
+    pub gate_hysteresis_db: f64,
+    pub gate_range_db: f64,
+    pub gate_stereo_link: bool,
+    pub pickup_enabled: bool,
+    pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
     pub eq_enabled: bool,
     pub eq_bands: [GlobalEqBand; 4],
+    pub eq_low_shape: i32,  // 0 = shelf, 1 = cut
+    pub eq_high_shape: i32, // 0 = shelf, 1 = cut
     pub doubler_enabled: bool,
     pub doubler_delay_ms: f64,
+    pub doubler_mix: f64,
+    pub doubler_detune: f64,
     pub output_gain_db: f64,
+    pub limiter_enabled: bool,
 }
 
 impl Default for GlobalChainConfig {
@@ -208,6 +235,14 @@ impl Default for GlobalChainConfig {
             input_mode: "mono1".to_string(),
             gate_enabled: false,
             gate_threshold_db: -60.0,
+            gate_attack_ms: 1.0,
+            gate_hold_ms: 50.0,
+            gate_release_ms: 120.0,
+            gate_hysteresis_db: 6.0,
+            gate_range_db: -80.0,
+            gate_stereo_link: true,
+            pickup_enabled: false,
+            pickup_params: BTreeMap::new(),
             transpose_semitones: 0.0,
             eq_enabled: false,
             eq_bands: [
@@ -216,9 +251,14 @@ impl Default for GlobalChainConfig {
                 GlobalEqBand { freq_hz: 2000.0, gain_db: 0.0, q: 1.0 },
                 GlobalEqBand { freq_hz: 6000.0, gain_db: 0.0, q: 0.7 },
             ],
+            eq_low_shape: 0,
+            eq_high_shape: 0,
             doubler_enabled: false,
             doubler_delay_ms: 15.0,
+            doubler_mix: 0.5,
+            doubler_detune: 0.0,
             output_gain_db: 0.0,
+            limiter_enabled: false,
         }
     }
 }
@@ -418,6 +458,27 @@ pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
     }
 
     let unit = if p.unit == "amount" { "" } else { p.unit.as_str() };
+    if unit == "pan" {
+        let pct = (value * 100.0).round() as i32;
+        return if pct == 0 {
+            "C".to_string()
+        } else if pct < 0 {
+            format!("L{}", -pct)
+        } else {
+            format!("R{pct}")
+        };
+    }
+    if unit == "blend" {
+        let b_pct = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
+        let a_pct = 100 - b_pct;
+        return if b_pct == 0 {
+            "A".to_string()
+        } else if a_pct == 0 {
+            "B".to_string()
+        } else {
+            format!("{a_pct}/{b_pct}")
+        };
+    }
     if unit == "Hz" && value.abs() >= 999.5 {
         let khz = value / 1000.0;
         let dec = if khz.abs() >= 10.0 { 1 } else { 2 };
@@ -520,15 +581,20 @@ pub struct ClientState {
     pub active_demo_clip_id: String,
     pub demo_playing: bool,
     pub demo_repeat: bool,
+    pub demo_render_sample_rate: i32,
     pub metronome_bpm: f64,
     pub metronome_enabled: bool,
     pub response_curve: Option<ResponseCurve>,
+    pub response_bands_db: Vec<Vec<f64>>,
+    pub response_summary: BTreeMap<String, f64>,
     pub spectrum_bins: Vec<f64>,
+    pub output_spectrum_bins: Vec<f64>,
     pub spectrum_freqs: Vec<f64>,
     pub preset_trail: Vec<String>,
     pub preset_trail_pos: usize,
     pub chain_history: ChainHistory,
     pub toast: Option<String>,
+    pub ext: ExtendedState,
 }
 
 impl Default for ClientState {
@@ -551,21 +617,26 @@ impl Default for ClientState {
             telemetry: TelemetryState::default(),
             missing_node_resources: HashSet::new(),
             demo_clips: vec![DemoClip {
-                id: "guitar-riff-01".to_string(),
+                id: "di-riff-01".to_string(),
                 name: "Guitar Riff 01".to_string(),
             }],
-            active_demo_clip_id: "guitar-riff-01".to_string(),
+            active_demo_clip_id: "di-riff-01".to_string(),
             demo_playing: false,
-            demo_repeat: true,
+            demo_repeat: false,
+            demo_render_sample_rate: 0,
             metronome_bpm: 120.0,
             metronome_enabled: false,
             response_curve: None,
+            response_bands_db: Vec::new(),
+            response_summary: BTreeMap::new(),
             spectrum_bins: Vec::new(),
+            output_spectrum_bins: Vec::new(),
             spectrum_freqs: Vec::new(),
             preset_trail: Vec::new(),
             preset_trail_pos: 0,
             chain_history: ChainHistory::default(),
             toast: None,
+            ext: ExtendedState::default(),
         }
     }
 }

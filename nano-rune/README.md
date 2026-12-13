@@ -2,18 +2,29 @@
 
 An experimental native UI for Soundshed Guitar built with [Rust Rune](https://github.com/anomalyco/rune), wired directly to the live C++ `guitarfx::PluginController` engine and sharing the exact same theme tokens, control skins, textures, artwork, icons, and fonts as the WebView UI and Cycfi Elements Nano Q UI.
 
-## Scope (Initial Cut)
+## Scope (Full WebView UI Parity)
 
-Implemented:
-- **Main UI Shell**: Responsive Full/Wide layout (`>= 980×620`) and Compact Rail layout (`< 980×620`), top navigation tabs, 60 px compact left rail, draggable chain/editor split handle, Settings page, and placeholder views for Tones, Jam, and Setlist.
-- **Control Bar & Footer**: Collapsible wide control bar (Input/Output level meters — LED ladder or Studio 1973 analog VU needle gauges — global IN / GATE / PITCH / EQ / DOUBLER / OUT controls, preset toolbar, skinned preset display pill), compact top bar, Controls sheet, Global 4-Band EQ modal, Undo/Redo/A/B, Demo player & Metronome controls, 4×2 Theme Flyout with live thumbnails + Layout density selector, and searchable Preset Chooser.
-- **Signal Chain Visualisation & Editing**: Scene bar (select/add/remove), wrapped multi-row chain with return cables, 36 px cables with arrowheads and `+` insert dots, skinned node cards (plain, equipment artwork overhang, compact 42×42 icon tiles), parallel split/join rails & dashed branch boxes, telemetry LEDs, hover bypass/remove buttons, right-click context menu, and searchable 3-column FX Library picker with category counts.
-- **Effect Visualisation & Editing**: Skinned effect shell (including Studio 1973 walnut side cheeks and Studio 2003 corner screws), equipment artwork, NAM/IR resource slots with prev/next/clear and searchable Resource Library picker, `MAIN` / `ADVANCED` tabs, `visibleWhen` conditional parameters, grouped skinned rotary knobs (custom PNG artwork + rotated pointers + gradient rings + drag/wheel/double-click reset), animated toggle switches, enum dropdowns, effect presets modal, and interactive visualisations (Parametric EQ curve with draggable band handles, Graphic EQ curve, Cab/IR frequency response curve, Dynamics transfer curve).
+Implemented across `nano-rune/` and `nano-rune/bridge/` with WebView UI (`core/ui/`) as the primary design reference:
+- **Main UI Shell & Navigation**: Responsive Full/Wide layout (`>= 980×620`) with `"Soundshed Guitar"` header wordmark (`PLAY` / `TONES` / `JAM` + Settings gear) and Compact Rail layout (`< 980×620`) with 60 px rail (Play, Setlist, Tones, Jam, Tuner, Looper, Settings), draggable chain/editor split handle, and full-width docked Looper strip.
+- **Control Bar & Overlays**: Collapsible wide control bar with Input/Output level meters (LED ladder or Studio 1973 analog VU needle gauges), **Input Levelling** flyout + **Train Input Level** modal, **Input Mode** selector (`Auto`, `Mono L`, `Mono R`, `Stereo`, `Sum`), **Gate Settings + Noise Floor Learn** flyout, full WebView **Preset Toolbar** (`New ▾`, `Edit`, `Save`, `Save As`, `Random`, `Back`, `Fwd`, `Publish`, `⋯`), **Save Preset** & **Preset Details** modals, **Output Quick Mute & DSP Status** flyout, compact top bar, Controls sheet, and Global 4-Band EQ modal.
+- **Footer & Popovers**: Chain Undo/Redo/A-B/Copy, Demo Audio player & loop, Tools (`Setlists`, `Tuner`, `MIDI`, `Rec`, `Loop`), Tempo (`BPM` popover, `TAP`, Metronome modal, quick click toggle), 4×2 Theme Flyout with live thumbnails + UI Zoom + Layout density selector, and full **Preset Library Popover** (`Presets` / `Multi-Rig` tabs, Folder Tree, 5-star ratings, `+Mix`, Details).
+- **Global Modals & Docked Looper**: **Chromatic Tuner** modal (+ guided **Intonation Check** mode, A4 calibration, mute, cents/Hz toggle), **Metronome** modal (Volume/Pan knobs, BPM ±1/±5 + Tap Tempo, Time Signatures, Sounds, Subdivisions, clickable **Beat Accent Grid** `H/M/L/S`), **MIDI & Automation** modal (`Mappings`, `Keyboard`, `MIDI Log` + right-click MIDI Learn context menu), and docked **Looper Strip** (+ expandable **Layers** panel with volume, mute, reverse, delete, re-amp).
+- **Signal Chain & Multi-Rig Mixer**: Scene bar with double-click inline rename, **Multi-Rig Mixer** tab strip & inline per-rig Mix/Pan/Mute/Solo strips, wrapped multi-row chain with return cables, 36 px cables with arrowheads and `+` insert dots (right-click to split parallel), skinned node cards (plain, equipment artwork overhang, compact 42×42 icon tiles), parallel split/join rails, telemetry LEDs, hover bypass/remove buttons, right-click context menu, and searchable 3-column FX Library picker.
+- **Effect Shell & Specialized Effect Panels**: Skinned effect shell (including Studio 1973 walnut side cheeks and Studio 2003 corner screws), inline Rename pencil, center live **Peak Meter Rail** + inline **DSP Status Drawer**, optional **Channels** selector (`Follow` / `Mono` / `Mono L` / `Mono R`), Effect Presets flyout with Save/Delete, plus dedicated WebView-parity custom panels for:
+  - **IR Cabinet**: Side-by-side IR A / Center Blend (`L/R`, Gain, Phase) / IR B cards + **Dual-IR Alignment** (Cross-Correlation / Peak modes, Auto-Align, Delay ms)
+  - **Graphic EQ**: Interactive vertical fader rack with center 0 dB fill + double-click reset + Reset Flat
+  - **Simple Cabinet**: Match IR from Library & Export IR to WAV
+  - **Noise Gate / Multiband Gate**: Live Noise Floor Learn control
+  - **Multiband Compressor / Distortion**: 4-band interactive draggable crossover frequency plot
+  - **Signal Analyzer**: 11 live metric cards (Peak, RMS, LUFS, Crest, Loudness Range, Pitch, Cent, Spectral Centroid, Flatness, Dynamic Range, Zero-Crossings) + live Bark spectrum
+  - **3D Spatializer**: Interactive draggable 2D azimuth/distance radar + ITD/ILD readouts
+  - **Mixer**: Dynamic per-input channel strips (Level, Pan, Mute, Solo)
+- **Full 4-Tab Tones Panel**: **Community Presets** (Featured/Recent/Popular/Packs + search/sort/category/preview/download), **Your Presets** (Folder Tree, 5-star ratings, search/filter/sort + side-by-side **Setlist Builder**), **TONE3000** (Discover, Search, Favourites, Tone Detail Page, direct download), and **Library (Models & IRs)** (Source rail, All/NAM/IR & A1/A2 filters, favourites, quick Load on Node, Import NAM/IR/Folder, delete).
+- **Full 5-Section Jam Panel**: **Backing Tracks** (Search & Favourites via bridge HTTP), **Scale Guide** (interactive 6-string 15-fret clickable Fretboard with Scales/Chords/Arpeggios, Notes/Intervals/Degrees dots, root/chord/scale color coding, audition on click, and Live Pitch Listener), **Riff Library** (+ Riff Capture modal & export), and **Practice Tool** (waveform, transport, speed/pitch, Loops, Tablature, 6-stem AI Mixer & Smart Metronome, Links).
+- **Performance Pads / Setlist Panel**: Full-stage `Setlist` and `Effects` modes, Bank Strip with inline rename/delete, 4/6/8 stage pads (shared bank component reused by Tones Setlist Builder).
+- **Complete 6-Tab Settings Panel**: `General`, `Audio & MIDI` (+ Signal Path Test), `DSP Performance` (`Diagnostics` with live DSP load plot + per-node latency/level table, `Processing`, `Levels & Switching`), `User Interface` (8 theme tiles, density, zoom, feature flags), `Collections`, and `Help`.
+- **Native Bridge Upgrades (`soundshed_rune_bridge.dll`)**: Native Win32 `IFileOpenDialog` / `IFileSaveDialog` (all `BrowseFileType` variants including folders), external URL launch via `ShellExecuteW`, and non-blocking WinHTTP worker pool (`guitarfx::net::HttpWorkers`) powering Tone Sharing, TONE3000, and Backing Tracks.
 - **Exact Single-Source Theme Parity**: `build.rs` parses `core/src/uiclient/ThemeTokens.generated.h` and `core/src/uiclient/ThemeControls.generated.h` directly at build time — zero hand-copied colour tables — supporting all 8 themes (`Light`, `Dark`, `Classic`, `Stage`, `High Gain`, `Studio`, `Studio 2003`, `Studio 1973`).
-
-Intentionally left as placeholders for this initial cut:
-- Tones panel
-- Jam panel
 
 ## Architecture
 
@@ -22,29 +33,57 @@ nano-rune/
 ├── bridge/                  # Tiny C++20 C-ABI DLL wrapping guitarfx::PluginController
 │   ├── CMakeLists.txt       # Links against core/build/Release/SoundshedGuitarCore.lib
 │   ├── RuneBridge.h
-│   └── RuneBridge.cpp       # Engine thread + 48 kHz/512-sample audio pump + wake callback
+│   └── RuneBridge.cpp       # Engine thread + audio pump + Win32 file dialogs + HttpWorkers
 ├── build.rs                 # Parses ThemeTokens.generated.h + ThemeControls.generated.h -> OUT_DIR
 ├── Cargo.toml               # Pinned anomalyco/rune rev + matching patches
 └── src/
-    ├── bridge.rs            # Dynamic libloading FFI wrapper + Rune Waker integration
+    ├── bridge.rs            # Dynamic libloading FFI wrapper + HTTP/URL + Rune Waker integration
     ├── theme.rs             # sRGB<->linear Color, Theme, ControlBox & BackdropLayer painter
     ├── assets.rs            # Embedded Inter/Archivo/Oswald/Fraunces TTFs, PNG/JPG/SVG cache
     ├── model.rs             # ClientState, SignalGraph, EffectCatalog, ParamFormat parity
+    ├── model_ext.rs         # Extended models (Tuner, Metronome, Looper, Tones, Jam, Setlist, DSP)
     ├── chain_layout.rs      # Serial + nested parallel split/join DAG layout
-    ├── protocol.rs          # Full JSON engine protocol client
-    ├── app_state.rs         # UI state, responsive breakpoints, popovers, undo/redo/A/B
-    ├── main.rs              # Rune AppSpec entry point + headless verification scenes
+    ├── protocol.rs          # Core JSON engine protocol client
+    ├── protocol_ext.rs      # Extended protocol handlers + async bridge HTTP (T3K/Sharing/Jam)
+    ├── app_state.rs         # UI state, responsive breakpoints, popovers/modals, undo/redo/A/B
+    ├── main.rs              # Rune AppSpec entry point + 19 headless verification scenes
     └── ui/
         ├── widgets.rs       # Icons, dressed backdrops, skinned buttons, toggles, knobs, meters/VU
-        ├── shell.rs         # Full & Compact frames, split handle, Settings & placeholders
-        ├── control_bar.rs   # Wide/Compact control bars, preset pill, Controls sheet, Global EQ
-        ├── footer.rs        # Wide/Compact footers, 4x2 Theme Flyout, Options, Preset Chooser
-        ├── chain.rs         # Signal chain rows, cables, parallel blocks, NodeCards, FX Library
-        ├── effect_panel.rs  # Effect shell, resource slots, grouped controls, pickers/menus
-        └── plots.rs         # Parametric/Graphic EQ curve + handles, Cab/IR curve, Dynamics plot
+        ├── shell.rs         # Full & Compact frames, split handle, docked looper, overlay router
+        ├── control_bar.rs   # Wide/Compact control bars, 9 flyouts/modals, Controls sheet, Global EQ
+        ├── footer.rs        # Wide/Compact footers, BPM popover, Theme Flyout, Preset Library popover
+        ├── chain.rs         # Signal chain, Multi-Rig Mixer, inline scene rename, NodeCards, FX Library
+        ├── effect_panel.rs  # Effect shell, peak meter rail, DSP drawer, resource slots, pickers
+        ├── custom_effects.rs# 8 specialized effect panels (IR Cab A/B, GEQ, MB, Analyzer, 3D, Mixer...)
+        ├── plots.rs         # Parametric/Graphic EQ curve + handles, Cab/IR curve, Dynamics plot
+        ├── tools_modals.rs  # Tuner (+ Intonation), Metronome (+ Beat Grid), MIDI modal, Looper strip
+        ├── tones.rs         # 4-tab Tones Panel (Community, Your Presets + Setlists, TONE3000, Library)
+        ├── jam.rs           # 5-section Jam Panel (Backing Tracks, Scale Guide Fretboard, Riffs, Practice)
+        ├── setlist.rs       # Performance Pads stage view + shared Setlist Bank widget
+        └── settings.rs      # 6-tab Settings Panel (General, Audio/MIDI, DSP Perf, UI, Collections, Help)
 ```
 
-## Building & Running (Windows PowerShell)
+## Running Inside JUCE (`Soundshed Guitar.exe` — Experimental Toggle)
+
+When enabled via the experimental setting **`ui.runeNativeEditor`** (**Settings → User Interface → Use Rust Rune for Nano UI**), selecting **Native (Nano)** UI launches the Rust Rune UI embedded directly inside the JUCE window via `juce/source/RuneUiEditor.{h,cpp}` and `soundshed_nano_rune_ui.dll` (`rune::embed::LayerHost::from_window_handle_app`).
+
+- **100% of audio stays in JUCE**: ASIO/WASAPI audio devices, MIDI I/O, DAW plugin hosting (`processBlock`), demo audio playback, tuner, metronome, looper, and hosted VST3/AU plugins all run through `PluginProcessorAdapter` untouched.
+- **Live 3-way editor switching**: You can toggle seamlessly between WebView, C++ Nano Q, and Rust Rune at runtime without interrupting audio.
+- **DLL discovery**: `RuneUiEditor` automatically locates `soundshed_nano_rune_ui.dll` from `$env:SOUNDSHED_RUNE_UI_DLL`, next to `Soundshed Guitar.exe`, or from `nano-rune\target\release\`. If the DLL is missing, JUCE falls back cleanly to the C++ Nano Q editor.
+
+```powershell
+# 1. Build soundshed_nano_rune_ui.dll (and standalone soundshed-nano-rune.exe)
+$env:CARGO_HOME = 'C:\Users\chris\.cargo'
+$env:RUSTUP_HOME = 'D:\Rust\rustup'
+$env:PATH = "D:\Rust\rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;$env:PATH"
+cd c:\Work\GIT\soundshed-guitar\nano-rune
+cargo build --release
+
+# 2. Build JUCE Standalone (includes RuneUiEditor + toggle in WebView and Nano Q)
+cmake --build c:\Work\GIT\soundshed-guitar\juce\Builds --config Release --target SoundshedGuitar_Standalone -- /m
+```
+
+## Building & Running Standalone (Windows PowerShell)
 
 ### 1. Build the C++ Bridge DLL
 Requires `core/build/Release/SoundshedGuitarCore.lib` to be built first.
@@ -82,12 +121,22 @@ $exe = 'c:\Work\GIT\soundshed-guitar\nano-rune\target\release\soundshed-nano-run
 & $exe --scene fx-picker      --size 1280x820 --snap D:\t\fx-picker.png
 & $exe --scene eq-view        --size 1280x820 --snap D:\t\eq-view.png
 & $exe --scene preset-chooser --size 1280x820 --snap D:\t\preset-chooser.png
+& $exe --scene ir-cab         --size 1280x820 --snap D:\t\ir-cab.png
+& $exe --scene tuner          --size 1280x820 --snap D:\t\tuner.png
+& $exe --scene metronome      --size 1280x820 --snap D:\t\metronome.png
+& $exe --scene looper         --size 1280x820 --snap D:\t\looper.png
+& $exe --scene tones-presets  --size 1280x820 --snap D:\t\tones-presets.png
+& $exe --scene tones-library  --size 1280x820 --snap D:\t\tones-library.png
+& $exe --scene jam-scales     --size 1280x820 --snap D:\t\jam-scales.png
+& $exe --scene jam-practice   --size 1280x820 --snap D:\t\jam-practice.png
+& $exe --scene setlist        --size 1280x820 --snap D:\t\setlist.png
+& $exe --scene settings-dsp   --size 1280x820 --snap D:\t\settings-dsp.png
 ```
 
 ## Evaluation Findings: Rust Rune vs Cycfi Elements (Nano Q)
 
 ### What Worked Exceptionally Well
-- **Declarative ergonomics & visual fidelity**: Recreating all 8 themes (including multi-layer CSS backdrops, Studio 1973 walnut cheeks/VU gauges/pinstripes/stitched leather, Studio 2003 Phillips corner screws/LCD preset display, custom PNG knobs, equipment artwork overhang, and interactive EQ curves) took ~5,500 lines of clean Rust with zero manual invalidation/dirty-rect bugs.
+- **Declarative ergonomics & visual fidelity**: Achieving full WebView UI parity across all 8 themes (including multi-layer CSS backdrops, Studio 1973 walnut cheeks/VU gauges/pinstripes/stitched leather, Studio 2003 Phillips corner screws/LCD preset display, custom PNG knobs, equipment artwork overhang, interactive EQ/multiband/3D radar/fretboard plots, Tones, Jam, Setlist, Settings, Tuner, Metronome, and Looper) took ~11,000 lines of Rust with zero manual invalidation/dirty-rect bugs.
 - **Single-source theme codegen**: `build.rs` reads `ThemeTokens.generated.h` and `ThemeControls.generated.h` directly, so CSS theme edits propagate automatically to WebView, Nano Q, and Rune with zero drift.
 - **GPU-accelerated steady-state performance**: Measured in Release (`1280×820`, live C++ `PluginController` + 60-effect catalog + 21 presets):
   - `dark-wide`: **52.5 ms** cold first frame (GPU init 166 ms), **0.002 ms** p50 at-rest frame CPU, **1.04 ms** p95 across 30 frames (357 layout nodes, 2,458 GPU instances, 431 glyphs).
@@ -95,7 +144,7 @@ $exe = 'c:\Work\GIT\soundshed-guitar\nano-rune\target\release\soundshed-nano-run
 - **First-class headless verification & accessibility**: Built-in `--scene`, `--snap`, `--frames`, `--script`, and AccessKit debug checks make automated UI regression testing dramatically easier than WebView2 CDP or native window capture.
 
 ### Trade-offs & Production Gaps to Weigh Before Replacing Nano Q
-1. **Binary size & compile time**: Unstripped Release binary is **53.2 MB** (including embedded TTF fonts + `wgpu`/`naga`/`parley`/`usvg`/`tooling`), and a cold Release build takes ~6 min (incremental dev rebuilds are ~18–25 s with `rust-lld`). Stripping symbols, disabling the `tooling` feature in shipping builds, and enabling thin LTO/opt-level `z` would shrink this significantly, though `wgpu`+`naga`+`parley` still carry a larger baseline footprint than Cairo/Elements.
+1. **Binary size & compile time**: Unstripped Release binary is **56.0 MB** (plus **23.0 MB** `soundshed_rune_bridge.dll`, including embedded TTF fonts + `wgpu`/`naga`/`parley`/`usvg`/`tooling`), and a cold Release build takes ~6 min (incremental Release rebuilds are ~44 s; incremental dev rebuilds are ~18–25 s with `rust-lld`). Stripping symbols, disabling the `tooling` feature in shipping builds, and enabling thin LTO/opt-level `z` would shrink this significantly, though `wgpu`+`naga`+`parley` still carry a larger baseline footprint than Cairo/Elements.
 2. **VST3/CLAP/AU plugin hosting**: Rune exposes `LayerHost::from_window_handle` (using `raw-window-handle`) for embedding into a foreign host `HWND` / `NSView` / `X11` window, which is the right primitive for a JUCE/CLAP plugin editor, **but** multi-instance DAW hosting (multiple simultaneous plugin editor windows sharing or isolating `wgpu` devices, modal resize, keyboard focus forwarding, and teardown inside DAWs like Cubase/Reaper/Logic) still needs dedicated stress-testing.
 3. **Ecosystem maturity**: `anomalyco/rune` is currently git-pinned (not yet published to crates.io) and requires `[patch.crates-io]` forks for `winit`, `parley_engine`, `wgpu-hal`, and `naga`. We also hit two Rune quirks that required workarounds:
    - `row().wrap()` inside a vertical `.scroll(...)` container does not wrap cleanly across lines — grids/wrapped card lists need explicit row chunking or CSS Grid columns.

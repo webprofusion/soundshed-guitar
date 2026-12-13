@@ -28,6 +28,10 @@ namespace guitarfx
 /// the host builds only the native UI (NativeEditorOnly: Linux, and Nano-only Windows installs).
 inline constexpr const char* kNativeEditorSettingKey = "ui.nativeEditor";
 
+/// Experimental setting: when kNativeEditorSettingKey is true, launch the Rust + Rune native UI
+/// (`RuneUiEditor`) instead of the C++ Nano Q (Elements) UI while keeping audio inside JUCE.
+inline constexpr const char* kRuneNativeEditorSettingKey = "ui.runeNativeEditor";
+
 /// Categories for file browse dialogs.
 enum class BrowseFileType
 {
@@ -139,6 +143,12 @@ class IPluginHost
     /// Linux always, and on Windows when it was installed that way or the web UI cannot run (no
     /// WebView2 runtime). The native UI then hides its way back to the web UI.
     [[nodiscard]] virtual bool NativeEditorOnly() const
+    {
+        return false;
+    }
+
+    /// True where the experimental Rust + Rune native editor DLL is supported and available.
+    [[nodiscard]] virtual bool SupportsRuneNativeEditor() const
     {
         return false;
     }

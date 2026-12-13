@@ -20,6 +20,10 @@
     #include "NanoQUiEditor.h"
 #endif
 
+#if SOUNDSHED_RUNE_UI
+    #include "RuneUiEditor.h"
+#endif
+
 #include "ControllerMidiOutput.h"
 #include "resources/PluginPathUtils.h"
 
@@ -936,6 +940,17 @@ juce::AudioProcessorEditor* PluginProcessorAdapter::createEditor()
     {
         // The web UI's files, read ahead for a page that this window will not load.
         soundshed::editor::releasePrefetchedUiResources();
+    #if SOUNDSHED_RUNE_UI
+
+        if (wantsRuneNativeEditor())
+        {
+            if (auto* rune = RuneUiEditor::tryCreate(*this))
+            {
+                return rune;
+            }
+        }
+
+    #endif
         return new NanoQUiEditor(*this);
     }
 
@@ -1552,6 +1567,15 @@ bool PluginProcessorAdapter::NativeEditorOnly() const
     return nativeEditorOnlyHere();
 }
 
+bool PluginProcessorAdapter::SupportsRuneNativeEditor() const
+{
+#if SOUNDSHED_RUNE_UI
+    return RuneUiEditor::isLibraryAvailable();
+#else
+    return false;
+#endif
+}
+
 bool PluginProcessorAdapter::wantsNativeEditor() const
 {
     if (!SupportsNativeEditor())
@@ -1567,6 +1591,33 @@ bool PluginProcessorAdapter::wantsNativeEditor() const
     const auto& settings = mController.GetAppSettings();
     const auto it = settings.find(guitarfx::kNativeEditorSettingKey);
     return it != settings.end() && it->is_boolean() && it->get<bool>();
+}
+
+bool PluginProcessorAdapter::wantsRuneNativeEditor() const
+{
+    if (!wantsNativeEditor() || !SupportsRuneNativeEditor())
+    {
+        return false;
+    }
+
+    const auto& settings = mController.GetAppSettings();
+    const auto it = settings.find(guitarfx::kRuneNativeEditorSettingKey);
+    return it != settings.end() && it->is_boolean() && it->get<bool>();
+}
+
+PluginProcessorAdapter::EditorKind PluginProcessorAdapter::desiredEditorKind() const
+{
+    if (!wantsNativeEditor())
+    {
+        return EditorKind::WebView;
+    }
+
+    if (wantsRuneNativeEditor())
+    {
+        return EditorKind::Rune;
+    }
+
+    return EditorKind::NanoQ;
 }
 
 void PluginProcessorAdapter::setEditorSwitchHandler(EditorSwitchHandler handler)
@@ -1715,8 +1766,10 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
     {
         // Stored by the controller like any setting (below); the window, if it is ours, then
         // swaps the editor.
-        editorChoiceChanged = obj->getProperty("type").toString() == "setSetting" &&
-                              obj->getProperty("key").toString() == guitarfx::kNativeEditorSettingKey;
+        const auto settingKey = obj->getProperty("key").toString();
+        editorChoiceChanged =
+            obj->getProperty("type").toString() == "setSetting" &&
+            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kRuneNativeEditorSettingKey);
 
         const auto typeId = juce::Identifier{"type"};
         const auto urlId = juce::Identifier{"url"};

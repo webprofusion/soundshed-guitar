@@ -408,5 +408,6 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-trash", stroke_svg("0 0 24 24", 2.0, r#"<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>"#));
     m.insert("ui-gauge", stroke_svg("0 0 24 24", 1.8, r#"<path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.3" fill="currentColor"/>"#));
     m.insert("ui-input-jack", stroke_svg("0 0 24 24", 1.8, r#"<path d="M14.5 6.5 17.5 9.5"/><path d="m6 18 3-3 8-8a2.1 2.1 0 0 0-3-3l-8 8-3 3"/><path d="M5 19l-1 1"/>"#));
+    m.insert("ui-folder", stroke_svg("0 0 24 24", 1.8, r#"<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>"#));
     m
 }

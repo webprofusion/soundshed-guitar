@@ -4,6 +4,15 @@ version = "0.1.0"
 edition = "2024"
 description = "Experimental Rust + Rune native UI for Soundshed Guitar"
 
+[lib]
+name = "soundshed_nano_rune_ui"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "soundshed-nano-rune"
+path = "src/main.rs"
+
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", features = ["tooling"] }
 serde = { version = "1", features = ["derive"] }

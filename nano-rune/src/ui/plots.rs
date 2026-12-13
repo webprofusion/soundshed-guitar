@@ -294,20 +294,24 @@ fn build_eq_response_card(
                                 s.proto.set_node_param(&mut s.client, &nid, &gk, 0.0);
                                 s.request_response_if_needed();
                             }
-                            drag.data = hx;
+                            // Snapshot start position so cumulative drag.dx/dy never runs away!
+                            s.eq_drag_start = Some((hx, hy));
                         }
                         Phase::Move => {
+                            let (sx, sy) = s.eq_drag_start.unwrap_or((hx, hy));
                             if has_freq {
-                                let nx = (hx + drag.dx).clamp(0.0, plot_w);
+                                let nx = (sx + drag.dx).clamp(0.0, plot_w);
                                 let nf = x_to_freq(nx, plot_w).clamp(f_bounds.0, f_bounds.1);
                                 s.proto.set_node_param(&mut s.client, &nid, &fk, nf);
                             }
-                            let ny = (hy + drag.dy).clamp(0.0, plot_h);
+                            let ny = (sy + drag.dy).clamp(0.0, plot_h);
                             let ng = y_to_db(ny, range_db, plot_h).clamp(g_bounds.0, g_bounds.1);
                             s.proto.set_node_param(&mut s.client, &nid, &gk, ng);
                             s.request_response_if_needed();
                         }
-                        Phase::Up => {}
+                        Phase::Up => {
+                            s.eq_drag_start = None;
+                        }
                     }
                 })
                 .child(
@@ -340,7 +344,11 @@ fn build_frequency_response_card(
     theme: &Theme,
 ) -> El {
     let plot_w = 560.0_f32;
-    let plot_h = 122.0_f32;
+    let plot_h = if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
+        86.0_f32
+    } else {
+        122.0_f32
+    };
     let range_db = 24.0_f64;
 
     let grid_col = theme.plot_grid();

@@ -7,8 +7,9 @@ use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, branch_colour, color_to_argb,
     node_class_accent, saturate, set_alpha,
 };
-use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
+use crate::ui::widgets::{ButtonLook, dressed, icon_el, rotary_knob, skinned_button};
 use rune::{Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer, text, text_input};
+use serde_json::json;
 use std::collections::BTreeMap;
 
 const PLAIN_CARD_H: f32 = 72.0;
@@ -46,7 +47,12 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     }
 
     let scene_bar = build_scene_bar(s, theme);
-    let chain_body = build_chain_rows(s, theme);
+    let multi_rig_tabs = build_multi_rig_tabs(s, theme);
+    let chain_body = if s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2 {
+        build_multi_rig_mixer_view(s, theme)
+    } else {
+        build_chain_rows(s, theme)
+    };
 
     // Floating circular '+' add-effect button at bottom-right of chain stage (matches nq-ref-dark.png)
     let fab = el()
@@ -66,10 +72,14 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         })
         .child(icon_el(&s.assets, "ui-plus", 16.0, theme.text()));
 
-    let stage_inner = col()
+    let mut stage_inner = col()
         .w_full()
         .h_full()
-        .min_h(0.0)
+        .min_h(0.0);
+    if let Some(mr_bar) = multi_rig_tabs {
+        stage_inner = stage_inner.child(mr_bar);
+    }
+    stage_inner = stage_inner
         .child(scene_bar)
         .child(
             el().w_full()
@@ -128,7 +138,11 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
             let active = sc.id == s.client.active_scene_id
                 || (s.client.active_scene_id.is_empty() && preset.scenes.first().is_some_and(|f| f.id == sc.id));
             let sid_select = sc.id.clone();
+            let sid_rename = sc.id.clone();
+            let sid_commit = sc.id.clone();
             let sid_remove = sc.id.clone();
+            let title_init = sc.title.clone();
+            let is_renaming = s.scene_rename_id.as_deref() == Some(sc.id.as_str());
 
             let mut chip = row()
                 .key(format!("scene/{}", sc.id))
@@ -144,11 +158,40 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                     s.proto.select_scene(&mut s.client, &sid_select);
                     s.ensure_valid_selection();
                 })
-                .child(
+                .on_double_press(move |s: &mut AppState| {
+                    s.scene_rename_id = Some(sid_rename.clone());
+                    s.scene_rename_edit = rune::TextEdit::new(&title_init);
+                });
+
+            if is_renaming {
+                chip = chip
+                    .child(
+                        text_input(&s.scene_rename_edit, theme.ui_font(11.0, 600.0))
+                            .label("Scene name")
+                            .color(theme.text())
+                            .w(88.0)
+                            .on_edit(|s: &mut AppState| &mut s.scene_rename_edit),
+                    )
+                    .child(
+                        el().size(14.0, 14.0)
+                            .center()
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut AppState| {
+                                let t = s.scene_rename_edit.text.trim().to_string();
+                                if !t.is_empty() {
+                                    s.proto.rename_scene(&sid_commit, &t);
+                                }
+                                s.scene_rename_id = None;
+                            })
+                            .child(icon_el(&s.assets, "ui-check", 9.0, theme.success())),
+                    );
+            } else {
+                chip = chip.child(
                     text(sc.title.as_str())
                         .font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 }))
                         .color(if active { theme.accent() } else { theme.text_secondary() }),
                 );
+            }
 
             if can_remove {
                 chip = chip.child(
@@ -421,6 +464,12 @@ fn build_connector(
         .on_press(move |s: &mut AppState| {
             s.close_all_popovers();
             s.effect_picker = Some(PickerTarget::InsertOnEdge(edge_clone.clone()));
+        })
+        .on_secondary_press({
+            let edge_sp = edge.clone();
+            move |s: &mut AppState, _ev, _tx| {
+                s.proto.split_edge(&edge_sp);
+            }
         })
         .child(icon_el(&s.assets, "ui-plus", 9.0, theme.text_secondary()));
 
@@ -911,13 +960,35 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             .child(text(label).font(theme.ui_font(12.0, 500.0)).color(ink))
     };
 
+    let node_obj = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(&node_id));
+    let is_splitter = node_obj.is_some_and(|n| is_splitter_type(&n.node_type));
+    let is_mixer = node_obj.is_some_and(|n| n.node_type.eq_ignore_ascii_case(GUID_MIXER));
+    let non_boundary_ids: Vec<String> = s
+        .client
+        .active_preset
+        .as_ref()
+        .map(|p| {
+            p.graph
+                .nodes
+                .iter()
+                .filter(|n| n.id != INPUT_NODE_ID && n.id != OUTPUT_NODE_ID)
+                .map(|n| n.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let cur_pos = non_boundary_ids.iter().position(|id| id == &node_id);
+
     let nid1 = node_id.clone();
     let nid2 = node_id.clone();
     let nid3 = node_id.clone();
+    let nid_l = node_id.clone();
+    let nid_r = node_id.clone();
+    let nid_ren = node_id.clone();
+    let cur_title = node_obj.map(|n| s.client.node_display_name(n)).unwrap_or_default();
 
-    let menu = col()
+    let mut menu = col()
         .key("ctx-menu/card")
-        .w(188.0)
+        .w(200.0)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -931,24 +1002,91 @@ pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
             if enabled { "Bypass Effect" } else { "Enable Effect" },
             false,
             Box::new(move |s| s.proto.set_node_bypassed(&mut s.client, &nid1, enabled)),
-        ))
-        .child(item(
-            "ctx/replace",
-            "ui-swap",
-            "Replace Effect...",
-            false,
-            Box::new(move |s| {
-                s.effect_picker = Some(PickerTarget::ReplaceNode(nid2.clone()));
-            }),
-        ))
-        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
-        .child(item(
-            "ctx/remove",
-            "ui-trash",
-            "Remove Effect",
-            true,
-            Box::new(move |s| s.proto.remove_node(&mut s.client, &nid3)),
         ));
+
+    if !is_splitter && !is_mixer {
+        if let Some(pos) = cur_pos {
+            if pos > 0 {
+                let target_l = non_boundary_ids[pos - 1].clone();
+                menu = menu.child(item(
+                    "ctx/move-left",
+                    "ui-prev",
+                    "Move Earlier",
+                    false,
+                    Box::new(move |s| s.proto.reorder_node(&mut s.client, &nid_l, &target_l)),
+                ));
+            }
+            if pos + 1 < non_boundary_ids.len() {
+                let target_r = non_boundary_ids[pos + 1].clone();
+                menu = menu.child(item(
+                    "ctx/move-right",
+                    "ui-next",
+                    "Move Later",
+                    false,
+                    Box::new(move |s| s.proto.reorder_node(&mut s.client, &nid_r, &target_r)),
+                ));
+            }
+        }
+        menu = menu
+            .child(item(
+                "ctx/rename",
+                "ui-pencil",
+                "Rename Effect…",
+                false,
+                Box::new(move |s| {
+                    s.select_node(nid_ren.clone());
+                    s.effect_rename_node_id = Some(nid_ren.clone());
+                    s.effect_rename_edit = rune::TextEdit::new(&cur_title);
+                }),
+            ))
+            .child(item(
+                "ctx/replace",
+                "ui-swap",
+                "Replace Effect…",
+                false,
+                Box::new(move |s| {
+                    s.effect_picker = Some(PickerTarget::ReplaceNode(nid2.clone()));
+                }),
+            ))
+            .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
+            .child(item(
+                "ctx/remove",
+                "ui-trash",
+                "Remove Effect",
+                true,
+                Box::new(move |s| s.proto.remove_node(&mut s.client, &nid3)),
+            ));
+    } else if is_mixer || is_splitter {
+        let split_id = if is_splitter {
+            node_id.clone()
+        } else {
+            s.client
+                .active_preset
+                .as_ref()
+                .and_then(|p| p.graph.nodes.iter().find(|n| is_splitter_type(&n.node_type)).map(|n| n.id.clone()))
+                .unwrap_or_default()
+        };
+        let mix_id = if is_mixer {
+            node_id.clone()
+        } else {
+            s.client
+                .active_preset
+                .as_ref()
+                .and_then(|p| p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(GUID_MIXER)).map(|n| n.id.clone()))
+                .unwrap_or_default()
+        };
+        if !split_id.is_empty() && !mix_id.is_empty() {
+            menu = menu
+                .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
+                .child(item(
+                    "ctx/collapse",
+                    "ui-trash",
+                    "Collapse Parallel Split",
+                    true,
+                    Box::new(move |s| s.proto.collapse_split(&split_id, &mix_id)),
+                ));
+        }
+    }
 
     let mx = ctx.x.clamp(8.0, (s.viewport[0] - 200.0).max(8.0));
     let my = ctx.y.clamp(8.0, (s.viewport[1] - 140.0).max(8.0));
@@ -1229,4 +1367,206 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
 
 fn visible_color(c: Color) -> bool {
     c.a > 0.01
+}
+
+/// Multi-Rig Mixer tab strip shown when >=2 presets are active (`signalPath/mixer.ts`).
+fn build_multi_rig_tabs(s: &AppState, theme: &Theme) -> Option<El> {
+    let ids = &s.client.ext.mixer.active_preset_ids;
+    if ids.len() < 2 {
+        return None;
+    }
+    let mut tabs = row()
+        .w_full()
+        .h(28.0)
+        .px(10.0)
+        .gap(6.0)
+        .center_y()
+        .fill(set_alpha(theme.bg(), 0.55));
+
+    for pid in ids {
+        let active = !s.chain_mixer_view && s.client.active_preset_id == *pid;
+        let name = s
+            .client
+            .find_preset_summary(pid)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| pid.clone());
+        let slot = s.client.ext.mixer.slots.get(pid);
+        let muted = slot.is_some_and(|x| x.muted);
+        let solo = slot.is_some_and(|x| x.solo);
+        let pid_focus = pid.clone();
+        let pid_rm = pid.clone();
+
+        let mut tab = row()
+            .key(format!("mr/tab/{pid}"))
+            .h(22.0)
+            .px(8.0)
+            .gap(5.0)
+            .center_y()
+            .radius(5.0)
+            .fill(if active { theme.accent_tint() } else { theme.elevated() })
+            .border(1.0, if active { theme.accent() } else { theme.border() })
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.chain_mixer_view = false;
+                s.proto.focus_mixer_preset(&pid_focus);
+            })
+            .child(text(name).font(theme.ui_font(10.5, 600.0)).color(if active { theme.accent() } else { theme.text() }).truncate().max_w(130.0));
+        if muted {
+            tab = tab.child(text("M").font(theme.ui_font(8.5, 700.0)).color(theme.error()));
+        }
+        if solo {
+            tab = tab.child(text("S").font(theme.ui_font(8.5, 700.0)).color(theme.warning()));
+        }
+        tab = tab.child(
+            el().size(14.0, 14.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| s.proto.remove_active_preset_from_mixer(&pid_rm))
+                .child(icon_el(&s.assets, "ui-close", 8.0, theme.text_muted())),
+        );
+        tabs = tabs.child(tab);
+    }
+
+    tabs = tabs.child(skinned_button(
+        "mr/mix-tab",
+        theme,
+        &s.assets,
+        if s.chain_mixer_view { ButtonLook::Active } else { ButtonLook::Edged },
+        None,
+        Some("Mix"),
+        None,
+        22.0,
+        10.5,
+        false,
+        |s| s.chain_mixer_view = !s.chain_mixer_view,
+    ));
+
+    Some(tabs)
+}
+
+/// Inline Multi-Rig Mixer strips (`signalPath/mixer.ts`): per-rig Mix/Pan/Mute/Solo/Input + Master Out.
+fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
+    let mut strips = row().w_full().h_full().px(14.0).py(8.0).gap(12.0).center_y().scroll_x();
+    for pid in &s.client.ext.mixer.active_preset_ids {
+        let name = s
+            .client
+            .find_preset_summary(pid)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| pid.clone());
+        let slot = s.client.ext.mixer.slots.get(pid).cloned().unwrap_or(crate::model_ext::MixerSlotState {
+            preset_id: pid.clone(),
+            mix: 1.0,
+            pan: 0.0,
+            muted: false,
+            solo: false,
+            input_source: "all".to_string(),
+        });
+        let pid1 = pid.clone();
+        let pid2 = pid.clone();
+        let pid3 = pid.clone();
+        let pid4 = pid.clone();
+        let pid5 = pid.clone();
+        let muted = slot.muted;
+        let solo = slot.solo;
+        let cur_in = slot.input_source.clone();
+
+        strips = strips.child(
+            col()
+                .key(format!("mr/strip/{pid}"))
+                .w(156.0)
+                .padding(10.0)
+                .gap(8.0)
+                .items_center()
+                .radius(8.0)
+                .fill(theme.card())
+                .border(1.0, theme.border())
+                .child(text(name).font(theme.ui_font(11.0, 700.0)).color(theme.text()).truncate().max_w(136.0))
+                .child(
+                    row()
+                        .gap(10.0)
+                        .child(rotary_knob(
+                            &format!("mr/mix/{pid}"),
+                            theme,
+                            &s.assets,
+                            30.0,
+                            slot.mix.clamp(0.0, 1.0) as f32,
+                            1.0,
+                            "MIX",
+                            &format!("{:.0}%", slot.mix.clamp(0.0, 1.0) * 100.0),
+                            None,
+                            move |s, norm| {
+                                let v = (norm as f64).clamp(0.0, 1.0);
+                                s.client.ext.mixer.slots.entry(pid1.clone()).or_default().mix = v;
+                                s.proto.send("setPresetMix", json!({ "presetId": pid1, "value": v }));
+                            },
+                        ))
+                        .child(rotary_knob(
+                            &format!("mr/pan/{pid}"),
+                            theme,
+                            &s.assets,
+                            30.0,
+                            ((slot.pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
+                            0.5,
+                            "PAN",
+                            if slot.pan.abs() < 0.05 { "C" } else if slot.pan < 0.0 { "L" } else { "R" },
+                            None,
+                            move |s, norm| {
+                                let v = ((norm as f64) * 2.0 - 1.0).clamp(-1.0, 1.0);
+                                s.client.ext.mixer.slots.entry(pid2.clone()).or_default().pan = v;
+                                s.proto.send("setPresetPan", json!({ "presetId": pid2, "value": v }));
+                            },
+                        )),
+                )
+                .child(
+                    row()
+                        .gap(4.0)
+                        .child(skinned_button(&format!("mr/m/{pid}"), theme, &s.assets, if muted { ButtonLook::Unsaved } else { ButtonLook::Tool }, None, Some("M"), Some(24.0), 22.0, 10.0, false, move |s| {
+                            let next = !muted;
+                            s.client.ext.mixer.slots.entry(pid3.clone()).or_default().muted = next;
+                            s.proto.send("setPresetMute", json!({ "presetId": pid3, "mute": next }));
+                        }))
+                        .child(skinned_button(&format!("mr/s/{pid}"), theme, &s.assets, if solo { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("S"), Some(24.0), 22.0, 10.0, false, move |s| {
+                            let next = !solo;
+                            s.client.ext.mixer.slots.entry(pid4.clone()).or_default().solo = next;
+                            s.proto.send("setPresetSolo", json!({ "presetId": pid4, "solo": next }));
+                        }))
+                        .child(skinned_button(&format!("mr/in/{pid}"), theme, &s.assets, ButtonLook::Edged, None, Some(match cur_in.as_str() { "input1" => "In 1", "input2" => "In 2", _ => "All" }), None, 22.0, 9.5, false, move |s| {
+                            let next = match cur_in.as_str() { "all" => "input1", "input1" => "input2", _ => "all" };
+                            s.client.ext.mixer.slots.entry(pid5.clone()).or_default().input_source = next.to_string();
+                            s.proto.send("setPresetInputSource", json!({ "presetId": pid5, "inputSource": next }));
+                        })),
+                ),
+        );
+    }
+
+    // Master strip
+    strips = strips.child(
+        col()
+            .w(124.0)
+            .padding(10.0)
+            .gap(8.0)
+            .items_center()
+            .radius(8.0)
+            .fill(theme.elevated())
+            .border(1.0, theme.accent())
+            .child(text("MASTER").font(theme.ui_font(10.0, 700.0).tracking(0.8)).color(theme.accent()))
+            .child(rotary_knob(
+                "mr/master",
+                theme,
+                &s.assets,
+                34.0,
+                ((s.client.ext.mixer.mix_gain_db + 24.0) / 36.0).clamp(0.0, 1.0) as f32,
+                0.66,
+                "OUT",
+                &format!("{:+.1}dB", s.client.ext.mixer.mix_gain_db),
+                None,
+                |s, norm| {
+                    let db = (norm as f64) * 36.0 - 24.0;
+                    s.client.ext.mixer.mix_gain_db = db;
+                    s.proto.send("setMixGain", json!({ "gainDb": db }));
+                },
+            )),
+    );
+
+    strips
 }

@@ -516,6 +516,7 @@ void UiClient::RegisterPresetHandlers()
                 s.environment.audioDeviceSettings = env.value("audioDeviceSettings", false);
                 s.environment.nativeEditor = env.value("nativeEditor", false);
                 s.environment.nativeEditorOnly = env.value("nativeEditorOnly", false);
+                s.environment.runeNativeEditor = env.value("runeNativeEditor", false);
                 s.environment.version = env.value("version", "");
                 s.environment.os = env.value("os", "");
                 s.environment.cpu = env.value("cpu", "");
@@ -583,6 +584,7 @@ void UiClient::RegisterPresetHandlers()
     On("presetData", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mPresetRequests.end() : mPresetRequests.find(requestId);
+
         if (it == mPresetRequests.end())
         {
             return;
@@ -591,16 +593,19 @@ void UiClient::RegisterPresetHandlers()
         auto cb = std::move(it->second);
         mPresetRequests.erase(it);
         std::optional<Preset> parsed;
+
         if (m.contains("preset") && m["preset"].is_object())
         {
             parsed = parse::ParsePreset(m["preset"]);
         }
+
         cb(std::move(parsed));
     });
 
     On("toneSharingPresetArchives", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mToneSharingArchiveRequests.end() : mToneSharingArchiveRequests.find(requestId);
+
         if (it == mToneSharingArchiveRequests.end())
         {
             return;
@@ -610,6 +615,7 @@ void UiClient::RegisterPresetHandlers()
         mToneSharingArchiveRequests.erase(it);
 
         const std::string error = m.value("error", std::string{});
+
         if (!error.empty())
         {
             cb({}, {}, error);
@@ -618,6 +624,7 @@ void UiClient::RegisterPresetHandlers()
 
         const auto pubBytes = util::DecodeBase64(m.value("publicBase64", std::string{}));
         const auto privBytes = util::DecodeBase64(m.value("privateBase64", std::string{}));
+
         if (pubBytes.empty() || privBytes.empty())
         {
             cb({}, {}, "Unable to decode preset archive.");
@@ -630,6 +637,7 @@ void UiClient::RegisterPresetHandlers()
     On("packImagePicked", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mPackImageRequests.end() : mPackImageRequests.find(requestId);
+
         if (it == mPackImageRequests.end())
         {
             return;
@@ -645,6 +653,7 @@ void UiClient::RegisterPresetHandlers()
         }
 
         const std::string error = m.value("error", std::string{});
+
         if (!error.empty())
         {
             cb({}, {}, {}, error);
@@ -652,6 +661,7 @@ void UiClient::RegisterPresetHandlers()
         }
 
         const auto bytes = util::DecodeBase64(m.value("base64", std::string{}));
+
         if (bytes.empty())
         {
             cb({}, {}, {}, "The image file could not be decoded.");
@@ -737,10 +747,9 @@ void UiClient::RegisterPresetHandlers()
 
         if (!id.empty())
         {
-            mState.composites.erase(
-                std::remove_if(mState.composites.begin(), mState.composites.end(),
-                               [&](const CompositeSummary& existing) { return existing.id == id; }),
-                mState.composites.end());
+            mState.composites.erase(std::remove_if(mState.composites.begin(), mState.composites.end(),
+                                                   [&](const CompositeSummary& existing) { return existing.id == id; }),
+                                    mState.composites.end());
             Notify(Topic::Catalog);
             Notify(Topic::Session);
         }
@@ -815,6 +824,7 @@ void UiClient::RegisterPresetHandlers()
     On("presetData", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mPresetRequests.end() : mPresetRequests.find(requestId);
+
         if (it == mPresetRequests.end())
         {
             return;
@@ -823,16 +833,19 @@ void UiClient::RegisterPresetHandlers()
         auto cb = std::move(it->second);
         mPresetRequests.erase(it);
         std::optional<Preset> parsed;
+
         if (m.contains("preset") && m["preset"].is_object())
         {
             parsed = parse::ParsePreset(m["preset"]);
         }
+
         cb(std::move(parsed));
     });
 
     On("toneSharingPresetArchives", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mToneSharingArchiveRequests.end() : mToneSharingArchiveRequests.find(requestId);
+
         if (it == mToneSharingArchiveRequests.end())
         {
             return;
@@ -842,6 +855,7 @@ void UiClient::RegisterPresetHandlers()
         mToneSharingArchiveRequests.erase(it);
 
         const std::string error = m.value("error", std::string{});
+
         if (!error.empty())
         {
             cb({}, {}, error);
@@ -850,6 +864,7 @@ void UiClient::RegisterPresetHandlers()
 
         const auto pubBytes = util::DecodeBase64(m.value("publicBase64", std::string{}));
         const auto privBytes = util::DecodeBase64(m.value("privateBase64", std::string{}));
+
         if (pubBytes.empty() || privBytes.empty())
         {
             cb({}, {}, "Unable to decode preset archive.");
@@ -862,6 +877,7 @@ void UiClient::RegisterPresetHandlers()
     On("packImagePicked", [this](const nlohmann::json& m) {
         const std::string requestId = m.value("requestId", std::string{});
         auto it = requestId.empty() ? mPackImageRequests.end() : mPackImageRequests.find(requestId);
+
         if (it == mPackImageRequests.end())
         {
             return;
@@ -877,6 +893,7 @@ void UiClient::RegisterPresetHandlers()
         }
 
         const std::string error = m.value("error", std::string{});
+
         if (!error.empty())
         {
             cb({}, {}, {}, error);
@@ -884,6 +901,7 @@ void UiClient::RegisterPresetHandlers()
         }
 
         const auto bytes = util::DecodeBase64(m.value("base64", std::string{}));
+
         if (bytes.empty())
         {
             cb({}, {}, {}, "The image file could not be decoded.");
@@ -1017,6 +1035,7 @@ void UiClient::RegisterPresetHandlers()
             mState.resourcesKnown = true;
 
             ResourceStorageStats storage;
+
             if (const auto st = lib.find("storage"); st != lib.end() && st->is_object())
             {
                 storage.appDataTotalBytes = st->value("appDataTotalBytes", std::uint64_t{0});
@@ -1027,27 +1046,33 @@ void UiClient::RegisterPresetHandlers()
                 storage.appDataUnusedIrBytes = st->value("appDataUnusedIrBytes", std::uint64_t{0});
                 storage.appDataUnusedCount = st->value("appDataUnusedCount", 0);
             }
+
             mState.resourceStorage = storage;
 
             // Mirror scene-aware usage into resourceUsage so filters & delete checks have instant truth.
             mState.resourceUsage.clear();
+
             for (const auto& [type, list] : mState.resources)
             {
                 for (const auto& r : list)
                 {
                     ClientState::ResourceUsage u;
                     u.inUse = r.inUse;
+
                     if (!r.usedBy.empty())
                     {
                         u.detail = "Used by " + r.usedBy.front();
+
                         if (r.usedByCount > 1)
                         {
                             u.detail += " (+" + std::to_string(r.usedByCount - 1) + " more)";
                         }
                     }
+
                     mState.resourceUsage[type + ":" + r.id] = std::move(u);
                 }
             }
+
             Notify(Topic::Resources);
         }
     });

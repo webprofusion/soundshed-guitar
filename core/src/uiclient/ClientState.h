@@ -883,6 +883,8 @@ struct Environment
     bool nativeEditor = false;
     /// It builds only the native UI (IPluginHost::NativeEditorOnly): no way back to the web UI.
     bool nativeEditorOnly = false;
+    /// Host supports the experimental Rust + Rune native editor DLL.
+    bool runeNativeEditor = false;
     std::string version;
     std::string os;
     std::string cpu;

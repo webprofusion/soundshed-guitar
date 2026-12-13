@@ -870,6 +870,18 @@ Ptr Shell::BuildSettingsPage()
                 endCard();
             }
 
+            if (mState.environment.runeNativeEditor)
+            {
+                beginCard("Native UI (Experimental)");
+                toggle(
+                    "Use Rust Rune for Nano UI",
+                    [boolOr] { return boolOr(guitarfx::kRuneNativeEditorSettingKey, false); },
+                    setBool(guitarfx::kRuneNativeEditorSettingKey));
+                describe("When Native (Nano) UI is selected, launch the experimental Rust + Rune GPU renderer "
+                         "instead of the C++ Nano Q UI. Audio processing remains inside JUCE.");
+                endCard();
+            }
+
 #endif
         }
         else

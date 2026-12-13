@@ -5,6 +5,7 @@ use crate::model::*;
 use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, node_class_accent, set_alpha,
 };
+use crate::ui::custom_effects;
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch,
@@ -90,19 +91,23 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         .presentation
         .equipment_image(&node.node_type, &info.category)
         .and_then(|rel| s.assets.image(&rel));
-    let show_art = equip_px.is_some() && stage_w >= 760.0;
+    let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
+    let show_art = !is_ir_cab && equip_px.is_some() && stage_w >= 760.0;
 
     // Right controls column
     let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
 
-    // 1. Resource slot(s): Model (NAM), IR Cabinet (A & B), Reverb IR, or exposed composite slots
-    if let Some(res_section) = build_resource_slots(s, node, info, theme) {
-        controls_col = controls_col.child(res_section);
+    // 1. Resource slot(s): Model (NAM), Reverb IR, or exposed composite slots (IR Cab renders custom A/B cards below)
+    if !is_ir_cab {
+        if let Some(res_section) = build_resource_slots(s, node, info, theme) {
+            controls_col = controls_col.child(res_section);
+        }
     }
 
-    // 2. Main / Advanced underline tabs (if effect has any advanced parameters)
+    // 2. Main / Advanced underline tabs (if effect has BOTH main and advanced parameters)
+    let has_main = info.parameters.iter().any(|p| !p.advanced);
     let has_advanced = info.parameters.iter().any(|p| p.advanced);
-    if has_advanced {
+    if has_main && has_advanced {
         controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
     }
 
@@ -111,13 +116,22 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         controls_col = controls_col.child(viz);
     }
 
-    // 4. Splitter branches control
+    // 4. WebView specialized custom effect panel (IR A/B + Alignment, Graphic EQ vertical rack,
+    //    Gate Noise Floor Learn, Multiband crossover plot, Signal Analyzer, 3D Spatializer, Mixer inputs)
+    let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
+    if let Some(cp) = custom_panel {
+        controls_col = controls_col.child(cp);
+    }
+
+    // 5. Splitter branches control
     if is_splitter_type(&node.node_type) {
         controls_col = controls_col.child(build_splitter_controls(s, node, theme));
     }
 
-    // 5. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
-    controls_col = controls_col.child(build_parameter_groups(s, node, info, theme));
+    // 6. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
+    if !replace_params || s.effect_tab_advanced {
+        controls_col = controls_col.child(build_parameter_groups(s, node, info, theme));
+    }
 
     let body = if show_art {
         let px = equip_px.unwrap();
@@ -161,8 +175,13 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
 
     panel = panel
         .child(header)
-        .child(el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08)))
-        .child(body);
+        .child(el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08)));
+
+    if s.effect_dsp_drawer_open {
+        panel = panel.child(build_effect_dsp_drawer(s, node, theme));
+    }
+
+    panel = panel.child(body);
 
     // Wrap with walnut/metallic cheeks when the theme defines cheek_width (Studio 1973!)
     if has_cheeks {
@@ -248,6 +267,11 @@ fn build_effect_header(
 ) -> El {
     let disp_name = s.client.node_display_name(node);
     let arch_badge = s.client.node_arch_badge(node);
+    let is_calibrated = node
+        .resource_at(0)
+        .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
+        .map(|lr| lr.input_level_dbu.is_some() && lr.output_level_dbu.is_some())
+        .unwrap_or(false);
     let subtitle = format!("{} · {}", cat_alias.to_uppercase(), info.name.to_uppercase());
 
     // Live signal LED (bright red/orange when active like nq-ref-dark.png, or green when audio flowing)
@@ -266,7 +290,65 @@ fn build_effect_header(
     let nid_replace = node.id.clone();
     let cur_enabled = node.enabled;
 
-    let mut left = row()
+    let is_renaming = s.effect_rename_node_id.as_deref() == Some(node.id.as_str());
+    let nid_ren_open = node.id.clone();
+    let nid_ren_save = node.id.clone();
+    let disp_for_edit = disp_name.clone();
+
+    let title_row = if is_renaming {
+        row()
+            .center_y()
+            .gap(6.0)
+            .child(
+                row()
+                    .h(26.0)
+                    .px(8.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.accent())
+                    .child(
+                        text_input(&s.effect_rename_edit, theme.ui_font(12.5, 600.0))
+                            .label("Effect name")
+                            .color(theme.text())
+                            .w(210.0)
+                            .on_edit(|s: &mut AppState| &mut s.effect_rename_edit),
+                    ),
+            )
+            .child(skinned_button("eff/ren-ok", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), None, Some(24.0), 24.0, 11.0, false, move |s| {
+                let t = s.effect_rename_edit.text.trim().to_string();
+                s.proto.rename_node(&mut s.client, &nid_ren_save, &t);
+                s.effect_rename_node_id = None;
+            }))
+            .child(skinned_button("eff/ren-cancel", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 11.0, false, |s| {
+                s.effect_rename_node_id = None;
+            }))
+    } else {
+        row()
+            .center_y()
+            .gap(6.0)
+            .child(
+                text(disp_name)
+                    .font(theme.title_font(14.5))
+                    .color(argb(theme.t().effect_shell_title_ink))
+                    .truncate(),
+            )
+            .child(
+                el().key("eff/ren-btn")
+                    .size(20.0, 20.0)
+                    .center()
+                    .radius(4.0)
+                    .hover_fill(set_alpha(theme.text(), 0.08))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.effect_rename_node_id = Some(nid_ren_open.clone());
+                        s.effect_rename_edit = rune::TextEdit::new(&disp_for_edit);
+                    })
+                    .child(icon_el(&s.assets, "ui-pencil", 12.0, theme.text_muted())),
+            )
+    };
+
+    let left = row()
         .center_y()
         .gap(10.0)
         .grow(1.0)
@@ -282,18 +364,7 @@ fn build_effect_header(
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(
-                    row()
-                        .center_y()
-                        .gap(6.0)
-                        .child(
-                            text(disp_name)
-                                .font(theme.title_font(14.5))
-                                .color(argb(theme.t().effect_shell_title_ink))
-                                .truncate(),
-                        )
-                        .child(icon_el(&s.assets, "ui-pencil", 12.0, theme.text_muted())),
-                )
+                .child(title_row)
                 .child(
                     row()
                         .center_y()
@@ -313,14 +384,54 @@ fn build_effect_header(
                                 .child(text(arch_badge).font(theme.ui_font(8.0, 700.0)).color(accent))
                         } else {
                             el()
+                        })
+                        .child(if is_calibrated {
+                            el().px(5.0)
+                                .py(1.0)
+                                .radius(3.0)
+                                .fill(set_alpha(theme.success(), 0.18))
+                                .border(1.0, set_alpha(theme.success(), 0.45))
+                                .child(text("CALIBRATED").font(theme.ui_font(8.0, 700.0)).color(theme.success()))
+                        } else {
+                            el()
                         }),
                 ),
         );
 
-    let has_presets = !info.presets.is_empty();
-    let right = row()
+    // Center live peak meter rail (WebView `.default-effect-shell-rail`)
+    let peak_norm = ((reading.peak_db + 48.0) / 48.0).clamp(0.0, 1.0) as f32;
+    let rail_col = if reading.clipped {
+        theme.error()
+    } else if reading.peak_db > -6.0 {
+        theme.warning()
+    } else {
+        theme.success()
+    };
+    let nid_watch = node.id.clone();
+    let peak_rail = el()
+        .key("eff/peak-rail")
+        .w(88.0)
+        .h(7.0)
+        .radius(3.5)
+        .fill(set_alpha(theme.text(), 0.08))
+        .border(1.0, set_alpha(theme.text(), 0.1))
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
+            if s.effect_dsp_drawer_open {
+                s.proto.watch_loudness("preset", &nid_watch);
+            }
+        })
+        .child(el().w(88.0 * peak_norm).h(7.0).radius(3.5).fill(rail_col));
+
+    let show_channels = s.client.ext.setting_bool("ui.showEffectChannelsChoice", false);
+    let nid_ch = node.id.clone();
+    let cur_ch = node.channel_mode.clone();
+
+    let mut right = row()
         .center_y()
-        .gap(8.0)
+        .gap(7.0)
+        .child(peak_rail)
         .child(skinned_button(
             "eff/replace",
             theme,
@@ -337,11 +448,45 @@ fn build_effect_header(
                 s.effect_picker = Some(PickerTarget::ReplaceNode(nid_replace.clone()));
             },
         ))
-        .child(
-            el().size(24.0, 24.0)
-                .center()
-                .child(icon_el(&s.assets, "ui-gauge", 14.0, theme.text_muted())),
-        )
+        .child(skinned_button(
+            "eff/dsp-drawer",
+            theme,
+            &s.assets,
+            if s.effect_dsp_drawer_open { ButtonLook::Active } else { ButtonLook::Tool },
+            Some("ui-gauge"),
+            None,
+            Some(26.0),
+            26.0,
+            14.0,
+            false,
+            {
+                let nid_w = node.id.clone();
+                move |s| {
+                    s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
+                    if s.effect_dsp_drawer_open {
+                        s.proto.watch_loudness("preset", &nid_w);
+                    }
+                }
+            },
+        ));
+    if show_channels {
+        let ch_lbl = match cur_ch.as_str() {
+            "mono" => "Mono",
+            "monoLeft" => "Mono L",
+            "monoRight" => "Mono R",
+            _ => "Follow",
+        };
+        right = right.child(skinned_button("eff/ch-mode", theme, &s.assets, ButtonLook::Edged, None, Some(ch_lbl), None, 26.0, 10.5, false, move |s| {
+            let next = match cur_ch.as_str() {
+                "mono" => "monoLeft",
+                "monoLeft" => "monoRight",
+                "monoRight" => "",
+                _ => "mono",
+            };
+            s.proto.set_node_channel_mode(&mut s.client, &nid_ch, next);
+        }));
+    }
+    right = right
         .child(skinned_button(
             "eff/presets",
             theme,
@@ -351,8 +496,8 @@ fn build_effect_header(
             Some("Presets ▾"),
             None,
             26.0,
-            12.0,
-            !has_presets,
+            11.5,
+            false,
             |s| {
                 let open = !s.effect_presets_menu_open;
                 s.close_all_popovers();
@@ -369,7 +514,6 @@ fn build_effect_header(
             },
         ));
 
-    let _ = &mut left;
     row().w_full().center_y().gap(10.0).child(left).child(right)
 }
 
@@ -453,6 +597,8 @@ fn build_resource_slots(
 
         let nid_clear = node.id.clone();
         let rt_clear = rtype.clone();
+        let nid_browse = node.id.clone();
+        let rt_browse = rtype.clone();
 
         let slot_row = col()
             .w_full()
@@ -543,6 +689,21 @@ fn build_resource_slots(
                                 s.proto.set_node_resource(&mut s.client, &nid_next, &rt_next, &new_id, idx);
                                 s.request_response_if_needed();
                             }
+                        },
+                    ))
+                    .child(skinned_button(
+                        &format!("res/browse/{}/{idx}", node.id),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Soft,
+                        Some("ui-folder"),
+                        None,
+                        Some(28.0),
+                        28.0,
+                        13.0,
+                        false,
+                        move |s| {
+                            s.proto.browse_node_resource(&nid_browse, &rt_browse, idx);
                         },
                     ))
                     .child(skinned_button(
@@ -653,10 +814,29 @@ fn build_parameter_groups(
     info: &EffectTypeInfo,
     theme: &Theme,
 ) -> El {
+    let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
+    let is_mixer = node.node_type.eq_ignore_ascii_case(GUID_MIXER);
+    let has_main = info.parameters.iter().any(|p| !p.advanced);
+    let ir_ab_excluded = |k: &str| {
+        matches!(
+            k,
+            "slotAGain" | "slotAPan" | "micRadialA" | "micProximityA" | "slotAPolarity"
+                | "slotBGain" | "slotBPan" | "micRadialB" | "micProximityB" | "slotBPolarity"
+                | "irBlend" | "lrSplit" | "micEmulation" | "slotBOffset"
+        )
+    };
     let visible_params: Vec<&EffectParamInfo> = info
         .parameters
         .iter()
-        .filter(|p| p.advanced == s.effect_tab_advanced)
+        .filter(|p| !has_main || p.advanced == s.effect_tab_advanced)
+        .filter(|p| !(is_ir_cab && ir_ab_excluded(&p.key)))
+        .filter(|p| {
+            !(is_mixer
+                && (p.key.starts_with("level_")
+                    || p.key.starts_with("pan_")
+                    || p.key.starts_with("delay_")
+                    || p.key.starts_with("mute_")))
+        })
         .filter(|p| is_param_visible(p, node, Some(info)))
         .collect();
 
@@ -1065,45 +1245,93 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
     let mut list = col().w_full().gap(2.0);
     for ep in &info.presets {
         let nid = node.id.clone();
+        let et_apply = node.node_type.clone();
+        let epid_apply = ep.id.clone();
         let params = ep.parameters.clone();
-        list = list.child(
-            row()
-                .key(format!("ep/{}", ep.id))
-                .w_full()
-                .h(30.0)
-                .px(10.0)
-                .center_y()
-                .radius(6.0)
-                .hover_fill(set_alpha(theme.modal_text(), 0.08))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
+        let is_user = ep.source == "custom";
+        let et_del = node.node_type.clone();
+        let epid_del = ep.id.clone();
+        let mut r = row()
+            .key(format!("ep/{}", ep.id))
+            .w_full()
+            .h(30.0)
+            .px(10.0)
+            .gap(6.0)
+            .center_y()
+            .radius(6.0)
+            .hover_fill(set_alpha(theme.modal_text(), 0.08))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                if !epid_apply.is_empty() && (is_user || params.is_empty()) {
+                    s.proto.apply_effect_preset(&nid, &et_apply, &epid_apply);
+                } else {
                     for (k, &v) in &params {
                         s.proto.set_node_param(&mut s.client, &nid, k, v);
                     }
-                    s.request_response_if_needed();
-                    s.effect_presets_menu_open = false;
-                })
-                .child(
-                    text(ep.name.as_str())
-                        .font(theme.ui_font(12.0, 500.0))
-                        .color(theme.modal_text())
-                        .truncate()
-                        .grow(1.0),
-                )
-                .child(
-                    text(if ep.source == "custom" { "User" } else { "Factory" })
-                        .font(theme.ui_font(9.5, 600.0))
-                        .color(theme.modal_text_muted()),
-                ),
-        );
+                }
+                s.request_response_if_needed();
+                s.effect_presets_menu_open = false;
+            })
+            .child(
+                text(ep.name.as_str())
+                    .font(theme.ui_font(12.0, 500.0))
+                    .color(theme.modal_text())
+                    .truncate()
+                    .grow(1.0),
+            )
+            .child(
+                text(if is_user { "User" } else { "Factory" })
+                    .font(theme.ui_font(9.5, 600.0))
+                    .color(theme.modal_text_muted()),
+            );
+        if is_user {
+            r = r.child(skinned_button(&format!("ep/del/{}", ep.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(20.0), 20.0, 10.0, false, move |s| {
+                s.proto.delete_effect_preset(&et_del, &epid_del);
+            }));
+        }
+        list = list.child(r);
     }
+
+    let et_save = node.node_type.clone();
+    let nid_save = node.id.clone();
+    let save_row = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(
+            row()
+                .grow(1.0)
+                .min_w(0.0)
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text_input(&s.effect_preset_save_name, theme.ui_font(11.0, 400.0))
+                        .label("Save effect preset name")
+                        .placeholder("Save current as…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.effect_preset_save_name),
+                ),
+        )
+        .child(skinned_button("ep/save", theme, &s.assets, ButtonLook::Primary, None, Some("Save"), None, 26.0, 10.5, s.effect_preset_save_name.text.trim().is_empty(), move |s| {
+            let name = s.effect_preset_save_name.text.trim().to_string();
+            if !name.is_empty() {
+                s.proto.save_effect_preset(&et_save, &name, &nid_save);
+                s.effect_preset_save_name = rune::TextEdit::new("");
+            }
+        }));
 
     let card = col()
         .key("ep-menu/card")
-        .w(280.0)
-        .max_h(360.0)
+        .w(310.0)
+        .max_h(380.0)
         .padding(10.0)
-        .gap(6.0)
+        .gap(8.0)
         .radius(10.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -1114,7 +1342,9 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                 .font(theme.ui_font(9.5, 700.0).tracking(0.8))
                 .color(theme.modal_text_muted()),
         )
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list))
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(save_row);
 
     el().key("ep-menu/backdrop")
         .absolute(0.0, 0.0)
@@ -1201,4 +1431,43 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(argb(0x44000000))
         .on_press(|s: &mut AppState| s.enum_menu = None)
         .child(card)
+}
+
+/// Inline DSP Status Drawer below effect shell header (`dspStatusReadout.ts`).
+fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let reading = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
+    let dp = &s.client.ext.dsp_perf;
+    let l = &dp.node_loudness;
+    let proc_us = dp.node_times_us.get(&node.id).copied().unwrap_or(0.0);
+    let lat_samp = dp.node_latency_samples.get(&node.id).copied().unwrap_or(0);
+    let lat_ms = if dp.sample_rate > 0.0 {
+        (lat_samp as f64 / dp.sample_rate) * 1000.0
+    } else {
+        0.0
+    };
+
+    let tile = |lbl: &str, val: String| {
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .padding(6.0)
+            .gap(2.0)
+            .radius(5.0)
+            .fill(theme.input())
+            .border(1.0, theme.border())
+            .child(text(lbl).font(theme.ui_font(8.0, 700.0).tracking(0.5)).color(theme.text_muted()))
+            .child(text(val).font(theme.ui_font(10.5, 700.0)).color(theme.text()))
+    };
+
+    row()
+        .w_full()
+        .gap(6.0)
+        .px(2.0)
+        .child(tile("PEAK", format!("{:.1} dBFS", reading.peak_db)))
+        .child(tile("RMS", format!("{:.1} dBFS", reading.rms_db)))
+        .child(tile("HEADROOM", format!("{:.1} dB", (-reading.peak_db).max(0.0))))
+        .child(tile("MOMENTARY", format!("{:.1} LUFS", l.momentary)))
+        .child(tile("SHORT-TERM", format!("{:.1} LUFS", l.short_term)))
+        .child(tile("CPU", format!("{proc_us:.0} µs")))
+        .child(tile("LATENCY", format!("{lat_ms:.2} ms")))
 }

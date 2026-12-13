@@ -269,7 +269,7 @@ class MainWindow : public juce::DocumentWindow
 
             if (auto* adapter = getAdapter())
             {
-                mShowsNativeEditor = adapter->wantsNativeEditor();
+                mShownEditor = adapter->desiredEditorKind();
             }
 
             updateTitle();
@@ -654,19 +654,31 @@ class MainWindow : public juce::DocumentWindow
     // The window says when it is the native UI (beta), which can look unfamiliar.
     void updateTitle()
     {
-        setName(mShowsNativeEditor ? mAppName + " (Nano UI)" : mAppName);
+        switch (mShownEditor)
+        {
+        case PluginProcessorAdapter::EditorKind::Rune:
+            setName(mAppName + " (Nano UI - Rune)");
+            break;
+        case PluginProcessorAdapter::EditorKind::NanoQ:
+            setName(mAppName + " (Nano UI)");
+            break;
+        case PluginProcessorAdapter::EditorKind::WebView:
+        default:
+            setName(mAppName);
+            break;
+        }
     }
 
 #if !SOUNDSHED_MOBILE
-    /// Replaces the editor with the other one when the theme flyout has just chosen it (the
-    /// WebView or the native UI), keeping the window where and as big as it is. The engine
-    /// carries on; the new UI catches up with it at its uiReady, as a reopened plugin window does.
+    /// Replaces the editor with the other one when the theme flyout or Settings has just chosen it
+    /// (WebView, Nano Q, or experimental Rune), keeping the window where and as big as it is. The
+    /// engine and JUCE audio carry on uninterrupted.
     void switchEditorIfChosen()
     {
         auto* processor = mPluginHolder != nullptr ? mPluginHolder->processor.get() : nullptr;
         auto* adapter = getAdapter();
 
-        if (processor == nullptr || adapter == nullptr || adapter->wantsNativeEditor() == mShowsNativeEditor)
+        if (processor == nullptr || adapter == nullptr || adapter->desiredEditorKind() == mShownEditor)
         {
             return;
         }
@@ -681,7 +693,7 @@ class MainWindow : public juce::DocumentWindow
 
         clearContentComponent();
 
-        mShowsNativeEditor = adapter->wantsNativeEditor();
+        mShownEditor = adapter->desiredEditorKind();
         updateTitle();
 
         if (auto* editor = processor->createEditorAndMakeActive())
@@ -782,7 +794,7 @@ class MainWindow : public juce::DocumentWindow
         state->setProperty("width", mLastNonMaximizedBounds.getWidth());
         state->setProperty("height", mLastNonMaximizedBounds.getHeight());
         state->setProperty("maximized", isFullScreen());
-        state->setProperty("nativeEditor", mShowsNativeEditor);
+        state->setProperty("nativeEditor", mShownEditor != PluginProcessorAdapter::EditorKind::WebView);
 
         if (mWindowChrome.has_value())
         {
@@ -825,8 +837,8 @@ class MainWindow : public juce::DocumentWindow
     void* mChromeWindowHandle = nullptr; // the native window they were applied to
     bool mCustomCaption = false;
 
-    // Which editor is up: the native UI or the WebView (switchEditorIfChosen).
-    bool mShowsNativeEditor = false;
+    // Which editor is up: WebView, Nano Q, or experimental Rune (switchEditorIfChosen).
+    PluginProcessorAdapter::EditorKind mShownEditor = PluginProcessorAdapter::EditorKind::WebView;
     // The title without "(Nano UI)" (updateTitle).
     juce::String mAppName;
 

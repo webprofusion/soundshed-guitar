@@ -1,49 +1,8 @@
-mod app_state;
-mod assets;
-mod bridge;
-mod chain_layout;
-mod model;
-mod protocol;
-mod theme;
-mod ui;
-
-use app_state::AppState;
-use assets::EMBEDDED_FONTS;
-use model::DensityMode;
-use rune::{AppSpec, Key, KeyEvent, Tx, Waker};
-
-fn setup(s: &mut AppState, waker: Waker) {
-    s.assets.set_waker(waker.clone());
-    if let Some(b) = &mut s.proto.bridge {
-        b.set_waker(waker);
-    }
-}
-
-fn poll(s: &mut AppState, _now: f64, _tx: &mut Tx) -> bool {
-    s.poll_engine()
-}
-
-fn on_key(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
-    match &ev.key {
-        Key::Escape => {
-            s.close_all_popovers();
-            true
-        }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("z") => {
-            if ev.mods.shift {
-                s.redo_chain();
-            } else {
-                s.undo_chain();
-            }
-            true
-        }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("y") => {
-            s.redo_chain();
-            true
-        }
-        _ => false,
-    }
-}
+use rune::AppSpec;
+use soundshed_nano_rune_ui::app_state::AppState;
+use soundshed_nano_rune_ui::assets::EMBEDDED_FONTS;
+use soundshed_nano_rune_ui::model::{self, DensityMode};
+use soundshed_nano_rune_ui::{on_key_app as on_key, poll_app as poll, setup_app as setup, ui};
 
 fn main() {
     rune::run(AppSpec::<AppState> {
@@ -125,6 +84,83 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Full;
                 s.preset_chooser_open = true;
+            }),
+            ("tones-presets", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 1;
+            }),
+            ("tones-library", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 3;
+            }),
+            ("jam-scales", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 2;
+            }),
+            ("jam-practice", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 4;
+                s.jam_practice_tab = 2;
+            }),
+            ("setlist", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Setlist;
+            }),
+            ("settings-dsp", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Settings;
+                s.settings_tab = 2;
+            }),
+            ("tuner", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.tuner_modal_open = true;
+                s.client.ext.tuner.detected = true;
+                s.client.ext.tuner.note_name = "E".to_string();
+                s.client.ext.tuner.octave = 2;
+                s.client.ext.tuner.cent_offset = -2.4;
+                s.client.ext.tuner.frequency = 82.3;
+            }),
+            ("metronome", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.metronome_modal_open = true;
+            }),
+            ("looper", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.looper_strip_open = true;
+                s.looper_layers_open = true;
+            }),
+            ("ir-cab", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.proto.add_node_end(&mut s.client, model::GUID_IR_CAB);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+                while std::time::Instant::now() < deadline {
+                    s.poll_engine();
+                    if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
+                        p.graph
+                            .nodes
+                            .iter()
+                            .find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_IR_CAB))
+                            .map(|n| n.id.clone())
+                    }) {
+                        s.selected_node_id = id;
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
             }),
         ],
     });
