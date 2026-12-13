@@ -71,6 +71,8 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
       ],
     };
     applyLocalIndexStatus({
+      running: false,
+      stats: { totalEntries: 2, presentLocations: 2, offlineLocations: 0, missingLocations: 0 },
       roots: [{ id: "root-cabs", path: "D:/IRs/Cabs", label: "Cabs" }],
       facets: {
         categories: [
@@ -197,6 +199,7 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
       folderPath: "D:/IRs/Cabs",
       category: "cab",
     });
+    modal.close();
   });
 
   it("supports top-level All source searching both Library and Indexed Folders without duplicates", () => {
@@ -258,5 +261,24 @@ describe("Consolidated Effect Resource Picker & aggregated facets", () => {
     // One library row and one folder file row rendered together.
     expect(list.querySelectorAll('[data-source="library"]').length).toBe(1);
     expect(list.querySelectorAll('[data-kind="file"]').length).toBe(1);
+
+    // When the indexer picks up a new file (stats count changes without needing a full rescan click),
+    // the open picker in All mode must re-query the index rather than only redrawing stale results.
+    postMessageMock.mockClear();
+    applyLocalIndexStatus({
+      type: "localIndexStatus",
+      running: false,
+      stats: { totalEntries: 3, presentLocations: 3, offlineLocations: 0, missingLocations: 0 },
+    });
+    const refreshCall = postMessageMock.mock.calls.find(
+      (call) => (call[0] as { type?: string })?.type === "queryLocalIndex",
+    );
+    expect(refreshCall).toBeDefined();
+    expect(refreshCall![0]).toMatchObject({
+      type: "queryLocalIndex",
+      resourceType: "ir",
+      library: "notIn",
+    });
+    modal.close();
   });
 });

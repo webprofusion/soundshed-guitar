@@ -155,6 +155,7 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     [[nodiscard]] float ListWidth() const;
     [[nodiscard]] std::string SourceLabel() const;
     [[nodiscard]] std::size_t IndexStamp() const;
+    [[nodiscard]] std::size_t IndexCountsStamp() const;
 
     void Refresh(unsigned parts);
     void FillNow(unsigned parts, bool relayout);
@@ -250,6 +251,8 @@ class PickerLibraryPane : public std::enable_shared_from_this<PickerLibraryPane>
     std::string mFilesError;
     std::set<std::string> mUnreachable;
     std::size_t mIndexStamp = 0;
+    std::size_t mIndexCountsStamp = 0;
+    bool mIndexKnown = false;
     std::size_t mListingStamp = static_cast<std::size_t>(-1);
     bool mScanning = false;
     bool mRestoreScroll = false;

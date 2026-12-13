@@ -427,8 +427,7 @@ void ResourceFolderScanner::ScanWorker(std::string requestPath,
         file["sizeBytes"] = sec ? 0 : static_cast<std::uint64_t>(sizeBytes);
         std::error_code mec;
         const auto ftime = std::filesystem::last_write_time(entryPath, mec);
-        file["mtimeNs"] = mec ? std::int64_t{0}
-                              : std::chrono::duration_cast<std::chrono::nanoseconds>(ftime.time_since_epoch()).count();
+        file["mtimeNs"] = mec ? std::int64_t{0} : storage::FileTimeToUnixNs(ftime);
 
         const std::string normEntryPath = normalizePath(entryPath);
         const std::string indexNormPath = storage::NormalizeIndexPath(entryPath);

@@ -673,6 +673,35 @@ void TestMergeAllItems()
 
     Expect(Joined(got) == "Deluxe|Clean Twin|Amp 2|Amp 10|Zed Fuzz",
            "MergeAllItems sorts by size descending across library and index: " + Joined(got));
+
+    // Newest-first puts newly added indexed files (both Unix-epoch ns and legacy wrapped Windows
+    // FILETIME ns) ahead of older and un-timestamped library rows.
+    LibraryResource legacyLib = Entry("ir1", "ir", "cab", "ih1");
+    legacyLib.name = "Legacy Lib IR";
+    LibraryResource olderLib = Entry("ir2", "ir", "cab", "ih2");
+    olderLib.name = "Older Lib IR";
+    olderLib.metadata = {{"importedAt", "2026-01-01T00:00:00Z"}};
+    std::vector<lm::Item> recentLib{{&legacyLib, "ir"}, {&olderLib, "ir"}};
+
+    auto freshIr = File("NewIR.wav", 100, 1797120484000000000LL);
+    freshIr.resourceType = "ir";
+    freshIr.displayName = "New Folder IR";
+    auto wrappedIr = File("WrappedIR.wav", 100, -5005149989709551616LL);
+    wrappedIr.resourceType = "ir";
+    wrappedIr.displayName = "Wrapped Windows IR";
+    std::vector<ResourceFolderListing::File> recentIdx{freshIr, wrappedIr};
+
+    const auto byRecent = mi::MergeAllItems(recentLib, recentIdx, 2, false, "recent");
+    got.clear();
+
+    for (const auto& ref : byRecent.order)
+    {
+        got.push_back(ref.isLibrary ? recentLib[ref.index].resource->name : mi::ListedName(recentIdx[ref.index]));
+    }
+
+    Expect(Joined(got) == "New Folder IR|Wrapped Windows IR|Older Lib IR|Legacy Lib IR",
+           "MergeAllItems sorts new indexed files (and wrapped Windows mtimeNs) ahead of older/empty library items: " +
+               Joined(got));
 }
 } // namespace
 

@@ -351,6 +351,35 @@ describe("index listings", () => {
     // Size sort puts largest first across both sources.
     const bySize = mergeAllRows({ libraryRows: lib, indexRows: idx, indexTotal: 3, indexHasMore: false, sort: "size" });
     expect(names(bySize.rows)).toEqual(["Deluxe", "Clean Twin", "Amp 2", "Amp 10", "Zed Fuzz"]);
+
+    // Newest-first puts newly added indexed files (both Unix-epoch ns and legacy wrapped Windows
+    // FILETIME ns) ahead of older and un-timestamped library rows.
+    const recentLib = [
+      row({ name: "Legacy Lib IR", resourceType: "ir", libraryId: "ir1", resource: { id: "ir1", name: "Legacy Lib IR", metadata: {} } }),
+      row({ name: "Older Lib IR", resourceType: "ir", libraryId: "ir2", resource: { id: "ir2", name: "Older Lib IR", metadata: { importedAt: "2026-01-01T00:00:00Z" } } }),
+    ];
+    const recentIdx = [
+      row({
+        key: "file:D:/IRs/NewIR.wav",
+        origin: "file",
+        resourceType: "ir",
+        libraryId: "",
+        name: "New Folder IR",
+        filePath: "D:/IRs/NewIR.wav",
+        file: { name: "NewIR.wav", path: "D:/IRs/NewIR.wav", resourceType: "ir", mtimeNs: 1797120484000000000 },
+      }),
+      row({
+        key: "file:D:/IRs/WrappedIR.wav",
+        origin: "file",
+        resourceType: "ir",
+        libraryId: "",
+        name: "Wrapped Windows IR",
+        filePath: "D:/IRs/WrappedIR.wav",
+        file: { name: "WrappedIR.wav", path: "D:/IRs/WrappedIR.wav", resourceType: "ir", mtimeNs: -5005149989709551616 },
+      }),
+    ];
+    const byRecent = mergeAllRows({ libraryRows: recentLib, indexRows: recentIdx, indexTotal: 2, indexHasMore: false, sort: "recent" });
+    expect(names(byRecent.rows)).toEqual(["New Folder IR", "Wrapped Windows IR", "Older Lib IR", "Legacy Lib IR"]);
   });
 
   it("asks the engine to filter, sort and page", () => {

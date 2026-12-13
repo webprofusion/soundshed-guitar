@@ -68,7 +68,7 @@ std::int64_t EntryMtimeNs(const std::filesystem::directory_entry& entry)
         return 0;
     }
 
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(ftime.time_since_epoch()).count();
+    return storage::FileTimeToUnixNs(ftime);
 }
 
 /// True when another program still has the file open for writing. A copy in progress can show

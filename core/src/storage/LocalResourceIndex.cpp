@@ -222,6 +222,36 @@ CREATE INDEX IF NOT EXISTS idx_locations_status ON index_locations(status);
         return false;
     }
 
+#if defined(_WIN32) || defined(__GLIBCXX__)
+    // Earlier builds cast `file_time_type::time_since_epoch()` directly to nanoseconds. On Windows
+    // (`file_clock` uses the 1601 FILETIME epoch) that overflows signed 64-bit integers and wraps
+    // negative (`filetime_ns - 2^64`), and on libstdc++ (`file_clock` uses 2174) it is negative by
+    // 6,437,664,000 s. Convert stored values to Unix-epoch nanoseconds in place so existing rows
+    // match `FileTimeToUnixNs` without re-hashing and sort accurately against Library timestamps.
+    #ifdef _WIN32
+    static constexpr const char* kMigrateMtimeSql =
+        "UPDATE index_locations SET mtime_ns = mtime_ns + 6802270473709551616 "
+        "WHERE mtime_ns < -1000000000000000000;";
+    #else
+    static constexpr const char* kMigrateMtimeSql =
+        "UPDATE index_locations SET mtime_ns = mtime_ns + 6437664000000000000 "
+        "WHERE mtime_ns < -1000000000000000000;";
+    #endif
+
+    if (sqlite3_exec(mDb, kMigrateMtimeSql, nullptr, nullptr, &errMsg) != SQLITE_OK)
+    {
+        error = errMsg != nullptr ? errMsg : sqlite3_errmsg(mDb);
+
+        if (errMsg != nullptr)
+        {
+            sqlite3_free(errMsg);
+        }
+
+        return false;
+    }
+
+#endif
+
     return true;
 }
 

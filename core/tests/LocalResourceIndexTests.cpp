@@ -790,6 +790,75 @@ int main(int argc, char** argv)
         }
     }
 
+    // 7. Indexed files store positive Unix-epoch mtime_ns (never wrapped negative on Windows) and
+    //    opening an existing DB migrates legacy negative wrapped Windows mtime_ns in place.
+    std::cout << "TestMtimeUnixEpochAndMigration...\n" << std::flush;
+    {
+        TempDir tmp;
+        const fs::path dbPath = tmp.path / "local-index.db";
+        const fs::path rootDir = tmp.path / "irs";
+        const fs::path irFile = rootDir / "FreshIR.wav";
+        WriteMinimalWav(irFile, 111);
+
+        storage::LocalResourceIndex index;
+        std::string err;
+
+        if (!Expect(index.Open(dbPath, err), "Open mtime test DB failed: " + err))
+        {
+            ++failures;
+        }
+        else
+        {
+            LocalFolderIndexer indexer({}, index, true);
+            indexer.IndexRootsSynchronously({{"r-mtime", rootDir}});
+            const auto found = index.FindByPath(util::PathToUtf8(irFile));
+            // 2001-09-09T01:46:40Z in nanoseconds — any modern file must exceed this and stay positive.
+            constexpr std::int64_t kMinModernUnixNs = 1000000000000000000LL;
+
+            if (!Expect(found.has_value() && !found->locations.empty() &&
+                            found->locations.front().mtimeNs > kMinModernUnixNs,
+                        "Expected indexed file mtimeNs to be positive Unix-epoch nanoseconds"))
+            {
+                ++failures;
+            }
+
+            // Simulate a pre-fix wrapped negative mtime_ns stored in SQLite, then reopen to verify migration.
+#ifdef _WIN32
+            constexpr std::int64_t kWrappedSample = -5005149989709551616LL;
+            constexpr std::int64_t kExpectedUnixNs = 1797120484000000000LL;
+            storage::IndexedFileUpsert legacy;
+            legacy.contentHash = "ir-content-v1:wrapped-mtime-test";
+            legacy.resourceType = "ir";
+            legacy.rootId = "r-mtime";
+            legacy.displayPath = util::PathToUtf8(rootDir / "Wrapped.wav");
+            legacy.fileName = "Wrapped.wav";
+            legacy.defaultDisplayName = "Wrapped";
+            legacy.sizeBytes = 64;
+            legacy.mtimeNs = kWrappedSample;
+            index.UpsertFile(legacy);
+            index.Close();
+
+            if (!Expect(index.Open(dbPath, err), "Reopen mtime migration DB failed: " + err))
+            {
+                ++failures;
+            }
+            else
+            {
+                const auto migrated = index.FindByPath(legacy.displayPath);
+
+                if (!Expect(migrated.has_value() && !migrated->locations.empty() &&
+                                migrated->locations.front().mtimeNs == kExpectedUnixNs,
+                            "Expected legacy wrapped Windows mtime_ns to migrate in place to exact Unix-epoch ns"))
+                {
+                    ++failures;
+                }
+            }
+
+#endif
+            index.Close();
+        }
+    }
+
     if (failures == 0)
     {
         std::cout << "LocalResourceIndexTests: ALL PASSED\n" << std::flush;

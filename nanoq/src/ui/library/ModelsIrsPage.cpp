@@ -128,9 +128,22 @@ std::size_t ModelsIrsPage::IndexStamp() const
 
     for (const auto part :
          {static_cast<std::int64_t>(index.running), static_cast<std::int64_t>(index.maintenanceAvailable),
-          index.totalEntries, index.missingLocations, index.offlineLocations,
+          index.totalEntries, index.presentLocations, index.missingLocations, index.offlineLocations,
           static_cast<std::int64_t>(index.facets.categories.size()),
           static_cast<std::int64_t>(mi::AggregatedTotalCount(s.mState))})
+    {
+        stamp = stamp * 1099511628211ull ^ std::hash<std::int64_t>{}(part);
+    }
+
+    return stamp;
+}
+
+std::size_t ModelsIrsPage::IndexCountsStamp() const
+{
+    const auto& index = s.mState.localIndex;
+    std::size_t stamp = 14695981039346656037ull;
+
+    for (const auto part : {index.totalEntries, index.presentLocations, index.missingLocations, index.offlineLocations})
     {
         stamp = stamp * 1099511628211ull ^ std::hash<std::int64_t>{}(part);
     }
@@ -369,6 +382,9 @@ Ptr ModelsIrsPage::Build()
     mBuilt = true;
     mPosted = 0;
     mIndexStamp = IndexStamp();
+    mIndexCountsStamp = IndexCountsStamp();
+    mIndexKnown = s.mState.localIndex.known;
+    mScanning = s.mState.localIndex.running;
     EnsureData(false);
     FillNow(kAll, false);
 
@@ -1093,10 +1109,23 @@ void ModelsIrsPage::FoldersChanged()
 
     if (LibrarySource())
     {
-        // Only the rail's count of indexed files is of the folders.
+        // Only the rail's count of indexed files is of the folders; mark any cached index query
+        // stale if entries changed while away so switching back to All or Folders re-queries.
         if (const auto stamp = IndexStamp(); stamp != mIndexStamp)
         {
+            const bool ended = mScanning && !state.localIndex.running;
+            const auto countsStamp = IndexCountsStamp();
+            const bool countsChanged = mIndexKnown && !state.localIndex.running && countsStamp != mIndexCountsStamp;
+            mScanning = state.localIndex.running;
             mIndexStamp = stamp;
+            mIndexCountsStamp = countsStamp;
+            mIndexKnown = state.localIndex.known;
+
+            if (ended || countsChanged)
+            {
+                mAskedOnce = false;
+            }
+
             Refresh(kRail);
         }
 
@@ -1155,15 +1184,19 @@ void ModelsIrsPage::FoldersChanged()
     }
 
     // The index's own figures: the rail's count, the path row's problem chips. A scan that
-    // ended may have found files: what is shown is asked for again.
+    // ended or changed counts may have found files: what is shown is asked for again.
     if (const auto stamp = IndexStamp(); stamp != mIndexStamp)
     {
         const bool ended = mScanning && !state.localIndex.running;
+        const auto countsStamp = IndexCountsStamp();
+        const bool countsChanged = mIndexKnown && !state.localIndex.running && countsStamp != mIndexCountsStamp;
         mScanning = state.localIndex.running;
         mIndexStamp = stamp;
+        mIndexCountsStamp = countsStamp;
+        mIndexKnown = state.localIndex.known;
         parts |= kRail | kPath;
 
-        if (ended)
+        if (ended || countsChanged)
         {
             EnsureData(true);
         }

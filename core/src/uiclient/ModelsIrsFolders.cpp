@@ -613,7 +613,10 @@ MergedAllRows MergeAllItems(const std::vector<library_manager::Item>& libraryIte
     };
     const auto makeFile = [&](std::size_t j) -> SortEntry {
         const auto& f = indexFiles[j];
-        return {false, j, ListedName(f), "file:" + f.path, f.mtimeNs / 1000000, f.sizeBytes};
+        // Defense-in-depth for unmigrated Windows wrapped FILETIME nanoseconds (`filetime_ns - 2^64`).
+        const std::int64_t unixNs =
+            f.mtimeNs < -1000000000000000000LL ? (f.mtimeNs + 6802270473709551616LL) : f.mtimeNs;
+        return {false, j, ListedName(f), "file:" + f.path, unixNs / 1000000, f.sizeBytes};
     };
 
     std::vector<SortEntry> libSorted;

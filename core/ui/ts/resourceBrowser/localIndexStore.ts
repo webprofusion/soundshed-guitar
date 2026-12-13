@@ -76,6 +76,7 @@ export function aggregatedFacets(): AggregatedFacets {
 /** Updates stored status/facets from `localIndexStatus` and returns whether indexed entries changed. */
 export function applyLocalIndexStatus(payload: IncomingPayload): { changed: boolean; status: LocalIndexStatusPayload } {
   const status = payload as LocalIndexStatusPayload;
+  const prevStats = indexStatus.stats;
   const wasRunning = Boolean(indexStatus.running);
   indexStatus = {
     ...indexStatus,
@@ -87,7 +88,16 @@ export function applyLocalIndexStatus(payload: IncomingPayload): { changed: bool
   if (removed > 0) {
     showNotification(`Removed ${removed.toLocaleString("en-GB")} not-found ${removed === 1 ? "entry" : "entries"} from the index.`);
   }
-  const changed = removed > 0 || (wasRunning && !indexStatus.running);
-  document.dispatchEvent(new CustomEvent("resource-browser:local-index-status", { detail: indexStatus }));
+  const nextStats = indexStatus.stats;
+  const statsChanged = Boolean(
+    prevStats && nextStats && (
+      prevStats.totalEntries !== nextStats.totalEntries
+      || prevStats.presentLocations !== nextStats.presentLocations
+      || prevStats.missingLocations !== nextStats.missingLocations
+      || prevStats.offlineLocations !== nextStats.offlineLocations
+    ),
+  );
+  const changed = removed > 0 || (wasRunning && !indexStatus.running) || (!indexStatus.running && statsChanged);
+  document.dispatchEvent(new CustomEvent("resource-browser:local-index-status", { detail: { ...indexStatus, changed } }));
   return { changed, status: indexStatus };
 }

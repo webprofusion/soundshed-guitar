@@ -513,8 +513,21 @@ export function buildIndexQuery(options: {
   };
 }
 
+/**
+ * Earlier Windows builds overflowed signed 64-bit `file_time_type` nanoseconds (`filetime_ns - 2^64`).
+ * Adding `2^64 - 11644473600e9` recovers the exact Unix-epoch nanoseconds if an unmigrated value arrives.
+ */
+const WRAPPED_FILETIME_THRESHOLD_NS = -1e18;
+const WRAPPED_FILETIME_TO_UNIX_NS = 6802270473709551616;
+
+function fileTimestampMs(mtimeNs: number | undefined): number {
+  if (typeof mtimeNs !== "number" || !Number.isFinite(mtimeNs) || mtimeNs === 0) return 0;
+  const unixNs = mtimeNs < WRAPPED_FILETIME_THRESHOLD_NS ? mtimeNs + WRAPPED_FILETIME_TO_UNIX_NS : mtimeNs;
+  return Math.floor(unixNs / 1e6);
+}
+
 function rowTimestampMs(row: ResourceRow): number {
-  if (row.origin === "file") return Math.floor((row.file?.mtimeNs ?? 0) / 1e6);
+  if (row.origin === "file") return fileTimestampMs(row.file?.mtimeNs);
   const raw = addedAt(row);
   if (!raw) return 0;
   const parsed = Date.parse(raw);

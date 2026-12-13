@@ -343,8 +343,11 @@ export class PickerLibraryView {
       this.setSource({ group: "folders", id: "root", rootId: root.id });
       if (added) showNotification("Folder added", "Its files are listed where they are; nothing is copied.");
     });
-    document.addEventListener("resource-browser:local-index-status", () => {
-      if (this.host.isModalOpen() && this.host.isLibraryTabActive()) this.draw(false);
+    document.addEventListener("resource-browser:local-index-status", (event) => {
+      if (!this.host.isModalOpen() || !this.host.isLibraryTabActive()) return;
+      const changed = Boolean((event as CustomEvent<{ changed?: boolean }>).detail?.changed);
+      if (changed && (this.source.group === "folders" || this.source.group === "all")) this.load(false);
+      else this.draw(false);
     });
     document.addEventListener("resource-browser:usage-info", (event) => {
       const detail = (event as CustomEvent<{ resourceType?: string; id?: string; inUse?: boolean; presetName?: string }>).detail;

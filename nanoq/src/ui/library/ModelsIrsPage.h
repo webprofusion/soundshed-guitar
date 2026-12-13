@@ -129,6 +129,7 @@ class ModelsIrsPage
     [[nodiscard]] guitarfx::uiclient::models_irs::IndexQuery WantedQuery() const;
     [[nodiscard]] bool Showing() const;
     [[nodiscard]] std::size_t IndexStamp() const;
+    [[nodiscard]] std::size_t IndexCountsStamp() const;
     void SetSearch(const std::string& text);
     [[nodiscard]] const Listed* Find(const std::string& key) const;
     [[nodiscard]] float MainWidth() const;
@@ -231,6 +232,8 @@ class ModelsIrsPage
     bool mFilesTruncated = false;                                      // the folder holds more than a listing carries
     std::map<std::string, std::string> mFolderByRoot;                  // where each saved folder was left
     std::size_t mIndexStamp = 0;                                       // of the index's status, as last drawn
+    std::size_t mIndexCountsStamp = 0;                                 // of the index's location counts
+    bool mIndexKnown = false;                                          // status was known on the last check
     std::size_t mListingStamp = static_cast<std::size_t>(-1);          // of the listing held, to see more of it come
     bool mScanning = false;                       // a scan was running when the status was last read
     std::set<std::string> mUnreachable;           // saved folders whose listing failed: their drive is away

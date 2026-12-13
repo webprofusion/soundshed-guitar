@@ -107,6 +107,7 @@ let els: Elements | null = null;
 let started = false;
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let browsingForFolder = false;
+let indexDirty = false;
 const packToggles = new Map<string, boolean>();
 /** Saved folders whose listing failed this session: their drive is not connected. */
 const offlineFolders = new Set<string>();
@@ -362,6 +363,7 @@ function redrawRows(): void {
 
 /** Asks the engine for what the source and the filter need, then draws. */
 function load(resetScroll = true): void {
+  indexDirty = false;
   if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
   const source = state.source;
   const folder = activeFolder();
@@ -465,7 +467,7 @@ function onData(what: ModelsDataChange): void {
   }
   if (what === "index-changed") {
     if (isShown() && (state.source.group === "folders" || state.source.group === "all")) load(false);
-    else view.request();
+    else { indexDirty = true; view.request(); }
     return;
   }
   if (what === "metadata" || what === "index") {
@@ -791,6 +793,7 @@ export function showModelsPage(legacySource: "library" | "folders" | null = null
     rootIds: getFolderRoots().map((root) => root.id),
   });
   if (!sameSource(resolved, state.source)) setSource(resolved);
+  else if (indexDirty && (state.source.group === "folders" || state.source.group === "all")) load(false);
   else view.flush();
   closePopupMenu();
 }

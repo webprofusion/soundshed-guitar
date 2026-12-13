@@ -262,6 +262,8 @@ void PickerLibraryPane::InitializeFromConfig()
     }
 
     mIndexStamp = IndexStamp();
+    mIndexCountsStamp = IndexCountsStamp();
+    mIndexKnown = s.mState.localIndex.known;
     mScanning = s.mState.localIndex.running;
     s.mSession.Commands().GetLocalIndexStatus();
 
@@ -452,9 +454,22 @@ std::size_t PickerLibraryPane::IndexStamp() const
 
     for (const auto part :
          {static_cast<std::int64_t>(index.running), static_cast<std::int64_t>(index.maintenanceAvailable),
-          index.totalEntries, index.missingLocations, index.offlineLocations,
+          index.totalEntries, index.presentLocations, index.missingLocations, index.offlineLocations,
           static_cast<std::int64_t>(index.facets.categories.size()),
           static_cast<std::int64_t>(index.facets.tagCounts.size())})
+    {
+        stamp = stamp * 1099511628211ull ^ std::hash<std::int64_t>{}(part);
+    }
+
+    return stamp;
+}
+
+std::size_t PickerLibraryPane::IndexCountsStamp() const
+{
+    const auto& index = s.mState.localIndex;
+    std::size_t stamp = 14695981039346656037ull;
+
+    for (const auto part : {index.totalEntries, index.presentLocations, index.missingLocations, index.offlineLocations})
     {
         stamp = stamp * 1099511628211ull ^ std::hash<std::int64_t>{}(part);
     }
@@ -991,13 +1006,24 @@ void PickerLibraryPane::OnFoldersChanged()
     if (stamp != mIndexStamp)
     {
         const bool finished = mScanning && !s.mState.localIndex.running;
+        const auto countsStamp = IndexCountsStamp();
+        const bool countsChanged = mIndexKnown && !s.mState.localIndex.running && countsStamp != mIndexCountsStamp;
         mIndexStamp = stamp;
+        mIndexCountsStamp = countsStamp;
+        mIndexKnown = s.mState.localIndex.known;
         mScanning = s.mState.localIndex.running;
         parts |= kRail | kToolbar | kPath;
 
-        if (finished && (IsFolderSource() || IsAllSource()))
+        if (finished || countsChanged)
         {
-            EnsureData(true);
+            if (IsFolderSource() || IsAllSource())
+            {
+                EnsureData(true);
+            }
+            else
+            {
+                mAskedOnce = false;
+            }
         }
     }
 

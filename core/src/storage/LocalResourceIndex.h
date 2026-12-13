@@ -17,6 +17,7 @@
  *  - Cross-referencing with ResourceLibrary and duplicate detection by `content_hash`.
  */
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -40,6 +41,24 @@ inline constexpr const char* kLocalIndexIdPrefix = "idx:";
 [[nodiscard]] std::string ExtractHashFromLocalIndexId(std::string_view id);
 [[nodiscard]] std::string NormalizeIndexPath(const std::string& path);
 [[nodiscard]] std::string NormalizeIndexPath(const std::filesystem::path& path);
+
+/// Converts a filesystem timestamp to Unix-epoch nanoseconds without overflowing signed 64-bit
+/// integers (`_File_time_clock` uses the 1601 FILETIME epoch on MSVC and 2174 on libstdc++).
+[[nodiscard]] inline std::int64_t FileTimeToUnixNs(std::filesystem::file_time_type ftime)
+{
+#if defined(_MSC_VER)
+    using FileTicks = std::chrono::duration<std::int64_t, std::ratio<1, 10000000>>;
+    constexpr std::int64_t kWindowsToUnixEpochTicks = 116444736000000000LL;
+    const auto ticks = std::chrono::duration_cast<FileTicks>(ftime.time_since_epoch()).count();
+    return (ticks - kWindowsToUnixEpochTicks) * 100LL;
+#elif defined(__GLIBCXX__)
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::filesystem::file_time_type::clock::to_sys(ftime).time_since_epoch())
+        .count();
+#else
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(ftime.time_since_epoch()).count();
+#endif
+}
 
 struct LocalIndexLocation
 {
