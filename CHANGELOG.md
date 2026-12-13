@@ -2,7 +2,20 @@
 
 ## 2.0.0 (Beta)
 
-A major update bringing a built-in Guitar Looper, ten new effects (including Verbal and four new standalone reverbs), polyphonic Guitar to MIDI, a reworked Practice Tool with multitrack stems and tablature, a redesigned Riff Library and Riff Editor, five new themes, Tone 3000 Discover and Search by Audio, Pro Tools (AAX) and legacy plugin hosting, fret-by-fret tuner intonation checks, and a fast Native UI across Windows, macOS, and Linux.
+A major update bringing Tone 3000 Discover and Search by Audio, a built-in Guitar Looper, ten new effects (including Verbal and four new standalone reverbs), polyphonic Guitar to MIDI, a reworked Practice Tool with multitrack stems and tablature, a redesigned Riff Library and Riff Editor, five new themes, Pro Tools (AAX) and legacy plugin hosting, fret-by-fret tuner intonation checks, and a fast Native UI (beta) across Windows, macOS, and Linux.
+
+### Tones, Tone 3000 & Library
+* **Redesigned Tones Page & Tone 3000 Discover**: organised into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), **TONE3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages, and **Library**.
+* **Tone 3000 Search by Audio & Find Similar**: drop or choose any audio clip, highlight a section on its waveform, and search Tone 3000 for matching amps, cabs, and pedals by sound—or click **Find Similar** from any Tone 3000 model's details to discover closely related captures.
+* **Tone 3000 Sign-In & Favourites**: sign in directly with your Tone 3000 account (replacing manual API keys) to browse and toggle favourites across Discover, Search, Tone pages, and the effect slot picker.
+* **Unified Library & Folders**: your imported library and local folders now live together on the **Library** tab (and in a unified **Library** tab in the effect slot picker) with artwork thumbnails, tone-pack grouping, per-role default folders (e.g. separate defaults for amps and IRs), consistent search/filtering/sorting, drag-to-chain, one-click add to library, bulk tagging, and a central tag manager to rename, merge, or delete tags.
+* **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert**, and next/previous shortcuts (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
+* **Match on Tone 3000**: look up details and refresh metadata from Tone 3000 for local files on disk or previously imported models (up to 50 files at a time), pulling in gear info, artwork, and sibling captures from the same tone pack.
+* **See Where Models & IRs Are Used**: click the **In use** badge on any model or IR to open its **Used by** tab, see every preset, blend, or composite using it, audition them in place, or jump straight to editing.
+* **Suggested Tags & Saved Filters**: one-click tag suggestions draw from pack-mates, your existing tags, gear type, and speaker layouts such as 4x12, and you can save any Library search and filter combination under a name in the sidebar.
+* **Preset Details Preview**: inspect any local or community preset in full before loading it—complete with a visual signal-chain preview (including scene switching), referenced models/IRs, and Demo Audio auditioning (plus updated built-in demo clips).
+* **Preset Chooser Filters & Safer Publishing**: filter presets by **All**, **User**, or **Factory** in both the preset chooser and Your Presets; re-publishing a shared preset or pack now updates your existing listing instead of creating duplicates; and Tone Sharing warns you before publishing a drive or amp placed after a cabinet.
+* **Missing Model Recovery & Automatic Relinking**: DAW projects remember which Tone 3000 models they used even if removed from your library and offer to re-download them, while moved or older local library files are relinked automatically.
 
 ### New Effects
 * **Verbal**: twelve studio-grade reverb machines in one effect (Room, Hall, Plate, Spring, Swell, Bloom, Cloud, Choir, Shimmer, Tape Echo, Nonlinear, and Reflections) with Hold/Freeze, up to 60 s decay, and 18 factory presets.
@@ -38,25 +51,12 @@ A major update bringing a built-in Guitar Looper, ten new effects (including Ver
 ### Themes & Interface
 * **Native UI (Beta) on Windows, macOS & Linux**: on Windows and macOS, switch between the Standard UI and the fast Native (Nano) UI from **App UI** in the footer's Theme flyout. The Native UI matches every theme's styling and brings near-full feature parity with the Standard UI, with an optional Native-UI-only install option on Windows.
 * **Linux Uses the Native UI Only**: the app and plugins on Linux now always open the Native (Nano) UI, with no switch to the Standard UI, so a system webview no longer needs to be installed.
-* **Five New Themes**: **Studio**, **Studio 2003**, **Stage**, **Eleven**, and **Studio 1973** (woodgrain, aluminium knobs, amber receiver display, and needle VU meters).
+* **Five New Themes**: **Studio**, **Studio 2003**, **Stage**, **Eleven**, and **Studio 1973**.
 * **Visual Theme Picker & Custom Backgrounds**: pick themes from a visual preview flyout in the footer alongside UI zoom, and set your own **Effect Panel Background** image in **Settings → User Interface**.
 * **Reorganised Settings & Clearer Controls**: cleaner Settings sections (**General**, **Audio & MIDI**, **DSP Performance**, **User Interface**, **Collections**, and **Help**) with a **Close** button (`Esc` or the gear icon returns you to your previous view), a compact per-effect DSP diagnostics table, and clearly labelled **Save** and **Save As** buttons in the preset toolbar with an unsaved-changes highlight.
 * **Automatic Mono Input Switch**: if you are set to mono and play into the other input on a two-channel audio interface, a quick prompt offers to switch inputs with one click.
 * **Custom Layout Editor**: now supports custom image filmstrips and layered knobs/switches/sliders, a built-in factory image library, a layers list, alignment tools, and automatic panel scaling.
 * **Touch & Tablet Improvements**: refined compact/tablet layout with touch-friendly controls and swipe-to-scroll / hold-to-drag in the signal chain.
-
-### Tones, Tone 3000 & Library
-* **Redesigned Tones Page & Tone 3000 Discover**: organised into **Community Presets**, **Your Presets** (with a built-in **Setlist Builder**), **TONE3000** featuring a new Discover view (trending captures, popular lists, top creators) and full tone detail pages, and **Library**.
-* **Tone 3000 Search by Audio & Find Similar**: drop or choose any audio clip, highlight a section on its waveform, and search Tone 3000 for matching amps, cabs, and pedals by sound—or click **Find Similar** from any Tone 3000 model's details to discover closely related captures.
-* **Tone 3000 Sign-In & Favourites**: sign in directly with your Tone 3000 account (replacing manual API keys) to browse and toggle favourites across Discover, Search, Tone pages, and the effect slot picker.
-* **Unified Library & Folders**: your imported library and local folders now live together on the **Library** tab (and in a unified **Library** tab in the effect slot picker) with artwork thumbnails, tone-pack grouping, per-role default folders (e.g. separate defaults for amps and IRs), consistent search/filtering/sorting, drag-to-chain, one-click add to library, bulk tagging, and a central tag manager to rename, merge, or delete tags.
-* **Audition Models & IRs**: press play on any model or IR to hear it in your chain. A bar shows what is playing, with **Keep**, **Revert**, and next/previous shortcuts (Up/Down, Enter, Esc). Files in a folder play straight from disk and are only added to your library if you keep them.
-* **Match on Tone 3000**: look up details and refresh metadata from Tone 3000 for local files on disk or previously imported models (up to 50 files at a time), pulling in gear info, artwork, and sibling captures from the same tone pack.
-* **See Where Models & IRs Are Used**: click the **In use** badge on any model or IR to open its **Used by** tab, see every preset, blend, or composite using it, audition them in place, or jump straight to editing.
-* **Suggested Tags & Saved Filters**: one-click tag suggestions draw from pack-mates, your existing tags, gear type, and speaker layouts such as 4x12, and you can save any Library search and filter combination under a name in the sidebar.
-* **Preset Details Preview**: inspect any local or community preset in full before loading it—complete with a visual signal-chain preview (including scene switching), referenced models/IRs, and Demo Audio auditioning (plus updated built-in demo clips).
-* **Preset Chooser Filters & Safer Publishing**: filter presets by **All**, **User**, or **Factory** in both the preset chooser and Your Presets; re-publishing a shared preset or pack now updates your existing listing instead of creating duplicates; and Tone Sharing warns you before publishing a drive or amp placed after a cabinet.
-* **Missing Model Recovery & Automatic Relinking**: DAW projects remember which Tone 3000 models they used even if removed from your library and offer to re-download them, while moved or older local library files are relinked automatically.
 
 ### DAW, MIDI & Platforms
 * **Pro Tools (AAX) Support**: signed AAX plugins are now included on Windows (x64) and macOS alongside VST3, CLAP, and AU.
