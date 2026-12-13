@@ -470,28 +470,31 @@
   flex: none;
 }
 
-/* Expanded group contents: indent clearly under the pack header with a left guide bar,
-   matching the grouped resource picker. */
+/* Expanded group contents: indent clearly on both sides under the pack header with a left guide
+   bar, matching the grouped resource picker. */
 .models-list .resource-browser-library-entry.is-group-member,
 .models-pack-tabs-entry,
 .models-pack-details-entry {
-  padding-left: var(--rb-group-indent, 24px);
+  padding-inline: var(--rb-group-indent, 24px);
 }
 
 .models-list .resource-browser-library-entry.is-group-member > .resource-browser-item-row,
-.models-list .resource-browser-library-entry.is-group-member > .resource-browser-item-details-panel,
 .models-pack-tabs-entry > .resource-browser-tone-section-tabs,
 .models-pack-details-entry > .resource-browser-pack-details-panel {
   box-shadow: inset 2px 0 0 var(--border-browser);
 }
 
 .models-pack-tabs-entry > .resource-browser-tone-section-tabs {
+  border: 1px solid var(--rb-divider);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--rb-row-bg);
 }
 
 .models-pack-details-entry > .resource-browser-pack-details-panel {
+  margin-bottom: 6px;
   padding: 10px 12px;
+  border: 1px solid var(--rb-divider);
+  border-top: none;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--rb-row-bg);
 }
@@ -752,12 +755,22 @@
 }
 
 @container (max-width: 660px) {
-  .models-shell { grid-template-columns: minmax(0, 1fr); }
+  .models-shell {
+    grid-template-columns: minmax(0, 1fr);
+    --rb-group-indent: 14px;
+    --rb-details-inset: 12px;
+    --rb-nested-details-inset: 10px;
+  }
   .models-rail { display: none; }
   .models-source-btn { display: inline-flex; }
 }
 
-html[data-density="compact"] .models-shell { grid-template-columns: minmax(0, 1fr); }
+html[data-density="compact"] .models-shell {
+  grid-template-columns: minmax(0, 1fr);
+  --rb-group-indent: 14px;
+  --rb-details-inset: 12px;
+  --rb-nested-details-inset: 10px;
+}
 html[data-density="compact"] .models-rail { display: none; }
 html[data-density="compact"] .models-source-btn { display: inline-flex; }
 html[data-density="compact"] .models-search { flex-basis: 120px; }

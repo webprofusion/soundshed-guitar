@@ -206,7 +206,7 @@ Ptr PickerLibraryPane::BuildLibraryList()
 
     const float listWidth = ListWidth();
     const bool tone3000On = !mPickOnly && IsFeatureEnabled(s.mState, Feature::Tone3000);
-    const auto withDetails = [this, listWidth, tone3000On](Ptr row, const LibraryResource* r) -> Ptr {
+    const auto withDetails = [this, listWidth, tone3000On](Ptr row, const LibraryResource* r, bool groupMember) -> Ptr {
         if (mExpandedId != r->id)
         {
             return row;
@@ -230,7 +230,10 @@ Ptr PickerLibraryPane::BuildLibraryList()
         hooks.onMatched = [this](const std::string& resourceId, const std::string& toneId) {
             RevealLibraryEntry(resourceId, "tone:" + toneId);
         };
-        return Col({row, s.LibraryDetailsPanel(mResourceType, r->id, listWidth, hooks)});
+        const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
+        const float width = std::max(220.0f, listWidth - 2.0f * indent);
+        auto panel = s.LibraryDetailsPanel(mResourceType, r->id, width, hooks);
+        return Col({row, indent > 0.0f ? Pad(indent, 0, indent, 0, panel) : panel});
     };
 
     std::vector<Ptr> rows;
@@ -242,7 +245,7 @@ Ptr PickerLibraryPane::BuildLibraryList()
             if (!entry.pack)
             {
                 const auto* r = entry.items.front();
-                rows.push_back(withDetails(rowFor(r, {}), r));
+                rows.push_back(withDetails(rowFor(r, {}), r, false));
                 continue;
             }
 
@@ -299,7 +302,8 @@ Ptr PickerLibraryPane::BuildLibraryList()
                     mOpenPackSections[key] = index == 1 ? "details" : "models";
                     Refresh(kList);
                 };
-                rows.push_back(Pad(16, 4, 0, 4, FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
+                rows.push_back(Pad(ResourceRow::kGroupIndent, 4, ResourceRow::kGroupIndent, 4,
+                                   FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
 
                 if (section == "details")
                 {
@@ -328,7 +332,7 @@ Ptr PickerLibraryPane::BuildLibraryList()
                 {
                     for (const auto* r : entry.items)
                     {
-                        rows.push_back(withDetails(rowFor(r, entry.pack->title), r));
+                        rows.push_back(withDetails(rowFor(r, entry.pack->title), r, true));
                     }
                 }
             }
@@ -338,7 +342,7 @@ Ptr PickerLibraryPane::BuildLibraryList()
     {
         for (const auto* r : entries)
         {
-            rows.push_back(withDetails(rowFor(r, {}), r));
+            rows.push_back(withDetails(rowFor(r, {}), r, false));
         }
     }
 
@@ -493,7 +497,10 @@ Ptr PickerLibraryPane::BuildFoldersList()
 
         Shell::DetailsHooks hooks;
         hooks.redraw = [this] { Refresh(kList); };
-        return Col({row, s.FolderFileDetailsPanel(file, details, listWidth, hooks)});
+        const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
+        const float width = std::max(220.0f, listWidth - 2.0f * indent);
+        auto panel = s.FolderFileDetailsPanel(file, details, width, hooks);
+        return Col({row, indent > 0.0f ? Pad(indent, 0, indent, 0, panel) : panel});
     };
 
     const auto makeFileShared = std::make_shared<decltype(makeFileRow)>(makeFileRow);

@@ -971,7 +971,8 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 b->t3Section = index == 1 ? "details" : "models";
                 refillList();
             };
-            rows.push_back(Pad(16, 4, 0, 4, FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
+            rows.push_back(Pad(BrowserRow::kGroupIndent, 4, BrowserRow::kGroupIndent, 4,
+                               FixedHeight(30, Row({FixedWidth(170, sections), Stretch()}))));
 
             const auto muted = [this](const std::string& text) -> Ptr {
                 auto t = std::make_shared<Text>(mTheme, text, 12.0f);
@@ -1009,7 +1010,9 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 auto description = tone.description.find_first_not_of(" \t\r\n") == std::string::npos
                                        ? std::string("No description provided.")
                                        : tone.description;
-                auto paragraph = std::make_shared<Paragraph>(mTheme, description, listWidth - 40.0f, 11.5f);
+                const float detailsMargin = listWidth > 520.0f ? BrowserRow::kGroupIndent : 12.0f;
+                auto paragraph = std::make_shared<Paragraph>(
+                    mTheme, description, std::max(180.0f, listWidth - 2.0f * detailsMargin - 24.0f), 11.5f);
                 paragraph->Colour(mTheme.TextSecondary());
                 std::vector<Ptr> tags;
 
@@ -1027,9 +1030,11 @@ void Shell::OpenResourceBrowser(const std::string& nodeId, const std::string& re
                 }
 
                 tags.push_back(Stretch());
-                rows.push_back(Pad(28, 2, 0, 10,
-                                   Col({FixedHeight(24, HScroll(Row(badges))), VGap(8), paragraph, VGap(8),
-                                        FixedHeight(24, HScroll(Row(tags)))})));
+                rows.push_back(Pad(detailsMargin, 2, detailsMargin, 10,
+                                   Over(PadXY(12, 10,
+                                              Col({FixedHeight(24, HScroll(Row(badges))), VGap(8), paragraph, VGap(8),
+                                                   FixedHeight(24, HScroll(Row(tags)))})),
+                                        el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f)))));
                 continue;
             }
 

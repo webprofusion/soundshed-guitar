@@ -191,7 +191,6 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
     {
         auto& cnv = ctx.canvas;
         auto b = ctx.bounds;
-        bounds = b;
 
         if (onShown)
         {
@@ -203,7 +202,10 @@ class ResourceRow final : public el::element, public Focusable, public TapTarget
         if (groupMember)
         {
             b.left += kGroupIndent;
+            b.right -= kGroupIndent;
         }
+
+        bounds = b;
 
         const auto face = b.inset(0.0f, 2.0f);
         const bool isHighlighted = highlighted && highlighted();

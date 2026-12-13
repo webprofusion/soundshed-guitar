@@ -235,6 +235,12 @@ html[data-compact-short] .resource-browser-filters > input {
   flex: 1 0 140px;
 }
 
+html[data-compact-short] .resource-browser-modal {
+  --rb-group-indent: 14px;
+  --rb-details-inset: 12px;
+  --rb-nested-details-inset: 10px;
+}
+
 html[data-compact-short] .resource-browser-modal .resource-browser-pack-items {
   padding-left: 8px;
 }

@@ -419,9 +419,9 @@ void ModelsIrsPage::AddDetailsRow(std::vector<VirtualRow>& rows, const Listed& l
              hooks.onEditTags = [this, key] { OpenTagsDialog({key}); };
              hooks.usageTab = true;
              const float indent = groupMember ? ResourceRow::kGroupIndent : 0.0f;
-             const float width = std::max(220.0f, ListWidth() - indent);
+             const float width = std::max(220.0f, ListWidth() - 2.0f * indent);
              const auto wrap = [indent](Ptr panel) -> Ptr {
-                 return indent > 0.0f ? Pad(indent, 0, 0, 0, panel) : panel;
+                 return indent > 0.0f ? Pad(indent, 0, indent, 0, panel) : panel;
              };
 
              if (file)
@@ -736,7 +736,7 @@ void ModelsIrsPage::AddLibraryRows(std::vector<VirtualRow>& rows)
                         mOpenPackSections[packKey] = index == 1 ? "details" : "models";
                         Refresh(kList);
                     };
-                    return Pad(ResourceRow::kGroupIndent, 3, 0, 3,
+                    return Pad(ResourceRow::kGroupIndent, 3, ResourceRow::kGroupIndent, 3,
                                FixedHeight(30, Row({FixedWidth(186, sections), Stretch()})));
                 });
             }

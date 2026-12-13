@@ -11,6 +11,8 @@
   --rb-control-height: 30px;
   --rb-row-bg: color-mix(in srgb, var(--bg-browser-card) 55%, transparent);
   --rb-divider: color-mix(in srgb, var(--border-browser) 60%, transparent);
+  --rb-details-inset: 24px;
+  --rb-nested-details-inset: 16px;
 }
 
 .resource-browser-modal-content {
@@ -711,7 +713,9 @@ span.resource-browser-item-thumb {
 }
 
 .resource-browser-tone-sections {
-  border-top: 1px solid var(--rb-divider);
+  margin: 0 var(--rb-details-inset, 24px) 8px;
+  border: 1px solid var(--rb-divider);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
 }
 
 .resource-browser-tone-section-tabs {

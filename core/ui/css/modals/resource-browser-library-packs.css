@@ -121,7 +121,7 @@
 }
 
 .resource-browser-folder-entry.is-group-member {
-  padding-left: var(--rb-group-indent, 24px);
+  padding-inline: var(--rb-group-indent, 24px);
 }
 
 .resource-browser-folder-entry.is-group-member > .resource-browser-folder-file-row {

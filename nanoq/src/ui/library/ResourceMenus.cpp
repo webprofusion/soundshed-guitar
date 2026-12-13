@@ -154,6 +154,14 @@ std::string MetadataValue(const nlohmann::json& value)
 
 namespace
 {
+constexpr float kDetailsInset = 24.0f;
+constexpr float kDetailsCompactInset = 12.0f;
+
+float DetailsMargin(float width)
+{
+    return width > 520.0f ? kDetailsInset : kDetailsCompactInset;
+}
+
 /// The details table (.resource-browser-details-table): a muted label over a third, the value
 /// wrapping beside it.
 struct DetailsTable
@@ -266,7 +274,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::string& resourceType, const std::v
         members.emplace_back(resourceType, id);
     }
 
-    return LibraryPackDetailsPanel(members, width, std::move(onOpenTone), 16.0f);
+    return LibraryPackDetailsPanel(members, width, std::move(onOpenTone), resource_browser::BrowserRow::kGroupIndent);
 }
 
 Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std::string>>& members, float width,
@@ -302,7 +310,8 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
         representative = items.front();
     }
 
-    const float inner = std::max(200.0f, width - indent - 24.0f);
+    const float margin = width > 520.0f ? indent : std::min(indent, kDetailsCompactInset);
+    const float inner = std::max(180.0f, width - 2.0f * margin - 24.0f);
     std::vector<Ptr> column;
     AppendToneCard(column, representative->metadata, inner, true,
                    guitarfx::uiclient::tone3000::SourceToneOf(*representative) ? onOpenTone : std::function<void()>());
@@ -410,7 +419,7 @@ Ptr Shell::LibraryPackDetailsPanel(const std::vector<std::pair<std::string, std:
     tagChips.push_back(Stretch());
     column.push_back(FixedHeight(24, HScroll(Row(tagChips))));
 
-    return Pad(indent, 2, 0, 8,
+    return Pad(margin, 2, margin, 8,
                Over(PadXY(12, 10, Col(column)), el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
 }
 
@@ -512,7 +521,8 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
                              std::vector<Ptr> column)
 {
     namespace mi = guitarfx::uiclient::models_irs;
-    const float inner = std::max(200.0f, width - 24.0f);
+    const float margin = DetailsMargin(width);
+    const float inner = std::max(180.0f, width - 2.0f * margin - 24.0f);
     const float labelWidth = std::min(120.0f, inner * 0.3f);
     const int usageCount =
         std::max<int>(subject.usedByCount, std::max<int>(static_cast<int>(subject.usedByItems.size()),
@@ -678,7 +688,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
         }
 
         auto body = Pad(12, 8, 12, 6, Col(std::move(usageCol)));
-        return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+        return Pad(margin, 0, margin, 6, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
     }
 
     if (showTabs)
@@ -847,7 +857,7 @@ Ptr Shell::BuildDetailsPanel(const DetailsSubject& subject, float width, const D
     }
 
     auto body = Pad(12, 8, 12, 10, Col(column));
-    return Pad(0, 0, 0, 4, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
+    return Pad(margin, 0, margin, 6, Over(body, el::share(Surface(mTheme.Card(), mTheme.Border(), 6.0f))));
 }
 
 Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::string& resourceId, float width,
@@ -878,7 +888,8 @@ Ptr Shell::LibraryDetailsPanel(const std::string& resourceType, const std::strin
     subject.metadata = r->metadata.is_object() ? r->metadata : nlohmann::json::object();
 
     // Tone3000 actions: tone card when matched, plus content-hash lookup whenever available.
-    const float inner = std::max(200.0f, width - 24.0f);
+    const float margin = DetailsMargin(width);
+    const float inner = std::max(180.0f, width - 2.0f * margin - 24.0f);
     std::vector<Ptr> head;
     const bool matched = mi::IsToneMatched(subject.metadata);
 
@@ -981,7 +992,8 @@ Ptr Shell::FolderFileDetailsPanel(const ResourceFolderListing::File& file, const
         matched = &file.externalMetadata;
     }
 
-    const float inner = std::max(200.0f, width - 24.0f);
+    const float margin = DetailsMargin(width);
+    const float inner = std::max(180.0f, width - 2.0f * margin - 24.0f);
     std::vector<Ptr> head;
 
     if (matched != nullptr)

@@ -12,18 +12,17 @@
   flex-direction: column;
 }
 
-.is-details-expanded > .resource-browser-item {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
 .resource-browser-item-details-panel {
-  margin-bottom: 4px;
+  margin: 0 var(--rb-details-inset, 24px) 6px;
   padding: 8px 12px 10px;
+  border: 1px solid var(--rb-divider);
   border-bottom-left-radius: var(--radius-md);
   border-bottom-right-radius: var(--radius-md);
   background: var(--rb-row-bg);
-  border-top: 1px solid var(--rb-divider);
+}
+
+.is-group-member > .resource-browser-item-details-panel {
+  margin-inline: var(--rb-nested-details-inset, 16px);
 }
 
 /* A Tone3000 model's way back to its tone on the Tone3000 tab, and any model's lookup there by content hash. */
