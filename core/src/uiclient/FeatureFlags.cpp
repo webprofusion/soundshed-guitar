@@ -110,7 +110,7 @@ const char* FeatureDescription(Feature feature)
     case Feature::MultiRig:
         return "Run two or more presets at once, balance them in the signal path's Mix tab, and save the combination as a Multi-Rig preset. Adds the Add to Mixer action and the Multi-Rig tab in the preset library.";
     case Feature::CompositeEffects:
-        return "Shows composite effect authoring in the Library panel.";
+        return "Shows composite effect authoring in Settings \xE2\x86\x92 Collections.";
     case Feature::BlendTools:
         return "Enables tone-group blend creation and the blend manager.";
     case Feature::EffectLayouts:

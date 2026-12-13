@@ -137,7 +137,7 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
     id: Features.CompositeEffects,
     key: "features.compositeEffects.enabled",
     label: "Composite Effects",
-    description: "Shows composite effect authoring in the Library panel.",
+    description: "Shows composite effect authoring in Settings → Collections.",
     defaultEnabled: false,
     legacyAdvanced: true,
   },
