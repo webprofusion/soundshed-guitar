@@ -284,4 +284,118 @@ inline std::shared_ptr<RiffEditDraft> MakeRiffEditDraft(const guitarfx::uiclient
 
     return draft;
 }
+
+inline bool SameRiffTag(const std::string& a, const std::string& b)
+{
+    return LowerText(TrimText(a)) == LowerText(TrimText(b));
+}
+
+inline bool HasRiffTag(const std::vector<std::string>& tags, const std::string& tag)
+{
+    const std::string key = LowerText(TrimText(tag));
+    return !key.empty() && std::any_of(tags.begin(), tags.end(),
+                                       [&key](const std::string& t) { return LowerText(TrimText(t)) == key; });
+}
+
+inline std::vector<std::string> ToggleRiffTag(const std::vector<std::string>& tags, const std::string& tag)
+{
+    const std::string clean = TrimText(tag);
+    const std::string key = LowerText(clean);
+
+    if (key.empty())
+    {
+        return tags;
+    }
+
+    std::vector<std::string> out;
+    bool removed = false;
+
+    for (const auto& t : tags)
+    {
+        if (LowerText(TrimText(t)) == key)
+        {
+            removed = true;
+        }
+        else
+        {
+            out.push_back(t);
+        }
+    }
+
+    if (!removed)
+    {
+        out.push_back(clean);
+    }
+
+    return out;
+}
+
+inline bool RiffHasAllTags(const guitarfx::uiclient::Riff& riff, const std::vector<std::string>& selectedTags)
+{
+    for (const auto& selected : selectedTags)
+    {
+        const std::string key = LowerText(TrimText(selected));
+
+        if (key.empty())
+        {
+            continue;
+        }
+
+        const auto matches = [&key](const std::vector<std::string>& list) {
+            return std::any_of(list.begin(), list.end(),
+                               [&key](const std::string& t) { return LowerText(TrimText(t)) == key; });
+        };
+
+        if (!matches(riff.categories) && !matches(riff.tags))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+inline std::vector<std::pair<std::string, int>> CollectRiffTagCounts(const guitarfx::uiclient::RiffState& state)
+{
+    std::vector<std::pair<std::string, int>> counts;
+
+    for (const auto& riff : state.riffs)
+    {
+        std::vector<std::string> seen;
+        const auto record = [&](const std::vector<std::string>& list) {
+            for (const auto& raw : list)
+            {
+                const std::string clean = TrimText(raw);
+                const std::string key = LowerText(clean);
+
+                if (key.empty() || std::find(seen.begin(), seen.end(), key) != seen.end())
+                {
+                    continue;
+                }
+
+                seen.push_back(key);
+                auto it = std::find_if(counts.begin(), counts.end(),
+                                       [&key](const auto& entry) { return LowerText(entry.first) == key; });
+
+                if (it != counts.end())
+                {
+                    ++it->second;
+                }
+                else
+                {
+                    counts.emplace_back(clean, 1);
+                }
+            }
+        };
+        record(riff.categories);
+        record(riff.tags);
+    }
+
+    std::sort(counts.begin(), counts.end(), [](const auto& a, const auto& b) {
+        const std::string la = LowerText(a.first);
+        const std::string lb = LowerText(b.first);
+        return la != lb ? la < lb : a.first < b.first;
+    });
+    return counts;
+}
 } // namespace nanoq::ui::riff_edit_detail

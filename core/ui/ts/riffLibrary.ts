@@ -10,7 +10,7 @@ import { uiState } from "./state.js";
 import type { RiffCaptureState, RiffLibrary } from "./types.js";
 import { arrayBufferToBase64, parseWavMetadata } from "./utils.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
-import { bindRiffLibraryToolbar, formatRiffDuration, renderRiffLibraryListDom } from "./riffLibraryList.js";
+import { bindRiffLibraryToolbar, formatRiffDuration, renderRiffLibraryListDom, toggleRiffTag } from "./riffLibraryList.js";
 import type { RiffFilterMode } from "./riffLibraryList.js";
 import { clampRatioRange } from "./waveform/range.js";
 import type { RangeHandle, RatioRange } from "./waveform/range.js";
@@ -36,6 +36,7 @@ let isArmed = false;
 let liveWaveformPeaks: number[] = [];
 let riffSearchQuery = "";
 let riffFilterMode: RiffFilterMode = "all";
+let riffSelectedTags: string[] = [];
 
 function openRiffCaptureModal(): void {
   const modal = document.getElementById("riff-capture-modal") as HTMLDivElement | null;
@@ -850,14 +851,12 @@ function bindRiffLibraryActions(): void {
   bindRiffLibraryToolbar({
     onRefresh: () => getRiffLibrary(),
     onImportFile: (file) => void importDroppedRiffAudio(file),
-    onSearch: (query) => {
-      riffSearchQuery = query;
-      renderRiffLibraryList();
-    },
-    onFilter: (mode) => {
-      riffFilterMode = mode;
-      renderRiffLibraryList();
-    },
+    onSearch: (query) => { riffSearchQuery = query; renderRiffLibraryList(); },
+    onFilter: (mode) => { riffFilterMode = mode; renderRiffLibraryList(); },
+    onToggleTag: (tag) => { riffSelectedTags = toggleRiffTag(riffSelectedTags, tag); renderRiffLibraryList(); },
+    onClearTags: () => { riffSelectedTags = []; renderRiffLibraryList(); },
+    getRiffs: () => uiState.riffLibrary?.riffs ?? [],
+    getSelectedTags: () => riffSelectedTags,
   });
 
   const syncMetronomeBtn = document.getElementById("riff-sync-metronome-btn") as HTMLButtonElement | null;
@@ -1077,6 +1076,13 @@ function bindRiffLibraryActions(): void {
         return;
       }
 
+      const tagChip = target.closest<HTMLElement>(".riff-tag-chip[data-riff-tag]");
+      if (tagChip?.dataset.riffTag) {
+        riffSelectedTags = toggleRiffTag(riffSelectedTags, tagChip.dataset.riffTag);
+        renderRiffLibraryList();
+        return;
+      }
+
       const previewButton = target.closest<HTMLButtonElement>(".riff-preview-btn");
       if (previewButton) {
         const takeId = previewButton.dataset.takeId ?? "";
@@ -1110,30 +1116,21 @@ function bindRiffLibraryActions(): void {
       const favoriteButton = target.closest<HTMLButtonElement>(".riff-favorite-btn");
       if (favoriteButton) {
         const riffId = favoriteButton.dataset.riffId ?? "";
-        const nextFavorite = favoriteButton.dataset.favorite !== "true";
-        if (riffId) {
-          setRiffFavorite(riffId, nextFavorite);
-        }
+        if (riffId) setRiffFavorite(riffId, favoriteButton.dataset.favorite !== "true");
         return;
       }
 
       const usedButton = target.closest<HTMLButtonElement>(".riff-used-btn");
       if (usedButton) {
         const riffId = usedButton.dataset.riffId ?? "";
-        const currentlyUsed = usedButton.dataset.used === "true";
-        if (riffId) {
-          markRiffUsed(riffId, !currentlyUsed, "");
-        }
+        if (riffId) markRiffUsed(riffId, usedButton.dataset.used !== "true", "");
         return;
       }
 
       const looperButton = target.closest<HTMLButtonElement>(".riff-looper-btn");
       if (looperButton) {
         const takeId = looperButton.dataset.takeId ?? "";
-        if (takeId) {
-          sendAddRiffAsLooperLayer(takeId);
-          appendLog(`riff added to looper → ${takeId}`);
-        }
+        if (takeId) { sendAddRiffAsLooperLayer(takeId); appendLog(`riff added to looper → ${takeId}`); }
         return;
       }
 
@@ -1141,11 +1138,7 @@ function bindRiffLibraryActions(): void {
       if (deleteButton) {
         const riffId = deleteButton.dataset.riffId ?? "";
         const riffTitle = (uiState.riffLibrary?.riffs ?? []).find((r) => r.id === riffId)?.title ?? riffId;
-        if (riffId) {
-          void showConfirm(`Delete "${riffTitle}"? This cannot be undone.`, "Delete riff").then((confirmed) => {
-            if (confirmed) deleteRiff(riffId);
-          });
-        }
+        if (riffId) void showConfirm(`Delete "${riffTitle}"? This cannot be undone.`, "Delete riff").then((ok) => { if (ok) deleteRiff(riffId); });
       }
     });
   }
@@ -1160,6 +1153,7 @@ function renderRiffLibraryList(): void {
     riffs: uiState.riffLibrary?.riffs ?? [],
     filterMode: riffFilterMode,
     searchQuery: riffSearchQuery,
+    selectedTags: riffSelectedTags,
     activePreviewTakeId: activeRiffTakePreviewId,
     looperOn: isRiffLooperAvailable(),
   });

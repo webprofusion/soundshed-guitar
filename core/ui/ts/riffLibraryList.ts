@@ -1,5 +1,8 @@
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { isUseRiffPresetOnPlaybackEnabled, setUseRiffPresetOnPlayback } from "./riffEditorSupport.js";
+import { toggleTag } from "./tonesPanel/models/model.js";
+import { openTagsPopover } from "./tonesPanel/models/popovers.js";
+import { renderChips } from "./tonesPanel/models/view.js";
 import type { RiffEntry } from "./types.js";
 import { escapeHtml } from "./utils.js";
 
@@ -40,12 +43,62 @@ export function getPreferredTakeId(riff: RiffEntry): string | null {
   return riff.takes[0].id;
 }
 
-export function matchesRiffFilter(riff: RiffEntry, filterMode: RiffFilterMode, searchQuery: string): boolean {
+export interface RiffTagCount {
+  tag: string;
+  count: number;
+}
+
+function getRiffTagKeys(riff: RiffEntry): Set<string> {
+  const keys = new Set<string>();
+  for (const raw of [...(riff.categories ?? []), ...(riff.tags ?? [])]) {
+    const key = raw.trim().toLowerCase();
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+/** Counts every category and tag across riffs (at most once per riff, case-insensitive). */
+export function collectRiffTagCounts(riffs: readonly RiffEntry[]): RiffTagCount[] {
+  const byKey = new Map<string, RiffTagCount>();
+  for (const riff of riffs) {
+    const seen = new Set<string>();
+    for (const raw of [...(riff.categories ?? []), ...(riff.tags ?? [])]) {
+      const label = raw.trim();
+      const key = label.toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const existing = byKey.get(key);
+      if (existing) existing.count += 1;
+      else byKey.set(key, { tag: label, count: 1 });
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }));
+}
+
+export function toggleRiffTag(tags: string[], tag: string): string[] {
+  return toggleTag(tags, tag);
+}
+
+export function matchesRiffFilter(
+  riff: RiffEntry,
+  filterMode: RiffFilterMode,
+  searchQuery: string,
+  selectedTags: readonly string[] = [],
+): boolean {
   if (filterMode === "favorites" && !riff.favorite) {
     return false;
   }
   if (filterMode === "unused" && riff.used) {
     return false;
+  }
+  if (selectedTags.length > 0) {
+    const riffTags = getRiffTagKeys(riff);
+    for (const selected of selectedTags) {
+      const key = selected.trim().toLowerCase();
+      if (key && !riffTags.has(key)) {
+        return false;
+      }
+    }
   }
   const q = searchQuery.trim().toLowerCase();
   if (!q) {
@@ -68,7 +121,12 @@ export function matchesRiffFilter(riff: RiffEntry, filterMode: RiffFilterMode, s
   return Boolean(take?.presetName?.toLowerCase().includes(q));
 }
 
-export function renderRiffCard(riff: RiffEntry, activePreviewTakeId: string, looperOn: boolean): string {
+export function renderRiffCard(
+  riff: RiffEntry,
+  activePreviewTakeId: string,
+  looperOn: boolean,
+  activeTagKeys: ReadonlySet<string> = new Set(),
+): string {
   const takeId = getPreferredTakeId(riff);
   const take = riff.takes.find((entry) => entry.id === takeId) ?? riff.takes[0];
   const playing = Boolean(take?.id) && take.id === activePreviewTakeId;
@@ -94,9 +152,19 @@ export function renderRiffCard(riff: RiffEntry, activePreviewTakeId: string, loo
     badges.push(`<span class="riff-badge riff-badge-preset">${escapeHtml(take.presetName)}</span>`);
   }
 
+  const renderTagChip = (raw: string, isCategory = false): string => {
+    const label = raw.trim();
+    const active = activeTagKeys.has(label.toLowerCase());
+    const safe = escapeHtml(label);
+    const tip = active ? `Remove "${label}" tag filter` : `Filter by "${label}"`;
+    return (
+      `<button type="button" class="riff-tag-chip${isCategory ? " riff-cat-chip" : ""}${active ? " is-active" : ""}"` +
+      ` data-riff-tag="${safe}" title="${escapeHtml(tip)}" aria-pressed="${active ? "true" : "false"}">${safe}</button>`
+    );
+  };
   const chips = [
-    ...(riff.categories ?? []).map((cat) => `<span class="riff-tag-chip riff-cat-chip">${escapeHtml(cat)}</span>`),
-    ...(riff.tags ?? []).map((tag) => `<span class="riff-tag-chip">${escapeHtml(tag)}</span>`),
+    ...(riff.categories ?? []).filter((c) => c.trim()).map((cat) => renderTagChip(cat, true)),
+    ...(riff.tags ?? []).filter((t) => t.trim()).map((tag) => renderTagChip(tag)),
   ];
   const noteHtml = riff.notes?.trim()
     ? `<span class="riff-card-note" title="${escapeHtml(riff.notes)}">${escapeHtml(riff.notes)}</span>`
@@ -150,12 +218,32 @@ export function renderRiffLibraryListDom(options: {
   riffs: RiffEntry[];
   filterMode: RiffFilterMode;
   searchQuery: string;
+  selectedTags?: readonly string[];
   activePreviewTakeId: string;
   looperOn: boolean;
 }): void {
   const usePresetToggle = document.getElementById("riff-library-use-preset") as HTMLInputElement | null;
   if (usePresetToggle) {
     usePresetToggle.checked = isUseRiffPresetOnPlaybackEnabled();
+  }
+
+  const selectedTags = options.selectedTags ?? [];
+  const activeTagKeys = new Set(selectedTags.map((t) => t.trim().toLowerCase()).filter(Boolean));
+  const tagsBtn = document.getElementById("riff-library-tags-btn") as HTMLButtonElement | null;
+  const tagsCountEl = document.getElementById("riff-library-tags-count");
+  if (tagsBtn) {
+    tagsBtn.classList.toggle("is-active", selectedTags.length > 0);
+  }
+  if (tagsCountEl) {
+    tagsCountEl.hidden = selectedTags.length === 0;
+    tagsCountEl.textContent = selectedTags.length > 0 ? String(selectedTags.length) : "";
+  }
+
+  const chipsEl = document.getElementById("riff-library-chips");
+  if (chipsEl) {
+    const chips = selectedTags.map((tag) => ({ id: `tag:${tag}`, label: `#${tag}` }));
+    chipsEl.hidden = chips.length === 0;
+    chipsEl.innerHTML = renderChips(chips);
   }
 
   const list = document.getElementById("riff-library-list");
@@ -165,8 +253,8 @@ export function renderRiffLibraryListDom(options: {
   }
 
   const allRiffs = options.riffs;
-  const filtered = allRiffs.filter((riff) => matchesRiffFilter(riff, options.filterMode, options.searchQuery));
-  const isFiltered = options.filterMode !== "all" || options.searchQuery.trim().length > 0;
+  const filtered = allRiffs.filter((riff) => matchesRiffFilter(riff, options.filterMode, options.searchQuery, selectedTags));
+  const isFiltered = options.filterMode !== "all" || options.searchQuery.trim().length > 0 || selectedTags.length > 0;
 
   if (countEl) {
     if (allRiffs.length === 0) {
@@ -191,13 +279,13 @@ export function renderRiffLibraryListDom(options: {
     list.innerHTML =
       "<div class=\"riff-empty-state\">" +
       "<div class=\"riff-empty-title\">No matching riffs</div>" +
-      "<div class=\"riff-empty-hint\">Try clearing your search or switching the filter.</div>" +
+      "<div class=\"riff-empty-hint\">Try clearing your search, tags, or switching the filter.</div>" +
       "</div>";
     return;
   }
 
   list.innerHTML = filtered
-    .map((riff) => renderRiffCard(riff, options.activePreviewTakeId, options.looperOn))
+    .map((riff) => renderRiffCard(riff, options.activePreviewTakeId, options.looperOn, activeTagKeys))
     .join("");
 }
 
@@ -206,6 +294,10 @@ export function bindRiffLibraryToolbar(callbacks: {
   onImportFile: (file: File) => void;
   onSearch: (query: string) => void;
   onFilter: (mode: RiffFilterMode) => void;
+  onToggleTag: (tag: string) => void;
+  onClearTags: () => void;
+  getRiffs: () => RiffEntry[];
+  getSelectedTags: () => string[];
 }): void {
   const headerRefreshBtn = document.getElementById("riff-library-refresh-btn") as HTMLButtonElement | null;
   if (headerRefreshBtn && headerRefreshBtn.dataset.bound !== "true") {
@@ -260,6 +352,40 @@ export function bindRiffLibraryToolbar(callbacks: {
     usePresetToggle.checked = isUseRiffPresetOnPlaybackEnabled();
     usePresetToggle.addEventListener("change", () => {
       setUseRiffPresetOnPlayback(usePresetToggle.checked);
+    });
+  }
+
+  const tagsBtn = document.getElementById("riff-library-tags-btn") as HTMLButtonElement | null;
+  if (tagsBtn && tagsBtn.dataset.bound !== "true") {
+    tagsBtn.dataset.bound = "true";
+    tagsBtn.addEventListener("click", () => {
+      openTagsPopover(tagsBtn, {
+        tags: () => {
+          const selected = callbacks.getSelectedTags();
+          const active = new Set(selected.map((t) => t.toLowerCase()));
+          const known = collectRiffTagCounts(callbacks.getRiffs()).map((entry) => ({
+            ...entry,
+            active: active.has(entry.tag.toLowerCase()),
+          }));
+          const listed = new Set(known.map((entry) => entry.tag.toLowerCase()));
+          const stray = selected
+            .filter((tag) => !listed.has(tag.toLowerCase()))
+            .map((tag) => ({ tag, count: 0, active: true }));
+          return [...stray, ...known];
+        },
+        toggle: (tag) => callbacks.onToggleTag(tag),
+      });
+    });
+  }
+
+  const chipsEl = document.getElementById("riff-library-chips");
+  if (chipsEl && chipsEl.dataset.bound !== "true") {
+    chipsEl.dataset.bound = "true";
+    chipsEl.addEventListener("click", (event) => {
+      const chip = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-chip]")?.dataset.chip;
+      if (!chip) return;
+      if (chip === "all") callbacks.onClearTags();
+      else if (chip.startsWith("tag:")) callbacks.onToggleTag(chip.slice(4));
     });
   }
 }

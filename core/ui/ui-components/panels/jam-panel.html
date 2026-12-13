@@ -217,6 +217,10 @@
 
                   <div class="riff-library-toolbar">
                     <input type="text" id="riff-library-search" class="riff-library-search" placeholder="Search riffs, tags, notes…" aria-label="Search riffs" />
+                    <button class="btn btn-secondary models-menu-btn riff-tags-btn" id="riff-library-tags-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Filter by tag">
+                      <span class="models-menu-btn-label">Tags</span>
+                      <span class="models-count-badge" id="riff-library-tags-count" hidden></span>
+                    </button>
                     <div class="riff-filter-group" id="riff-filter-group" role="group" aria-label="Filter riffs">
                       <button type="button" class="riff-filter-pill active" data-riff-filter="all" aria-pressed="true">All</button>
                       <button type="button" class="riff-filter-pill" data-riff-filter="favorites" aria-pressed="false">Favourites</button>
@@ -227,6 +231,8 @@
                       <span>Use Riff Preset</span>
                     </label>
                   </div>
+
+                  <div class="models-chips riff-library-chips" id="riff-library-chips" hidden></div>
 
                   <p class="riff-library-hint">
                     Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.

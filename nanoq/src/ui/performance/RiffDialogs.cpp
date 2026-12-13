@@ -11,6 +11,7 @@
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
+#include "ui/performance/RiffEditHelpers.h"
 #include "ui/performance/Waveform.h"
 
 #include "uiclient/FeatureFlags.h"
@@ -452,7 +453,7 @@ std::string Shell::RiffSectionSignature() const
     const bool useRiffPreset = frame::BoolSetting(mState.appSettings, frame::kRiffUsePresetSetting, false);
     std::string s = mState.demo.previewId + (mState.demo.playing ? "|p" : "|-") + (RiffLooperOn() ? "|L" : "|-") +
                     (riffs.known ? "|k" : "|-") + (useRiffPreset ? "|P" : "|-") + "|f" + std::to_string(mRiffFilter) +
-                    "|q" + mRiffQuery;
+                    "|q" + mRiffQuery + "|tags" + JoinList(mRiffTags);
 
     for (const auto& r : riffs.riffs)
     {
@@ -499,6 +500,11 @@ Ptr Shell::BuildRiffRows()
         }
 
         if (mRiffFilter == 2 && riff.used)
+        {
+            return false;
+        }
+
+        if (!riff_edit_detail::RiffHasAllTags(riff, mRiffTags))
         {
             return false;
         }
@@ -686,7 +692,7 @@ Ptr Shell::BuildRiffRows()
 
     if (shown == 0)
     {
-        return EmptyState("No matching riffs", "Try clearing your search or switching the filter.", PageRoom());
+        return EmptyState("No matching riffs", "Try clearing your search, tags, or switching the filter.", PageRoom());
     }
 
     return Col(std::move(rows));

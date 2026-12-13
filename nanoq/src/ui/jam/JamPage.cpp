@@ -11,6 +11,8 @@
 // plays in the browser. Scales is the Scale Guide, drawn natively (ScaleGuidePage.cpp). The
 // Practice Tool is PracticeToolPage.cpp's.
 
+#include "ui/library/ModelsIrsWidgets.h"
+#include "ui/performance/RiffEditHelpers.h"
 #include "ui/shell/FrameParts.h"
 #include "ui/shell/Shell.h"
 
@@ -807,7 +809,44 @@ Ptr Shell::BuildRiffSection()
 
     if (totalCount > 0)
     {
-        countText = std::to_string(totalCount) + (totalCount == 1 ? " riff" : " riffs");
+        const std::string q = riff_edit_detail::LowerText(riff_edit_detail::TrimText(mRiffQuery));
+        const bool isFiltered = mRiffFilter != 0 || !q.empty() || !mRiffTags.empty();
+
+        if (isFiltered)
+        {
+            std::size_t shownCount = 0;
+
+            for (const auto& riff : mState.riffs.riffs)
+            {
+                if ((mRiffFilter == 1 && !riff.favorite) || (mRiffFilter == 2 && riff.used) ||
+                    !riff_edit_detail::RiffHasAllTags(riff, mRiffTags))
+                {
+                    continue;
+                }
+
+                if (q.empty() || riff_edit_detail::LowerText(riff.title).find(q) != std::string::npos ||
+                    riff_edit_detail::LowerText(riff.notes).find(q) != std::string::npos ||
+                    std::any_of(riff.tags.begin(), riff.tags.end(),
+                                [&q](const std::string& t) {
+                                    return riff_edit_detail::LowerText(t).find(q) != std::string::npos;
+                                }) ||
+                    std::any_of(riff.categories.begin(), riff.categories.end(),
+                                [&q](const std::string& c) {
+                                    return riff_edit_detail::LowerText(c).find(q) != std::string::npos;
+                                }) ||
+                    (riff.PreferredTake() != nullptr &&
+                     riff_edit_detail::LowerText(riff.PreferredTake()->presetName).find(q) != std::string::npos))
+                {
+                    ++shownCount;
+                }
+            }
+
+            countText = std::to_string(shownCount) + " of " + std::to_string(totalCount);
+        }
+        else
+        {
+            countText = std::to_string(totalCount) + (totalCount == 1 ? " riff" : " riffs");
+        }
     }
 
     auto count = std::make_shared<Text>(mTheme, countText, 11.5f);
@@ -841,8 +880,12 @@ Ptr Shell::BuildRiffSection()
         };
     }
 
-    std::vector<Ptr> toolbarItems{Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))),
-                                  HGap(10)};
+    std::vector<Ptr> toolbarItems{
+        Middle(FixedHeight(32, Rounded(mTheme.Tertiary(), 6.0f, mRiffSearchField))), HGap(8),
+        Middle(ToolSelect(
+            "Tags", !mRiffTags.empty(), [this](el::rect anchor) { OpenRiffTagsPanel(anchor); },
+            static_cast<int>(mRiffTags.size()))),
+        HGap(8)};
     const char* filterLabels[] = {"All", "Favourites", "Unused"};
 
     for (int i = 0; i < 3; ++i)
@@ -880,14 +923,128 @@ Ptr Shell::BuildRiffSection()
 
     auto toolbar = FixedHeight(34, Row(std::move(toolbarItems)));
 
+    std::vector<Ptr> sections{header, VGap(10), toolbar};
+
+    if (!mRiffTags.empty())
+    {
+        std::vector<Ptr> chips;
+
+        for (const auto& tag : mRiffTags)
+        {
+            auto chip = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, "#" + tag, true);
+            chip->onClick = [this, tag] {
+                mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
+                Mark(kPage);
+            };
+            chips.push_back(Middle(chip));
+            chips.push_back(HGap(6));
+        }
+
+        auto clear = std::make_shared<resource_browser::FilterChip>(mTheme, mIcons, "Clear all", false);
+        clear->onClick = [this] {
+            mRiffTags.clear();
+            Mark(kPage);
+        };
+        chips.push_back(Middle(clear));
+        chips.push_back(Stretch());
+        sections.push_back(VGap(6));
+        sections.push_back(FixedHeight(metrics::Hit(24.0f, 36.0f) + 2.0f, HScroll(Row(std::move(chips)))));
+    }
+
     auto hint = std::make_shared<Text>(
         mTheme, "Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.",
         11.0f);
     hint->Colour(mTheme.TextMuted());
 
-    return KeptVScroll(FixedWidth(width, Col({header, VGap(10), toolbar, VGap(6), FixedHeight(18, hint), VGap(10),
-                                              BuildRiffRows(), VGap(16)})),
-                       mJamScroll);
+    sections.push_back(VGap(6));
+    sections.push_back(FixedHeight(18, hint));
+    sections.push_back(VGap(10));
+    sections.push_back(BuildRiffRows());
+    sections.push_back(VGap(16));
+
+    return KeptVScroll(FixedWidth(width, Col(std::move(sections))), mJamScroll);
+}
+
+void Shell::OpenRiffTagsPanel(el::rect anchor)
+{
+    struct Panel
+    {
+        std::string query;
+        SlotPtr list = MakeSlot();
+        std::vector<std::pair<std::string, int>> tags;
+    };
+
+    auto panel = std::make_shared<Panel>();
+    panel->tags = riff_edit_detail::CollectRiffTagCounts(mState.riffs);
+
+    for (const auto& tag : mRiffTags)
+    {
+        const bool present = std::any_of(panel->tags.begin(), panel->tags.end(), [&tag](const auto& entry) {
+            return riff_edit_detail::SameRiffTag(entry.first, tag);
+        });
+
+        if (!present)
+        {
+            panel->tags.emplace_back(tag, 0);
+        }
+    }
+
+    std::sort(panel->tags.begin(), panel->tags.end(), [](const auto& a, const auto& b) {
+        const auto la = riff_edit_detail::LowerText(a.first);
+        const auto lb = riff_edit_detail::LowerText(b.first);
+        return la != lb ? la < lb : a.first < b.first;
+    });
+
+    const auto fill = [this, panel] {
+        std::vector<Ptr> rows;
+        const auto needle = riff_edit_detail::LowerText(riff_edit_detail::TrimText(panel->query));
+
+        for (const auto& [tag, count] : panel->tags)
+        {
+            if (!needle.empty() && riff_edit_detail::LowerText(tag).find(needle) == std::string::npos)
+            {
+                continue;
+            }
+
+            auto row = std::make_shared<resource_browser::TagPickRow>(mTheme, mIcons, tag, count);
+            row->on = [this, tag] { return riff_edit_detail::HasRiffTag(mRiffTags, tag); };
+            row->onClick = [this, tag] {
+                mRiffTags = riff_edit_detail::ToggleRiffTag(mRiffTags, tag);
+                Mark(kPage);
+                mSession.View().refresh();
+            };
+            rows.push_back(row);
+        }
+
+        if (rows.empty())
+        {
+            auto none = std::make_shared<Text>(mTheme, panel->tags.empty() ? "No tags yet" : "No tag matches", 11.5f);
+            none->Colour(mTheme.TextMuted());
+            rows.push_back(Pad(10, 8, 10, 8, none));
+        }
+
+        Fill(*panel->list, VScroll(Col(std::move(rows))));
+    };
+    fill();
+
+    auto [element, box] = el::input_box("Find a tag\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
+    box->on_text = [this, panel, fill](std::string_view typed) {
+        panel->query = std::string(typed);
+        fill();
+        mSession.View().layout();
+        mSession.View().refresh();
+    };
+    auto search = Over(PadXY(10, 0, Middle(el::share(std::move(element)))),
+                       el::share(Surface(mTheme.Input(), mTheme.Border(), 6.0f)));
+    const float rowHeight = metrics::Hit(28.0f, 40.0f);
+    const float listHeight =
+        std::clamp(static_cast<float>(std::max<std::size_t>(1, panel->tags.size())) * rowHeight, rowHeight, 260.0f);
+    auto body = Pad(8, 8, 8, 8, Col({FixedHeight(30, search), VGap(6), FixedHeight(listHeight, panel->list)}));
+    const float width = 250.0f;
+    const float height = 8.0f + 30.0f + 6.0f + listHeight + 8.0f;
+    CloseDropdown();
+    mDropdown = KeyLayer(PlacePanel(body, anchor, width, height, false, [this] { CloseDropdown(); }));
+    mSession.View().add(mDropdown);
 }
 
 Ptr Shell::BuildJamPage()

@@ -13,7 +13,7 @@ export interface TagsPopoverHost {
   /** Every tag with how many of the rows in view carry it, and which are on. Read on each draw. */
   tags(): Array<{ tag: string; count: number; active: boolean }>;
   toggle(tag: string): void;
-  manage(): void;
+  manage?: () => void;
 }
 
 export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): void {
@@ -24,7 +24,7 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
     build(panel) {
       panel.innerHTML = `<input class="models-popover-search" type="search" placeholder="Find a tag…" aria-label="Find a tag" autocomplete="off" />`
         + `<div class="models-popover-list" role="group" aria-label="Tags"></div>`
-        + `<div class="models-popover-actions"><button class="models-link-btn" type="button" data-popover="manage">Manage tags…</button></div>`;
+        + (host.manage ? `<div class="models-popover-actions"><button class="models-link-btn" type="button" data-popover="manage">Manage tags…</button></div>` : "");
       const search = panel.querySelector<HTMLInputElement>(".models-popover-search")!;
       const list = panel.querySelector<HTMLElement>(".models-popover-list")!;
       const draw = (): void => {
@@ -49,7 +49,7 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest("[data-popover='manage']")) {
           closePopupMenu();
-          host.manage();
+          host.manage?.();
           return;
         }
         const tag = target?.closest<HTMLElement>("[data-tag]")?.dataset.tag;
@@ -58,7 +58,7 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
         host.toggle(tag);
         draw();
         list.scrollTop = top;
-        list.querySelector<HTMLElement>(`[data-tag="${CSS.escape(tag)}"]`)?.focus({ preventScroll: true });
+        Array.from(list.querySelectorAll<HTMLElement>("[data-tag]")).find((el) => el.dataset.tag === tag)?.focus({ preventScroll: true });
       });
       panel.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;

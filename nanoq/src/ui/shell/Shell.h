@@ -1552,6 +1552,7 @@ class Shell
     void OpenRiffLibrary();
     /// The Riff Library's saved riffs, a row each, and what it is built from.
     [[nodiscard]] Ptr BuildRiffRows();
+    void OpenRiffTagsPanel(el::rect anchor);
     [[nodiscard]] std::string RiffSectionSignature() const;
     [[nodiscard]] bool RiffLooperOn() const;
     /// An audio file picked (the host's browser) and made the pending take, then New Riff opened
@@ -1859,7 +1860,8 @@ class Shell
     std::shared_ptr<el::basic_input_box> mRiffSearchBox;
     Ptr mRiffSearchField;
     std::string mRiffQuery;
-    int mRiffFilter = 0;             // 0 = All, 1 = Favourites, 2 = Unused
+    int mRiffFilter = 0; // 0 = All, 1 = Favourites, 2 = Unused
+    std::vector<std::string> mRiffTags;
     bool mRiffImportWaiting = false; // Import Audio asked for a file: New Riff opens on its take
     int mRiffImportSerial = 0;
     guitarfx::uiclient::Subscription mImportWatch; // a preset archive import, until it answers

@@ -89,6 +89,33 @@
   color: var(--text-muted);
 }
 
+.riff-tags-btn {
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.riff-library-chips {
+  margin: -4px 0 10px;
+}
+
+.riff-tag-chip[data-riff-tag] {
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: inherit;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.riff-tag-chip[data-riff-tag]:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 55%, transparent);
+  color: var(--text-primary);
+}
+
+.riff-tag-chip[data-riff-tag].is-active {
+  background: color-mix(in srgb, var(--color-primary) 20%, var(--bg-tertiary));
+  border-color: color-mix(in srgb, var(--color-primary) 65%, transparent);
+  color: var(--color-primary);
+}
+
 .riff-edit-timing-controls {
   display: flex;
   align-items: center;
