@@ -7,18 +7,18 @@ import { escapeHtml } from "./utils.js";
  * (slightly different) copy in markup, which let them drift out of sync.
  */
 export const STANDARD_TAGS: readonly string[] = [
-  "lead",
-  "rhythm",
+  "ambient",
+  "atmospheric",
   "bass",
   "clean",
   "crunch",
-  "high-gain",
-  "ambient",
-  "atmospheric",
-  "live",
-  "studio",
-  "stereo",
   "dual-amp",
+  "high-gain",
+  "lead",
+  "live",
+  "rhythm",
+  "stereo",
+  "studio",
 ];
 
 /**

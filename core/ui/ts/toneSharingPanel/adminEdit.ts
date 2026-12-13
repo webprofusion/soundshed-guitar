@@ -340,7 +340,8 @@ export async function openAdminEditModal(target: AdminTarget): Promise<void> {
       if (tagsHost) {
         // Tags the standard list lacks stay selectable, so saving does not drop them.
         const current = (record as ToneSharingItem).tags ?? [];
-        const all = [...STANDARD_TAGS, ...current.filter((tag) => !STANDARD_TAGS.includes(tag))];
+        const all = [...STANDARD_TAGS, ...current.filter((tag) => !STANDARD_TAGS.includes(tag))]
+          .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
         renderTagChips(tagsHost, all, "tone-sharing-tag-chip");
         tagsHost.querySelectorAll<HTMLButtonElement>(".tone-sharing-tag-chip").forEach((chip) => {
           chip.classList.toggle("active", current.includes(chip.dataset.tag ?? ""));

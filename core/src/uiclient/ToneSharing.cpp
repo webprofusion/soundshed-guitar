@@ -739,8 +739,8 @@ std::string NormalizeHandle(const std::string& handle)
 
 const std::vector<std::string>& StandardTags()
 {
-    static const std::vector<std::string> tags = {"lead",    "rhythm",      "bass", "clean",  "crunch", "high-gain",
-                                                  "ambient", "atmospheric", "live", "studio", "stereo", "dual-amp"};
+    static const std::vector<std::string> tags = {"ambient",   "atmospheric", "bass", "clean",  "crunch", "dual-amp",
+                                                  "high-gain", "lead",        "live", "rhythm", "stereo", "studio"};
     return tags;
 }
 
@@ -952,6 +952,7 @@ std::string ClassifyNamResource(const GraphNode& node, std::size_t index, const 
 
     std::string gearType =
         LowerTrimmed(!Text(meta, "gear_type").empty() ? Text(meta, "gear_type") : MapString(res.source, "gear_type"));
+
     for (char& ch : gearType)
     {
         if (ch == ' ' || ch == '-')
@@ -960,19 +961,18 @@ std::string ClassifyNamResource(const GraphNode& node, std::size_t index, const 
         }
     }
 
-    const std::string providerCategory = LowerTrimmed(!Text(meta, "tone3000Category").empty()
-                                                          ? Text(meta, "tone3000Category")
-                                                          : Text(meta, "gear"));
+    const std::string providerCategory =
+        LowerTrimmed(!Text(meta, "tone3000Category").empty() ? Text(meta, "tone3000Category") : Text(meta, "gear"));
 
     if (gearType == "studio" || providerCategory == "outboard")
     {
         return "studio";
     }
 
-    const std::string rawCategory = library && !library->category.empty()
-                                        ? library->category
-                                        : (!Text(meta, "gear").empty() ? Text(meta, "gear")
-                                                                       : MapString(res.source, "category"));
+    const std::string rawCategory =
+        library && !library->category.empty()
+            ? library->category
+            : (!Text(meta, "gear").empty() ? Text(meta, "gear") : MapString(res.source, "category"));
     const std::string category = NormalizeNamGearCategory(rawCategory);
 
     if (category == "cab")
@@ -1031,17 +1031,15 @@ bool IsCabStageNode(const GraphNode& node, const ClientState& state)
 
     if (node.type == EffectGuids::kCabIr)
     {
-        if (node.resources.empty() ||
-            (node.resources[0].resourceId.empty() && node.resources[0].filePath.empty()))
+        if (node.resources.empty() || (node.resources[0].resourceId.empty() && node.resources[0].filePath.empty()))
         {
             return false;
         }
 
         const auto& res = node.resources[0];
         const LibraryResource* library = LookupResource(state, "ir", res.resourceId);
-        const std::string category = LowerTrimmed(library && !library->category.empty()
-                                                      ? library->category
-                                                      : MapString(res.source, "category"));
+        const std::string category =
+            LowerTrimmed(library && !library->category.empty() ? library->category : MapString(res.source, "category"));
         return category != "reverb";
     }
 
@@ -1161,7 +1159,8 @@ std::vector<SignalChainIssue> FindIssuesInGraph(const SignalGraph& graph, const 
                 queue.push(targetId);
                 const auto nodeIt = nodeById.find(targetId);
 
-                if (nodeIt == nodeById.end() || reported.count(targetId) > 0 || !IsGainStageNode(*nodeIt->second, state))
+                if (nodeIt == nodeById.end() || reported.count(targetId) > 0 ||
+                    !IsGainStageNode(*nodeIt->second, state))
                 {
                     continue;
                 }

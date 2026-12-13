@@ -176,6 +176,12 @@ void Shell::OpenPresetDetails(bool asNew)
             }
         }
 
+        std::sort(all.begin(), all.end(), [](const std::string& a, const std::string& b) {
+            const auto la = Lower(a);
+            const auto lb = Lower(b);
+            return la != lb ? la < lb : a < b;
+        });
+
         std::vector<Ptr> rows, row;
         float used = 0.0f;
 

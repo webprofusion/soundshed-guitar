@@ -72,11 +72,13 @@ export function createTagPillInput(options: TagPillInputOptions): TagPillControl
   const getFilteredSuggestions = (): string[] => {
     const q = normalizeTagKey(inputEl.value);
     const activeNorms = new Set(tags.map(normalizeTagKey));
-    const matches = suggestions.filter((s) => {
-      const norm = normalizeTagKey(s);
-      if (!norm || activeNorms.has(norm)) return false;
-      return !q || norm.includes(q);
-    });
+    const matches = suggestions
+      .filter((s) => {
+        const norm = normalizeTagKey(s);
+        if (!norm || activeNorms.has(norm)) return false;
+        return !q || norm.includes(q);
+      })
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
     return matches.slice(0, 10);
   };
 

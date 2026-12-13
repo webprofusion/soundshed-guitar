@@ -37,7 +37,9 @@ export function showSelectionTagsModal(options: SelectionTagsDialogOptions): Pro
     const backdrop = document.createElement("div");
     backdrop.className = "modal tag-manager-modal";
     backdrop.style.display = "flex";
-    const pills = options.current.map(({ tag, count }) => {
+    const pills = [...options.current]
+      .sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }))
+      .map(({ tag, count }) => {
       const partial = count < options.total;
       return `<button${htmlAttrs({
         type: "button",

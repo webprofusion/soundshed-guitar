@@ -67,6 +67,9 @@ function ensureMultiRigTagChips(tags: readonly string[]): void {
   }
 
   if (added) {
+    const chips = Array.from(picker.querySelectorAll<HTMLButtonElement>(".preset-tag-chip"));
+    chips.sort((a, b) => (a.dataset.tag ?? "").localeCompare(b.dataset.tag ?? "", undefined, { sensitivity: "base" }));
+    chips.forEach((chip) => picker.appendChild(chip));
     bindMultiRigTagPicker();
   }
 }

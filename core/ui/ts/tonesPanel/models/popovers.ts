@@ -29,7 +29,9 @@ export function openTagsPopover(anchor: HTMLElement, host: TagsPopoverHost): voi
       const list = panel.querySelector<HTMLElement>(".models-popover-list")!;
       const draw = (): void => {
         const query = search.value.trim().toLowerCase();
-        const tags = host.tags().filter((entry) => !query || entry.tag.toLowerCase().includes(query));
+        const tags = host.tags()
+          .filter((entry) => !query || entry.tag.toLowerCase().includes(query))
+          .sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }));
         list.innerHTML = tags.length
           ? tags.map((entry) => htmlTag("button", {
             class: `popup-menu-item${entry.active ? " is-checked" : ""}`,

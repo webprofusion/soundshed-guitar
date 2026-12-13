@@ -1699,9 +1699,15 @@ void PickerLibraryPane::OpenTagsPanel(el::rect anchor)
 
         if (!there)
         {
-            panel->tags.insert(panel->tags.begin(), {tag, 0});
+            panel->tags.push_back({tag, 0});
         }
     }
+
+    std::sort(panel->tags.begin(), panel->tags.end(), [](const auto& a, const auto& b) {
+        const auto la = Lowered(a.first);
+        const auto lb = Lowered(b.first);
+        return la != lb ? la < lb : a.first < b.first;
+    });
 
     const auto fill = [this, panel] {
         std::vector<Ptr> rows;

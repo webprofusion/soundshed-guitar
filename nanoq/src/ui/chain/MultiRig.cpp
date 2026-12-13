@@ -265,10 +265,9 @@ std::string Shell::MixerSignature() const
     {
         const auto it = mState.mixer.slots.find(id);
         s += "|" + id + ":" +
-             (it != mState.mixer.slots.end()
-                  ? it->second.name + (it->second.mute ? "M" : "") + (it->second.solo ? "S" : "") + "@" +
-                        it->second.inputSource
-                  : "");
+             (it != mState.mixer.slots.end() ? it->second.name + (it->second.mute ? "M" : "") +
+                                                   (it->second.solo ? "S" : "") + "@" + it->second.inputSource
+                                             : "");
     }
 
     if (const auto* loaded = guitarfx::uiclient::LoadedComposite(mState.mixer))
@@ -424,8 +423,8 @@ Ptr Shell::BuildInlineMixer()
             },
             &ParamToggle::Set);
         const std::string currentInput = slot != nullptr && !slot->inputSource.empty() ? slot->inputSource : "all";
-        auto inputField = std::make_shared<SelectField>(mTheme, mIcons, InputSourceLabel(currentInput),
-                                                        currentInput != "all", false);
+        auto inputField =
+            std::make_shared<SelectField>(mTheme, mIcons, InputSourceLabel(currentInput), currentInput != "all", false);
         inputField->AccessName("Input");
         inputField->Tooltip("Input channel sent to this rig");
         inputField->onClick = [this, id, currentInput, weak = std::weak_ptr<SelectField>(inputField)] {
@@ -569,6 +568,12 @@ void Shell::SaveMultiRig()
                 all.push_back(t);
             }
         }
+
+        std::sort(all.begin(), all.end(), [](const std::string& a, const std::string& b) {
+            const auto la = Lower(a);
+            const auto lb = Lower(b);
+            return la != lb ? la < lb : a < b;
+        });
 
         std::vector<Ptr> rows, row;
         float used = 0.0f;

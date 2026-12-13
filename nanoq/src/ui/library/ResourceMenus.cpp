@@ -1238,7 +1238,7 @@ void Shell::OpenResourceEditor(el::rect anchor, const std::string& resourceType,
     mSession.View().add(mDropdown);
 }
 
-void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
+void Shell::OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQuery)
 {
     struct State
     {
@@ -1251,6 +1251,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
     auto st = std::make_shared<State>();
     st->adapter = std::move(adapter);
+    st->query = std::move(initialQuery);
 
     const auto looseKey = [](const std::string& raw) {
         std::string out;
@@ -1267,7 +1268,8 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
     };
 
     const auto refill = std::make_shared<std::function<void()>>();
-    *refill = [this, st, refill, looseKey] {
+    const std::weak_ptr<std::function<void()>> weakRefill = refill;
+    *refill = [this, st, weakRefill, looseKey] {
         if (!st->listSlot)
         {
             return;
@@ -1296,12 +1298,23 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
             int shownGroups = 0;
 
-            for (const auto& [k, grp] : buckets)
+            for (auto& [k, grp] : buckets)
             {
                 if (grp.size() < 2 || shownGroups >= 3)
                 {
                     continue;
                 }
+
+                std::sort(grp.begin(), grp.end(), [](const auto& a, const auto& b) {
+                    if (a.second != b.second)
+                    {
+                        return a.second > b.second;
+                    }
+
+                    const auto la = Lower(a.first);
+                    const auto lb = Lower(b.first);
+                    return la != lb ? la < lb : a.first < b.first;
+                });
 
                 const auto& canonical = grp.front();
                 std::vector<std::string> others;
@@ -1327,7 +1340,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                 lbl->Colour(mTheme.TextSecondary());
                 auto mergeBtn = std::make_shared<Button>(
                     mTheme, "Merge into \"" + canonical.first + "\"",
-                    [this, st, refill, target = canonical.first, others] {
+                    [st, weakRefill, target = canonical.first, others] {
                         for (const auto& src : others)
                         {
                             if (st->adapter.onRenameTag)
@@ -1336,7 +1349,10 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
                             }
                         }
 
-                        (*refill)();
+                        if (const auto fn = weakRefill.lock())
+                        {
+                            (*fn)();
+                        }
                     },
                     Button::Style::Flat);
                 mergeBtn->TextSize(10.5f);
@@ -1352,9 +1368,16 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
             }
         }
 
+        auto sortedCounts = allCounts;
+        std::sort(sortedCounts.begin(), sortedCounts.end(), [](const auto& a, const auto& b) {
+            const auto la = Lower(a.first);
+            const auto lb = Lower(b.first);
+            return la != lb ? la < lb : a.first < b.first;
+        });
+
         int shown = 0;
 
-        for (const auto& [tag, count] : allCounts)
+        for (const auto& [tag, count] : sortedCounts)
         {
             if (!qLower.empty() && Lower(tag).find(qLower) == std::string::npos)
             {
@@ -1373,13 +1396,16 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
             auto filterBtn = std::make_shared<Button>(
                 mTheme, active ? "Filtered" : "Filter",
-                [st, refill, tag] {
+                [st, weakRefill, tag] {
                     if (st->adapter.onToggleFilter)
                     {
                         st->adapter.onToggleFilter(tag);
                     }
 
-                    (*refill)();
+                    if (const auto fn = weakRefill.lock())
+                    {
+                        (*fn)();
+                    }
                 },
                 Button::Style::Flat);
             filterBtn->Selected(active).TextSize(10.5f);
@@ -1397,24 +1423,19 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
             {
                 auto renameBtn = std::make_shared<Button>(
                     mTheme, "Rename\xE2\x80\xA6",
-                    [this, st, refill, tag, count] {
+                    [this, st, tag, count] {
                         PromptOptions opts;
                         opts.placeholder = "New tag name (enter an existing tag to merge)";
                         PostPrompt("Rename / Merge \"" + tag + "\" (" + std::to_string(count) + ")", tag, "Apply", opts,
-                                   [st, refill, tag](const std::string& entered) {
+                                   [this, st, tag](const std::string& entered) {
                                        const auto next = TrimmedText(entered);
 
-                                       if (next.empty() || next == tag)
-                                       {
-                                           return;
-                                       }
-
-                                       if (st->adapter.onRenameTag)
+                                       if (!next.empty() && next != tag && st->adapter.onRenameTag)
                                        {
                                            st->adapter.onRenameTag(tag, next);
                                        }
 
-                                       (*refill)();
+                                       OpenTagManagerDialog(st->adapter, st->query);
                                    });
                     },
                     Button::Style::Flat);
@@ -1422,17 +1443,17 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
                 auto delBtn = std::make_shared<Button>(
                     mTheme, "Delete",
-                    [this, st, refill, tag, count] {
+                    [this, st, tag, count] {
                         OpenConfirm("Delete Tag",
                                     "Remove tag \"" + tag + "\" from " + std::to_string(count) +
                                         (count == 1 ? " item?" : " items?"),
-                                    "Delete", [st, refill, tag] {
+                                    "Delete", [this, st, tag] {
                                         if (st->adapter.onDeleteTag)
                                         {
                                             st->adapter.onDeleteTag(tag);
                                         }
 
-                                        (*refill)();
+                                        OpenTagManagerDialog(st->adapter, st->query);
                                     });
                     },
                     Button::Style::Flat);
@@ -1466,6 +1487,7 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
 
     auto [searchEl, searchBox] = el::input_box("Search tags\xE2\x80\xA6", Font(Weight::Regular), 1.0f);
     st->searchBox = searchBox;
+    st->searchBox->set_text(st->query);
     st->searchElement = el::share(std::move(searchEl));
     st->searchBox->on_text = [st, refill](std::string_view typed) {
         st->query = std::string(typed);
@@ -1509,6 +1531,20 @@ void Shell::OpenTagManagerDialog(TagManagerAdapter adapter)
     parts.footerLeft = clearBtn;
     parts.actions = {closeBtn};
     ShowDialog(std::move(parts));
+    // Refresh in place once the engine answers a rename, merge or delete (both resourceLibrary
+    // and localIndexStatus). Cleared by CloseOverlay when the dialog goes.
+    const auto refresh = [weakSt = std::weak_ptr<State>(st), weakRefill = std::weak_ptr<std::function<void()>>(refill),
+                          alive = std::weak_ptr<bool>(mAlive)] {
+        if (alive.lock() && weakSt.lock())
+        {
+            if (const auto fn = weakRefill.lock())
+            {
+                (*fn)();
+            }
+        }
+    };
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::Resources, refresh));
+    mInstrumentSubs.push_back(mSession.Client().Subscribe(Topic::ResourceFolders, refresh));
     (*refill)();
 }
 } // namespace nanoq::ui

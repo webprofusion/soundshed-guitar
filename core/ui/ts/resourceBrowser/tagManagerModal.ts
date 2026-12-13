@@ -29,7 +29,8 @@ export interface TagManagerAdapter {
 let modalEl: HTMLElement | null = null;
 let currentAdapter: TagManagerAdapter | null = null;
 let searchQuery = "";
-let sortMode: "count" | "alpha" = "count";
+let sortMode: "count" | "alpha" = "alpha";
+let localIndexListenerBound = false;
 
 /** Collapses punctuation and whitespace so near-duplicates like "high-gain" and "High Gain" group together. */
 function looseSlug(tag: string): string {
@@ -77,8 +78,8 @@ function ensureModal(): HTMLElement {
         <div class="tag-manager-toolbar">
           <input type="text" id="tag-manager-search" placeholder="Search tags…" autocomplete="off" />
           <select id="tag-manager-sort" aria-label="Sort tags">
-            <option value="count">Most Used</option>
             <option value="alpha">Name (A–Z)</option>
+            <option value="count">Most Used</option>
           </select>
           <button class="btn btn-secondary" id="tag-manager-clear-filters" type="button">Clear Filters</button>
         </div>
@@ -192,6 +193,13 @@ function ensureModal(): HTMLElement {
     }
   });
 
+  if (!localIndexListenerBound) {
+    localIndexListenerBound = true;
+    document.addEventListener("resource-browser:local-index-status", () => {
+      refreshTagManagerModal();
+    });
+  }
+
   return modalEl;
 }
 
@@ -285,6 +293,8 @@ export function openTagManagerModal(adapter: TagManagerAdapter): void {
   searchQuery = "";
   const searchInput = el.querySelector<HTMLInputElement>("#tag-manager-search");
   if (searchInput) searchInput.value = "";
+  const sortSelect = el.querySelector<HTMLSelectElement>("#tag-manager-sort");
+  if (sortSelect) sortSelect.value = sortMode;
   renderTagManager();
   el.hidden = false;
   el.style.display = "flex";

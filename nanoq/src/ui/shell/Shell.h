@@ -1429,7 +1429,7 @@ class Shell
         std::function<void(const std::string& tag)> onDeleteTag;
     };
 
-    void OpenTagManagerDialog(TagManagerAdapter adapter);
+    void OpenTagManagerDialog(TagManagerAdapter adapter, std::string initialQuery = {});
 
     /// A one-line prompt on the drop-down layer, so it stacks over a dialog.
     void OpenInlinePrompt(el::rect anchor, const std::string& title, const std::string& initial,

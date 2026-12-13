@@ -570,6 +570,12 @@ void ModelsIrsPage::OpenTagsDialog(std::vector<std::string> keys)
             }
         }
 
+        std::sort(shown.begin(), shown.end(), [](const Shown& a, const Shown& b) {
+            const auto la = Lower(a.tag);
+            const auto lb = Lower(b.tag);
+            return la != lb ? la < lb : a.tag < b.tag;
+        });
+
         // The pills flow onto as many lines as they need.
         std::vector<Ptr> lines, line;
         float used = 0.0f;

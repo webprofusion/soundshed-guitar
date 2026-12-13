@@ -88,17 +88,20 @@ export function renderCompactTagBar(bar: HTMLElement | null, options: CompactTag
     return;
   }
 
-  const activeChips: string[] = [];
-  for (const [norm, tag] of activeNorms.entries()) {
-    const entry = countByNorm.get(norm);
-    const label = entry?.tag ?? tag;
-    const countHtml = entry ? `<span class="tag-chip-count">${entry.count}</span>` : "";
-    activeChips.push(
-      `<button class="preset-tag-filter-chip active" type="button" data-tag="${escapeHtml(tag)}" title="${escapeHtml(label)} (click to remove filter)">${escapeHtml(truncateTagLabel(label))}${countHtml}<span class="tag-chip-remove" aria-hidden="true">×</span></button>`,
-    );
-  }
+  const activeChips: string[] = Array.from(activeNorms.entries())
+    .map(([norm, tag]) => {
+      const entry = countByNorm.get(norm);
+      return { tag, label: entry?.tag ?? tag, entry };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
+    .map(({ tag, label, entry }) => {
+      const countHtml = entry ? `<span class="tag-chip-count">${entry.count}</span>` : "";
+      return `<button class="preset-tag-filter-chip active" type="button" data-tag="${escapeHtml(tag)}" title="${escapeHtml(label)} (click to remove filter)">${escapeHtml(truncateTagLabel(label))}${countHtml}<span class="tag-chip-remove" aria-hidden="true">×</span></button>`;
+    });
 
-  const inactive = tagCounts.filter((entry) => !activeNorms.has(normalizeTagKey(entry.tag)));
+  const inactive = tagCounts
+    .filter((entry) => !activeNorms.has(normalizeTagKey(entry.tag)))
+    .sort((a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" }));
   const shownInactive = inactive.slice(0, maxInline);
   const hiddenCount = Math.max(0, inactive.length - shownInactive.length);
 
