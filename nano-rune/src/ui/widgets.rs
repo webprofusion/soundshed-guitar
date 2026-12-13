@@ -1,0 +1,555 @@
+#![allow(dead_code)]
+
+use crate::app_state::AppState;
+use crate::assets::Assets;
+use crate::model::{EffectParamInfo, format_param_value, norm_from_value, value_from_norm};
+use crate::theme::{
+    Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
+};
+use rune::tok::motion;
+use rune::{Color, Cursor, Drag, El, LineCap, Path, Phase, Shape, SurfaceFit, Tx, canvas, col, el, row, text};
+use std::f32::consts::PI;
+
+/// Draws an SVG icon tinted to `color`.
+pub fn icon_el(assets: &Assets, name: &str, size: f32, color: Color) -> El {
+    if let Some(px) = assets.icon(name) {
+        el().size(size, size)
+            .pixels_fit(&px, SurfaceFit::Fit)
+            .pixels_tint(color)
+    } else {
+        el().size(size, size)
+    }
+}
+
+/// Dresses a container with a theme `Backdrop` (base colour + texture/gradient layers) underneath `content`.
+pub fn dressed(_theme: &Theme, assets: &Assets, fallback: Color, bd: &Backdrop, radius: f32, content: El) -> El {
+    let base = if visible(bd.colour) { argb(bd.colour) } else { fallback };
+    let mut wrap = el().fill(base);
+    if radius > 0.0 {
+        wrap = wrap.radius(radius).clip_rounded(radius);
+    }
+    for layer in backdrop_layers(bd, radius, |rel| assets.image(rel)) {
+        wrap = wrap.child(layer);
+    }
+    wrap.child(content)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonLook {
+    Plain,
+    Tool,
+    Soft,
+    Edged,
+    Accent,
+    Primary,
+    Active,
+    Unsaved,
+}
+
+/// Skinned button matching Nano Q's `IconButton` + `KeySkin` across all 8 themes.
+pub fn skinned_button<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    look: ButtonLook,
+    icon_name: Option<&str>,
+    label_text: Option<&str>,
+    w: Option<f32>,
+    h: f32,
+    icon_size: f32,
+    disabled: bool,
+    on_click: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let skin_key: Option<(&KeySkin, &Backdrop)> = match look {
+        ButtonLook::Plain | ButtonLook::Edged | ButtonLook::Soft => {
+            Some((&theme.skin.keys.plain, &theme.skin.backdrops.key_plain))
+        }
+        ButtonLook::Tool => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
+        ButtonLook::Active => Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on)),
+        ButtonLook::Primary | ButtonLook::Accent => {
+            Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary))
+        }
+        ButtonLook::Unsaved => None,
+    };
+
+    let mut btn = row()
+        .key(key)
+        .h(h)
+        .center()
+        .gap(5.0)
+        .px(if label_text.is_some() { 10.0 } else { 0.0 });
+    if let Some(width) = w {
+        btn = btn.w(width);
+    }
+
+    let ink = match look {
+        ButtonLook::Unsaved => theme.preset_unsaved_ink(),
+        ButtonLook::Primary | ButtonLook::Accent => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else {
+                    theme.on_accent()
+                }
+            } else {
+                theme.on_accent()
+            }
+        }
+        ButtonLook::Active => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else {
+                    theme.accent()
+                }
+            } else {
+                theme.accent()
+            }
+        }
+        _ => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else if matches!(look, ButtonLook::Tool) {
+                    theme.text_secondary()
+                } else {
+                    theme.text()
+                }
+            } else {
+                theme.text()
+            }
+        }
+    };
+
+    // Apply box chrome
+    let use_skin = skin_key.is_some_and(|(ks, _)| ks.drawn && !matches!(look, ButtonLook::Tool));
+    if use_skin {
+        let (ks, bd) = skin_key.unwrap();
+        let r = ks.box_.radius.min(h * 0.5);
+        btn = apply_control_box(btn, &ks.box_, Some(r));
+        for layer in backdrop_layers(bd, r, |rel| assets.image(rel)) {
+            btn = btn.child(layer);
+        }
+    } else {
+        match look {
+            ButtonLook::Tool => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(Color::TRANSPARENT)
+                    .hover_fill(set_alpha(theme.text(), 0.08));
+            }
+            ButtonLook::Soft => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(set_alpha(theme.elevated(), 0.85))
+                    .border(1.0, theme.border())
+                    .hover_fill(theme.elevated());
+            }
+            ButtonLook::Edged | ButtonLook::Plain => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.button_bg())
+                    .border(1.0, theme.button_border())
+                    .hover_fill(theme.elevated());
+            }
+            ButtonLook::Active => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.accent_tint())
+                    .border(1.0, theme.accent());
+            }
+            ButtonLook::Accent | ButtonLook::Primary => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.accent_fill())
+                    .gradient(theme.accent(), theme.accent_dark())
+                    .border(1.0, theme.accent_dark())
+                    .hover_brightness(1.08);
+            }
+            ButtonLook::Unsaved => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
+                    .border(1.0, theme.preset_unsaved_border());
+            }
+        }
+    }
+
+    if let Some(ic) = icon_name {
+        btn = btn.child(icon_el(assets, ic, icon_size, ink));
+    }
+    if let Some(lbl) = label_text {
+        btn = btn.child(
+            text(lbl)
+                .font(theme.ui_font(10.5, 600.0).tracking(0.5))
+                .color(ink),
+        );
+    }
+
+    if disabled {
+        btn = btn.opacity(0.38);
+    } else {
+        btn = btn.cursor(Cursor::Pointer).on_press(on_click);
+    }
+    btn
+}
+
+/// Skinned ON/OFF toggle switch matching `SwitchSkin` + Nano Q's animated spring pill.
+pub fn toggle_switch<F>(
+    key: &str,
+    theme: &Theme,
+    on: bool,
+    with_on_label: bool,
+    on_toggle: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let sw = if on {
+        &theme.skin.switch_on
+    } else {
+        &theme.skin.switch_off
+    };
+    let w = if with_on_label { 46.0 } else { sw.width.max(34.0) };
+    let h = if with_on_label { 24.0 } else { sw.height.max(18.0) };
+    let thumb_sz = if with_on_label { 18.0 } else { sw.thumb_size.max(12.0) };
+    let inset = ((h - thumb_sz) * 0.5).max(2.0);
+    let thumb_x = if on { w - thumb_sz - inset } else { inset };
+
+    let mut track = el()
+        .key(key)
+        .role("switch")
+        .checked(on)
+        .size(w, h)
+        .cursor(Cursor::Pointer)
+        .motion(motion::SNAPPY)
+        .on_press(on_toggle);
+    track = apply_control_box(track, &sw.slot, Some(h * 0.5));
+
+    if with_on_label {
+        let lbl = text(if on { "ON" } else { "OFF" })
+            .font(theme.ui_font(9.0, 700.0).tracking(0.5))
+            .color(if on { Color::WHITE } else { theme.text_muted() })
+            .absolute(if on { 7.0 } else { w - 24.0 }, (h - 11.0) * 0.5);
+        track = track.child(lbl);
+    }
+
+    let mut thumb = el()
+        .key(format!("{key}/thumb"))
+        .size(thumb_sz, thumb_sz)
+        .absolute(thumb_x, inset)
+        .motion(motion::SNAPPY);
+    thumb = apply_control_box(thumb, &sw.thumb, Some(thumb_sz * 0.5));
+
+    track.child(thumb)
+}
+
+/// Builds a rotary knob `Shape` (value arc ring, optional radial/gradient face, rotating pointer, 6-o'clock tick).
+fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option<Color>) -> Shape {
+    let ks = &theme.skin.knob;
+    let scale = size / ks.size.max(1.0);
+    let cx = size * 0.5;
+    let cy = size * 0.5;
+    let mut shape = Shape::new().view_box(size, size);
+
+    // 1. Value ring (when inset > 0 — Studio 1973 uses inset = -1 with full-bleed knob image)
+    let start_deg = 135.0_f32; // 7:30 in screen coords (0° = 3 o'clock, y-down)
+    let sweep_deg = 270.0_f32;
+    if ks.inset >= 0.0 {
+        let ring_r = (size * 0.5 - 1.5 * scale).max(4.0);
+        let stroke_w = (2.4 * scale).max(1.5);
+        let track_path = arc_path(cx, cy, ring_r, start_deg, start_deg + sweep_deg, 36);
+        shape = shape.stroke_path(&track_path, stroke_w, LineCap::Round, theme.knob_ring_track());
+
+        let clamped = norm.clamp(0.0, 1.0);
+        if clamped > 0.005 {
+            let end_deg = start_deg + sweep_deg * clamped;
+            let ring_col = accent_override.unwrap_or_else(|| {
+                mix(theme.knob_ring_start(), theme.knob_ring_end(), clamped)
+            });
+            let val_path = arc_path(cx, cy, ring_r, start_deg, end_deg, 36);
+            shape = shape.stroke_path(&val_path, stroke_w, LineCap::Round, ring_col);
+        }
+    }
+
+    // 2. 6-o'clock reference tick
+    if visible(ks.tick.colour) && ks.tick.height > 0.0 {
+        let tick_y0 = size - (ks.tick.bottom + ks.tick.height) * scale;
+        let tick_y1 = size - ks.tick.bottom * scale;
+        shape = shape.line(
+            [cx, tick_y0],
+            [cx, tick_y1],
+            (ks.tick.width * scale).max(1.0),
+            LineCap::Round,
+            argb(ks.tick.colour),
+        );
+    }
+
+    // 3. Rotating pointer bar
+    let ptr = &ks.pointer;
+    let angle_deg = -135.0 + norm.clamp(0.0, 1.0) * 270.0; // 0° = 12 o'clock
+    let rad = angle_deg * PI / 180.0;
+    let face_inset = ks.inset.max(0.0) * scale;
+    let face_r = (size * 0.5 - face_inset).max(4.0);
+    let r_outer = (face_r - ptr.top * scale * 0.5).max(3.0);
+    let r_inner = (r_outer - ptr.height * scale).max(1.5);
+    let dir_x = rad.sin();
+    let dir_y = -rad.cos();
+    let p0 = [cx + dir_x * r_outer, cy + dir_y * r_outer];
+    let p1 = [cx + dir_x * r_inner, cy + dir_y * r_inner];
+    let pw = (ptr.width * scale).max(1.6);
+
+    if visible(ptr.glow) && ptr.glow_blur > 0.0 {
+        shape = shape.line(p0, p1, pw + 2.0, LineCap::Round, set_alpha(argb(ptr.glow), 0.45));
+    }
+    shape = shape.line(p0, p1, pw, LineCap::Round, argb(ptr.colour));
+
+    shape
+}
+
+fn arc_path(cx: f32, cy: f32, r: f32, start_deg: f32, end_deg: f32, steps: usize) -> Path {
+    let mut path = Path::new();
+    let n = steps.max(4);
+    for i in 0..=n {
+        let t = i as f32 / n as f32;
+        let deg = start_deg + (end_deg - start_deg) * t;
+        let rad = deg * PI / 180.0;
+        let pt = [cx + rad.cos() * r, cy + rad.sin() * r];
+        path = if i == 0 {
+            path.move_to(pt)
+        } else {
+            path.line_to(pt)
+        };
+    }
+    path
+}
+
+/// Interactive skinned rotary knob (vertical drag + Shift fine mode + double-click reset + wheel).
+pub fn rotary_knob<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    accent_override: Option<Color>,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
+    let ks = &theme.skin.knob;
+    let scale = size / ks.size.max(1.0);
+    let face_inset = ks.inset.max(0.0) * scale;
+    let face_size = (size - 2.0 * face_inset).max(10.0);
+
+    let mut dial = el()
+        .key(key)
+        .role("slider")
+        .label(label_text)
+        .size(size, size)
+        .cursor(Cursor::ResizeNs);
+
+    // Knob face (textured image, radial gradient, or skinned ControlBox circle)
+    let mut face = el()
+        .size(face_size, face_size)
+        .absolute(face_inset, face_inset)
+        .radius(face_size * 0.5);
+
+    if !ks.image.is_empty() {
+        if let Some(px) = assets.image(ks.image) {
+            face = face.pixels_fit(&px, SurfaceFit::Fit);
+        } else {
+            face = apply_control_box(face, &ks.face, Some(face_size * 0.5));
+        }
+    } else {
+        face = apply_control_box(face, &ks.face, Some(face_size * 0.5));
+        if visible(ks.radial_inner) || visible(ks.radial_outer) {
+            face = face.radial_gradient(
+                [ks.radial_x, ks.radial_y],
+                face_size * 0.5 * ks.radial_end.max(0.5),
+                &[(0.0, argb(ks.radial_inner)), (1.0, argb(ks.radial_outer))],
+            );
+        }
+    }
+
+    let overlay = canvas(build_knob_shape(theme, size, norm, accent_override))
+        .size(size, size)
+        .absolute(0.0, 0.0);
+
+    let on_drag_cb = on_change.clone();
+    let on_wheel_cb = on_change;
+    dial = dial
+        .child(face)
+        .child(overlay)
+        .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
+            match drag.phase {
+                Phase::Down => {
+                    if drag.clicks >= 2 {
+                        on_drag_cb(s, default_norm);
+                    }
+                    drag.data = norm;
+                }
+                Phase::Move => {
+                    let sensitivity = 180.0_f32;
+                    let next = (drag.data - drag.dy / sensitivity).clamp(0.0, 1.0);
+                    on_drag_cb(s, next);
+                }
+                Phase::Up => {}
+            }
+        })
+        .on_wheel(move |s: &mut AppState, wheel, _tx| {
+            let delta = if wheel.dy < 0.0 { 0.03 } else if wheel.dy > 0.0 { -0.03 } else { 0.0 };
+            if delta != 0.0 {
+                on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));
+                true
+            } else {
+                false
+            }
+        });
+
+    let lbl_str = if theme.skin.label.upper {
+        label_text.to_uppercase()
+    } else {
+        label_text.to_string()
+    };
+
+    col()
+        .items_center()
+        .gap(5.0)
+        .min_w(64.0)
+        .child(
+            text(lbl_str)
+                .font(theme.control_text_style(&theme.skin.label))
+                .color(argb(theme.skin.label.colour))
+                .truncate()
+                .max_w(78.0),
+        )
+        .child(dial)
+        .child(
+            text(value_text)
+                .font(theme.control_text_style(&theme.skin.value))
+                .color(argb(theme.skin.value.colour))
+                .truncate()
+                .max_w(78.0),
+        )
+}
+
+/// Parameter knob bound directly to a node's `EffectParamInfo`.
+pub fn param_knob(
+    node_id: &str,
+    param: &EffectParamInfo,
+    display_label: &str,
+    value: f64,
+    theme: &Theme,
+    assets: &Assets,
+) -> El {
+    let norm = norm_from_value(param, value) as f32;
+    let default_norm = norm_from_value(param, param.default_value) as f32;
+    let val_str = format_param_value(param, value);
+    let nid = node_id.to_string();
+    let p_clone = param.clone();
+    let key = format!("knob/{}/{}", node_id, param.key);
+
+    rotary_knob(
+        &key,
+        theme,
+        assets,
+        38.0,
+        norm,
+        default_norm,
+        display_label,
+        &val_str,
+        None,
+        move |s, new_norm| {
+            let v = value_from_norm(&p_clone, new_norm as f64);
+            s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
+            s.request_response_if_needed();
+        },
+    )
+}
+
+/// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented LED bar.
+pub fn level_meter(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    peak_db: f64,
+    clipped: bool,
+    height: f32,
+) -> El {
+    let norm = (((peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
+
+    if !theme.skin.gauge_face.is_empty() {
+        let gw = theme.skin.gauge_width.max(68.0);
+        let gh = theme.skin.gauge_height.max(48.0);
+        let mut gauge = el()
+            .key(key)
+            .size(gw, gh)
+            .radius(5.0)
+            .fill(argb(0xFF1A120A))
+            .border(1.0, theme.border_medium())
+            .clip_rounded(5.0);
+        if let Some(px) = assets.image(theme.skin.gauge_face) {
+            gauge = gauge.child(el().size(gw, gh).absolute(0.0, 0.0).pixels_fit(&px, SurfaceFit::Fill));
+        }
+        // Needle pivoting from bottom-centre
+        let pivot = [gw * 0.5, gh * 1.06];
+        let angle_deg = -44.0 + norm * 88.0;
+        let rad = angle_deg * PI / 180.0;
+        let len = gh * 0.86;
+        let tip = [pivot[0] + rad.sin() * len, pivot[1] - rad.cos() * len];
+        let needle_col = if clipped { theme.error() } else { argb(0xFF1D150D) };
+        let needle = Shape::new()
+            .view_box(gw, gh)
+            .line(pivot, tip, 1.4, LineCap::Round, needle_col);
+        return gauge.child(canvas(needle).size(gw, gh).absolute(0.0, 0.0));
+    }
+
+    // Standard vertical segmented LED ladder
+    let w = 22.0;
+    let h = height;
+    let segments = 14usize;
+    let lit = (norm * segments as f32).round() as usize;
+    let bg = theme.input();
+    let green = theme.success();
+    let yellow = theme.warning();
+    let red = theme.error();
+    let off = set_alpha(theme.text(), 0.12);
+
+    let shape = {
+        let mut sh = Shape::new().view_box(w, h);
+        let pad = 3.0;
+        let inner_h = h - pad * 2.0;
+        let seg_h = (inner_h / segments as f32) - 1.5;
+        for i in 0..segments {
+            let y = h - pad - (i as f32 + 1.0) * (inner_h / segments as f32);
+            let frac = i as f32 / segments as f32;
+            let col = if i < lit {
+                if frac > 0.84 || clipped {
+                    red
+                } else if frac > 0.65 {
+                    yellow
+                } else {
+                    green
+                }
+            } else {
+                off
+            };
+            sh = sh.line([4.0, y + seg_h * 0.5], [w - 4.0, y + seg_h * 0.5], seg_h.max(2.0), LineCap::Butt, col);
+        }
+        sh
+    };
+
+    el().key(key)
+        .size(w, h)
+        .radius(4.0)
+        .fill(bg)
+        .border(1.0, theme.border())
+        .child(canvas(shape).size(w, h))
+}

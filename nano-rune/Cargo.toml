@@ -1,0 +1,18 @@
+[package]
+name = "soundshed-nano-rune"
+version = "0.1.0"
+edition = "2024"
+description = "Experimental Rust + Rune native UI for Soundshed Guitar"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", features = ["tooling"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1" }

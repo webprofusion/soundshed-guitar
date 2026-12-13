@@ -1,0 +1,50 @@
+#pragma once
+
+#include <stdint.h>
+
+#ifdef _WIN32
+    #ifdef SOUNDSHED_RUNE_BRIDGE_EXPORTS
+        #define SSG_BRIDGE_API __declspec(dllexport)
+    #else
+        #define SSG_BRIDGE_API __declspec(dllimport)
+    #endif
+#else
+    #define SSG_BRIDGE_API __attribute__((visibility("default")))
+#endif
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+typedef struct SsgRuneBridge SsgRuneBridge;
+typedef void (*SsgWakeCallback)(void* user_data);
+
+/// Creates a headless PluginController engine thread.
+/// `profile_dir`: optional isolated profile root (null/empty uses the default Soundshed profile).
+/// `asset_root`: path to the `core/ui` (or packaged resources) directory.
+SSG_BRIDGE_API SsgRuneBridge* ssg_bridge_create(const char* profile_dir, const char* asset_root);
+
+/// Stops the engine thread and frees all resources.
+SSG_BRIDGE_API void ssg_bridge_destroy(SsgRuneBridge* bridge);
+
+/// Registers a callback invoked from the engine thread whenever an outgoing UI message arrives.
+SSG_BRIDGE_API void ssg_bridge_set_wake_callback(SsgRuneBridge* bridge, SsgWakeCallback cb, void* user_data);
+
+/// Sends a JSON protocol message from the UI to PluginController::HandleUIMessage.
+SSG_BRIDGE_API void ssg_bridge_send(SsgRuneBridge* bridge, const char* json_utf8);
+
+/// Pops the next queued JSON message from the engine.
+/// Returns 1 if a message was returned in `*out_json_utf8` (caller must free via `ssg_bridge_free_str`),
+/// or 0 if the queue is empty.
+SSG_BRIDGE_API int32_t ssg_bridge_poll(SsgRuneBridge* bridge, char** out_json_utf8);
+
+/// Frees a string returned by `ssg_bridge_poll` or `ssg_bridge_resolve_layout_image`.
+SSG_BRIDGE_API void ssg_bridge_free_str(char* ptr);
+
+/// Resolves a custom layout image ID to an absolute UTF-8 file path (or null if not found).
+SSG_BRIDGE_API char* ssg_bridge_resolve_layout_image(SsgRuneBridge* bridge, const char* image_id);
+
+#ifdef __cplusplus
+}
+#endif

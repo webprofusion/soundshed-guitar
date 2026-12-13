@@ -1,0 +1,1232 @@
+#![allow(dead_code)]
+
+use crate::app_state::AppState;
+use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
+use crate::model::*;
+use crate::theme::{
+    Theme, apply_control_box, argb, backdrop_layers, branch_colour, color_to_argb,
+    node_class_accent, saturate, set_alpha,
+};
+use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
+use rune::{Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer, text, text_input};
+use std::collections::BTreeMap;
+
+const PLAIN_CARD_H: f32 = 72.0;
+const THUMB_CARD_H: f32 = 86.0;
+const ROW_H: f32 = 94.0;
+const CONNECTOR_W: f32 = 36.0;
+const ICON_CARD_SZ: f32 = 42.0;
+
+pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
+    if s.chain_collapsed && !full_height {
+        let unfold = row()
+            .key("chain/unfold")
+            .h(24.0)
+            .px(10.0)
+            .gap(6.0)
+            .center_y()
+            .cursor(Cursor::Pointer)
+            .on_press(|s: &mut AppState| s.chain_collapsed = false)
+            .child(icon_el(&s.assets, "ui-chevron-right", 10.0, theme.text_muted()))
+            .child(
+                text("SIGNAL CHAIN")
+                    .font(theme.ui_font(9.5, 700.0).tracking(0.9))
+                    .color(theme.text_muted()),
+            );
+        return dressed(
+            theme,
+            &s.assets,
+            theme.bar(),
+            &theme.skin.backdrops.chain,
+            0.0,
+            unfold.w_full(),
+        )
+        .w_full()
+        .h(24.0);
+    }
+
+    let scene_bar = build_scene_bar(s, theme);
+    let chain_body = build_chain_rows(s, theme);
+
+    // Floating circular '+' add-effect button at bottom-right of chain stage (matches nq-ref-dark.png)
+    let fab = el()
+        .key("chain/fab-add")
+        .size(34.0, 34.0)
+        .radius(17.0)
+        .center()
+        .fill(theme.elevated())
+        .border(1.0, theme.border_medium())
+        .shadow(3.0, 10.0, argb(0x55000000))
+        .hover_fill(theme.accent())
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| {
+            s.close_all_popovers();
+            s.effect_picker = Some(PickerTarget::AppendEnd);
+        })
+        .child(icon_el(&s.assets, "ui-plus", 16.0, theme.text()));
+
+    let stage_inner = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(scene_bar)
+        .child(
+            el().w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(chain_body)
+                .child(
+                    row()
+                        .absolute(0.0, 0.0)
+                        .w_full()
+                        .h_full()
+                        .items_end()
+                        .justify_end()
+                        .padding(12.0)
+                        .child(fab),
+                ),
+        );
+
+    let mut box_el = dressed(
+        theme,
+        &s.assets,
+        theme.bar(),
+        &theme.skin.backdrops.chain,
+        0.0,
+        stage_inner,
+    )
+    .w_full();
+
+    if full_height {
+        box_el = box_el.grow(1.0).min_h(0.0);
+    } else if s.chain_icons_mode {
+        box_el = box_el.h(92.0);
+    } else {
+        let cap = (s.viewport[1] * 0.42).clamp(160.0, 320.0);
+        let h = s.chain_area_height.clamp(138.0, cap);
+        box_el = box_el.h(h);
+    }
+    box_el
+}
+
+fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
+    let collapse_btn = el()
+        .key("chain/collapse")
+        .size(22.0, 22.0)
+        .center()
+        .radius(5.0)
+        .hover_fill(set_alpha(theme.text(), 0.08))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| s.chain_collapsed = !s.chain_collapsed)
+        .child(icon_el(&s.assets, "ui-caret-up", 11.0, theme.text_muted()));
+
+    let mut chips = row().center_y().gap(6.0);
+    if let Some(preset) = &s.client.active_preset {
+        let can_remove = preset.scenes.len() > 1;
+        for sc in &preset.scenes {
+            let active = sc.id == s.client.active_scene_id
+                || (s.client.active_scene_id.is_empty() && preset.scenes.first().is_some_and(|f| f.id == sc.id));
+            let sid_select = sc.id.clone();
+            let sid_remove = sc.id.clone();
+
+            let mut chip = row()
+                .key(format!("scene/{}", sc.id))
+                .h(24.0)
+                .px(10.0)
+                .gap(6.0)
+                .center_y()
+                .radius(12.0)
+                .fill(if active { theme.accent_tint() } else { set_alpha(theme.elevated(), 0.7) })
+                .border(1.0, if active { theme.accent() } else { theme.border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.proto.select_scene(&mut s.client, &sid_select);
+                    s.ensure_valid_selection();
+                })
+                .child(
+                    text(sc.title.as_str())
+                        .font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 }))
+                        .color(if active { theme.accent() } else { theme.text_secondary() }),
+                );
+
+            if can_remove {
+                chip = chip.child(
+                    el().size(14.0, 14.0)
+                        .center()
+                        .radius(7.0)
+                        .hover_fill(set_alpha(theme.text(), 0.14))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| {
+                            s.proto.remove_scene(&sid_remove);
+                        })
+                        .child(icon_el(&s.assets, "ui-close", 8.0, theme.text_muted())),
+                );
+            }
+            chips = chips.child(chip);
+        }
+    }
+
+    let add_scene = el()
+        .key("scene/add")
+        .size(22.0, 22.0)
+        .radius(11.0)
+        .center()
+        .fill(set_alpha(theme.elevated(), 0.7))
+        .border(1.0, theme.border())
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| s.proto.add_scene(&s.client))
+        .child(icon_el(&s.assets, "ui-plus", 11.0, theme.text_secondary()));
+    chips = chips.child(add_scene);
+
+    let wrap_btn = el()
+        .key("chain/wrap-toggle")
+        .size(24.0, 24.0)
+        .radius(5.0)
+        .center()
+        .fill(if s.chain_wrap { theme.accent_tint() } else { Color::TRANSPARENT })
+        .hover_fill(set_alpha(theme.text(), 0.08))
+        .cursor(Cursor::Pointer)
+        .on_press(|s: &mut AppState| s.chain_wrap = !s.chain_wrap)
+        .child(icon_el(
+            &s.assets,
+            "ui-wrap",
+            14.0,
+            if s.chain_wrap { theme.accent() } else { theme.text_muted() },
+        ));
+
+    row()
+        .w_full()
+        .h(32.0)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .child(collapse_btn)
+        .child(chips)
+        .child(spacer())
+        .child(wrap_btn)
+}
+
+fn card_width_for(name: &str, detail: &str, icons_mode: bool) -> f32 {
+    if icons_mode {
+        return ICON_CARD_SZ;
+    }
+    let nc = name.chars().count() as f32;
+    let dc = detail.chars().count() as f32;
+    let wanted = (nc * 7.8).max(dc * 5.0).min(164.0) + 28.0;
+    wanted.clamp(82.0, 192.0)
+}
+
+fn estimate_item_width(s: &AppState, item: &ChainItem, icons_mode: bool) -> f32 {
+    match item {
+        ChainItem::Node { node_id } => {
+            if icons_mode {
+                return ICON_CARD_SZ;
+            }
+            if node_id == INPUT_NODE_ID || node_id == OUTPUT_NODE_ID {
+                return 76.0;
+            }
+            if let Some(node) = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id)) {
+                let name = s.client.node_display_name(node);
+                let sub = s.client.node_subtitle(node);
+                card_width_for(&name, &sub, false)
+            } else {
+                92.0
+            }
+        }
+        ChainItem::Parallel { branches, .. } => {
+            let max_branch_w = branches
+                .iter()
+                .map(|b| {
+                    let items_w: f32 = b.items.iter().map(|it| estimate_item_width(s, it, icons_mode)).sum();
+                    let cables_w = b.edges.len().max(1) as f32 * CONNECTOR_W;
+                    items_w + cables_w + 24.0
+                })
+                .fold(80.0_f32, f32::max);
+            // split card + split rail + box + join rail + join card
+            let end_w = if icons_mode { ICON_CARD_SZ } else { 82.0 };
+            end_w * 2.0 + 64.0 + max_branch_w
+        }
+    }
+}
+
+fn build_chain_rows(s: &AppState, theme: &Theme) -> El {
+    let Some(preset) = &s.client.active_preset else {
+        return el().w_full().h_full();
+    };
+    let layout = build_chain_layout(&preset.graph);
+    let icons_mode = s.chain_icons_mode;
+    let avail_w = (s.viewport[0] - if s.is_wide() { 56.0 } else { 116.0 }).max(320.0);
+
+    // Group items + preceding edges into wrapped rows (matching ChainStrip.cpp)
+    let mut rows_spec: Vec<(Vec<(Option<GraphEdge>, ChainItem)>, f32)> = Vec::new();
+    let mut cur_row: Vec<(Option<GraphEdge>, ChainItem)> = Vec::new();
+    let mut cur_w = 0.0_f32;
+
+    for (idx, item) in layout.items.iter().enumerate() {
+        let edge = if idx > 0 {
+            layout.edges.get(idx - 1).cloned()
+        } else {
+            None
+        };
+        let item_w = estimate_item_width(s, item, icons_mode);
+        let seg_w = item_w + if edge.is_some() { CONNECTOR_W } else { 0.0 };
+
+        if s.chain_wrap && !cur_row.is_empty() && cur_w + seg_w > avail_w {
+            rows_spec.push((cur_row, cur_w));
+            cur_row = vec![(edge, item.clone())];
+            cur_w = seg_w;
+        } else {
+            cur_row.push((edge, item.clone()));
+            cur_w += seg_w;
+        }
+    }
+    if !cur_row.is_empty() {
+        rows_spec.push((cur_row, cur_w));
+    }
+
+    let cable_col = theme.cable_colour();
+    let row_count = rows_spec.len();
+    let mut stack = col()
+        .w_full()
+        .px(18.0)
+        .py(4.0)
+        .items_center()
+        .gap(0.0);
+
+    for (r_idx, (segments, row_w)) in rows_spec.into_iter().enumerate() {
+        let has_next_row = r_idx + 1 < row_count;
+        let has_prev_row = r_idx > 0;
+
+        let mut row_el = row().center_y().gap(0.0);
+
+        // If continuing from a wrapped previous row, render incoming left elbow
+        if has_prev_row {
+            row_el = row_el.child(build_wrap_left_in(cable_col, icons_mode));
+        }
+
+        for (seg_idx, (edge_opt, item)) in segments.into_iter().enumerate() {
+            if let Some(edge) = edge_opt {
+                // First segment of wrapped row still shows its cable with '+' insert dot!
+                row_el = row_el.child(build_connector(
+                    s,
+                    theme,
+                    &edge,
+                    cable_col,
+                    icons_mode,
+                    format!("edge/{r_idx}/{seg_idx}/{}->{}", edge.from, edge.to),
+                ));
+            }
+            row_el = row_el.child(build_chain_item(s, theme, &item, icons_mode));
+        }
+
+        // If wrapping to a next row, render outgoing right elbow
+        if has_next_row {
+            row_el = row_el.child(build_wrap_right_out(cable_col, icons_mode));
+        }
+
+        stack = stack.child(row_el);
+
+        // Return pipe running cleanly right-to-left between wrapped rows (matches nq-ref-dark.png!)
+        if has_next_row {
+            let span_w = (row_w + 32.0).min(avail_w).max(200.0);
+            stack = stack.child(build_wrap_return_bar(span_w, cable_col));
+        }
+    }
+
+    if s.chain_wrap {
+        col().w_full().h_full().min_h(0.0).scroll(ScrollSpec::default()).child(stack)
+    } else {
+        row().w_full().h_full().min_w(0.0).scroll_x().center_y().child(stack)
+    }
+}
+
+fn build_wrap_right_out(cable_col: Color, icons_mode: bool) -> El {
+    let h = if icons_mode { ICON_CARD_SZ + 12.0 } else { ROW_H };
+    let w = 18.0;
+    let mid = h * 0.5;
+    let p = Path::new()
+        .move_to([0.0, mid])
+        .line_to([8.0, mid])
+        .quad_to([16.0, mid], [16.0, mid + 8.0])
+        .line_to([16.0, h]);
+    let sh = Shape::new().view_box(w, h).stroke_path(&p, 2.0, LineCap::Round, cable_col);
+    canvas(sh).size(w, h)
+}
+
+fn build_wrap_left_in(cable_col: Color, icons_mode: bool) -> El {
+    let h = if icons_mode { ICON_CARD_SZ + 12.0 } else { ROW_H };
+    let w = 18.0;
+    let mid = h * 0.5;
+    let p = Path::new()
+        .move_to([2.0, 0.0])
+        .line_to([2.0, mid - 8.0])
+        .quad_to([2.0, mid], [10.0, mid])
+        .line_to([w, mid]);
+    let sh = Shape::new().view_box(w, h).stroke_path(&p, 2.0, LineCap::Round, cable_col);
+    canvas(sh).size(w, h)
+}
+
+fn build_wrap_return_bar(width: f32, cable_col: Color) -> El {
+    let h = 18.0;
+    let p = Path::new()
+        .move_to([width - 2.0, 0.0])
+        .line_to([width - 2.0, 3.0])
+        .quad_to([width - 2.0, 9.0], [width - 10.0, 9.0])
+        .line_to([10.0, 9.0])
+        .quad_to([2.0, 9.0], [2.0, 15.0])
+        .line_to([2.0, h]);
+    let sh = Shape::new()
+        .view_box(width, h)
+        .stroke_path(&p, 2.0, LineCap::Round, cable_col);
+    canvas(sh).size(width, h)
+}
+
+/// 36 px cable connector with arrowhead and clickable `+` insert dot (matches nq-ref-dark.png).
+fn build_connector(
+    s: &AppState,
+    theme: &Theme,
+    edge: &GraphEdge,
+    cable_col: Color,
+    icons_mode: bool,
+    key: String,
+) -> El {
+    let w = if icons_mode { 26.0 } else { CONNECTOR_W };
+    let h = if icons_mode { ICON_CARD_SZ } else { PLAIN_CARD_H };
+    let mid = h * 0.5;
+
+    let arrow = Path::new()
+        .move_to([w - 6.0, mid - 4.0])
+        .line_to([w - 1.5, mid])
+        .line_to([w - 6.0, mid + 4.0]);
+
+    let sh = Shape::new()
+        .view_box(w, h)
+        .line([0.0, mid], [w - 2.0, mid], 1.8, LineCap::Butt, cable_col)
+        .stroke_path(&arrow, 1.8, LineCap::Round, cable_col);
+
+    let edge_clone = edge.clone();
+    let plus_dot = el()
+        .key(format!("{key}/plus"))
+        .size(16.0, 16.0)
+        .radius(8.0)
+        .center()
+        .absolute((w - 16.0) * 0.5 - 2.0, mid - 8.0)
+        .fill(theme.bar())
+        .border(1.0, set_alpha(cable_col, 0.65))
+        .hover_fill(theme.accent())
+        .hover_border(theme.accent())
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            s.close_all_popovers();
+            s.effect_picker = Some(PickerTarget::InsertOnEdge(edge_clone.clone()));
+        })
+        .child(icon_el(&s.assets, "ui-plus", 9.0, theme.text_secondary()));
+
+    el().key(key)
+        .size(w, h)
+        .child(canvas(sh).size(w, h))
+        .child(plus_dot)
+}
+
+fn build_chain_item(s: &AppState, theme: &Theme, item: &ChainItem, icons_mode: bool) -> El {
+    match item {
+        ChainItem::Node { node_id } => build_node_card(s, theme, node_id, icons_mode),
+        ChainItem::Parallel {
+            split_node_id,
+            join_node_id,
+            branches,
+            ..
+        } => build_parallel_block(s, theme, split_node_id, join_node_id, branches, icons_mode),
+    }
+}
+
+fn build_parallel_block(
+    s: &AppState,
+    theme: &Theme,
+    split_id: &str,
+    join_id: &str,
+    branches: &[ChainBranch],
+    icons_mode: bool,
+) -> El {
+    let mut branch_col = col().gap(8.0).padding(6.0);
+    for (b_idx, branch) in branches.iter().enumerate() {
+        let bcol = branch_colour(b_idx);
+        let mut brow = row()
+            .key(format!("branch/{split_id}/{b_idx}"))
+            .px(8.0)
+            .py(4.0)
+            .center_y()
+            .radius(8.0)
+            .fill(set_alpha(bcol, 0.08))
+            .border(1.0, set_alpha(bcol, 0.35));
+
+        for (idx, it) in branch.items.iter().enumerate() {
+            if let Some(edge) = branch.edges.get(idx) {
+                brow = brow.child(build_connector(
+                    s,
+                    theme,
+                    edge,
+                    bcol,
+                    icons_mode,
+                    format!("bedge/{split_id}/{b_idx}/{idx}"),
+                ));
+            }
+            brow = brow.child(build_chain_item(s, theme, it, icons_mode));
+        }
+        if let Some(last_edge) = branch.edges.last() {
+            if branch.items.is_empty() || branch.edges.len() > branch.items.len() {
+                brow = brow.child(build_connector(
+                    s,
+                    theme,
+                    last_edge,
+                    bcol,
+                    icons_mode,
+                    format!("bedge/{split_id}/{b_idx}/tail"),
+                ));
+            }
+        }
+        branch_col = branch_col.child(brow);
+    }
+
+    let branch_box = el()
+        .radius(10.0)
+        .border(1.0, set_alpha(theme.text_muted(), 0.45))
+        .border_dash(4.0, 4.0)
+        .child(branch_col);
+
+    // Fan-out and fan-in rails (32 px)
+    let branch_n = branches.len().max(2);
+    let rail_h = (branch_n as f32) * (if icons_mode { 56.0 } else { 96.0 });
+    let make_rail = |is_split: bool| {
+        let mut sh = Shape::new().view_box(24.0, rail_h);
+        let mid_y = rail_h * 0.5;
+        for i in 0..branch_n {
+            let y = rail_h * ((i as f32 + 0.5) / branch_n as f32);
+            let col = branch_colour(i);
+            let p = if is_split {
+                Path::new()
+                    .move_to([0.0, mid_y])
+                    .cubic_to([12.0, mid_y], [12.0, y], [24.0, y])
+            } else {
+                Path::new()
+                    .move_to([0.0, y])
+                    .cubic_to([12.0, y], [12.0, mid_y], [24.0, mid_y])
+            };
+            sh = sh.stroke_path(&p, 2.0, LineCap::Round, col);
+        }
+        canvas(sh).size(24.0, rail_h)
+    };
+
+    row()
+        .center_y()
+        .gap(0.0)
+        .child(build_node_card(s, theme, split_id, icons_mode))
+        .child(make_rail(true))
+        .child(branch_box)
+        .child(make_rail(false))
+        .child(build_node_card(s, theme, join_id, icons_mode))
+}
+
+/// Skinned signal chain node card (`NodeCard.h` + `NodeSkin` from `ThemeControls.generated.h`).
+fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool) -> El {
+    let is_input = node_id == INPUT_NODE_ID;
+    let is_output = node_id == OUTPUT_NODE_ID;
+    let is_boundary = is_input || is_output;
+    let selected = s.selected_node_id == node_id;
+
+    let node = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id));
+
+    let enabled = node.map(|n| n.enabled).unwrap_or(true);
+    let effect_info = node.and_then(|n| s.client.find_effect_type(&n.node_type));
+    let category = effect_info.map(|e| e.category.as_str()).unwrap_or("utility");
+
+    let node_class = if is_input {
+        "delay" // green-tinted boundary accent
+    } else if is_output {
+        "utility"
+    } else {
+        s.assets.presentation.node_class(category)
+    };
+
+    let mut accent = if is_input {
+        theme.success()
+    } else {
+        node_class_accent(node_class)
+    };
+    if !enabled {
+        accent = saturate(accent, 0.25);
+    }
+
+    let missing = s.client.missing_node_resources.contains(node_id);
+
+    let title = if is_input {
+        "INPUT".to_string()
+    } else if is_output {
+        "OUTPUT".to_string()
+    } else if let Some(n) = node {
+        s.client.node_display_name(n).to_uppercase()
+    } else {
+        node_id.to_uppercase()
+    };
+
+    let subtitle = if is_boundary {
+        String::new()
+    } else if let Some(n) = node {
+        s.client.node_subtitle(n)
+    } else {
+        String::new()
+    };
+
+    let arch_badge = node.map(|n| s.client.node_arch_badge(n)).unwrap_or_default();
+
+    let icon_name = if is_input {
+        "guitar".to_string()
+    } else if is_output {
+        "ui-out-speaker".to_string()
+    } else if let Some(n) = node {
+        s.assets.presentation.icon_for(&n.node_type, category)
+    } else {
+        "gear".to_string()
+    };
+
+    // Stock equipment artwork thumbnail (overhangs top edge on amp/pedal/reverb/doubler cards like nq-ref-dark.png!)
+    let equip_img = if !is_boundary && !icons_mode {
+        node.and_then(|n| s.assets.presentation.equipment_image(&n.node_type, category))
+            .and_then(|rel| s.assets.image(&rel))
+    } else {
+        None
+    };
+
+    // Telemetry LED state
+    let reading = if is_input {
+        s.client.telemetry.input
+    } else if is_output {
+        s.client.telemetry.output
+    } else {
+        s.client
+            .telemetry
+            .nodes
+            .get(node_id)
+            .copied()
+            .unwrap_or_default()
+    };
+    let led_col = if !enabled {
+        Color::TRANSPARENT
+    } else if reading.clipped {
+        theme.error()
+    } else if reading.peak_db > -60.0 {
+        theme.success()
+    } else {
+        set_alpha(theme.text_muted(), 0.45)
+    };
+
+    let node_skin = if selected {
+        &theme.skin.nodes.selected
+    } else {
+        &theme.skin.nodes.plain
+    };
+    let node_bd = if selected {
+        &theme.skin.backdrops.node_selected
+    } else {
+        &theme.skin.backdrops.node_plain
+    };
+
+    // Compact icon-tile mode (42x42)
+    if icons_mode {
+        let nid = node_id.to_string();
+        let mut tile = el()
+            .key(format!("node-tile/{node_id}"))
+            .size(ICON_CARD_SZ, ICON_CARD_SZ)
+            .center()
+            .radius(9.0)
+            .fill(theme.card())
+            .border(
+                if selected { 2.0 } else { 1.0 },
+                if missing {
+                    theme.error()
+                } else if selected {
+                    accent
+                } else {
+                    set_alpha(accent, 0.55)
+                },
+            )
+            .opacity(if enabled { 1.0 } else { 0.45 })
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| s.select_node(nid.clone()))
+            .child(icon_el(&s.assets, &icon_name, 19.0, accent));
+        if visible_color(led_col) {
+            tile = tile.child(
+                el().size(5.0, 5.0)
+                    .radius(2.5)
+                    .fill(led_col)
+                    .absolute(ICON_CARD_SZ - 9.0, ICON_CARD_SZ - 9.0),
+            );
+        }
+        return tile;
+    }
+
+    let card_w = if is_boundary {
+        76.0
+    } else {
+        card_width_for(&title, &subtitle, false)
+    };
+    let has_thumb = equip_img.is_some();
+    let card_h = if has_thumb { THUMB_CARD_H } else { PLAIN_CARD_H };
+
+    // Build card box styled from NodeSkin + category accent border
+    let mut card_box = node_skin.face.box_;
+    if missing {
+        card_box.border = 1.5;
+        card_box.border_colour = theme.t().error;
+    } else if !node_skin.fixed_border {
+        let border_col = if selected {
+            accent
+        } else {
+            set_alpha(accent, 0.52)
+        };
+        card_box.border = if selected { 1.5 } else { 1.0 };
+        card_box.border_colour = color_to_argb(border_col);
+        if selected {
+            card_box.ring = 2.0;
+            card_box.ring_colour = color_to_argb(set_alpha(accent, 0.25));
+        }
+    }
+
+    let mut card = col()
+        .key(format!("node/{node_id}"))
+        .w(card_w)
+        .h(card_h)
+        .items_center()
+        .justify_center()
+        .px(10.0)
+        .pt(if has_thumb { 26.0 } else { 8.0 })
+        .pb(8.0)
+        .gap(3.0)
+        .hover_group()
+        .cursor(Cursor::Pointer);
+
+    card = apply_control_box(card, &card_box, Some(10.0));
+    for layer in backdrop_layers(node_bd, 10.0, |rel| s.assets.image(rel)) {
+        card = card.child(layer);
+    }
+
+    // Subtle category underglow tint along bottom edge when enabled
+    if enabled && !theme.is_light() {
+        card = card.child(
+            el().absolute(0.0, card_h - 22.0)
+                .w(card_w)
+                .h(22.0)
+                .radius(10.0)
+                .gradient(Color::TRANSPARENT, set_alpha(accent, if selected { 0.14 } else { 0.07 })),
+        );
+    }
+
+    // Either overhanging equipment artwork thumbnail OR circular category icon badge
+    if let Some(px) = equip_img {
+        let tw = 48.0;
+        let th = 32.0;
+        card = card.child(
+            el().size(tw, th)
+                .absolute((card_w - tw) * 0.5, -5.0)
+                .radius(5.0)
+                .shadow(3.0, 8.0, argb(0x77000000))
+                .pixels_fit(&px, SurfaceFit::Fit),
+        );
+    } else {
+        let icon_well = el()
+            .size(28.0, 28.0)
+            .radius(14.0)
+            .center()
+            .fill(set_alpha(accent, 0.16))
+            .border(1.0, set_alpha(accent, 0.35))
+            .child(icon_el(&s.assets, &icon_name, 15.0, accent));
+        card = card.child(icon_well);
+    }
+
+    // Title & subtitle
+    let name_col = argb(node_skin.name.colour);
+    let detail_col = argb(node_skin.detail);
+    card = card.child(
+        text(title)
+            .font(theme.control_text_style(&node_skin.name))
+            .color(name_col)
+            .truncate()
+            .max_w(card_w - 18.0),
+    );
+
+    if !subtitle.is_empty() {
+        card = card.child(
+            text(subtitle)
+                .font(theme.ui_font(8.5, 500.0))
+                .color(detail_col)
+                .truncate()
+                .max_w(card_w - 18.0),
+        );
+    }
+
+    // NAM architecture badge
+    if !arch_badge.is_empty() {
+        card = card.child(
+            el().px(4.0)
+                .py(1.0)
+                .radius(3.0)
+                .fill(set_alpha(accent, 0.22))
+                .border(1.0, set_alpha(accent, 0.45))
+                .child(
+                    text(arch_badge)
+                        .font(theme.ui_font(7.5, 700.0))
+                        .color(accent),
+                ),
+        );
+    }
+
+    // Signal LED dot at bottom-right
+    if visible_color(led_col) {
+        card = card.child(
+            el().size(6.0, 6.0)
+                .radius(3.0)
+                .fill(led_col)
+                .absolute(card_w - 12.0, card_h - 12.0),
+        );
+    }
+
+    // Hover / selected corner controls for non-boundary cards (top-left × remove, top-right power bypass)
+    if !is_boundary {
+        let rest_op = if selected || !enabled { 0.9 } else { 0.0 };
+        let nid_rm = node_id.to_string();
+        let remove_btn = el()
+            .key(format!("node/{node_id}/rm"))
+            .size(16.0, 16.0)
+            .radius(8.0)
+            .center()
+            .absolute(5.0, 5.0)
+            .fill(set_alpha(theme.bg(), 0.8))
+            .border(1.0, theme.border())
+            .hover_fill(theme.error())
+            .group_opacity(if selected { 0.85 } else { 0.0 }, 1.0)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.proto.remove_node(&mut s.client, &nid_rm);
+            })
+            .child(icon_el(&s.assets, "ui-close", 8.0, theme.text()));
+
+        let nid_bp = node_id.to_string();
+        let power_btn = el()
+            .key(format!("node/{node_id}/pwr"))
+            .size(16.0, 16.0)
+            .radius(8.0)
+            .center()
+            .absolute(card_w - 21.0, 5.0)
+            .fill(if enabled {
+                set_alpha(theme.success(), 0.22)
+            } else {
+                set_alpha(theme.error(), 0.28)
+            })
+            .border(1.0, if enabled { theme.success() } else { theme.error() })
+            .group_opacity(rest_op, 1.0)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                s.proto.set_node_bypassed(&mut s.client, &nid_bp, enabled);
+            })
+            .child(icon_el(
+                &s.assets,
+                "ui-power",
+                9.0,
+                if enabled { theme.success() } else { theme.error() },
+            ));
+
+        card = card.child(remove_btn).child(power_btn);
+    }
+
+    if !enabled {
+        card = card.opacity(0.48);
+    }
+
+    // Wire click (select), double-click (replace), and right-click (context menu)
+    let nid_click = node_id.to_string();
+    let nid_dbl = node_id.to_string();
+    let nid_ctx = node_id.to_string();
+    card = card
+        .on_press(move |s: &mut AppState| {
+            s.select_node(nid_click.clone());
+        })
+        .on_double_press(move |s: &mut AppState| {
+            if !is_boundary {
+                s.close_all_popovers();
+                s.effect_picker = Some(PickerTarget::ReplaceNode(nid_dbl.clone()));
+            }
+        })
+        .on_secondary_press(move |s: &mut AppState, p, _tx| {
+            if !is_boundary {
+                s.close_all_popovers();
+                s.context_menu = Some(ContextMenuState {
+                    node_id: nid_ctx.clone(),
+                    x: p.x,
+                    y: p.y,
+                });
+            }
+        });
+
+    // Wrapper centers the 72 px or 86 px card inside the 94 px row height so cables stay aligned
+    el().h(ROW_H).center_y().child(card)
+}
+
+/// Right-click context menu on a chain card (Bypass, Replace Effect, Move Left/Right, Remove).
+pub fn build_node_context_menu_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(ctx) = &s.context_menu else {
+        return el();
+    };
+    let node_id = ctx.node_id.clone();
+    let enabled = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(&node_id))
+        .map(|n| n.enabled)
+        .unwrap_or(true);
+
+    let item = |key: &str, icon_name: &str, label: &str, danger: bool, on_click: Box<dyn Fn(&mut AppState)>| {
+        let ink = if danger { theme.error() } else { theme.modal_text() };
+        row()
+            .key(key)
+            .w_full()
+            .h(30.0)
+            .px(10.0)
+            .gap(8.0)
+            .center_y()
+            .radius(5.0)
+            .hover_fill(set_alpha(theme.modal_text(), 0.08))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                on_click(s);
+                s.context_menu = None;
+            })
+            .child(icon_el(&s.assets, icon_name, 13.0, ink))
+            .child(text(label).font(theme.ui_font(12.0, 500.0)).color(ink))
+    };
+
+    let nid1 = node_id.clone();
+    let nid2 = node_id.clone();
+    let nid3 = node_id.clone();
+
+    let menu = col()
+        .key("ctx-menu/card")
+        .w(188.0)
+        .padding(6.0)
+        .gap(2.0)
+        .radius(8.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(8.0, 24.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(item(
+            "ctx/bypass",
+            "ui-power",
+            if enabled { "Bypass Effect" } else { "Enable Effect" },
+            false,
+            Box::new(move |s| s.proto.set_node_bypassed(&mut s.client, &nid1, enabled)),
+        ))
+        .child(item(
+            "ctx/replace",
+            "ui-swap",
+            "Replace Effect...",
+            false,
+            Box::new(move |s| {
+                s.effect_picker = Some(PickerTarget::ReplaceNode(nid2.clone()));
+            }),
+        ))
+        .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
+        .child(item(
+            "ctx/remove",
+            "ui-trash",
+            "Remove Effect",
+            true,
+            Box::new(move |s| s.proto.remove_node(&mut s.client, &nid3)),
+        ));
+
+    let mx = ctx.x.clamp(8.0, (s.viewport[0] - 200.0).max(8.0));
+    let my = ctx.y.clamp(8.0, (s.viewport[1] - 140.0).max(8.0));
+
+    el().key("ctx-menu/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(|s: &mut AppState| s.context_menu = None)
+        .child(menu.absolute(mx, my))
+}
+
+/// FX Library Effect Picker overlay (`EffectPicker.cpp`): category sidebar with counts, search, effect cards.
+pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(target) = s.effect_picker.clone() else {
+        return el();
+    };
+    let heading = match &target {
+        PickerTarget::AppendEnd => "FX Library — Add Effect",
+        PickerTarget::InsertOnEdge(_) => "FX Library — Insert Effect",
+        PickerTarget::ReplaceNode(_) => "FX Library — Replace Effect",
+    };
+
+    let query = s.picker_search.text.to_lowercase();
+
+    // Count effects by aliased category
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for eff in &s.client.catalog {
+        let cat = s.assets.presentation.alias_category(&eff.category);
+        *counts.entry(cat).or_default() += 1;
+    }
+
+    // Category sidebar
+    let mut cat_list = col().w(160.0).gap(3.0);
+    let make_cat_row = |id: String, name: String, count: usize, dot_col: Color| {
+        let active = s.picker_category == id;
+        let id_click = id.clone();
+        row()
+            .key(format!("fxp/cat/{id}"))
+            .w_full()
+            .h(28.0)
+            .px(10.0)
+            .gap(8.0)
+            .center_y()
+            .radius(6.0)
+            .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+            .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+            .hover_fill(set_alpha(theme.modal_text(), 0.06))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| s.picker_category = id_click.clone())
+            .child(el().size(7.0, 7.0).radius(3.5).fill(dot_col))
+            .child(
+                text(name)
+                    .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
+                    .color(if active { theme.accent() } else { theme.modal_text() })
+                    .truncate()
+                    .grow(1.0)
+                    .min_w(0.0),
+            )
+            .child(
+                text(format!("{count}"))
+                    .font(theme.ui_font(10.0, 600.0))
+                    .color(theme.modal_text_muted()),
+            )
+    };
+
+    cat_list = cat_list.child(make_cat_row(
+        "all".to_string(),
+        "All Effects".to_string(),
+        s.client.catalog.len(),
+        theme.accent(),
+    ));
+    for cat_id in &s.assets.presentation.category_order {
+        if let Some(&cnt) = counts.get(cat_id) {
+            if cnt > 0 {
+                let cname = s
+                    .assets
+                    .presentation
+                    .categories
+                    .get(cat_id)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| cat_id.clone());
+                let ccol = s.assets.presentation.category_colour(cat_id);
+                cat_list = cat_list.child(make_cat_row(cat_id.clone(), cname, cnt, ccol));
+            }
+        }
+    }
+
+    // Effect cards grid (3 equal columns per row inside vertical scroll)
+    let mut cards: Vec<El> = Vec::new();
+    for eff in &s.client.catalog {
+        let cat = s.assets.presentation.alias_category(&eff.category);
+        if s.picker_category != "all" && cat != s.picker_category {
+            continue;
+        }
+        if !query.is_empty()
+            && !eff.name.to_lowercase().contains(&query)
+            && !cat.contains(&query)
+        {
+            continue;
+        }
+
+        let col_acc = s.assets.presentation.category_colour(&eff.category);
+        let icon_name = s.assets.presentation.icon_for(&eff.effect_type, &eff.category);
+        let eff_type = eff.effect_type.clone();
+        let target_click = target.clone();
+
+        let mut card = row()
+            .key(format!("fxp/card/{}", eff.effect_type))
+            .grow(1.0)
+            .min_w(0.0)
+            .h(54.0)
+            .px(10.0)
+            .gap(10.0)
+            .center_y()
+            .radius(8.0)
+            .fill(theme.modal_bg_raised())
+            .border(1.0, theme.modal_border())
+            .hover_border(col_acc)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                match &target_click {
+                    PickerTarget::AppendEnd => s.proto.add_node_end(&mut s.client, &eff_type),
+                    PickerTarget::InsertOnEdge(edge) => {
+                        s.proto.add_node_on_edge(&mut s.client, &eff_type, edge)
+                    }
+                    PickerTarget::ReplaceNode(nid) => {
+                        s.proto.replace_node(&mut s.client, nid, &eff_type)
+                    }
+                }
+                s.effect_picker = None;
+            })
+            .child(
+                el().size(32.0, 32.0)
+                    .radius(16.0)
+                    .center()
+                    .fill(set_alpha(col_acc, 0.16))
+                    .border(1.0, set_alpha(col_acc, 0.4))
+                    .child(icon_el(&s.assets, &icon_name, 16.0, col_acc)),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(
+                        text(eff.name.as_str())
+                            .font(theme.ui_font(12.0, 600.0))
+                            .color(theme.modal_text())
+                            .truncate(),
+                    )
+                    .child(
+                        text(cat.to_uppercase())
+                            .font(theme.ui_font(9.0, 600.0).tracking(0.5))
+                            .color(col_acc),
+                    ),
+            );
+
+        if eff.requires_resource {
+            card = card.child(
+                el().px(5.0)
+                    .py(2.0)
+                    .radius(4.0)
+                    .fill(set_alpha(col_acc, 0.16))
+                    .child(
+                        text(if eff.resource_type.eq_ignore_ascii_case("nam") {
+                            "NAM"
+                        } else if eff.resource_type.eq_ignore_ascii_case("ir") {
+                            "IR"
+                        } else {
+                            "FILE"
+                        })
+                        .font(theme.ui_font(8.0, 700.0))
+                        .color(col_acc),
+                    ),
+            );
+        }
+        cards.push(card);
+    }
+
+    let mut grid = col().w_full().gap(8.0);
+    let cols = 3;
+    let mut iter = cards.into_iter();
+    loop {
+        let mut r = row().w_full().gap(8.0);
+        let mut count = 0;
+        for _ in 0..cols {
+            if let Some(c) = iter.next() {
+                r = r.child(c);
+                count += 1;
+            }
+        }
+        if count == 0 {
+            break;
+        }
+        for _ in count..cols {
+            r = r.child(el().grow(1.0).min_w(0.0));
+        }
+        grid = grid.child(r);
+    }
+
+    let search_bar = row()
+        .w(240.0)
+        .h(28.0)
+        .px(8.0)
+        .gap(6.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.modal_border())
+        .child(icon_el(&s.assets, "ui-search", 12.0, theme.modal_text_muted()))
+        .child(
+            text_input(&s.picker_search, theme.ui_font(11.5, 400.0))
+                .label("Search effects")
+                .placeholder("Search effects...", theme.modal_text_muted())
+                .color(theme.modal_text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.picker_search),
+        );
+
+    let panel_w = (s.viewport[0] - 80.0).clamp(560.0, 860.0);
+    let panel_h = (s.viewport[1] - 110.0).clamp(360.0, 560.0);
+
+    let modal = col()
+        .key("fxp/modal")
+        .w(panel_w)
+        .h(panel_h)
+        .padding(16.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(14.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(text(heading).font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(spacer())
+                .child(search_bar)
+                .child(skinned_button(
+                    "fxp/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    14.0,
+                    false,
+                    |s| s.effect_picker = None,
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(12.0)
+                .child(col().w(166.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(cat_list))
+                .child(el().w(1.0).h_full().fill(theme.modal_border()))
+                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(grid)),
+        );
+
+    el().key("fxp/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x66000000))
+        .on_press(|s: &mut AppState| s.effect_picker = None)
+        .child(modal)
+}
+
+fn visible_color(c: Color) -> bool {
+    c.a > 0.01
+}

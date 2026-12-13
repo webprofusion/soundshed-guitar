@@ -1,0 +1,1204 @@
+#![allow(dead_code)]
+
+use crate::app_state::AppState;
+use crate::model::*;
+use crate::theme::{
+    Theme, apply_control_box, argb, backdrop_layers, node_class_accent, set_alpha,
+};
+use crate::ui::plots;
+use crate::ui::widgets::{
+    ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch,
+};
+use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use std::collections::BTreeMap;
+
+/// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
+pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
+    let stage_inner = build_effect_shell(s, theme, wide);
+
+    let scroll = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .scroll(ScrollSpec::default())
+        .items_center()
+        .px(12.0)
+        .py(8.0)
+        .child(stage_inner);
+
+    dressed(
+        theme,
+        &s.assets,
+        theme.bg(),
+        &theme.skin.backdrops.stage,
+        0.0,
+        scroll,
+    )
+    .w_full()
+    .grow(1.0)
+    .min_h(0.0)
+}
+
+fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
+    let Some(preset) = &s.client.active_preset else {
+        return col()
+            .w(500.0)
+            .py(48.0)
+            .center()
+            .child(text("No preset loaded").font(theme.ui_font(13.0, 500.0)).color(theme.text_muted()));
+    };
+
+    let node_id = &s.selected_node_id;
+    let is_input = node_id == INPUT_NODE_ID;
+    let is_output = node_id == OUTPUT_NODE_ID;
+
+    if is_input || is_output {
+        return build_boundary_editor(s, theme, is_input);
+    }
+
+    let Some(node) = preset.graph.find_node(node_id) else {
+        return col()
+            .w(500.0)
+            .py(48.0)
+            .center()
+            .child(
+                text("Select an effect in the signal chain to edit its parameters")
+                    .font(theme.ui_font(13.0, 500.0))
+                    .color(theme.text_muted()),
+            );
+    };
+
+    let info_owned = s.client.find_effect_type(&node.node_type).cloned().unwrap_or_else(|| EffectTypeInfo {
+        effect_type: node.node_type.clone(),
+        name: s.client.node_display_name(node),
+        category: "utility".to_string(),
+        ..Default::default()
+    });
+    let info = &info_owned;
+
+    let cat_alias = s.assets.presentation.alias_category(&info.category);
+    let node_class = s.assets.presentation.node_class(&info.category);
+    let accent = node_class_accent(node_class);
+
+    // Header bar (matching nq-ref-dark.png!)
+    let header = build_effect_header(s, node, info, &cat_alias, accent, theme);
+
+    // Equipment artwork on left when stage is wide enough (like the amp head+cab in nq-ref-dark.png!)
+    let stage_w = if wide { s.viewport[0] - 28.0 } else { s.viewport[0] - 84.0 };
+    let equip_px = s
+        .assets
+        .presentation
+        .equipment_image(&node.node_type, &info.category)
+        .and_then(|rel| s.assets.image(&rel));
+    let show_art = equip_px.is_some() && stage_w >= 760.0;
+
+    // Right controls column
+    let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
+
+    // 1. Resource slot(s): Model (NAM), IR Cabinet (A & B), Reverb IR, or exposed composite slots
+    if let Some(res_section) = build_resource_slots(s, node, info, theme) {
+        controls_col = controls_col.child(res_section);
+    }
+
+    // 2. Main / Advanced underline tabs (if effect has any advanced parameters)
+    let has_advanced = info.parameters.iter().any(|p| p.advanced);
+    if has_advanced {
+        controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
+    }
+
+    // 3. Dedicated DSP visualisation plot (EQ curve, Cab response, Compressor transfer)
+    if let Some(viz) = plots::build_effect_visualisation(s, node, info, theme) {
+        controls_col = controls_col.child(viz);
+    }
+
+    // 4. Splitter branches control
+    if is_splitter_type(&node.node_type) {
+        controls_col = controls_col.child(build_splitter_controls(s, node, theme));
+    }
+
+    // 5. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
+    controls_col = controls_col.child(build_parameter_groups(s, node, info, theme));
+
+    let body = if show_art {
+        let px = equip_px.unwrap();
+        let art_w = if stage_w >= 1040.0 { 268.0 } else { 220.0 };
+        let mut art_frame = el()
+            .w(art_w)
+            .h(256.0)
+            .clip_rounded(theme.skin.art.radius.max(8.0))
+            .child(el().w(art_w).h(256.0).pixels_fit(&px, SurfaceFit::Fill));
+        art_frame = apply_control_box(art_frame, &theme.skin.art, Some(theme.skin.art.radius.max(8.0)));
+
+        row()
+            .w_full()
+            .gap(16.0)
+            .items_start()
+            .child(art_frame)
+            .child(controls_col)
+    } else {
+        controls_col.w_full()
+    };
+
+    let has_cheeks = theme.skin.cheek_width > 0.5;
+    let shell_radius = if has_cheeks {
+        0.0
+    } else {
+        theme.skin.shell.radius.max(10.0)
+    };
+
+    let mut panel = col()
+        .key(format!("effect-shell/{}", node.id))
+        .grow(1.0)
+        .min_w(448.0)
+        .max_w(940.0)
+        .padding(14.0)
+        .gap(12.0);
+
+    panel = apply_control_box(panel, &theme.skin.shell, Some(shell_radius));
+    for layer in backdrop_layers(&theme.skin.backdrops.shell, shell_radius, |rel| s.assets.image(rel)) {
+        panel = panel.child(layer);
+    }
+
+    panel = panel
+        .child(header)
+        .child(el().w_full().h(1.0).fill(set_alpha(theme.text(), 0.08)))
+        .child(body);
+
+    // Wrap with walnut/metallic cheeks when the theme defines cheek_width (Studio 1973!)
+    if has_cheeks {
+        let cw = theme.skin.cheek_width;
+        let cr = theme.skin.cheek_radius.max(8.0);
+        let mut left_cheek = el()
+            .w(cw)
+            .fill(argb(theme.skin.backdrops.cheek_left.colour))
+            .corners([cr, 0.0, 0.0, cr])
+            .clip_rounded(cr);
+        for l in backdrop_layers(&theme.skin.backdrops.cheek_left, 0.0, |rel| s.assets.image(rel)) {
+            left_cheek = left_cheek.child(l);
+        }
+        let mut right_cheek = el()
+            .w(cw)
+            .fill(argb(theme.skin.backdrops.cheek_right.colour))
+            .corners([0.0, cr, cr, 0.0])
+            .clip_rounded(cr);
+        for l in backdrop_layers(&theme.skin.backdrops.cheek_right, 0.0, |rel| s.assets.image(rel)) {
+            right_cheek = right_cheek.child(l);
+        }
+
+        row()
+            .w_full()
+            .max_w(940.0 + cw * 2.0)
+            .items_stretch()
+            .child(left_cheek)
+            .child(panel)
+            .child(right_cheek)
+    } else {
+        row().w_full().max_w(940.0).child(panel)
+    }
+}
+
+fn build_boundary_editor(s: &AppState, theme: &Theme, is_input: bool) -> El {
+    let nid = if is_input { INPUT_NODE_ID } else { OUTPUT_NODE_ID };
+    let title = if is_input { "Input Stage" } else { "Output Stage" };
+    let trim = boundary_gain_param();
+    let cur_val = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(nid))
+        .map(|n| n.param(BOUNDARY_GAIN_PARAM, 0.0))
+        .unwrap_or(0.0);
+
+    let mut group = col()
+        .padding(14.0)
+        .gap(10.0)
+        .items_center()
+        .child(
+            text("LEVEL")
+                .font(theme.control_text_style(&theme.skin.group_title))
+                .color(argb(theme.skin.group_title.colour)),
+        )
+        .child(param_knob(nid, &trim, "Gain", cur_val, theme, &s.assets));
+    group = apply_control_box(group, &theme.skin.group, None);
+
+    let mut panel = col()
+        .w(480.0)
+        .padding(16.0)
+        .gap(14.0)
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(theme.success()))
+                .child(text(title).font(theme.title_font(15.0)).color(argb(theme.t().effect_shell_title_ink))),
+        )
+        .child(group);
+    panel = apply_control_box(panel, &theme.skin.shell, Some(theme.skin.shell.radius.max(10.0)));
+    panel
+}
+
+fn build_effect_header(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    cat_alias: &str,
+    accent: Color,
+    theme: &Theme,
+) -> El {
+    let disp_name = s.client.node_display_name(node);
+    let arch_badge = s.client.node_arch_badge(node);
+    let subtitle = format!("{} · {}", cat_alias.to_uppercase(), info.name.to_uppercase());
+
+    // Live signal LED (bright red/orange when active like nq-ref-dark.png, or green when audio flowing)
+    let reading = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
+    let led_col = if !node.enabled {
+        set_alpha(theme.text_muted(), 0.3)
+    } else if reading.clipped {
+        theme.error()
+    } else if reading.peak_db > -60.0 {
+        theme.success()
+    } else {
+        theme.error() // classic glowing amp pilot LED when powered on
+    };
+
+    let nid_toggle = node.id.clone();
+    let nid_replace = node.id.clone();
+    let cur_enabled = node.enabled;
+
+    let mut left = row()
+        .center_y()
+        .gap(10.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .child(
+            el().size(9.0, 9.0)
+                .radius(4.5)
+                .fill(led_col)
+                .shadow(0.0, 7.0, set_alpha(led_col, 0.7)),
+        )
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    row()
+                        .center_y()
+                        .gap(6.0)
+                        .child(
+                            text(disp_name)
+                                .font(theme.title_font(14.5))
+                                .color(argb(theme.t().effect_shell_title_ink))
+                                .truncate(),
+                        )
+                        .child(icon_el(&s.assets, "ui-pencil", 12.0, theme.text_muted())),
+                )
+                .child(
+                    row()
+                        .center_y()
+                        .gap(6.0)
+                        .child(
+                            text(subtitle)
+                                .font(theme.ui_font(9.5, 600.0).tracking(0.8))
+                                .color(theme.text_muted())
+                                .truncate(),
+                        )
+                        .child(if !arch_badge.is_empty() {
+                            el().px(5.0)
+                                .py(1.0)
+                                .radius(3.0)
+                                .fill(set_alpha(accent, 0.18))
+                                .border(1.0, set_alpha(accent, 0.45))
+                                .child(text(arch_badge).font(theme.ui_font(8.0, 700.0)).color(accent))
+                        } else {
+                            el()
+                        }),
+                ),
+        );
+
+    let has_presets = !info.presets.is_empty();
+    let right = row()
+        .center_y()
+        .gap(8.0)
+        .child(skinned_button(
+            "eff/replace",
+            theme,
+            &s.assets,
+            ButtonLook::Tool,
+            Some("ui-more"),
+            None,
+            Some(26.0),
+            26.0,
+            14.0,
+            false,
+            move |s| {
+                s.close_all_popovers();
+                s.effect_picker = Some(PickerTarget::ReplaceNode(nid_replace.clone()));
+            },
+        ))
+        .child(
+            el().size(24.0, 24.0)
+                .center()
+                .child(icon_el(&s.assets, "ui-gauge", 14.0, theme.text_muted())),
+        )
+        .child(skinned_button(
+            "eff/presets",
+            theme,
+            &s.assets,
+            if s.effect_presets_menu_open { ButtonLook::Active } else { ButtonLook::Edged },
+            None,
+            Some("Presets ▾"),
+            None,
+            26.0,
+            12.0,
+            !has_presets,
+            |s| {
+                let open = !s.effect_presets_menu_open;
+                s.close_all_popovers();
+                s.effect_presets_menu_open = open;
+            },
+        ))
+        .child(toggle_switch(
+            &format!("eff/on/{}", node.id),
+            theme,
+            cur_enabled,
+            true,
+            move |s| {
+                s.proto.set_node_bypassed(&mut s.client, &nid_toggle, cur_enabled);
+            },
+        ));
+
+    let _ = &mut left;
+    row().w_full().center_y().gap(10.0).child(left).child(right)
+}
+
+fn build_resource_slots(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    theme: &Theme,
+) -> Option<El> {
+    // Collect slots to render (IR Cabinet shows IR A & IR B; NAM Amp/Pedal shows MODEL; etc.)
+    let mut slots: Vec<(String, String, i32)> = Vec::new();
+    if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
+        slots.push(("IR A".to_string(), "ir".to_string(), 0));
+        slots.push(("IR B".to_string(), "ir".to_string(), 1));
+    } else if !info.exposed_resources.is_empty() {
+        for er in &info.exposed_resources {
+            slots.push((
+                er.display_name.to_uppercase(),
+                er.resource_type.clone(),
+                er.resource_index,
+            ));
+        }
+    } else if info.requires_resource || !info.resource_type.is_empty() {
+        let rtype = if info.resource_type.is_empty() {
+            "nam".to_string()
+        } else {
+            info.resource_type.clone()
+        };
+        let label = match rtype.as_str() {
+            "nam" => "MODEL",
+            "ir" => "IMPULSE RESPONSE",
+            _ => "RESOURCE",
+        };
+        slots.push((label.to_string(), rtype, 0));
+    }
+
+    if slots.is_empty() {
+        return None;
+    }
+
+    let mut container = col().w_full().gap(8.0);
+    for (label, rtype, idx) in slots {
+        let cur_ref = node.resource_at(idx.max(0) as usize);
+        let cur_id = cur_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
+        let display_name = cur_ref
+            .and_then(|r| {
+                s.client
+                    .find_library_resource(&r.resource_type, &r.resource_id)
+                    .map(|lr| lr.name.clone())
+                    .or_else(|| {
+                        if !r.file_path.is_empty() {
+                            std::path::Path::new(&r.file_path)
+                                .file_stem()
+                                .and_then(|st| st.to_str())
+                                .map(|st| st.to_string())
+                        } else if !r.resource_id.is_empty() {
+                            Some(r.resource_id.clone())
+                        } else {
+                            None
+                        }
+                    })
+            })
+            .unwrap_or_else(|| format!("Select {}...", label.to_lowercase()));
+
+        let list = s.client.resources.get(&rtype).cloned().unwrap_or_default();
+        let has_list = !list.is_empty();
+
+        let nid_prev = node.id.clone();
+        let rt_prev = rtype.clone();
+        let cid_prev = cur_id.clone();
+        let list_prev = list.clone();
+
+        let nid_next = node.id.clone();
+        let rt_next = rtype.clone();
+        let cid_next = cur_id.clone();
+        let list_next = list;
+
+        let nid_open = node.id.clone();
+        let rt_open = rtype.clone();
+        let cid_open = cur_id.clone();
+
+        let nid_clear = node.id.clone();
+        let rt_clear = rtype.clone();
+
+        let slot_row = col()
+            .w_full()
+            .gap(5.0)
+            .child(
+                text(label)
+                    .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                    .color(theme.text_muted()),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .child(skinned_button(
+                        &format!("res/prev/{}/{idx}", node.id),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Soft,
+                        Some("ui-prev"),
+                        None,
+                        Some(28.0),
+                        28.0,
+                        14.0,
+                        !has_list,
+                        move |s| {
+                            if !list_prev.is_empty() {
+                                let pos = list_prev.iter().position(|r| r.id == cid_prev).unwrap_or(0);
+                                let prev_i = (pos + list_prev.len() - 1) % list_prev.len();
+                                let new_id = list_prev[prev_i].id.clone();
+                                s.proto.set_node_resource(&mut s.client, &nid_prev, &rt_prev, &new_id, idx);
+                                s.request_response_if_needed();
+                            }
+                        },
+                    ))
+                    .child(
+                        row()
+                            .key(format!("res/field/{}/{idx}", node.id))
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .h(28.0)
+                            .px(10.0)
+                            .gap(8.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(set_alpha(theme.accent(), 0.12))
+                            .border(1.0, set_alpha(theme.accent(), 0.55))
+                            .hover_border(theme.accent())
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut AppState| {
+                                s.close_all_popovers();
+                                s.resource_search = rune::TextEdit::new("");
+                                s.resource_picker = Some(ResourcePickerState {
+                                    node_id: nid_open.clone(),
+                                    resource_type: rt_open.clone(),
+                                    resource_index: idx,
+                                    search: String::new(),
+                                    category: "all".to_string(),
+                                    original_resource_id: cid_open.clone(),
+                                });
+                            })
+                            .child(
+                                text(display_name)
+                                    .font(theme.ui_font(12.0, 500.0))
+                                    .color(theme.text())
+                                    .truncate()
+                                    .grow(1.0)
+                                    .min_w(0.0),
+                            )
+                            .child(icon_el(&s.assets, "ui-chevron-down", 11.0, theme.text_muted())),
+                    )
+                    .child(skinned_button(
+                        &format!("res/next/{}/{idx}", node.id),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Soft,
+                        Some("ui-next"),
+                        None,
+                        Some(28.0),
+                        28.0,
+                        14.0,
+                        !has_list,
+                        move |s| {
+                            if !list_next.is_empty() {
+                                let pos = list_next.iter().position(|r| r.id == cid_next).unwrap_or(0);
+                                let next_i = (pos + 1) % list_next.len();
+                                let new_id = list_next[next_i].id.clone();
+                                s.proto.set_node_resource(&mut s.client, &nid_next, &rt_next, &new_id, idx);
+                                s.request_response_if_needed();
+                            }
+                        },
+                    ))
+                    .child(skinned_button(
+                        &format!("res/clear/{}/{idx}", node.id),
+                        theme,
+                        &s.assets,
+                        ButtonLook::Soft,
+                        Some("ui-close"),
+                        None,
+                        Some(28.0),
+                        28.0,
+                        12.0,
+                        cur_id.is_empty(),
+                        move |s| {
+                            s.proto.set_node_resource(&mut s.client, &nid_clear, &rt_clear, "", idx);
+                            s.request_response_if_needed();
+                        },
+                    )),
+            );
+
+        container = container.child(slot_row);
+    }
+
+    Some(container)
+}
+
+fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
+    let ts = &theme.skin.tabs;
+    let tab = |label: &'static str, active: bool, adv: bool| {
+        let ct = if active { &ts.active } else { &ts.text };
+        col()
+            .key(format!("eff-tab/{label}"))
+            .pb(6.0)
+            .px(4.0)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| s.effect_tab_advanced = adv)
+            .child(
+                text(label)
+                    .font(theme.control_text_style(ct))
+                    .color(argb(ct.colour)),
+            )
+            .child(
+                el().w_full()
+                    .h(ts.line_width.max(2.0))
+                    .mt(4.0)
+                    .fill(if active { argb(ts.line) } else { Color::TRANSPARENT }),
+            )
+    };
+
+    col()
+        .w_full()
+        .child(
+            row()
+                .gap(16.0)
+                .child(tab("MAIN", !s.effect_tab_advanced, false))
+                .child(tab("ADVANCED", s.effect_tab_advanced, true)),
+        )
+        .child(el().w_full().h(1.0).fill(argb(ts.rule)))
+}
+
+fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
+    let branch_count = s
+        .client
+        .active_preset
+        .as_ref()
+        .map(|p| p.graph.edges.iter().filter(|e| e.from == node.id).count().max(2))
+        .unwrap_or(2) as i32;
+
+    let mut chips = row().gap(6.0).center_y();
+    for cnt in 2..=4 {
+        let nid = node.id.clone();
+        chips = chips.child(skinned_button(
+            &format!("split/br/{cnt}"),
+            theme,
+            &s.assets,
+            if branch_count == cnt { ButtonLook::Active } else { ButtonLook::Edged },
+            None,
+            Some(&format!("{cnt} Branches")),
+            None,
+            26.0,
+            11.0,
+            false,
+            move |s| s.proto.set_split_branch_count(&nid, cnt),
+        ));
+    }
+
+    let mut card = row()
+        .w_full()
+        .padding(12.0)
+        .gap(12.0)
+        .center_y()
+        .child(
+            text("PARALLEL BRANCHES")
+                .font(theme.control_text_style(&theme.skin.group_title))
+                .color(argb(theme.skin.group_title.colour)),
+        )
+        .child(spacer())
+        .child(chips);
+    card = apply_control_box(card, &theme.skin.group, None);
+    card
+}
+
+/// Groups parameters by `param.group` (preserving encounter order) into inset `ControlBox` group cards
+/// matching `nq-ref-dark.png` (e.g., `LEVEL` box + `TONE` box side-by-side!).
+fn build_parameter_groups(
+    s: &AppState,
+    node: &GraphNode,
+    info: &EffectTypeInfo,
+    theme: &Theme,
+) -> El {
+    let visible_params: Vec<&EffectParamInfo> = info
+        .parameters
+        .iter()
+        .filter(|p| p.advanced == s.effect_tab_advanced)
+        .filter(|p| is_param_visible(p, node, Some(info)))
+        .collect();
+
+    if visible_params.is_empty() {
+        return el().py(16.0).child(
+            text(if s.effect_tab_advanced {
+                "No advanced parameters for this effect."
+            } else {
+                "No editable parameters."
+            })
+            .font(theme.ui_font(12.0, 500.0))
+            .color(theme.text_muted()),
+        );
+    }
+
+    // Preserve group order
+    let mut group_order: Vec<String> = Vec::new();
+    let mut groups: BTreeMap<String, Vec<&EffectParamInfo>> = BTreeMap::new();
+    let has_named_group = visible_params.iter().any(|p| !p.group.is_empty());
+
+    for p in visible_params {
+        let gname = if p.group.is_empty() && has_named_group {
+            "Other".to_string()
+        } else {
+            p.group.clone()
+        };
+        if !groups.contains_key(&gname) {
+            group_order.push(gname.clone());
+        }
+        groups.entry(gname).or_default().push(p);
+    }
+
+    let has_art = s
+        .assets
+        .presentation
+        .equipment_image(&node.node_type, &info.category)
+        .is_some();
+    let shell_inner_w = (s.viewport[0] - if s.is_wide() { 112.0 } else { 152.0 })
+        .clamp(420.0, 900.0)
+        - if has_art { 290.0 } else { 0.0 };
+    let max_cells_per_row = ((shell_inner_w - 36.0) / 76.0).floor().max(2.0) as usize;
+
+    let mut group_cards: Vec<(f32, El)> = Vec::new();
+
+    for gname in group_order {
+        let Some(params) = groups.get(&gname) else { continue };
+        let mut cell_els: Vec<El> = Vec::with_capacity(params.len());
+
+        for p in params {
+            let val = node.param(&p.key, p.default_value);
+            let short_label = name_in_group(&p.name, &gname);
+
+            let cell = if is_switch_param(p) {
+                let on = val >= 0.5;
+                let nid = node.id.clone();
+                let pk = p.key.clone();
+                let lbl_str = if theme.skin.label.upper {
+                    short_label.to_uppercase()
+                } else {
+                    short_label
+                };
+                col()
+                    .items_center()
+                    .justify_center()
+                    .min_w(66.0)
+                    .h(78.0)
+                    .gap(8.0)
+                    .child(
+                        text(lbl_str)
+                            .font(theme.control_text_style(&theme.skin.label))
+                            .color(argb(theme.skin.label.colour)),
+                    )
+                    .child(toggle_switch(
+                        &format!("sw/{}/{}", node.id, p.key),
+                        theme,
+                        on,
+                        false,
+                        move |s| {
+                            s.proto
+                                .set_node_param(&mut s.client, &nid, &pk, if on { 0.0 } else { 1.0 });
+                            s.request_response_if_needed();
+                        },
+                    ))
+                    .child(
+                        text(format_param_value(p, val))
+                            .font(theme.control_text_style(&theme.skin.value))
+                            .color(argb(theme.skin.value.colour)),
+                    )
+            } else if wants_picker(p) && !p.labels.is_empty() {
+                let nid = node.id.clone();
+                let pk = p.key.clone();
+                let cur_text = format_param_value(p, val);
+                let lbl_str = if theme.skin.label.upper {
+                    short_label.to_uppercase()
+                } else {
+                    short_label
+                };
+                col()
+                    .min_w(168.0)
+                    .gap(6.0)
+                    .child(
+                        text(lbl_str)
+                            .font(theme.control_text_style(&theme.skin.label))
+                            .color(argb(theme.skin.label.colour)),
+                    )
+                    .child(
+                        row()
+                            .key(format!("picker/{}/{}", node.id, p.key))
+                            .w(180.0)
+                            .h(30.0)
+                            .px(10.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.border())
+                            .hover_border(theme.accent())
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut AppState| {
+                                s.close_all_popovers();
+                                s.enum_menu = Some(EnumMenuState {
+                                    node_id: nid.clone(),
+                                    param_key: pk.clone(),
+                                });
+                            })
+                            .child(
+                                text(cur_text)
+                                    .font(theme.ui_font(11.5, 500.0))
+                                    .color(theme.text())
+                                    .truncate()
+                                    .grow(1.0)
+                                    .min_w(0.0),
+                            )
+                            .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
+                    )
+            } else {
+                param_knob(&node.id, p, &short_label, val, theme, &s.assets)
+            };
+
+            cell_els.push(cell);
+        }
+
+        let per_row = cell_els.len().min(max_cells_per_row).max(1);
+        let est_w = (per_row as f32) * 76.0 + 36.0;
+
+        let mut cells_col = col().gap(10.0).items_center();
+        let mut iter = cell_els.into_iter();
+        loop {
+            let mut r = row().gap(12.0).items_center().justify_center();
+            let mut n = 0;
+            for _ in 0..max_cells_per_row {
+                if let Some(c) = iter.next() {
+                    r = r.child(c);
+                    n += 1;
+                }
+            }
+            if n == 0 {
+                break;
+            }
+            cells_col = cells_col.child(r);
+        }
+
+        let mut gbox = col()
+            .px(14.0)
+            .py(12.0)
+            .gap(10.0)
+            .items_center();
+        if !gname.is_empty() {
+            let gtitle = if theme.skin.group_title.upper {
+                gname.to_uppercase()
+            } else {
+                gname
+            };
+            gbox = gbox.child(
+                text(gtitle)
+                    .font(theme.control_text_style(&theme.skin.group_title))
+                    .color(argb(theme.skin.group_title.colour)),
+            );
+        }
+        gbox = gbox.child(cells_col);
+        gbox = apply_control_box(gbox, &theme.skin.group, None);
+        group_cards.push((est_w, gbox));
+    }
+
+    // Pack group cards into explicit rows that stay within `shell_inner_w` (never overflowing horizontally).
+    let mut rows_col = col().w_full().gap(12.0);
+    let mut cur_row = row().w_full().gap(12.0).items_stretch();
+    let mut cur_w = 0.0_f32;
+    let mut cur_count = 0usize;
+
+    for (est_w, card) in group_cards {
+        if cur_count > 0 && cur_w + 12.0 + est_w > shell_inner_w {
+            rows_col = rows_col.child(cur_row);
+            cur_row = row().w_full().gap(12.0).items_stretch();
+            cur_w = 0.0;
+            cur_count = 0;
+        }
+        cur_row = cur_row.child(card);
+        cur_w += if cur_count > 0 { 12.0 } else { 0.0 } + est_w;
+        cur_count += 1;
+    }
+    if cur_count > 0 {
+        rows_col = rows_col.child(cur_row);
+    }
+
+    rows_col
+}
+
+/// Resource Picker modal (NAM Models / IR Cabinets / Reverb IRs) connected to the real `resourceLibrary`.
+pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(rp) = s.resource_picker.clone() else {
+        return el();
+    };
+    let query = s.resource_search.text.to_lowercase();
+    let all_list = s
+        .client
+        .resources
+        .get(&rp.resource_type)
+        .cloned()
+        .unwrap_or_default();
+
+    let filtered: Vec<_> = all_list
+        .iter()
+        .filter(|r| {
+            if query.is_empty() {
+                return true;
+            }
+            r.name.to_lowercase().contains(&query)
+                || r.creator.to_lowercase().contains(&query)
+                || r.category.to_lowercase().contains(&query)
+                || r.gear.to_lowercase().contains(&query)
+                || r.architecture.to_lowercase().contains(&query)
+        })
+        .take(150)
+        .collect();
+
+    let mut rows = col().w_full().gap(3.0);
+    for r in &filtered {
+        let active = r.id == rp.original_resource_id;
+        let nid = rp.node_id.clone();
+        let rtype = rp.resource_type.clone();
+        let ridx = rp.resource_index;
+        let rid = r.id.clone();
+
+        let meta_parts: Vec<&str> = [
+            r.category.as_str(),
+            r.creator.as_str(),
+            r.architecture.as_str(),
+            r.gear.as_str(),
+        ]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
+        let meta = meta_parts.join(" · ");
+
+        rows = rows.child(
+            row()
+                .key(format!("res-pick/{}", r.id))
+                .w_full()
+                .px(10.0)
+                .py(7.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
+                .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.proto.set_node_resource(&mut s.client, &nid, &rtype, &rid, ridx);
+                    s.request_response_if_needed();
+                    s.resource_picker = None;
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(
+                            text(r.name.as_str())
+                                .font(theme.ui_font(12.0, if active { 600.0 } else { 500.0 }))
+                                .color(if active { theme.accent() } else { theme.modal_text() })
+                                .truncate(),
+                        )
+                        .child(if !meta.is_empty() {
+                            text(meta)
+                                .font(theme.ui_font(10.0, 400.0))
+                                .color(theme.modal_text_muted())
+                                .truncate()
+                        } else {
+                            el()
+                        }),
+                )
+                .child(if !r.architecture_version.is_empty() {
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.accent(), 0.16))
+                        .child(
+                            text(r.architecture_version.as_str())
+                                .font(theme.ui_font(9.0, 700.0))
+                                .color(theme.accent()),
+                        )
+                } else {
+                    el()
+                }),
+        );
+    }
+
+    if filtered.is_empty() {
+        rows = rows.child(
+            el().w_full()
+                .py(32.0)
+                .center()
+                .child(
+                    text("No matching resources in library")
+                        .font(theme.ui_font(12.0, 500.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        );
+    }
+
+    let search_box = row()
+        .w_full()
+        .h(32.0)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, theme.modal_border())
+        .child(icon_el(&s.assets, "ui-search", 13.0, theme.modal_text_muted()))
+        .child(
+            text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
+                .label("Search resources")
+                .placeholder("Search library models / IRs...", theme.modal_text_muted())
+                .color(theme.modal_text())
+                .grow(1.0)
+                .min_w(0.0)
+                .on_edit(|s: &mut AppState| &mut s.resource_search),
+        );
+
+    let title = if rp.resource_type == "ir" {
+        format!("Select Impulse Response ({})", filtered.len())
+    } else {
+        format!("Select Model ({})", filtered.len())
+    };
+
+    let card = col()
+        .key("res-picker/card")
+        .w(540.0)
+        .h((s.viewport[1] - 110.0).clamp(320.0, 520.0))
+        .padding(16.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(12.0, 32.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text(title).font(theme.title_font(14.0)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button(
+                    "res-picker/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    13.0,
+                    false,
+                    |s| s.resource_picker = None,
+                )),
+        )
+        .child(search_box)
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows));
+
+    el().key("res-picker/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x66000000))
+        .on_press(|s: &mut AppState| s.resource_picker = None)
+        .child(card)
+}
+
+/// Effect Presets dropdown modal.
+pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(node) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(&s.selected_node_id))
+    else {
+        return el();
+    };
+    let Some(info) = s.client.find_effect_type(&node.node_type) else {
+        return el();
+    };
+
+    let mut list = col().w_full().gap(2.0);
+    for ep in &info.presets {
+        let nid = node.id.clone();
+        let params = ep.parameters.clone();
+        list = list.child(
+            row()
+                .key(format!("ep/{}", ep.id))
+                .w_full()
+                .h(30.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    for (k, &v) in &params {
+                        s.proto.set_node_param(&mut s.client, &nid, k, v);
+                    }
+                    s.request_response_if_needed();
+                    s.effect_presets_menu_open = false;
+                })
+                .child(
+                    text(ep.name.as_str())
+                        .font(theme.ui_font(12.0, 500.0))
+                        .color(theme.modal_text())
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(
+                    text(if ep.source == "custom" { "User" } else { "Factory" })
+                        .font(theme.ui_font(9.5, 600.0))
+                        .color(theme.modal_text_muted()),
+                ),
+        );
+    }
+
+    let card = col()
+        .key("ep-menu/card")
+        .w(280.0)
+        .max_h(360.0)
+        .padding(10.0)
+        .gap(6.0)
+        .radius(10.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(10.0, 26.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(
+            text("EFFECT PRESETS")
+                .font(theme.ui_font(9.5, 700.0).tracking(0.8))
+                .color(theme.modal_text_muted()),
+        )
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+
+    el().key("ep-menu/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x44000000))
+        .on_press(|s: &mut AppState| s.effect_presets_menu_open = false)
+        .child(card)
+}
+
+/// Enum picker dropdown modal (for `control == "picker"` parameters).
+pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(em) = s.enum_menu.clone() else {
+        return el();
+    };
+    let Some(node) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(&em.node_id))
+    else {
+        return el();
+    };
+    let Some(param) = s
+        .client
+        .find_effect_type(&node.node_type)
+        .and_then(|e| e.find_param(&em.param_key))
+    else {
+        return el();
+    };
+    let cur = node.param(&param.key, param.default_value);
+    let step = if param.step > 0.0 { param.step } else { 1.0 };
+
+    let mut list = col().w_full().gap(2.0);
+    for (idx, lbl) in param.labels.iter().enumerate() {
+        let val = param.min_value + (idx as f64) * step;
+        let selected = (cur - val).abs() < step * 0.5;
+        let nid = em.node_id.clone();
+        let pk = em.param_key.clone();
+        list = list.child(
+            row()
+                .key(format!("enum/{idx}"))
+                .w_full()
+                .h(28.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if selected { theme.accent_tint() } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.proto.set_node_param(&mut s.client, &nid, &pk, val);
+                    s.request_response_if_needed();
+                    s.enum_menu = None;
+                })
+                .child(
+                    text(lbl.as_str())
+                        .font(theme.ui_font(12.0, if selected { 600.0 } else { 400.0 }))
+                        .color(if selected { theme.accent() } else { theme.modal_text() }),
+                ),
+        );
+    }
+
+    let card = col()
+        .key("enum-menu/card")
+        .w(280.0)
+        .max_h(380.0)
+        .padding(10.0)
+        .gap(6.0)
+        .radius(10.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(10.0, 26.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(text(param.name.as_str()).font(theme.title_font(13.0)).color(theme.modal_text()))
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+
+    el().key("enum-menu/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(argb(0x44000000))
+        .on_press(|s: &mut AppState| s.enum_menu = None)
+        .child(card)
+}

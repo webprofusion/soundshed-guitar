@@ -1,0 +1,1055 @@
+#![allow(dead_code)]
+
+use crate::bridge::EngineBridge;
+use crate::model::*;
+use serde_json::{Value, json};
+
+pub struct ProtocolClient {
+    pub bridge: Option<EngineBridge>,
+    pub roster_seq: i64,
+    pub roster_keys: Vec<(String, String)>, // (owner::nodeId, nodeId)
+}
+
+impl ProtocolClient {
+    pub fn new(bridge: Option<EngineBridge>) -> Self {
+        Self {
+            bridge,
+            roster_seq: -1,
+            roster_keys: Vec::new(),
+        }
+    }
+
+    pub fn send(&self, msg_type: &str, mut payload: Value) {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("type".to_string(), Value::String(msg_type.to_string()));
+        } else {
+            payload = json!({ "type": msg_type });
+        }
+        if let Some(b) = &self.bridge {
+            b.send(&payload.to_string());
+        }
+    }
+
+    /// Announces UI ready and requests initial state (identical to `UiClient::Start`).
+    pub fn start(&self) {
+        self.send("uiReady", json!({}));
+        self.send("requestState", json!({}));
+        self.send("getPresetList", json!({}));
+        self.send("getPresetFavorites", json!({}));
+        self.send("getEffectPresets", json!({}));
+        self.send("getTheme", json!({}));
+        self.send("setSignalDiagnosticsEnabled", json!({ "enabled": true }));
+    }
+
+    /// Drains all queued JSON messages from the engine and applies them to `ClientState`.
+    /// Returns `true` if any visible state changed.
+    pub fn drain(&mut self, state: &mut ClientState) -> bool {
+        let Some(b) = &self.bridge else {
+            return false;
+        };
+        let msgs = b.poll_all();
+        if msgs.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for raw in msgs {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                if self.apply_message(&val, state) {
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    fn apply_message(&mut self, m: &Value, state: &mut ClientState) -> bool {
+        let msg_type = m.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        match msg_type {
+            "state" => {
+                self.apply_state(m, state);
+                true
+            }
+            "presetLoaded" => {
+                self.apply_preset_loaded(m, state);
+                true
+            }
+            "effectCatalog" => {
+                if let Some(arr) = m.get("catalog").and_then(|v| v.as_array()) {
+                    let parsed: Vec<EffectTypeInfo> = arr.iter().filter_map(parse_effect_type).collect();
+                    if !parsed.is_empty() {
+                        state.catalog = parsed;
+                    }
+                }
+                true
+            }
+            "resourceLibrary" => {
+                if let Some(lib) = m.get("resourceLibrary").and_then(|v| v.as_object()) {
+                    for (rtype, arr_val) in lib {
+                        if let Some(arr) = arr_val.as_array() {
+                            let list: Vec<LibraryResource> = arr
+                                .iter()
+                                .filter_map(|v| parse_library_resource(rtype, v))
+                                .collect();
+                            state.resources.insert(rtype.clone(), list);
+                        }
+                    }
+                }
+                true
+            }
+            "globalChain" => {
+                if let Some(gc) = m.get("globalSignalChain").or_else(|| m.get("config")).filter(|v| v.is_object()) {
+                    parse_global_chain(gc, &mut state.global_chain);
+                }
+                true
+            }
+            "presetList" => {
+                if let Some(arr) = m.get("presets").and_then(|v| v.as_array()) {
+                    state.preset_list = arr.iter().filter_map(parse_preset_summary).collect();
+                }
+                true
+            }
+            "presetFavorites" => {
+                if let Some(arr) = m.get("favorites").and_then(|v| v.as_array()) {
+                    state.favorite_preset_ids = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect();
+                }
+                true
+            }
+            "theme" => {
+                if let Some(t) = m.get("theme").and_then(|v| v.as_str()) {
+                    state.theme = normalize_theme(t);
+                    return true;
+                }
+                false
+            }
+            "effectPresets" => {
+                for (key, default_src) in [
+                    ("presets", "factory"),
+                    ("byEffectType", "custom"),
+                    ("factoryByEffectType", "factoryPack"),
+                ] {
+                    if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
+                        for (eff_type, arr_val) in obj {
+                            if let Some(arr) = arr_val.as_array() {
+                                if let Some(eff) = state
+                                    .catalog
+                                    .iter_mut()
+                                    .find(|e| e.effect_type.eq_ignore_ascii_case(eff_type))
+                                {
+                                    for epv in arr {
+                                        if let Some(mut ep) = parse_effect_preset(epv) {
+                                            if ep.source.is_empty() {
+                                                ep.source = default_src.to_string();
+                                            }
+                                            if !eff.presets.iter().any(|x| x.id == ep.id) {
+                                                eff.presets.push(ep);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                true
+            }
+            "sldRoster" => {
+                self.roster_keys.clear();
+                self.roster_seq = m.get("seq").and_then(|v| v.as_i64()).unwrap_or(-1);
+                if let Some(arr) = m.get("nodes").and_then(|v| v.as_array()) {
+                    for entry in arr {
+                        if let Some(a) = entry.as_array() {
+                            if a.len() >= 3 {
+                                let scope = a[0].as_str().unwrap_or("");
+                                let preset_id = a[1].as_str().unwrap_or("");
+                                let node_id = a[2].as_str().unwrap_or("");
+                                let owner = if scope == "pre" || scope == "post" {
+                                    scope
+                                } else {
+                                    preset_id
+                                };
+                                self.roster_keys
+                                    .push((format!("{owner}::{node_id}"), node_id.to_string()));
+                            }
+                        }
+                    }
+                }
+                false
+            }
+            "sld" => {
+                if let Some(arr) = m.get("i").and_then(|v| v.as_array()) {
+                    state.telemetry.input = parse_level_tuple(arr, 0, false);
+                }
+                if let Some(arr) = m.get("o").and_then(|v| v.as_array()) {
+                    state.telemetry.output = parse_level_tuple(arr, 0, false);
+                }
+                let seq = m.get("seq").and_then(|v| v.as_i64()).unwrap_or(-2);
+                if seq == self.roster_seq {
+                    if let Some(frame) = m.get("d").and_then(|v| v.as_array()) {
+                        if frame.len() == self.roster_keys.len() * 5 {
+                            state.telemetry.nodes.clear();
+                            for (idx, (key, node_id)) in self.roster_keys.iter().enumerate() {
+                                let r = parse_level_tuple(frame, idx * 5, true);
+                                state.telemetry.nodes.insert(key.clone(), r);
+                                state.telemetry.nodes.insert(node_id.clone(), r);
+                            }
+                        }
+                    }
+                }
+                true
+            }
+            "dspPerformance" => {
+                if let Some(stats) = m.get("stats").and_then(|v| v.as_object()) {
+                    if let Some(load) = stats.get("dspLoadPercent").and_then(|v| v.as_f64()) {
+                        state.telemetry.dsp_load_percent = load;
+                    }
+                }
+                if let Some(sr) = m.get("sampleRate").and_then(|v| v.as_f64()) {
+                    state.telemetry.sample_rate = sr;
+                }
+                false
+            }
+            "effectResponse" => {
+                let node_id = m
+                    .get("nodeId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let freqs: Vec<f64> = m
+                    .get("frequencies")
+                    .or_else(|| m.get("freqs"))
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
+                    .unwrap_or_default();
+                let mags: Vec<f64> = m
+                    .get("magnitudesDb")
+                    .or_else(|| m.get("magsDb"))
+                    .or_else(|| m.get("magnitudes"))
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
+                    .unwrap_or_default();
+                if !freqs.is_empty() && freqs.len() == mags.len() {
+                    state.response_curve = Some(ResponseCurve {
+                        node_id,
+                        freqs_hz: freqs,
+                        mags_db: mags,
+                    });
+                    return true;
+                }
+                false
+            }
+            "spectrum" | "nodeSpectrum" => {
+                if let Some(bins) = m
+                    .get("d")
+                    .or_else(|| m.get("bins"))
+                    .and_then(|v| v.as_array())
+                {
+                    state.spectrum_bins = bins.iter().filter_map(|x| x.as_f64()).collect();
+                    if let Some(freqs) = m.get("f").and_then(|v| v.as_array()) {
+                        state.spectrum_freqs = freqs.iter().filter_map(|x| x.as_f64()).collect();
+                    }
+                    return true;
+                }
+                false
+            }
+            "demoPlaybackState" | "demoState" => {
+                if let Some(playing) = m.get("playing").and_then(|v| v.as_bool()) {
+                    state.demo_playing = playing;
+                }
+                if let Some(repeat) = m.get("loop").or_else(|| m.get("repeat")).and_then(|v| v.as_bool()) {
+                    state.demo_repeat = repeat;
+                }
+                if let Some(id) = m.get("clipId").and_then(|v| v.as_str()) {
+                    if !id.is_empty() {
+                        state.active_demo_clip_id = id.to_string();
+                    }
+                }
+                true
+            }
+            "notification" => {
+                if let Some(msg) = m.get("message").and_then(|v| v.as_str()) {
+                    state.toast = Some(msg.to_string());
+                    return true;
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn apply_state(&mut self, m: &Value, state: &mut ClientState) {
+        if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
+            let mut preset = parse_preset(preset_val);
+            if let Some(id) = m.get("activePresetId").and_then(|v| v.as_str()) {
+                state.active_preset_id = id.to_string();
+                if preset.id.is_empty() {
+                    preset.id = id.to_string();
+                }
+            } else {
+                state.active_preset_id = preset.id.clone();
+            }
+            if let Some(scene_id) = m.get("activeSceneId").and_then(|v| v.as_str()) {
+                state.active_scene_id = scene_id.to_string();
+            } else if !preset.active_scene_id.is_empty() {
+                state.active_scene_id = preset.active_scene_id.clone();
+            } else if let Some(first) = preset.scenes.first() {
+                state.active_scene_id = first.id.clone();
+            }
+            if !state.active_scene_id.is_empty() {
+                if let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id) {
+                    if !scene.graph.nodes.is_empty() {
+                        preset.graph = scene.graph.clone();
+                    }
+                }
+            }
+            // Record in preset trail
+            if !state.active_preset_id.is_empty() {
+                let current_at_pos = state.preset_trail.get(state.preset_trail_pos).cloned();
+                if current_at_pos.as_deref() != Some(state.active_preset_id.as_str()) {
+                    if state.preset_trail_pos + 1 < state.preset_trail.len() {
+                        state.preset_trail.truncate(state.preset_trail_pos + 1);
+                    }
+                    state.preset_trail.push(state.active_preset_id.clone());
+                    state.preset_trail_pos = state.preset_trail.len() - 1;
+                }
+            }
+            state.active_preset = Some(preset);
+        }
+
+        if let Some(dirty) = m.get("activePresetDirty").and_then(|v| v.as_bool()) {
+            state.active_preset_dirty = dirty;
+        }
+        if let Some(muted) = m.get("outputMuted").and_then(|v| v.as_bool()) {
+            state.output_muted = muted;
+        }
+        if let Some(gc) = m.get("globalSignalChain").filter(|v| v.is_object()) {
+            parse_global_chain(gc, &mut state.global_chain);
+        }
+        if let Some(settings) = m.get("appSettings").and_then(|v| v.as_object()) {
+            state.have_state = true;
+            if let Some(theme) = settings.get("theme").and_then(|v| v.as_str()) {
+                state.theme = normalize_theme(theme);
+            }
+            if let Some(density) = settings.get("ui.density").and_then(|v| v.as_str()) {
+                state.density = match density {
+                    "full" => DensityMode::Full,
+                    "compact" => DensityMode::Compact,
+                    _ => DensityMode::Auto,
+                };
+            }
+        }
+        if let Some(cat) = m.get("effectCatalog").or_else(|| m.get("availableEffects")).and_then(|v| v.as_array()) {
+            let parsed: Vec<EffectTypeInfo> = cat.iter().filter_map(parse_effect_type).collect();
+            if !parsed.is_empty() {
+                state.catalog = parsed;
+            }
+        }
+        if let Some(res_obj) = m.get("resourceLibrary").or_else(|| m.get("resources")).and_then(|v| v.as_object()) {
+            for (rtype, arr_val) in res_obj {
+                if let Some(arr) = arr_val.as_array() {
+                    let list: Vec<LibraryResource> = arr
+                        .iter()
+                        .filter_map(|v| parse_library_resource(rtype, v))
+                        .collect();
+                    state.resources.insert(rtype.clone(), list);
+                }
+            }
+        }
+        if let Some(missing) = m.get("missingNodeResources").and_then(|v| v.as_array()) {
+            state.missing_node_resources = missing
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect();
+        }
+        if let Some(clips) = m.get("demoClips").and_then(|v| v.as_array()) {
+            let parsed: Vec<DemoClip> = clips
+                .iter()
+                .filter_map(|c| {
+                    let id = c.get("id")?.as_str()?.to_string();
+                    let name = c
+                        .get("title")
+                        .or_else(|| c.get("name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&id)
+                        .to_string();
+                    Some(DemoClip { id, name })
+                })
+                .collect();
+            if !parsed.is_empty() {
+                state.demo_clips = parsed;
+                if !state.demo_clips.iter().any(|c| c.id == state.active_demo_clip_id) {
+                    state.active_demo_clip_id = state.demo_clips[0].id.clone();
+                }
+            }
+        }
+        if let Some(met) = m.get("metronome").and_then(|v| v.as_object()) {
+            if let Some(bpm) = met.get("bpm").and_then(|v| v.as_f64()) {
+                state.metronome_bpm = bpm;
+            }
+            if let Some(en) = met.get("enabled").and_then(|v| v.as_bool()) {
+                state.metronome_enabled = en;
+            }
+        }
+    }
+
+    fn apply_preset_loaded(&mut self, m: &Value, state: &mut ClientState) {
+        if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
+            let mut preset = parse_preset(preset_val);
+            if !preset.id.is_empty() {
+                state.active_preset_id = preset.id.clone();
+            }
+            if let Some(sc) = m.get("sceneId").and_then(|v| v.as_str()) {
+                state.active_scene_id = sc.to_string();
+            } else if !preset.active_scene_id.is_empty() {
+                state.active_scene_id = preset.active_scene_id.clone();
+            } else if let Some(first) = preset.scenes.first() {
+                state.active_scene_id = first.id.clone();
+            }
+            if !state.active_scene_id.is_empty() {
+                if let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id) {
+                    if !scene.graph.nodes.is_empty() {
+                        preset.graph = scene.graph.clone();
+                    }
+                }
+            }
+            state.active_preset = Some(preset);
+        }
+        if let Some(dirty) = m.get("activePresetDirty").and_then(|v| v.as_bool()) {
+            state.active_preset_dirty = dirty;
+        }
+    }
+
+    // ── High-level commands (mirroring UiCommands.cpp) ──────────────────────────
+
+    pub fn load_preset(&self, preset_id: &str) {
+        if !preset_id.is_empty() {
+            self.send("loadPreset", json!({ "presetId": preset_id }));
+        }
+    }
+
+    pub fn step_preset(&self, state: &ClientState, delta: isize) {
+        if state.preset_list.is_empty() {
+            return;
+        }
+        let len = state.preset_list.len() as isize;
+        let cur = state
+            .preset_list
+            .iter()
+            .position(|p| p.id == state.active_preset_id)
+            .map(|i| i as isize)
+            .unwrap_or(0);
+        let next = (cur + delta).rem_euclid(len) as usize;
+        self.load_preset(&state.preset_list[next].id);
+    }
+
+    pub fn set_preset_favorite(&self, state: &mut ClientState, preset_id: &str, fav: bool) {
+        if preset_id.is_empty() {
+            return;
+        }
+        if fav {
+            state.favorite_preset_ids.insert(preset_id.to_string());
+        } else {
+            state.favorite_preset_ids.remove(preset_id);
+        }
+        self.send("setPresetFavorite", json!({ "presetId": preset_id, "favorite": fav }));
+    }
+
+    pub fn select_scene(&self, state: &mut ClientState, scene_id: &str) {
+        if scene_id.is_empty() || scene_id == state.active_scene_id {
+            return;
+        }
+        state.active_scene_id = scene_id.to_string();
+        if let Some(p) = &mut state.active_preset {
+            if let Some(sc) = p.scenes.iter().find(|s| s.id == scene_id) {
+                if !sc.graph.nodes.is_empty() {
+                    p.graph = sc.graph.clone();
+                }
+            }
+        }
+        self.send("selectScene", json!({ "sceneId": scene_id }));
+    }
+
+    pub fn add_scene(&self, state: &ClientState) {
+        self.send("addScene", json!({ "fromSceneId": state.active_scene_id }));
+    }
+
+    pub fn remove_scene(&self, scene_id: &str) {
+        self.send("removeScene", json!({ "sceneId": scene_id }));
+    }
+
+    pub fn set_node_bypassed(&self, state: &mut ClientState, node_id: &str, bypassed: bool) {
+        if let Some(p) = &mut state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+            if let Some(n) = p.graph.find_node_mut(node_id) {
+                n.enabled = !bypassed;
+            }
+        }
+        self.send("updateSignalPathNodeBypass", json!({ "nodeId": node_id, "bypassed": bypassed }));
+    }
+
+    pub fn set_node_param(&self, state: &mut ClientState, node_id: &str, key: &str, value: f64) {
+        if let Some(p) = &mut state.active_preset {
+            if let Some(n) = p.graph.find_node_mut(node_id) {
+                n.params.insert(key.to_string(), value);
+            }
+        }
+        self.send(
+            "updateSignalPathNodeParam",
+            json!({ "nodeId": node_id, "paramKey": key, "value": value }),
+        );
+    }
+
+    pub fn add_node_end(&self, state: &mut ClientState, effect_type: &str) {
+        let after = state
+            .active_preset
+            .as_ref()
+            .and_then(|p| {
+                p.graph
+                    .edges
+                    .iter()
+                    .find(|e| e.to == OUTPUT_NODE_ID)
+                    .map(|e| e.from.clone())
+            })
+            .unwrap_or_else(|| INPUT_NODE_ID.to_string());
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+        }
+        self.send("addSignalPathNode", json!({ "effectType": effect_type, "insertAfter": after }));
+    }
+
+    pub fn add_node_on_edge(&self, state: &mut ClientState, effect_type: &str, edge: &GraphEdge) {
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+        }
+        self.send(
+            "addSignalPathNode",
+            json!({
+                "effectType": effect_type,
+                "edge": { "from": edge.from, "to": edge.to, "fromPort": edge.from_port, "toPort": edge.to_port }
+            }),
+        );
+    }
+
+    pub fn replace_node(&self, state: &mut ClientState, node_id: &str, new_effect_type: &str) {
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+        }
+        self.send(
+            "replaceSignalPathNode",
+            json!({ "nodeId": node_id, "newEffectType": new_effect_type }),
+        );
+    }
+
+    pub fn remove_node(&self, state: &mut ClientState, node_id: &str) {
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+        }
+        self.send("deleteSignalPathNode", json!({ "nodeId": node_id }));
+    }
+
+    pub fn reorder_node(&self, state: &mut ClientState, node_id: &str, target_node_id: &str) {
+        if node_id == target_node_id {
+            return;
+        }
+        if let Some(p) = &state.active_preset {
+            state.chain_history.push_undo(p.graph.clone());
+        }
+        self.send(
+            "reorderSignalPathNode",
+            json!({ "nodeId": node_id, "targetNodeId": target_node_id }),
+        );
+    }
+
+    pub fn set_split_branch_count(&self, splitter_id: &str, count: i32) {
+        self.send("setSplitBranchCount", json!({ "splitterId": splitter_id, "count": count }));
+    }
+
+    pub fn set_node_resource(
+        &self,
+        state: &mut ClientState,
+        node_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        resource_index: i32,
+    ) {
+        if let Some(p) = &mut state.active_preset {
+            if let Some(n) = p.graph.find_node_mut(node_id) {
+                let r = ResourceRef {
+                    resource_type: resource_type.to_string(),
+                    resource_id: resource_id.to_string(),
+                    file_path: String::new(),
+                    embedded_id: String::new(),
+                };
+                if resource_index <= 0 {
+                    n.resource = if resource_id.is_empty() { None } else { Some(r.clone()) };
+                }
+                let idx = resource_index.max(0) as usize;
+                if n.resources.len() <= idx {
+                    n.resources.resize_with(idx + 1, ResourceRef::default);
+                }
+                n.resources[idx] = r;
+            }
+        }
+        let mut payload = json!({
+            "nodeId": node_id,
+            "resourceType": resource_type,
+            "resourceId": resource_id,
+            "filePath": ""
+        });
+        if resource_index >= 0 {
+            payload["resourceIndex"] = json!(resource_index);
+        }
+        self.send("updateNodeResource", payload);
+    }
+
+    pub fn set_theme(&self, state: &mut ClientState, theme_id: &str) {
+        state.theme = normalize_theme(theme_id);
+        self.send("setTheme", json!({ "theme": state.theme }));
+    }
+
+    pub fn set_output_muted(&self, state: &mut ClientState, muted: bool) {
+        state.output_muted = muted;
+        self.send("setOutputMuted", json!({ "muted": muted }));
+    }
+
+    pub fn set_global_param(&self, param: &str, value: Value) {
+        self.send("setParameter", json!({ "param": param, "value": value }));
+    }
+
+    pub fn request_effect_response(&self, node_id: &str) {
+        self.send("getEffectResponse", json!({ "nodeId": node_id }));
+    }
+
+    pub fn toggle_demo_play(&self, state: &mut ClientState) {
+        if state.demo_playing {
+            state.demo_playing = false;
+            self.send("stopDemoAudio", json!({}));
+        } else {
+            state.demo_playing = true;
+            self.send(
+                "playDemoAudio",
+                json!({ "clipId": state.active_demo_clip_id, "loop": state.demo_repeat }),
+            );
+        }
+    }
+
+    pub fn toggle_metronome(&self, state: &mut ClientState) {
+        state.metronome_enabled = !state.metronome_enabled;
+        self.send("setMetronomeEnabled", json!({ "enabled": state.metronome_enabled }));
+    }
+
+    pub fn set_metronome_bpm(&self, state: &mut ClientState, bpm: f64) {
+        let clamped = bpm.clamp(30.0, 300.0);
+        state.metronome_bpm = clamped;
+        self.send("setMetronomeBpm", json!({ "bpm": clamped }));
+    }
+
+    pub fn save_preset(&self, state: &ClientState) {
+        if let Some(p) = &state.active_preset {
+            self.send(
+                "savePreset",
+                json!({
+                    "saveMode": "overwrite",
+                    "presetId": state.active_preset_id,
+                    "name": p.name,
+                    "category": p.category,
+                    "description": p.description,
+                    "includeGlobalSignalChain": false
+                }),
+            );
+        }
+    }
+
+    pub fn new_preset(&self) {
+        self.send("newPreset", json!({}));
+    }
+
+    pub fn load_random_preset(&self, state: &ClientState) {
+        if state.preset_list.is_empty() {
+            return;
+        }
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(7);
+        let idx = seed % state.preset_list.len();
+        self.load_preset(&state.preset_list[idx].id);
+    }
+}
+
+fn normalize_theme(t: &str) -> String {
+    match t {
+        "default" | "gritty" | "" => "dark".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn parse_level_tuple(arr: &[Value], offset: usize, with_channels: bool) -> LevelReading {
+    if arr.len() < offset + 4 {
+        return LevelReading::default();
+    }
+    LevelReading {
+        peak_db: arr[offset].as_f64().unwrap_or(-120.0),
+        rms_db: arr[offset + 1].as_f64().unwrap_or(-120.0),
+        clip_count: arr[offset + 2].as_i64().unwrap_or(0) as i32,
+        clipped: arr[offset + 3].as_i64().unwrap_or(0) == 1,
+        channel_count: if with_channels {
+            arr.get(offset + 4).and_then(|v| v.as_i64()).unwrap_or(0) as i32
+        } else {
+            2
+        },
+    }
+}
+
+fn parse_resource_ref(v: &Value) -> Option<ResourceRef> {
+    let obj = v.as_object()?;
+    let r = ResourceRef {
+        resource_type: obj.get("resourceType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        resource_id: obj.get("resourceId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        file_path: obj.get("filePath").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        embedded_id: obj.get("embeddedId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+    };
+    if r.is_empty() { None } else { Some(r) }
+}
+
+fn parse_graph(v: &Value) -> SignalGraph {
+    let mut g = SignalGraph::default();
+    if let Some(nodes) = v.get("nodes").and_then(|x| x.as_array()) {
+        for nv in nodes {
+            let Some(obj) = nv.as_object() else { continue };
+            let id = obj.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if id.is_empty() {
+                continue;
+            }
+            let node_type = obj.get("type").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let title = obj
+                .get("title")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            let label = obj
+                .get("label")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            let enabled = obj
+                .get("enabled")
+                .and_then(|x| x.as_bool())
+                .unwrap_or_else(|| !obj.get("bypassed").and_then(|x| x.as_bool()).unwrap_or(false));
+            let channel_mode = obj.get("channelMode").and_then(|x| x.as_str()).unwrap_or("stereo").to_string();
+            let mut params = std::collections::BTreeMap::new();
+            if let Some(pobj) = obj.get("params").and_then(|x| x.as_object()) {
+                for (k, pv) in pobj {
+                    if let Some(f) = pv.as_f64() {
+                        params.insert(k.clone(), f);
+                    } else if let Some(b) = pv.as_bool() {
+                        params.insert(k.clone(), if b { 1.0 } else { 0.0 });
+                    }
+                }
+            }
+            let mut config = std::collections::BTreeMap::new();
+            if let Some(cobj) = obj.get("config").and_then(|x| x.as_object()) {
+                for (k, cv) in cobj {
+                    if let Some(s) = cv.as_str() {
+                        config.insert(k.clone(), s.to_string());
+                    }
+                }
+            }
+            let resource = obj.get("resource").and_then(parse_resource_ref);
+            let resources = obj
+                .get("resources")
+                .and_then(|x| x.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .map(|rv| parse_resource_ref(rv).unwrap_or_default())
+                        .collect()
+                })
+                .unwrap_or_default();
+            g.nodes.push(GraphNode {
+                id,
+                node_type,
+                title,
+                label,
+                enabled,
+                channel_mode,
+                params,
+                config,
+                resource,
+                resources,
+            });
+        }
+    }
+    if let Some(edges) = v.get("edges").and_then(|x| x.as_array()) {
+        for ev in edges {
+            let Some(obj) = ev.as_object() else { continue };
+            let from = obj.get("from").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let to = obj.get("to").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if from.is_empty() || to.is_empty() {
+                continue;
+            }
+            g.edges.push(GraphEdge {
+                from,
+                to,
+                from_port: obj.get("fromPort").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+                to_port: obj.get("toPort").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+            });
+        }
+    }
+    g
+}
+
+fn parse_preset(v: &Value) -> Preset {
+    let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let category = v.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let description = v.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let graph = v
+        .get("graph")
+        .or_else(|| v.get("signalGraph"))
+        .map(parse_graph)
+        .unwrap_or_default();
+    let active_scene_id = v.get("activeSceneId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let mut scenes = Vec::new();
+    if let Some(arr) = v.get("scenes").and_then(|x| x.as_array()) {
+        for sv in arr {
+            let sid = sv.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let stitle = sv
+                .get("title")
+                .or_else(|| sv.get("name"))
+                .and_then(|x| x.as_str())
+                .unwrap_or("Scene")
+                .to_string();
+            let sgraph = sv.get("graph").map(parse_graph).unwrap_or_default();
+            if !sid.is_empty() {
+                scenes.push(PresetScene {
+                    id: sid,
+                    title: stitle,
+                    graph: sgraph,
+                });
+            }
+        }
+    }
+    Preset {
+        id,
+        name,
+        category,
+        description,
+        graph,
+        scenes,
+        active_scene_id,
+    }
+}
+
+fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
+    let obj = v.as_object()?;
+    let id = obj.get("id")?.as_str()?.to_string();
+    Some(PresetSummary {
+        name: obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string(),
+        id,
+        category: obj.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        source: obj.get("source").and_then(|x| x.as_str()).unwrap_or("user").to_string(),
+        description: obj.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        tags: obj
+            .get("tags")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|t| t.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default(),
+    })
+}
+
+fn parse_effect_preset(v: &Value) -> Option<EffectPresetInfo> {
+    let obj = v.as_object()?;
+    let id = obj.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let name = obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+    let source = obj.get("source").and_then(|x| x.as_str()).unwrap_or("factory").to_string();
+    let mut parameters = std::collections::BTreeMap::new();
+    if let Some(pobj) = obj.get("parameters").or_else(|| obj.get("params")).and_then(|x| x.as_object()) {
+        for (k, pv) in pobj {
+            if let Some(f) = pv.as_f64() {
+                parameters.insert(k.clone(), f);
+            }
+        }
+    }
+    Some(EffectPresetInfo {
+        id,
+        name,
+        source,
+        parameters,
+    })
+}
+
+fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
+    let obj = v.as_object()?;
+    let effect_type = obj.get("type")?.as_str()?.to_string();
+    let name = obj.get("name").and_then(|x| x.as_str()).unwrap_or(&effect_type).to_string();
+    let category = obj.get("category").and_then(|x| x.as_str()).unwrap_or("utility").to_string();
+    let requires_resource = obj.get("requiresResource").and_then(|x| x.as_bool()).unwrap_or(false);
+    let resource_type = obj.get("resourceType").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let mut parameters = Vec::new();
+    if let Some(arr) = obj.get("parameters").and_then(|x| x.as_array()) {
+        for pv in arr {
+            let Some(p) = pv.as_object() else { continue };
+            let key = p.get("key").or_else(|| p.get("id")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if key.is_empty() {
+                continue;
+            }
+            let (vw_key, vw_vals) = if let Some(vw) = p.get("visibleWhen").and_then(|x| x.as_object()) {
+                let k = vw.get("param").or_else(|| vw.get("key")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let vals = vw
+                    .get("values")
+                    .and_then(|x| x.as_array())
+                    .map(|a| a.iter().filter_map(|n| n.as_i64().map(|i| i as i32)).collect())
+                    .unwrap_or_default();
+                (k, vals)
+            } else {
+                (String::new(), Vec::new())
+            };
+            parameters.push(EffectParamInfo {
+                name: p.get("name").and_then(|x| x.as_str()).unwrap_or(&key).to_string(),
+                key,
+                unit: p.get("unit").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                group: p.get("group").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                min_value: p.get("min").or_else(|| p.get("minValue")).and_then(|x| x.as_f64()).unwrap_or(0.0),
+                max_value: p.get("max").or_else(|| p.get("maxValue")).and_then(|x| x.as_f64()).unwrap_or(1.0),
+                default_value: p.get("default").or_else(|| p.get("defaultValue")).and_then(|x| x.as_f64()).unwrap_or(0.0),
+                step: p.get("step").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                advanced: p.get("advanced").and_then(|x| x.as_bool()).unwrap_or(false),
+                log_taper: p.get("logTaper").and_then(|x| x.as_bool()).unwrap_or(false)
+                    || p.get("taper").and_then(|x| x.as_str()) == Some("log"),
+                labels: p
+                    .get("labels")
+                    .and_then(|x| x.as_array())
+                    .map(|a| a.iter().filter_map(|l| l.as_str().map(|s| s.to_string())).collect())
+                    .unwrap_or_default(),
+                control: p.get("control").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                visible_when_key: vw_key,
+                visible_when_values: vw_vals,
+            });
+        }
+    }
+    let presets = obj
+        .get("presets")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(parse_effect_preset).collect())
+        .unwrap_or_default();
+    let exposed_resources = obj
+        .get("exposedResources")
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|rv| {
+                    let ro = rv.as_object()?;
+                    Some(ExposedResourceInfo {
+                        resource_id: ro.get("resourceId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                        display_name: ro.get("displayName").and_then(|x| x.as_str()).unwrap_or("Resource").to_string(),
+                        resource_type: ro.get("resourceType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                        resource_index: ro.get("resourceIndex").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Some(EffectTypeInfo {
+        effect_type,
+        name,
+        category,
+        requires_resource,
+        resource_type,
+        parameters,
+        presets,
+        exposed_resources,
+    })
+}
+
+fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
+    let obj = v.as_object()?;
+    let id = obj.get("id")?.as_str()?.to_string();
+    let meta = obj.get("metadata").and_then(|x| x.as_object());
+    let str_field = |k: &str| {
+        obj.get(k)
+            .and_then(|x| x.as_str())
+            .or_else(|| meta.and_then(|m| m.get(k)).and_then(|x| x.as_str()))
+            .unwrap_or("")
+            .to_string()
+    };
+    Some(LibraryResource {
+        name: obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string(),
+        id,
+        resource_type: obj
+            .get("resourceType")
+            .and_then(|x| x.as_str())
+            .unwrap_or(rtype)
+            .to_string(),
+        category: str_field("category"),
+        creator: str_field("creator"),
+        architecture: str_field("architecture"),
+        architecture_version: str_field("architectureVersion"),
+        gear: str_field("gear"),
+        tone_type: str_field("toneType"),
+        file_path: str_field("filePath"),
+        tags: obj
+            .get("tags")
+            .and_then(|x| x.as_array())
+            .map(|a| a.iter().filter_map(|t| t.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default(),
+        favorite: obj.get("favorite").and_then(|x| x.as_bool()).unwrap_or(false),
+    })
+}
+
+fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
+    if let Some(n) = v.get("inputGainDb").and_then(|x| x.as_f64()) {
+        gc.input_gain_db = n;
+    }
+    if let Some(s) = v.get("inputMode").and_then(|x| x.as_str()) {
+        gc.input_mode = s.to_string();
+    }
+    if let Some(b) = v.get("outputGainDb").and_then(|x| x.as_f64()) {
+        gc.output_gain_db = b;
+    }
+    // Check pre/post nodes if globalSignalChain stores nodes array
+    for section in ["pre", "post"] {
+        if let Some(nodes) = v.get(section).and_then(|s| s.get("nodes")).and_then(|n| n.as_array()) {
+            for node in nodes {
+                let id = node.get("id").and_then(|x| x.as_str()).unwrap_or("");
+                let en = node.get("enabled").and_then(|x| x.as_bool()).unwrap_or(false);
+                let params = node.get("params").and_then(|x| x.as_object());
+                match id {
+                    "global-input" | "input" => {
+                        if let Some(g) = params.and_then(|p| p.get("gain")).and_then(|x| x.as_f64()) {
+                            gc.input_gain_db = g;
+                        }
+                    }
+                    "global-gate" | "gate" => {
+                        gc.gate_enabled = en;
+                        if let Some(t) = params.and_then(|p| p.get("threshold")).and_then(|x| x.as_f64()) {
+                            gc.gate_threshold_db = t;
+                        }
+                    }
+                    "global-transpose" | "transpose" => {
+                        if let Some(s) = params.and_then(|p| p.get("semitones")).and_then(|x| x.as_f64()) {
+                            gc.transpose_semitones = s;
+                        }
+                    }
+                    "global-eq" | "eq" => {
+                        gc.eq_enabled = en;
+                    }
+                    "global-doubler" | "doubler" => {
+                        gc.doubler_enabled = en;
+                        if let Some(d) = params.and_then(|p| p.get("delay")).and_then(|x| x.as_f64()) {
+                            gc.doubler_delay_ms = d;
+                        }
+                    }
+                    "global-output" | "output" => {
+                        if let Some(g) = params.and_then(|p| p.get("gain")).and_then(|x| x.as_f64()) {
+                            gc.output_gain_db = g;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
