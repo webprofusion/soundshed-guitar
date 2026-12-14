@@ -5,7 +5,8 @@ use crate::model::*;
 use crate::model_ext::*;
 use crate::theme::{Theme, apply_control_box, mix, set_alpha};
 use crate::ui::widgets::{
-    ButtonLook, fill_circle, icon_el, param_knob, rotary_knob, skinned_button, toggle_switch,
+    ButtonLook, fill_circle, icon_el, param_knob, rotary_knob_editable,
+    skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{
     Color, Cursor, Drag, El, LineCap, Path, Phase, Shape, SurfaceFit, Tx, canvas, col, el, row,
@@ -101,7 +102,7 @@ pub fn build_custom_effect_section(
 // ── 1. IR Cabinet A/B + Dual-IR Alignment (`irAbPanel.ts`, `irAlignmentPanel.ts`) ──
 
 fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
-    let blend = node.param("irBlend", node.param("blend", 0.5));
+    let blend = node.param("irBlend", node.param("blend", 0.0));
     let lr_split = node.param("lrSplit", node.param("stereoSplit", 0.0)) >= 0.5;
     let mics_on = node.param("micEmulation", node.param("micsEnabled", 0.0)) >= 0.5;
     let inv_a = node.param("slotAPolarity", node.param("invertA", 0.0)) >= 0.5;
@@ -112,6 +113,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let ir_b = node.resource_at(1).map(|r| r.resource_id.clone()).unwrap_or_default();
     let has_a = !ir_a.is_empty();
     let has_b = !ir_b.is_empty();
+    let ir_list: Vec<LibraryResource> = s.client.resources.get("ir").cloned().unwrap_or_default();
 
     let share_a = if !has_a {
         "Empty".to_string()
@@ -154,7 +156,22 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         let nid_clr = node.id.clone();
         let nid_inv = node.id.clone();
         let nid_br = node.id.clone();
+        let nid_prev = node.id.clone();
+        let nid_next = node.id.clone();
         let cur_id = res_id.clone();
+        let cur_pos = ir_list.iter().position(|r| r.id == res_id);
+        let prev_ir = if !ir_list.is_empty() {
+            let i = cur_pos.map(|p| if p == 0 { ir_list.len() - 1 } else { p - 1 }).unwrap_or(0);
+            Some(ir_list[i].id.clone())
+        } else {
+            None
+        };
+        let next_ir = if !ir_list.is_empty() {
+            let i = cur_pos.map(|p| (p + 1) % ir_list.len()).unwrap_or(0);
+            Some(ir_list[i].id.clone())
+        } else {
+            None
+        };
         let cab_px = s.assets.image("images/equipment/cabs/cab-01.png");
 
         let mut card = col()
@@ -170,7 +187,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         let head = row()
             .w_full()
             .center_y()
-            .gap(8.0)
+            .gap(6.0)
             .child(text(label).font(theme.ui_font(11.0, 800.0).tracking(0.8)).color(if idx == 0 { theme.info_col() } else { theme.accent() }))
             .child(
                 el().px(6.0)
@@ -180,6 +197,42 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     .child(text(share).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary())),
             )
             .child(spacer())
+            .child(skinned_button(
+                &format!("ir/prev/{}/{idx}", node.id),
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                Some("ui-chevron-left"),
+                None,
+                Some(22.0),
+                22.0,
+                10.0,
+                prev_ir.is_none(),
+                move |s| {
+                    if let Some(id) = &prev_ir {
+                        s.proto.set_node_resource(&mut s.client, &nid_prev, "ir", id, idx);
+                        s.request_response_if_needed();
+                    }
+                },
+            ).help("Previous IR in library"))
+            .child(skinned_button(
+                &format!("ir/next/{}/{idx}", node.id),
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                Some("ui-chevron-right"),
+                None,
+                Some(22.0),
+                22.0,
+                10.0,
+                next_ir.is_none(),
+                move |s| {
+                    if let Some(id) = &next_ir {
+                        s.proto.set_node_resource(&mut s.client, &nid_next, "ir", id, idx);
+                        s.request_response_if_needed();
+                    }
+                },
+            ).help("Next IR in library"))
             .child(skinned_button(
                 &format!("ir/inv/{}/{idx}", node.id),
                 theme,
@@ -195,7 +248,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     s.proto.set_node_param(&mut s.client, &nid_inv, inv_key, if inverted { 0.0 } else { 1.0 });
                     s.request_response_if_needed();
                 },
-            ));
+            ).help("Invert slot polarity (180° phase flip)"));
 
         let picker_row = row()
             .w_full()
@@ -232,18 +285,22 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             )
             .child(skinned_button(&format!("ir/br/{}/{idx}", node.id), theme, &s.assets, ButtonLook::Soft, Some("ui-folder"), None, Some(26.0), 28.0, 12.0, false, move |s| {
                 s.proto.browse_node_resource(&nid_br, "ir", idx);
-            }))
+            }).help("Browse local IR file…"))
             .child(skinned_button(&format!("ir/clr/{}/{idx}", node.id), theme, &s.assets, ButtonLook::Soft, Some("ui-close"), None, Some(26.0), 28.0, 11.0, res_id.is_empty(), move |s| {
                 s.proto.set_node_resource(&mut s.client, &nid_clr, "ir", "", idx);
                 s.request_response_if_needed();
-            }));
+            }).help("Clear IR slot"));
 
         let mut knobs = row().w_full().justify_around().gap(6.0);
         if let Some(p) = info.find_param(lvl_key) {
             knobs = knobs.child(param_knob(s, &node.id, p, "Gain", node.param(&p.key, p.default_value), theme));
         }
         if let Some(p) = info.find_param(pan_key) {
-            knobs = knobs.child(param_knob(s, &node.id, p, "Pan", node.param(&p.key, p.default_value), theme));
+            let mut pan_k = param_knob(s, &node.id, p, "Pan", node.param(&p.key, p.default_value), theme);
+            if lr_split || !(has_a && has_b) {
+                pan_k = pan_k.opacity(0.45);
+            }
+            knobs = knobs.child(pan_k);
         }
         if mics_on {
             if let Some(p) = info.find_param(rad_key) {
@@ -271,32 +328,49 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     let nid_lr = node.id.clone();
     let nid_mic = node.id.clone();
     let nid_bl = node.id.clone();
+    let nid_bl_typed = node.id.clone();
+    let blend_dim = lr_split || !(has_a && has_b);
 
-    let center_card = col()
-        .w(124.0)
-        .padding(10.0)
-        .gap(8.0)
-        .items_center()
-        .justify_center()
-        .radius(10.0)
-        .fill(theme.surface())
-        .border(1.0, theme.border())
-        .child(rotary_knob(
+    let mut blend_knob = with_midi_learn(
+        rotary_knob_editable(
+            s,
             &format!("ir/blend/{}", node.id),
             theme,
-            &s.assets,
             34.0,
             blend.clamp(0.0, 1.0) as f32,
-            0.5,
+            0.0,
             "BLEND",
             &format!("{:.0}/{:.0}", (1.0 - blend) * 100.0, blend * 100.0),
+            format!("{:.0}", blend * 100.0),
             None,
             move |s, norm| {
                 let v = norm as f64;
                 s.proto.set_node_param(&mut s.client, &nid_bl, "irBlend", v);
                 s.request_response_if_needed();
             },
-        ))
+            move |s, typed| {
+                let v = if typed > 1.0 { (typed / 100.0).clamp(0.0, 1.0) } else { typed.clamp(0.0, 1.0) };
+                s.proto.set_node_param(&mut s.client, &nid_bl_typed, "irBlend", v);
+                s.request_response_if_needed();
+            },
+        ),
+        format!("param:{}:irBlend", node.id),
+        "IR Blend".to_string(),
+    );
+    if blend_dim {
+        blend_knob = blend_knob.opacity(0.45);
+    }
+
+    let center_card = col()
+        .w(128.0)
+        .padding(10.0)
+        .gap(7.0)
+        .items_center()
+        .justify_center()
+        .radius(10.0)
+        .fill(theme.surface())
+        .border(1.0, theme.border())
+        .child(blend_knob)
         .child(
             row()
                 .center_y()
@@ -314,42 +388,120 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .child(toggle_switch(&format!("ir/mics/{}", node.id), theme, mics_on, false, move |s| {
                     s.proto.set_node_param(&mut s.client, &nid_mic, "micEmulation", if mics_on { 0.0 } else { 1.0 });
                 })),
-        );
+        )
+        .child(skinned_button(
+            "ir/slot-drawer",
+            theme,
+            &s.assets,
+            if s.ir_slot_drawer_open { ButtonLook::Active } else { ButtonLook::Tool },
+            None,
+            Some("IR List"),
+            None,
+            20.0,
+            9.0,
+            ir_list.is_empty(),
+            |s| {
+                s.ir_slot_drawer_open = !s.ir_slot_drawer_open;
+            },
+        ));
 
     let ab_row = row()
         .w_full()
         .gap(10.0)
         .items_stretch()
-        .child(build_slot_card(0, "IR A", share_a, ir_a.clone(), inv_a, "slotAPolarity", "slotAGain", "slotAPan", "slotAMicRadial", "slotAMicProximity"))
+        .child(build_slot_card(0, "IR A", share_a, ir_a.clone(), inv_a, "slotAPolarity", "slotAGain", "slotAPan", "micRadialA", "micProximityA"))
         .child(center_card)
-        .child(build_slot_card(1, "IR B", share_b, ir_b.clone(), inv_b, "slotBPolarity", "slotBGain", "slotBPan", "slotBMicRadial", "slotBMicProximity"));
+        .child(build_slot_card(1, "IR B", share_b, ir_b.clone(), inv_b, "slotBPolarity", "slotBGain", "slotBPan", "micRadialB", "micProximityB"));
 
     let mut out = col().w_full().gap(12.0).child(ab_row);
+
+    // Quick IR Slot List Drawer (assign any library IR directly to Slot A or Slot B)
+    if s.ir_slot_drawer_open && !ir_list.is_empty() {
+        let mut rows = col().w_full().max_h(180.0).scroll(rune::ScrollSpec::default()).gap(3.0);
+        for ir in &ir_list {
+            let is_a = ir.id == ir_a;
+            let is_b = ir.id == ir_b;
+            let nid_a = node.id.clone();
+            let nid_b = node.id.clone();
+            let rid_a = ir.id.clone();
+            let rid_b = ir.id.clone();
+            rows = rows.child(
+                row()
+                    .key(format!("ir-dl/{}", ir.id))
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(if is_a || is_b { theme.accent_tint() } else { theme.input() })
+                    .child(text(ir.name.as_str()).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button(&format!("ir-dl-a/{}", ir.id), theme, &s.assets, if is_a { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("A"), Some(24.0), 20.0, 9.0, false, move |s| {
+                        s.proto.set_node_resource(&mut s.client, &nid_a, "ir", &rid_a, 0);
+                        s.request_response_if_needed();
+                    }))
+                    .child(skinned_button(&format!("ir-dl-b/{}", ir.id), theme, &s.assets, if is_b { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("B"), Some(24.0), 20.0, 9.0, false, move |s| {
+                        s.proto.set_node_resource(&mut s.client, &nid_b, "ir", &rid_b, 1);
+                        s.request_response_if_needed();
+                    })),
+            );
+        }
+        out = out.child(
+            col()
+                .w_full()
+                .padding(10.0)
+                .gap(6.0)
+                .radius(8.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(text(format!("QUICK IR ASSIGN ({})", ir_list.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
+                        .child(spacer())
+                        .child(skinned_button("ir-dl/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(20.0), 20.0, 10.0, false, |s| {
+                            s.ir_slot_drawer_open = false;
+                        })),
+                )
+                .child(rows),
+        );
+    }
 
     // Dual-IR Alignment Panel (when both IR A & IR B are loaded)
     if has_a && has_b {
         let ia = &s.client.ext.ir_alignment;
-        let w = 680.0_f32;
-        let h = 110.0_f32;
+        let w = s.dynamic_widths.get("ir_align").copied().unwrap_or(680.0).max(260.0);
+        let h = 112.0_f32;
         let mid = h * 0.5;
         let mut sh = Shape::new().view_box(w, h);
         sh = sh.line([0.0, mid], [w, mid], 1.0, LineCap::Butt, theme.plot_grid());
 
-        let draw_wave = |mut shape: Shape, samples: &[f32], col: Color, shift_px: f32| -> Shape {
+        // Compute true ms-per-pixel based on waveform window length & sample rate
+        let sr = if ia.sample_rate > 1000.0 { ia.sample_rate } else { 48000.0 };
+        let window_ms = if ia.waveform_a.len() >= 2 {
+            ((ia.waveform_a.len() as f64) / sr * 1000.0).clamp(4.0, 40.0)
+        } else {
+            16.0
+        };
+        let px_per_ms = w / (window_ms as f32);
+
+        let draw_wave = |mut shape: Shape, samples: &[f32], col: Color, shift_px: f32, invert: bool| -> Shape {
             if samples.len() >= 2 {
                 let mut p = Path::new();
                 let n = samples.len();
+                let sign = if invert { -1.0_f32 } else { 1.0_f32 };
                 for (i, &v) in samples.iter().enumerate() {
                     let x = ((i as f32 / (n - 1) as f32) * w + shift_px).clamp(0.0, w);
-                    let y = mid - v.clamp(-1.0, 1.0) * (h * 0.44);
+                    let y = mid - (v * sign).clamp(-1.0, 1.0) * (h * 0.44);
                     if i == 0 { p = p.move_to([x, y]); } else { p = p.line_to([x, y]); }
                 }
                 shape = shape.stroke_path(&p, 1.6, LineCap::Round, col);
             }
             shape
         };
-        sh = draw_wave(sh, &ia.waveform_a, theme.info_col(), 0.0);
-        sh = draw_wave(sh, &ia.waveform_b, theme.accent(), (offset_ms as f32) * 18.0);
+        sh = draw_wave(sh, &ia.waveform_a, theme.info_col(), 0.0, inv_a);
+        sh = draw_wave(sh, &ia.waveform_b, theme.accent(), (offset_ms as f32) * px_per_ms, inv_b);
 
         let nid_auto = node.id.clone();
         let nid_zero = node.id.clone();
@@ -357,11 +509,51 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         let nid_n2 = node.id.clone();
         let nid_n3 = node.id.clone();
         let nid_n4 = node.id.clone();
+        let nid_drag = node.id.clone();
         let aligned_ms = ia.aligned_offset_ms;
-        let aligned_inv_b = ia.invert_b;
+        let target_inv_b = inv_a != ia.invert_b;
         let dist_cm = offset_ms * 34.3;
 
-        let align_card = col()
+        let wave_stage = el()
+            .key(format!("ira/wave/{}", node.id))
+            .w_full()
+            .h(h)
+            .radius(6.0)
+            .fill(theme.input())
+            .cursor(Cursor::ResizeEw)
+            .help("Drag horizontally to slide IR B phase alignment (Shift = fine · Double-click = zero)")
+            .on_layout(|s: &mut AppState, r| {
+                let mw = (r[2] - r[0]).max(260.0);
+                if (s.dynamic_widths.get("ir_align").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                    s.dynamic_widths.insert("ir_align".to_string(), mw);
+                }
+            })
+            .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
+                Phase::Down => {
+                    if d.clicks >= 2 {
+                        s.proto.set_node_param(&mut s.client, &nid_drag, "slotBOffset", 0.0);
+                        s.request_response_if_needed();
+                        d.data = f32::NAN;
+                    } else {
+                        d.data = offset_ms as f32;
+                    }
+                }
+                Phase::Move => {
+                    if d.data.is_nan() {
+                        return;
+                    }
+                    let fine = tx.mods().shift || d.press_mods().shift;
+                    let scale = if fine { px_per_ms * 6.0 } else { px_per_ms.max(8.0) };
+                    let next = ((d.data as f64) + (d.dx as f64) / (scale as f64)).clamp(-10.0, 10.0);
+                    let rounded = (next * 100.0).round() / 100.0;
+                    s.proto.set_node_param(&mut s.client, &nid_drag, "slotBOffset", rounded);
+                    s.request_response_if_needed();
+                }
+                Phase::Up => {}
+            })
+            .child(canvas(sh).w_full().h(h));
+
+        let mut align_card = col()
             .w_full()
             .padding(12.0)
             .gap(8.0)
@@ -372,7 +564,8 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 row()
                     .w_full()
                     .center_y()
-                    .gap(8.0)
+                    .gap(6.0)
+                    .wrap()
                     .child(text("DUAL-IR PHASE & DELAY ALIGNMENT").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
                     .child(text(format!("Match {:.0}%", ia.match_score * 100.0)).font(theme.ui_font(10.5, 700.0)).color(if ia.match_score >= 0.7 { theme.success() } else { theme.warning() }))
                     .child(text(format!("({dist_cm:+.1} cm)")).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
@@ -396,7 +589,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     }))
                     .child(skinned_button("ira/auto", theme, &s.assets, ButtonLook::Primary, None, Some("Auto Align"), None, 24.0, 10.0, false, move |s| {
                         s.proto.set_node_param(&mut s.client, &nid_auto, "slotBOffset", aligned_ms);
-                        s.proto.set_node_param(&mut s.client, &nid_auto, "slotBPolarity", if aligned_inv_b { 1.0 } else { 0.0 });
+                        s.proto.set_node_param(&mut s.client, &nid_auto, "slotBPolarity", if target_inv_b { 1.0 } else { 0.0 });
                         s.request_response_if_needed();
                     }))
                     .child(skinned_button("ira/zero", theme, &s.assets, ButtonLook::Edged, None, Some("Zero"), None, 24.0, 10.0, false, move |s| {
@@ -404,7 +597,75 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         s.request_response_if_needed();
                     })),
             )
-            .child(el().w_full().h(h).radius(6.0).fill(theme.input()).child(canvas(sh).w_full().h(h)));
+            .child(wave_stage);
+
+        // Cross-Correlation Match Strip (`ia.match_by_offset`)
+        if ia.match_by_offset.len() >= 4 {
+            let mh = 22.0_f32;
+            let mut msh = Shape::new().view_box(w, mh);
+            let n = ia.match_by_offset.len();
+            let bw = (w / n as f32).max(1.0);
+            for (i, &score) in ia.match_by_offset.iter().enumerate() {
+                let s_norm = score.clamp(0.0, 1.0);
+                let c = mix(theme.error(), theme.success(), s_norm);
+                let x = i as f32 * bw + bw * 0.5;
+                msh = msh.line([x, mh], [x, mh * (1.0 - s_norm)], bw.max(1.2), LineCap::Butt, set_alpha(c, 0.78));
+            }
+            // Current offset cursor
+            let cur_t = ((offset_ms + 5.0) / 10.0).clamp(0.0, 1.0) as f32;
+            let cx = cur_t * w;
+            msh = msh.line([cx, 0.0], [cx, mh], 2.0, LineCap::Butt, Color::WHITE);
+            align_card = align_card.child(
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(text("PHASE CORRELATION BY OFFSET").font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.text_muted()))
+                    .child(el().w_full().h(mh).radius(4.0).fill(theme.input()).child(canvas(msh).w_full().h(mh))),
+            );
+        }
+
+        // A+B Summed vs Unrelated Frequency Response comparison (`ia.summed_freqs`/`summed_db`/`unrelated_db`)
+        if ia.summed_freqs.len() >= 8 && ia.summed_db.len() == ia.summed_freqs.len() {
+            let rh = 64.0_f32;
+            let mut rsh = Shape::new().view_box(w, rh);
+            let f2x = |f: f64| -> f32 {
+                let t = (f.clamp(40.0, 16000.0).ln() - 40.0_f64.ln()) / (16000.0_f64.ln() - 40.0_f64.ln());
+                (t as f32) * w
+            };
+            let db2y = |db: f64| -> f32 {
+                let t = ((18.0 - db.clamp(-30.0, 18.0)) / 48.0).clamp(0.0, 1.0);
+                (t as f32) * rh
+            };
+            rsh = rsh.line([0.0, db2y(0.0)], [w, db2y(0.0)], 1.0, LineCap::Butt, theme.plot_grid());
+            if ia.unrelated_db.len() == ia.summed_freqs.len() {
+                let mut up = Path::new();
+                for (i, (&f, &db)) in ia.summed_freqs.iter().zip(ia.unrelated_db.iter()).enumerate() {
+                    let pt = [f2x(f), db2y(db)];
+                    if i == 0 { up = up.move_to(pt); } else { up = up.line_to(pt); }
+                }
+                rsh = rsh.stroke_path(&up, 1.2, LineCap::Round, set_alpha(theme.text_muted(), 0.65));
+            }
+            let mut sp = Path::new();
+            for (i, (&f, &db)) in ia.summed_freqs.iter().zip(ia.summed_db.iter()).enumerate() {
+                let pt = [f2x(f), db2y(db)];
+                if i == 0 { sp = sp.move_to(pt); } else { sp = sp.line_to(pt); }
+            }
+            rsh = rsh.stroke_path(&sp, 1.8, LineCap::Round, theme.accent());
+            align_card = align_card.child(
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .child(text("A+B SUMMED RESPONSE VS INCOHERENT TARGET").font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.text_muted()))
+                            .child(spacer())
+                            .child(text("Accent = Summed · Grey = Ideal").font(theme.ui_font(8.0, 500.0)).color(theme.text_muted())),
+                    )
+                    .child(el().w_full().h(rh).radius(4.0).fill(theme.input()).child(canvas(rsh).w_full().h(rh))),
+            );
+        }
 
         out = out.child(align_card);
     }
@@ -415,17 +676,49 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
 // ── 2. Graphic EQ Vertical Slider Rack (`paramsPanel/panel.ts`) ────────────────
 
 fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, theme: &Theme) -> El {
-    let band_params: Vec<&EffectParamInfo> = info
+    let band_count_limit: Option<usize> = info
+        .find_param("bandCount")
+        .map(|p| node.param("bandCount", p.default_value).round().max(1.0) as usize);
+
+    let mut band_params: Vec<&EffectParamInfo> = info
         .parameters
         .iter()
-        .filter(|p| p.unit == "dB" && !p.advanced && (p.key.contains("band") || p.key.contains("Band") || p.key.contains("gain") || p.key.contains("hz") || p.name.contains("Hz") || p.name.contains("k")))
+        .filter(|p| {
+            p.unit == "dB"
+                && !p.advanced
+                && (p.key.contains("band")
+                    || p.key.contains("Band")
+                    || p.key.contains("hz")
+                    || p.name.contains("Hz")
+                    || p.name.contains('k'))
+                && !p.key.eq_ignore_ascii_case("outputGain")
+                && !p.key.eq_ignore_ascii_case("level")
+        })
+        .collect();
+    if let Some(lim) = band_count_limit {
+        band_params.truncate(lim);
+    }
+
+    let other_params: Vec<&EffectParamInfo> = info
+        .parameters
+        .iter()
+        .filter(|p| {
+            !p.advanced
+                && !band_params.iter().any(|b| b.key == p.key)
+                && !p.key.ends_with("Enabled")
+        })
         .collect();
 
     let nid_rst = node.id.clone();
     let reset_keys: Vec<(String, f64)> = band_params.iter().map(|p| (p.key.clone(), p.default_value)).collect();
 
     let mut sliders = row().w_full().justify_around().gap(6.0).py(8.0);
-    for p in &band_params {
+    for (idx, p) in band_params.iter().enumerate() {
+        let enabled_key = format!("band{}Enabled", idx + 1);
+        let band_enabled = info
+            .find_param(&enabled_key)
+            .map(|ep| node.param(&ep.key, ep.default_value) >= 0.5)
+            .unwrap_or(true);
         let val = node.param(&p.key, p.default_value);
         let norm = norm_from_value(p, val) as f32;
         let track_h = 128.0_f32;
@@ -437,59 +730,70 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
         let pk_dbl = p.key.clone();
         let def_dbl = p.default_value;
 
-        let fader = el()
-            .key(format!("geq/fader/{}/{}", node.id, p.key))
-            .w(28.0)
-            .h(track_h)
-            .cursor(Cursor::ResizeNs)
-            .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
-                match d.phase {
+        let fader = with_midi_learn(
+            el().key(format!("geq/fader/{}/{}", node.id, p.key))
+                .w(28.0)
+                .h(track_h)
+                .cursor(Cursor::ResizeNs)
+                .help(format!("{}: {:+.1} dB (Drag · Shift=fine · Double-click=reset)", p.name, val))
+                .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
                     Phase::Down => {
                         if d.clicks >= 2 {
                             s.proto.set_node_param(&mut s.client, &nid_dbl, &pk_dbl, def_dbl);
                             s.request_response_if_needed();
+                            d.data = -1.0;
+                        } else {
+                            d.data = norm;
                         }
-                        d.data = norm;
                     }
                     Phase::Move => {
-                        let t = (d.data - d.dy / track_h).clamp(0.0, 1.0) as f64;
+                        if d.data < 0.0 {
+                            return;
+                        }
+                        let fine = tx.mods().shift || d.press_mods().shift;
+                        let denom = if fine { track_h * 5.0 } else { track_h };
+                        let t = (d.data - d.dy / denom).clamp(0.0, 1.0) as f64;
                         let v = value_from_norm(&p_drag, t);
                         s.proto.set_node_param(&mut s.client, &nid_drag, &p_drag.key, v);
                         s.request_response_if_needed();
                     }
                     Phase::Up => {}
-                }
-            })
-            // Rail groove
-            .child(el().absolute(12.0, 0.0).w(4.0).h(track_h).radius(2.0).fill(theme.input()))
-            // Center 0 dB line
-            .child(el().absolute(4.0, mid_y - 0.5).w(20.0).h(1.0).fill(set_alpha(theme.text(), 0.25)))
-            // Active fill from center
-            .child(
-                el().absolute(12.0, fill_y.min(mid_y))
-                    .w(4.0)
-                    .h((fill_y - mid_y).abs().max(2.0))
-                    .radius(2.0)
-                    .fill(theme.accent()),
-            )
-            // Thumb cap
-            .child(
-                el().absolute(4.0, (fill_y - 7.0).clamp(0.0, track_h - 14.0))
-                    .w(20.0)
-                    .h(14.0)
-                    .radius(4.0)
-                    .fill(theme.elevated())
-                    .border(1.5, theme.accent()),
-            );
-
-        sliders = sliders.child(
-            col()
-                .items_center()
-                .gap(5.0)
-                .child(text(format!("{val:+.1}")).font(theme.ui_font(9.5, 600.0)).color(theme.accent()))
-                .child(fader)
-                .child(text(p.name.as_str()).font(theme.ui_font(9.0, 700.0)).color(theme.text_secondary())),
+                })
+                // Rail groove
+                .child(el().absolute(12.0, 0.0).w(4.0).h(track_h).radius(2.0).fill(theme.input()))
+                // Center 0 dB line
+                .child(el().absolute(4.0, mid_y - 0.5).w(20.0).h(1.0).fill(set_alpha(theme.text(), 0.25)))
+                // Active fill from center
+                .child(
+                    el().absolute(12.0, fill_y.min(mid_y))
+                        .w(4.0)
+                        .h((fill_y - mid_y).abs().max(2.0))
+                        .radius(2.0)
+                        .fill(if band_enabled { theme.accent() } else { theme.text_muted() }),
+                )
+                // Thumb cap
+                .child(
+                    el().absolute(4.0, (fill_y - 7.0).clamp(0.0, track_h - 14.0))
+                        .w(20.0)
+                        .h(14.0)
+                        .radius(4.0)
+                        .fill(theme.elevated())
+                        .border(1.5, if band_enabled { theme.accent() } else { theme.border() }),
+                ),
+            format!("param:{}:{}", node.id, p.key),
+            format!("Graphic EQ {}", p.name),
         );
+
+        let mut band_col = col()
+            .items_center()
+            .gap(5.0)
+            .child(text(format!("{val:+.1}")).font(theme.ui_font(9.5, 600.0)).color(theme.accent()))
+            .child(fader)
+            .child(text(p.name.as_str()).font(theme.ui_font(9.0, 700.0)).color(theme.text_secondary()));
+        if !band_enabled {
+            band_col = band_col.opacity(0.45);
+        }
+        sliders = sliders.child(band_col);
     }
 
     let mut card = col()
@@ -500,7 +804,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
             row()
                 .w_full()
                 .center_y()
-                .child(text("GRAPHIC EQ BANDS (DRAG OR DOUBLE-CLICK TO RESET)").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
+                .child(text("GRAPHIC EQ BANDS (DRAG · SHIFT=FINE · DOUBLE-CLICK=RESET)").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
                 .child(spacer())
                 .child(skinned_button("geq/reset", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Flat"), None, 24.0, 10.5, false, move |s| {
                     for (k, dv) in &reset_keys {
@@ -510,6 +814,34 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                 })),
         )
         .child(sliders);
+
+    // Render non-band parameters (e.g. Output Level / Mix / Band Count) so none are hidden
+    if !other_params.is_empty() {
+        let mut extras = row().w_full().gap(12.0).wrap().center_y().pt(4.0);
+        for p in other_params {
+            let v = node.param(&p.key, p.default_value);
+            if is_switch_param(p) {
+                let on = v >= (p.min_value + p.max_value) * 0.5;
+                let nid = node.id.clone();
+                let pk = p.key.clone();
+                let (lo, hi) = (p.min_value, p.max_value);
+                extras = extras.child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text(p.name.as_str()).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                        .child(toggle_switch(&format!("geq/sw/{}/{}", node.id, p.key), theme, on, false, move |s| {
+                            s.proto.set_node_param(&mut s.client, &nid, &pk, if on { lo } else { hi });
+                            s.request_response_if_needed();
+                        })),
+                );
+            } else {
+                extras = extras.child(param_knob(s, &node.id, p, &p.name, v, theme));
+            }
+        }
+        card = card.child(el().w_full().h(1.0).fill(theme.border())).child(extras);
+    }
+
     card = apply_control_box(card, &theme.skin.group, None);
     card
 }
@@ -520,6 +852,9 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
     let nt = node.node_type.clone();
     let params = json!(node.params);
     let disp = s.client.node_display_name(node);
+    let low_cut = node.param("lowCut", 80.0);
+    let high_cut = node.param("highCut", 7500.0);
+    let export_name = format!("{disp} ({low_cut:.0}-{high_cut:.0}Hz) IR");
 
     let mut bar = row()
         .w_full()
@@ -527,6 +862,7 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
         .center_y()
         .child(skinned_button("scab/match", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("Match an IR…"), None, 26.0, 11.0, false, move |s| {
             s.close_all_popovers();
+            s.client.simple_cab_match_node_id = nid.clone();
             s.resource_picker_for_cab_match = true;
             s.resource_picker_tab = 0;
             s.resource_search = rune::TextEdit::new("");
@@ -540,7 +876,7 @@ fn build_simple_cab_actions(s: &AppState, node: &GraphNode, theme: &Theme) -> El
             });
         }))
         .child(skinned_button("scab/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export as IR"), None, 26.0, 11.0, false, move |s| {
-            s.proto.export_effect_as_ir(&nt, params.clone(), &format!("{disp} IR"));
+            s.proto.export_effect_as_ir(&nt, params.clone(), &export_name);
         }));
 
     if let Some(m) = &s.client.ext.simple_cab_match {
@@ -569,6 +905,22 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
     let nid1 = node.id.clone();
     let was_bypassed = !node.enabled;
 
+    let status_text = if listening {
+        format!("Listening {:.0}%…", gl.progress * 100.0)
+    } else if gl.state == "done" && gl.node_id == node.id {
+        format!("Floor {:.1} dB → Threshold {:.1} dB", gl.noise_floor_db, gl.threshold_db)
+    } else if gl.state == "failed" && gl.node_id == node.id {
+        match gl.reason.as_str() {
+            "too_loud" => "Failed: signal too loud — mute strings and retry".to_string(),
+            "too_variable" => "Failed: level unstable — hold guitar still and retry".to_string(),
+            "silent" | "no_signal" => "Failed: no input signal detected".to_string(),
+            r if !r.is_empty() => format!("Learn failed: {r}"),
+            _ => "Learn failed — hold guitar still and retry".to_string(),
+        }
+    } else {
+        "Hold guitar still and click Learn".to_string()
+    };
+
     let mut card = col()
         .w_full()
         .padding(12.0)
@@ -581,15 +933,9 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
                 .child(text(if is_multiband { "NOISE FLOOR BY BAND" } else { "NOISE FLOOR DETECTOR" }).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
                 .child(spacer())
                 .child(
-                    text(if listening {
-                        format!("Listening {:.0}%…", gl.progress * 100.0)
-                    } else if gl.state == "done" && gl.node_id == node.id {
-                        format!("Floor {:.1} dB → Threshold {:.1} dB", gl.noise_floor_db, gl.threshold_db)
-                    } else {
-                        "Hold guitar still and click Learn".to_string()
-                    })
-                    .font(theme.ui_font(10.5, 500.0))
-                    .color(theme.text_muted()),
+                    text(status_text)
+                        .font(theme.ui_font(10.5, 500.0))
+                        .color(if gl.state == "failed" && gl.node_id == node.id { theme.warning() } else { theme.text_muted() }),
                 )
                 .child(skinned_button(
                     &format!("gl/btn/{}", node.id),
@@ -606,30 +952,47 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
                         if !listening && was_bypassed {
                             s.proto.set_node_bypassed(&mut s.client, &nid1, false);
                         }
+                        s.gate_learn_preset_id = s
+                            .client
+                            .active_preset
+                            .as_ref()
+                            .map(|p| p.id.clone())
+                            .unwrap_or_default();
                         s.proto.gate_learn(if listening { "cancel" } else { "start" }, "preset", &nid1);
                     },
                 )),
         );
 
+    let bar_total_w = s.dynamic_widths.get("gate_learn").copied().unwrap_or(560.0).max(200.0);
     if is_multiband {
         let labels = ["<150Hz", "150-400", "400-1k", "1k-2.5k", "2.5k-6k", ">6kHz"];
-        let mut bars = row().w_full().gap(6.0);
+        let each_w = ((bar_total_w - 30.0) / 6.0).max(36.0);
+        let mut bars = row().w_full().gap(6.0).on_layout(|s: &mut AppState, r| {
+            let mw = (r[2] - r[0]).max(200.0);
+            if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                s.dynamic_widths.insert("gate_learn".to_string(), mw);
+            }
+        });
         for (i, lbl) in labels.iter().enumerate() {
             let db = gl.bands_floor_db.get(i).copied().unwrap_or(-80.0);
             let thr = gl.bands_threshold_db.get(i).copied();
-            let norm = ((db + 96.0) / 96.0).clamp(0.05, 1.0) as f32;
+            let norm = ((db + 96.0) / 96.0).clamp(0.04, 1.0) as f32;
+            let mut meter = el()
+                .w_full()
+                .h(8.0)
+                .radius(4.0)
+                .fill(theme.input())
+                .child(el().w((each_w * norm).min(each_w)).h(8.0).radius(4.0).fill(theme.accent()));
+            if let Some(t) = thr {
+                let tn = ((t + 96.0) / 96.0).clamp(0.0, 1.0) as f32;
+                meter = meter.child(el().absolute((tn * each_w).min(each_w - 2.0), 0.0).w(2.0).h(8.0).fill(Color::WHITE));
+            }
             let mut bcol = col()
                 .grow(1.0)
                 .min_w(0.0)
                 .items_center()
                 .gap(4.0)
-                .child(
-                    el().w_full()
-                        .h(8.0)
-                        .radius(4.0)
-                        .fill(theme.input())
-                        .child(el().w(90.0 * norm).h(8.0).radius(4.0).fill(theme.accent())),
-                )
+                .child(meter)
                 .child(text(*lbl).font(theme.ui_font(8.5, 600.0)).color(theme.text_muted()));
             if let Some(t) = thr {
                 bcol = bcol.child(text(format!("{t:.0}dB")).font(theme.ui_font(8.0, 600.0)).color(theme.accent()));
@@ -638,13 +1001,26 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
         }
         card = card.child(bars);
     } else {
-        let norm = ((gl.noise_floor_db + 96.0) / 96.0).clamp(0.04, 1.0) as f32;
+        let lvl = if listening { gl.level_db } else { gl.noise_floor_db };
+        let norm = ((lvl + 96.0) / 96.0).clamp(0.03, 1.0) as f32;
+        let thresh = node.param("threshold", -50.0);
+        let hyst = node.param("hysteresis", 6.0).abs();
+        let th_norm = ((thresh + 96.0) / 96.0).clamp(0.0, 1.0) as f32;
+        let hy_norm = ((thresh - hyst + 96.0) / 96.0).clamp(0.0, 1.0) as f32;
         card = card.child(
             el().w_full()
-                .h(10.0)
-                .radius(5.0)
+                .h(12.0)
+                .radius(6.0)
                 .fill(theme.input())
-                .child(el().w(620.0 * norm).h(10.0).radius(5.0).fill(theme.accent())),
+                .on_layout(|s: &mut AppState, r| {
+                    let mw = (r[2] - r[0]).max(200.0);
+                    if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                        s.dynamic_widths.insert("gate_learn".to_string(), mw);
+                    }
+                })
+                .child(el().w((bar_total_w * norm).min(bar_total_w)).h(12.0).radius(6.0).fill(theme.accent()))
+                .child(el().absolute((hy_norm * bar_total_w).clamp(0.0, bar_total_w - 2.0), 0.0).w(2.0).h(12.0).fill(set_alpha(theme.warning(), 0.75)))
+                .child(el().absolute((th_norm * bar_total_w).clamp(0.0, bar_total_w - 2.0), 0.0).w(2.0).h(12.0).fill(Color::WHITE)),
         );
     }
 
@@ -654,8 +1030,8 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
 // ── 5. Multi-band Compressor / Distortion 4-Band Crossover Plot ────────────────
 
 fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: bool) -> El {
-    let w = 680.0_f32;
-    let h = 150.0_f32;
+    let w = s.dynamic_widths.get("multiband_plot").copied().unwrap_or(680.0).max(280.0);
+    let h = 156.0_f32;
     let x1_hz = node.param("crossover1", 150.0);
     let x2_hz = node.param("crossover2", 800.0);
     let x3_hz = node.param("crossover3", 3200.0);
@@ -671,58 +1047,126 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
 
     let mut sh = Shape::new().view_box(w, h);
     let band_cols = [theme.info_col(), theme.success(), theme.accent(), theme.warning()];
+    let band_names = ["Low", "Low-Mid", "High-Mid", "High"];
     let bounds = [0.0, f2x(x1_hz), f2x(x2_hz), f2x(x3_hz), w];
+    let any_solo = (1..=4).any(|n| node.param(&format!("solo{n}"), 0.0) >= 0.5);
+
     for i in 0..4 {
         let bx0 = bounds[i];
         let bx1 = bounds[i + 1];
+        let enabled = node.param(&format!("enable{}", i + 1), 1.0) >= 0.5;
+        let solo = node.param(&format!("solo{}", i + 1), 0.0) >= 0.5;
+        let active_band = enabled && (!any_solo || solo);
+        let alpha_mul = if active_band { 1.0_f32 } else { 0.25_f32 };
+
         // Subtle band tint strip at top
-        sh = sh.line([bx0 + 2.0, 6.0], [bx1 - 2.0, 6.0], 4.0, LineCap::Round, set_alpha(band_cols[i], 0.65));
-        // Live gain-reduction drop bar from top when compressor telemetry is active
+        sh = sh.line([bx0 + 2.0, 6.0], [bx1 - 2.0, 6.0], 4.0, LineCap::Round, set_alpha(band_cols[i], 0.72 * alpha_mul));
+
+        // Live gain-reduction / saturation activity drop bar (engine reports positive gr_db)
         let mb = &s.client.ext.multiband_bands[i];
-        if !is_dist && mb.gr_db < -0.2 {
-            let gr_h = ((-mb.gr_db).clamp(0.0, 24.0) / 24.0) as f32 * (h * 0.55);
+        let activity_db = mb.gr_db.abs();
+        if active_band && activity_db > 0.2 {
+            let gr_h = (activity_db.clamp(0.0, 24.0) / 24.0) as f32 * (h * 0.62);
             let mid_x = (bx0 + bx1) * 0.5;
             sh = sh.line(
                 [mid_x, 10.0],
                 [mid_x, 10.0 + gr_h],
                 ((bx1 - bx0) - 8.0).max(4.0),
                 LineCap::Butt,
-                set_alpha(band_cols[i], 0.22),
+                set_alpha(band_cols[i], 0.28),
             );
         }
-        // Threshold / Drive guide line
+
+        // Threshold (Comp: -60..0 dB) or Drive (Dist: 0..36 dB or 0..1) guide line
         let key = if is_dist { format!("drive{}", i + 1) } else { format!("threshold{}", i + 1) };
-        let val = node.param(&key, if is_dist { 0.4 } else { -24.0 });
+        let val = node.param(&key, if is_dist { 12.0 } else { -24.0 });
         let ny = if is_dist {
-            h * (1.0 - (val.clamp(0.0, 1.0) as f32) * 0.8 - 0.1)
+            let norm_drv = if val > 1.0 { (val / 36.0).clamp(0.0, 1.0) } else { val.clamp(0.0, 1.0) };
+            h * (1.0 - (norm_drv as f32) * 0.78 - 0.1)
         } else {
-            h * (((-val).clamp(0.0, 60.0) / 60.0) as f32 * 0.8 + 0.1)
+            h * (((-val).clamp(0.0, 60.0) / 60.0) as f32 * 0.78 + 0.1)
         };
-        sh = sh.line([bx0 + 4.0, ny], [bx1 - 4.0, ny], 2.0, LineCap::Round, band_cols[i]);
+        sh = sh.line([bx0 + 4.0, ny], [bx1 - 4.0, ny], 2.0, LineCap::Round, set_alpha(band_cols[i], alpha_mul));
     }
-    // Live input spectrum
+
+    // Live input spectrum (log-frequency aligned when spectrum_freqs is populated)
+    let spec_x = |i: usize, len: usize| -> f32 {
+        if let Some(&f) = s.client.spectrum_freqs.get(i) {
+            f2x(f)
+        } else {
+            (i as f32 / (len.saturating_sub(1).max(1)) as f32) * w
+        }
+    };
     if s.client.spectrum_bins.len() >= 2 {
         let mut p = Path::new();
+        let len = s.client.spectrum_bins.len();
         for (i, &db) in s.client.spectrum_bins.iter().enumerate() {
-            let x = (i as f32 / (s.client.spectrum_bins.len() - 1) as f32) * w;
+            let x = spec_x(i, len);
             let y = h * (1.0 - ((db + 90.0) / 90.0).clamp(0.0, 1.0) as f32);
             if i == 0 { p = p.move_to([x, y]); } else { p = p.line_to([x, y]); }
         }
         sh = sh.stroke_path(&p, 1.4, LineCap::Round, theme.plot_spectrum_line());
     }
-    // Live output spectrum overlay
     if s.client.output_spectrum_bins.len() >= 2 {
         let mut p = Path::new();
+        let len = s.client.output_spectrum_bins.len();
         for (i, &db) in s.client.output_spectrum_bins.iter().enumerate() {
-            let x = (i as f32 / (s.client.output_spectrum_bins.len() - 1) as f32) * w;
+            let x = spec_x(i, len);
             let y = h * (1.0 - ((db + 90.0) / 90.0).clamp(0.0, 1.0) as f32);
             if i == 0 { p = p.move_to([x, y]); } else { p = p.line_to([x, y]); }
         }
         sh = sh.stroke_path(&p, 1.4, LineCap::Round, set_alpha(theme.accent(), 0.85));
     }
 
-    let mut stage = el().w(w).h(h).radius(6.0).fill(theme.input()).child(canvas(sh).size(w, h));
-    for (idx, (key, hz)) in [("crossover1", x1_hz), ("crossover2", x2_hz), ("crossover3", x3_hz)].into_iter().enumerate() {
+    let mut stage = el()
+        .w_full()
+        .h(h)
+        .radius(6.0)
+        .fill(theme.input())
+        .on_layout(|s: &mut AppState, r| {
+            let mw = (r[2] - r[0]).max(280.0);
+            if (s.dynamic_widths.get("multiband_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                s.dynamic_widths.insert("multiband_plot".to_string(), mw);
+            }
+        })
+        .child(canvas(sh).w_full().h(h));
+
+    // Band overlays (name + Solo/Off badge + live GR/drive readout)
+    for i in 0..4 {
+        let bx0 = bounds[i];
+        let bx1 = bounds[i + 1];
+        let bw = (bx1 - bx0).max(24.0);
+        let mb = &s.client.ext.multiband_bands[i];
+        let enabled = node.param(&format!("enable{}", i + 1), 1.0) >= 0.5;
+        let solo = node.param(&format!("solo{}", i + 1), 0.0) >= 0.5;
+        let gr_str = if mb.gr_db.abs() > 0.2 {
+            format!("-{:.1} dB", mb.gr_db.abs())
+        } else {
+            String::new()
+        };
+        let mut badge = row()
+            .absolute(bx0 + 6.0, 12.0)
+            .max_w((bw - 12.0).max(20.0))
+            .gap(4.0)
+            .center_y()
+            .child(text(band_names[i]).font(theme.ui_font(8.5, 700.0)).color(band_cols[i]).truncate());
+        if solo {
+            badge = badge.child(text("S").font(theme.ui_font(8.0, 800.0)).color(theme.warning()));
+        } else if !enabled {
+            badge = badge.child(text("OFF").font(theme.ui_font(8.0, 700.0)).color(theme.text_muted()));
+        } else if !gr_str.is_empty() {
+            badge = badge.child(text(gr_str).font(theme.ui_font(8.0, 600.0)).color(theme.text_secondary()));
+        }
+        stage = stage.child(badge);
+    }
+
+    // Per-split crossover bounds & 1/3-octave minimum separation (1.26x)
+    let split_specs: [(&str, f64, f64, f64); 3] = [
+        ("crossover1", x1_hz, 40.0, (x2_hz / 1.26).min(1000.0).max(40.0)),
+        ("crossover2", x2_hz, (x1_hz * 1.26).max(150.0), (x3_hz / 1.26).min(5000.0).max(150.0)),
+        ("crossover3", x3_hz, (x2_hz * 1.26).max(600.0), 12000.0),
+    ];
+    for (idx, (key, hz, lo_hz, hi_hz)) in split_specs.into_iter().enumerate() {
         let cx = f2x(hz);
         let nid = node.id.clone();
         stage = stage.child(
@@ -732,19 +1176,18 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
                 .h(h)
                 .center()
                 .cursor(Cursor::ResizeEw)
-                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
-                    match d.phase {
-                        Phase::Down => {
-                            d.data = cx;
-                        }
-                        Phase::Move => {
-                            let new_hz = x2f(d.data + d.dx).clamp(40.0, 14000.0);
-                            s.proto.set_node_param(&mut s.client, &nid, key, new_hz);
-                        }
-                        Phase::Up => {}
+                .help(format!("Drag Crossover {} ({hz:.0} Hz)", idx + 1))
+                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                    Phase::Down => {
+                        d.data = cx;
                     }
+                    Phase::Move => {
+                        let new_hz = x2f(d.data + d.dx).clamp(lo_hz, hi_hz).round();
+                        s.proto.set_node_param(&mut s.client, &nid, key, new_hz);
+                    }
+                    Phase::Up => {}
                 })
-                .child(el().w(2.0).h(h).fill(set_alpha(theme.text(), 0.5))),
+                .child(el().w(2.0).h(h).fill(set_alpha(theme.text(), 0.55))),
         );
     }
 
@@ -767,12 +1210,42 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
 
 // ── 6. Signal Analyzer (`paramsPanel/panel.ts`, `telemetry.ts`) ────────────────
 
+fn spectrogram_heat_color(t: f32) -> Color {
+    let v = t.clamp(0.0, 1.0);
+    let (r, g, b) = if v < 0.25 {
+        let u = v / 0.25;
+        (0.05, 0.12 + u * 0.38, 0.35 + u * 0.55)
+    } else if v < 0.5 {
+        let u = (v - 0.25) / 0.25;
+        (0.05 + u * 0.25, 0.50 + u * 0.42, 0.90 - u * 0.55)
+    } else if v < 0.78 {
+        let u = (v - 0.5) / 0.28;
+        (0.30 + u * 0.68, 0.92 - u * 0.15, 0.35 - u * 0.30)
+    } else {
+        let u = (v - 0.78) / 0.22;
+        (0.98, 0.77 - u * 0.55, 0.05 + u * 0.12)
+    };
+    Color::srgba_u8((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, ((0.18 + v * 0.82) * 255.0) as u8)
+}
+
 fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -> El {
     let az = &s.client.ext.analyzer;
     let l = &s.client.ext.dsp_perf.node_loudness;
-    let mom_lufs = if az.momentary_lufs > -119.0 { az.momentary_lufs } else { l.momentary };
-    let st_lufs = if az.short_term_lufs > -119.0 { az.short_term_lufs } else { l.short_term };
-    let int_lufs = if az.integrated_lufs > -119.0 { az.integrated_lufs } else { l.integrated };
+    let mom_str = if az.loudness_valid && az.momentary_lufs > -119.0 {
+        format!("{:.1} LUFS", az.momentary_lufs)
+    } else {
+        LoudnessReading::fmt_lufs(l.momentary)
+    };
+    let st_str = if az.loudness_valid && az.short_term_lufs > -119.0 {
+        format!("{:.1} LUFS", az.short_term_lufs)
+    } else {
+        LoudnessReading::fmt_lufs(l.short_term)
+    };
+    let int_str = if az.loudness_valid && az.integrated_lufs > -119.0 {
+        format!("{:.1} LUFS", az.integrated_lufs)
+    } else {
+        LoudnessReading::fmt_lufs(l.integrated)
+    };
     let channels = az.active_channels.max(s.client.telemetry.input.channel_count).max(2);
 
     let tile = |lbl: &str, val: String| {
@@ -788,39 +1261,45 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
             .child(text(val).font(theme.ui_font(11.5, 700.0)).color(theme.text()))
     };
 
-    // Bark Perception bar chart
-    let bw = 640.0_f32;
+    let plot_w = s.dynamic_widths.get("analyzer_plot").copied().unwrap_or(640.0).max(260.0);
+
+    // Bark Perception bar chart honoring `az.bark_range` [minDb, maxDb, ..]
+    let bark_min = if az.bark_range[1] > az.bark_range[0] { az.bark_range[0] } else { -90.0 };
+    let bark_max = if az.bark_range[1] > az.bark_range[0] { az.bark_range[1] } else { 0.0 };
+    let bark_span = (bark_max - bark_min).max(12.0);
     let bh = 74.0_f32;
-    let mut bsh = Shape::new().view_box(bw, bh);
+    let mut bsh = Shape::new().view_box(plot_w, bh);
     let bands = if az.bark_bands.is_empty() { vec![-80.0; 24] } else { az.bark_bands.clone() };
     let n = bands.len().max(1);
-    let step = bw / n as f32;
+    let step = plot_w / n as f32;
     for (i, &db) in bands.iter().enumerate() {
-        let norm = ((db + 90.0) / 90.0).clamp(0.03, 1.0);
+        let norm = (((db as f64) - bark_min) / bark_span).clamp(0.03, 1.0) as f32;
         let x = i as f32 * step + step * 0.5;
         let col = mix(theme.info_col(), theme.accent(), norm);
         bsh = bsh.line([x, bh], [x, bh * (1.0 - norm)], (step - 3.0).max(2.0), LineCap::Butt, col);
     }
 
-    // Live Spectrogram Waterfall (recent frames from `az.spectrogram_rows`)
-    let sw = 640.0_f32;
-    let sh_h = 68.0_f32;
-    let mut wsh = Shape::new().view_box(sw, sh_h);
+    // Live Spectrogram: Time left → right (oldest left, newest right), Frequency bottom → top
+    let spec_min = if az.spectrogram_range[1] > az.spectrogram_range[0] { az.spectrogram_range[0] } else { -90.0 };
+    let spec_max = if az.spectrogram_range[1] > az.spectrogram_range[0] { az.spectrogram_range[1] } else { 0.0 };
+    let spec_span = (spec_max - spec_min).max(12.0);
+    let sh_h = 84.0_f32;
+    let mut wsh = Shape::new().view_box(plot_w, sh_h);
     if !az.spectrogram_rows.is_empty() {
-        let rows = az.spectrogram_rows.len();
-        let row_h = (sh_h / rows.max(1) as f32).max(1.5);
-        for (ri, frame) in az.spectrogram_rows.iter().rev().enumerate() {
-            let y = ri as f32 * row_h + row_h * 0.5;
-            let bins = frame.len().min(64).max(1);
-            let bin_w = sw / bins as f32;
+        let cols = az.spectrogram_rows.len();
+        let col_w = (plot_w / cols.max(1) as f32).max(2.0);
+        for (ci, frame) in az.spectrogram_rows.iter().enumerate() {
+            let x = ci as f32 * col_w + col_w * 0.5;
+            let bins = frame.len().min(32).max(1);
+            let bin_h = sh_h / bins as f32;
             let stride = (frame.len() / bins).max(1);
             for bi in 0..bins {
-                let db = frame[bi * stride];
-                let norm = ((db + 90.0) / 90.0).clamp(0.0, 1.0);
-                if norm > 0.08 {
-                    let c = mix(theme.info_col(), theme.accent(), norm);
-                    let x0 = bi as f32 * bin_w;
-                    wsh = wsh.line([x0, y], [x0 + bin_w + 0.5, y], row_h + 0.4, LineCap::Butt, set_alpha(c, norm));
+                let db = frame[bi * stride] as f64;
+                let norm = ((db - spec_min) / spec_span).clamp(0.0, 1.0) as f32;
+                if norm > 0.06 {
+                    let y_bottom = sh_h - (bi as f32 * bin_h);
+                    let y_top = (y_bottom - bin_h - 0.4).max(0.0);
+                    wsh = wsh.line([x, y_bottom], [x, y_top], col_w + 0.5, LineCap::Butt, spectrogram_heat_color(norm));
                 }
             }
         }
@@ -847,43 +1326,73 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
                 .w_full()
                 .gap(6.0)
                 .child(tile("RMS Vrms", format!("{:.3} V", az.rms_volts)))
-                .child(tile("MOMENTARY", format!("{mom_lufs:.1} LUFS")))
-                .child(tile("SHORT-TERM", format!("{st_lufs:.1} LUFS")))
-                .child(tile("INTEGRATED", format!("{int_lufs:.1} LUFS")))
+                .child(tile("MOMENTARY", mom_str))
+                .child(tile("SHORT-TERM", st_str))
+                .child(tile("INTEGRATED", int_str))
                 .child(tile("MODE", if az.stereo { "Stereo".to_string() } else { "Mono".to_string() }))
                 .child(tile("CHANNELS", format!("{channels}"))),
         )
-        .child(text("SPECTROGRAM WATERFALL").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
-        .child(el().w_full().h(sh_h).radius(6.0).fill(theme.input()).child(canvas(wsh).w_full().h(sh_h)))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text("SPECTROGRAM (TIME → · FREQ ↑)").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
+                .child(spacer())
+                .child(text(format!("{spec_min:.0}..{spec_max:.0} dB")).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
+        )
+        .child(
+            el().w_full()
+                .h(sh_h)
+                .radius(6.0)
+                .fill(theme.input())
+                .on_layout(|s: &mut AppState, r| {
+                    let mw = (r[2] - r[0]).max(260.0);
+                    if (s.dynamic_widths.get("analyzer_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                        s.dynamic_widths.insert("analyzer_plot".to_string(), mw);
+                    }
+                })
+                .child(canvas(wsh).w_full().h(sh_h)),
+        )
         .child(text("BARK PERCEPTION SPECTRUM").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
         .child(el().w_full().h(bh).radius(6.0).fill(theme.input()).child(canvas(bsh).w_full().h(bh)));
     card = apply_control_box(card, &theme.skin.card, None);
     card
 }
 
-// ── 7. 3D Spatializer Radar (`spatialPanner.ts`) ───────────────────────────────
+// ── 7. 3D Spatializer Radar + Elevation Arc (`spatialPanner.ts`) ───────────────
 
 fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
     let az_deg = node.param("azimuth", 0.0);
-    let dist = node.param("distance", 1.0).clamp(0.1, 10.0);
-    let elev_deg = node.param("elevation", 0.0);
+    let dist = node.param("distance", 1.0).clamp(0.2, 10.0);
+    let elev_deg = node.param("elevation", 0.0).clamp(-90.0, 90.0);
+    let speaker_mode = node.param("mode", 0.0) >= 0.5;
     let sp = &s.client.ext.spatial;
 
-    let sz = 180.0_f32;
+    let sz = 188.0_f32;
     let cx = sz * 0.5;
     let cy = sz * 0.5;
-    let r_max = sz * 0.42;
+    let r_max = sz * 0.41;
 
     let dist_to_norm = |d: f64| -> f32 {
-        let t = (d.clamp(0.1, 10.0).ln() - 0.1_f64.ln()) / (10.0_f64.ln() - 0.1_f64.ln());
+        let t = (d.clamp(0.2, 10.0).ln() - 0.2_f64.ln()) / (10.0_f64.ln() - 0.2_f64.ln());
         t.clamp(0.05, 1.0) as f32
     };
     let norm_to_dist = |n: f32| -> f64 {
         let t = n.clamp(0.05, 1.0) as f64;
-        (0.1_f64.ln() + t * (10.0_f64.ln() - 0.1_f64.ln())).exp()
+        (0.2_f64.ln() + t * (10.0_f64.ln() - 0.2_f64.ln())).exp().clamp(0.2, 10.0)
     };
 
     let mut sh = Shape::new().view_box(sz, sz);
+    // Speaker mode: shade rear hemisphere to indicate frontal speaker arc
+    if speaker_mode {
+        let mut rear = Vec::with_capacity(28);
+        rear.push([cx, cy]);
+        for i in 0..=24 {
+            let a = (i as f32 / 24.0) * std::f32::consts::PI;
+            rear.push([cx + a.cos() * r_max, cy + a.sin() * r_max]);
+        }
+        sh = sh.fill(rear, set_alpha(theme.text_muted(), 0.14));
+    }
     for ring in [0.33_f32, 0.66, 1.0] {
         let rr = r_max * ring;
         let mut p = Path::new();
@@ -922,7 +1431,6 @@ fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
     sh = fill_circle(sh, [sx, sy], 3.0, Color::WHITE);
 
     let nid = node.id.clone();
-    let nid_elev = node.id.clone();
     let radar = el()
         .key(format!("sp3d/radar/{}", node.id))
         .size(sz, sz)
@@ -930,55 +1438,132 @@ fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         .fill(theme.input())
         .border(1.0, theme.border())
         .cursor(Cursor::Grab)
-        .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
+        .help("Click or drag to place sound source (Shift = fine · Double-click = front center)")
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| {
+            let apply_xy = |s: &mut AppState, px: f32, py: f32| {
+                let dx = px - cx;
+                let dy = cy - py;
+                let az = dx.atan2(dy).to_degrees() as f64;
+                let dist_n = ((dx * dx + dy * dy).sqrt() / r_max).clamp(0.05, 1.0);
+                let dist_v = norm_to_dist(dist_n);
+                s.proto.set_node_param(&mut s.client, &nid, "azimuth", (az * 10.0).round() / 10.0);
+                s.proto.set_node_param(&mut s.client, &nid, "distance", (dist_v * 100.0).round() / 100.0);
+            };
             match d.phase {
                 Phase::Down => {
-                    s.spatial_drag_start = Some((sx, sy));
+                    if d.clicks >= 2 {
+                        s.proto.set_node_param(&mut s.client, &nid, "azimuth", 0.0);
+                        s.proto.set_node_param(&mut s.client, &nid, "distance", 1.0);
+                        s.spatial_drag_start = None;
+                        d.data = -1.0;
+                    } else {
+                        // Click-to-place immediately jumps to pointer coords
+                        let px = d.x.clamp(0.0, sz);
+                        let py = d.y.clamp(0.0, sz);
+                        s.spatial_drag_start = Some((px, py));
+                        d.data = 1.0;
+                        apply_xy(s, px, py);
+                    }
                 }
                 Phase::Move => {
+                    if d.data < 0.0 {
+                        return;
+                    }
+                    let fine = tx.mods().shift || d.press_mods().shift;
                     let (start_x, start_y) = s.spatial_drag_start.unwrap_or((sx, sy));
-                    let dx = (start_x + d.dx) - cx;
-                    let dy = cy - (start_y + d.dy);
-                    let az = dx.atan2(dy).to_degrees() as f64;
-                    let dist_n = ((dx * dx + dy * dy).sqrt() / r_max).clamp(0.05, 1.0);
-                    let dist_v = norm_to_dist(dist_n);
-                    s.proto.set_node_param(&mut s.client, &nid, "azimuth", az);
-                    s.proto.set_node_param(&mut s.client, &nid, "distance", dist_v);
+                    let scale = if fine { 0.25 } else { 1.0 };
+                    apply_xy(s, start_x + d.dx * scale, start_y + d.dy * scale);
                 }
                 Phase::Up => {
                     s.spatial_drag_start = None;
                 }
             }
         })
-        .child(canvas(sh).size(sz, sz));
+        .child(canvas(sh).size(sz, sz))
+        .child(text("FRONT").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted()).absolute(cx - 14.0, 4.0))
+        .child(text("BEHIND").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted()).absolute(cx - 17.0, sz - 13.0))
+        .child(text("L").font(theme.ui_font(8.0, 700.0)).color(theme.text_muted()).absolute(5.0, cy - 5.0))
+        .child(text("R").font(theme.ui_font(8.0, 700.0)).color(theme.text_muted()).absolute(sz - 12.0, cy - 5.0))
+        .child(text("10m").font(theme.ui_font(7.0, 500.0)).color(set_alpha(theme.text_muted(), 0.7)).absolute(cx + r_max * 0.72, cy - 11.0));
 
-    let elev_knob = rotary_knob(
-        &format!("sp3d/elev/{}", node.id),
-        theme,
-        &s.assets,
-        36.0,
-        ((elev_deg + 90.0) / 180.0).clamp(0.0, 1.0) as f32,
-        0.5,
-        "ELEVATION",
-        &format!("{elev_deg:+.0}°"),
-        None,
-        move |s, norm| {
-            s.proto.set_node_param(&mut s.client, &nid_elev, "elevation", (norm as f64) * 180.0 - 90.0);
-        },
-    );
+    // Interactive side-on Elevation Arc (-90° below .. +90° overhead)
+    let arc_w = 88.0_f32;
+    let arc_h = sz;
+    let arc_cx = 18.0_f32;
+    let arc_cy = arc_h * 0.5;
+    let arc_r = 62.0_f32;
+    let mut esh = Shape::new().view_box(arc_w, arc_h);
+    let mut ap = Path::new();
+    for i in 0..=32 {
+        let a = (-90.0 + (i as f32 / 32.0) * 180.0).to_radians();
+        let pt = [arc_cx + a.cos() * arc_r, arc_cy - a.sin() * arc_r];
+        if i == 0 { ap = ap.move_to(pt); } else { ap = ap.line_to(pt); }
+    }
+    esh = esh.stroke_path(&ap, 1.5, LineCap::Round, theme.plot_grid());
+    esh = esh.line([arc_cx, arc_cy], [arc_cx + arc_r, arc_cy], 1.0, LineCap::Butt, theme.plot_grid());
+    esh = fill_circle(esh, [arc_cx, arc_cy], 5.5, set_alpha(theme.text(), 0.35));
+    let el_rad = (elev_deg as f32).to_radians();
+    let ex = arc_cx + el_rad.cos() * arc_r;
+    let ey = arc_cy - el_rad.sin() * arc_r;
+    esh = esh.line([arc_cx, arc_cy], [ex, ey], 1.8, LineCap::Round, set_alpha(theme.accent(), 0.6));
+    esh = fill_circle(esh, [ex, ey], 7.0, theme.accent());
+    esh = fill_circle(esh, [ex, ey], 2.5, Color::WHITE);
+
+    let nid_elev = node.id.clone();
+    let elev_arc = el()
+        .key(format!("sp3d/elev-arc/{}", node.id))
+        .size(arc_w, arc_h)
+        .radius(8.0)
+        .fill(theme.input())
+        .border(1.0, theme.border())
+        .cursor(Cursor::ResizeNs)
+        .help("Drag elevation arc (-90° to +90°, Shift = fine · Double-click = 0°)")
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                if d.clicks >= 2 {
+                    s.proto.set_node_param(&mut s.client, &nid_elev, "elevation", 0.0);
+                    d.data = f32::NAN;
+                } else {
+                    let dy = arc_cy - d.y;
+                    let dx = (d.x - arc_cx).max(4.0);
+                    let deg = dy.atan2(dx).to_degrees().clamp(-90.0, 90.0);
+                    d.data = deg;
+                    s.proto.set_node_param(&mut s.client, &nid_elev, "elevation", deg.round() as f64);
+                }
+            }
+            Phase::Move => {
+                if d.data.is_nan() {
+                    return;
+                }
+                let fine = tx.mods().shift || d.press_mods().shift;
+                let deg = if fine {
+                    (d.data - d.dy * 0.25).clamp(-90.0, 90.0)
+                } else {
+                    let dy = arc_cy - d.y;
+                    let dx = (d.x - arc_cx).max(4.0);
+                    dy.atan2(dx).to_degrees().clamp(-90.0, 90.0)
+                };
+                s.proto.set_node_param(&mut s.client, &nid_elev, "elevation", deg.round() as f64);
+            }
+            Phase::Up => {}
+        })
+        .child(canvas(esh).size(arc_w, arc_h))
+        .child(text("+90°").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted()).absolute(4.0, 5.0))
+        .child(text("0°").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted()).absolute(4.0, arc_cy - 5.0))
+        .child(text("-90°").font(theme.ui_font(7.5, 700.0)).color(theme.text_muted()).absolute(4.0, arc_h - 14.0));
 
     let mut card = row()
         .w_full()
         .padding(14.0)
-        .gap(18.0)
+        .gap(16.0)
         .center_y()
         .child(radar)
-        .child(elev_knob)
+        .child(elev_arc)
         .child(
             col()
                 .grow(1.0)
                 .gap(8.0)
-                .child(text("3D SPATIAL RADAR (DRAG SOURCE)").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
+                .child(text(if speaker_mode { "3D SPATIAL RADAR · SPEAKERS" } else { "3D SPATIAL RADAR · HEADPHONES" }).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
                 .child(text(format!("Azimuth: {az_deg:+.0}°   Elevation: {elev_deg:+.0}°   Distance: {dist:.2} m")).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                 .child(text(format!("ITD: {:.0} µs   ILD: {:+.1} dB", sp.itd_us, sp.ild_db)).font(theme.ui_font(11.0, 500.0)).color(theme.text_muted())),
         );
@@ -989,74 +1574,151 @@ fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 // ── 8. Mixer Dynamic Input Channel Strips (`mixerInput.ts`) ────────────────────
 
 fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
-    let incoming: Vec<String> = s
+    let mut incoming: Vec<(usize, String)> = s
         .client
         .active_preset
         .as_ref()
         .map(|p| {
-            p.graph
+            let mut list: Vec<(usize, String)> = p
+                .graph
                 .edges
                 .iter()
                 .filter(|e| e.to == node.id)
-                .map(|e| {
-                    p.graph
+                .enumerate()
+                .map(|(seq, e)| {
+                    let port = if e.to_port >= 0 { e.to_port as usize } else { seq };
+                    let name = p
+                        .graph
                         .find_node(&e.from)
                         .map(|n| s.client.node_display_name(n))
-                        .unwrap_or_else(|| e.from.clone())
+                        .unwrap_or_else(|| e.from.clone());
+                    (port, name)
                 })
-                .collect()
+                .collect();
+            list.sort_by_key(|(port, _)| *port);
+            list.dedup_by_key(|(port, _)| *port);
+            list
         })
         .unwrap_or_default();
 
-    let count = incoming.len().max(2);
-    let mut strips = row().w_full().gap(10.0);
-    for i in 0..count {
-        let src_name = incoming
-            .get(i)
-            .cloned()
-            .unwrap_or_else(|| format!("Branch {}", i + 1));
-        let lvl_key = format!("level_{i}");
-        let pan_key = format!("pan_{i}");
-        let dly_key = format!("delay_{i}");
-        let mute_key = format!("mute_{i}");
+    if incoming.is_empty() {
+        incoming.push((0, "Branch 1".to_string()));
+        incoming.push((1, "Branch 2".to_string()));
+    }
+
+    let mut strips = row().w_full().gap(10.0).wrap();
+    for (port, src_name) in incoming {
+        let lvl_key = format!("level_{port}");
+        let pan_key = format!("pan_{port}");
+        let dly_key = format!("delay_{port}");
+        let mute_key = format!("mute_{port}");
         let lvl = node.param(&lvl_key, 0.0);
         let pan = node.param(&pan_key, 0.0);
         let dly = node.param(&dly_key, 0.0);
         let muted = node.param(&mute_key, 0.0) >= 0.5;
+        let pan_txt = if pan.abs() < 0.015 {
+            "C".to_string()
+        } else if pan < 0.0 {
+            format!("L{:.0}", (-pan * 100.0).round())
+        } else {
+            format!("R{:.0}", (pan * 100.0).round())
+        };
         let nid1 = node.id.clone();
+        let nid1_t = node.id.clone();
         let nid2 = node.id.clone();
+        let nid2_t = node.id.clone();
         let nid3 = node.id.clone();
         let nid4 = node.id.clone();
+        let nid4_t = node.id.clone();
         let lk = lvl_key.clone();
+        let lk_t = lvl_key.clone();
         let pk = pan_key.clone();
+        let pk_t = pan_key.clone();
         let dk = dly_key.clone();
+        let dk_t = dly_key.clone();
         let mk = mute_key.clone();
+
+        let lvl_knob = with_midi_learn(
+            rotary_knob_editable(
+                s,
+                &format!("mx/lvl/{}/{port}", node.id),
+                theme,
+                30.0,
+                ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32,
+                60.0 / 72.0,
+                "LEVEL",
+                &format!("{lvl:+.1}dB"),
+                format!("{lvl:.1}"),
+                None,
+                move |s, norm| {
+                    s.proto.set_node_param(&mut s.client, &nid1, &lk, (norm as f64) * 72.0 - 60.0);
+                },
+                move |s, typed| {
+                    s.proto.set_node_param(&mut s.client, &nid1_t, &lk_t, typed.clamp(-60.0, 12.0));
+                },
+            ),
+            format!("param:{}:{lvl_key}", node.id),
+            format!("Mixer In {} Level", port + 1),
+        );
+        let pan_knob = with_midi_learn(
+            rotary_knob_editable(
+                s,
+                &format!("mx/pan/{}/{port}", node.id),
+                theme,
+                30.0,
+                ((pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
+                0.5,
+                "PAN",
+                &pan_txt,
+                pan_txt.clone(),
+                None,
+                move |s, norm| {
+                    s.proto.set_node_param(&mut s.client, &nid2, &pk, (norm as f64) * 2.0 - 1.0);
+                },
+                move |s, typed| {
+                    let p = if typed.abs() > 1.0 { (typed / 100.0).clamp(-1.0, 1.0) } else { typed.clamp(-1.0, 1.0) };
+                    s.proto.set_node_param(&mut s.client, &nid2_t, &pk_t, p);
+                },
+            ),
+            format!("param:{}:{pan_key}", node.id),
+            format!("Mixer In {} Pan", port + 1),
+        );
+        let dly_knob = with_midi_learn(
+            rotary_knob_editable(
+                s,
+                &format!("mx/dly/{}/{port}", node.id),
+                theme,
+                30.0,
+                (dly / 60.0).clamp(0.0, 1.0) as f32,
+                0.0,
+                "DELAY",
+                &format!("{dly:.1}ms"),
+                format!("{dly:.1}"),
+                None,
+                move |s, norm| {
+                    s.proto.set_node_param(&mut s.client, &nid4, &dk, (norm as f64) * 60.0);
+                },
+                move |s, typed| {
+                    s.proto.set_node_param(&mut s.client, &nid4_t, &dk_t, typed.clamp(0.0, 60.0));
+                },
+            ),
+            format!("param:{}:{dly_key}", node.id),
+            format!("Mixer In {} Delay", port + 1),
+        );
 
         strips = strips.child(
             col()
                 .grow(1.0)
-                .min_w(0.0)
+                .min_w(168.0)
                 .padding(10.0)
                 .gap(8.0)
                 .items_center()
                 .radius(8.0)
                 .fill(theme.surface())
                 .border(1.0, theme.border())
-                .child(text(format!("IN {} · {}", i + 1, src_name)).font(theme.ui_font(10.0, 700.0)).color(theme.text_secondary()).truncate())
-                .child(
-                    row()
-                        .gap(8.0)
-                        .child(rotary_knob(&format!("mx/lvl/{}/{i}", node.id), theme, &s.assets, 30.0, ((lvl + 60.0) / 72.0).clamp(0.0, 1.0) as f32, 0.833, "LEVEL", &format!("{lvl:+.1}dB"), None, move |s, norm| {
-                            s.proto.set_node_param(&mut s.client, &nid1, &lk, (norm as f64) * 72.0 - 60.0);
-                        }))
-                        .child(rotary_knob(&format!("mx/pan/{}/{i}", node.id), theme, &s.assets, 30.0, ((pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32, 0.5, "PAN", if pan.abs() < 0.05 { "C" } else if pan < 0.0 { "L" } else { "R" }, None, move |s, norm| {
-                            s.proto.set_node_param(&mut s.client, &nid2, &pk, (norm as f64) * 2.0 - 1.0);
-                        }))
-                        .child(rotary_knob(&format!("mx/dly/{}/{i}", node.id), theme, &s.assets, 30.0, (dly / 30.0).clamp(0.0, 1.0) as f32, 0.0, "DELAY", &format!("{dly:.1}ms"), None, move |s, norm| {
-                            s.proto.set_node_param(&mut s.client, &nid4, &dk, (norm as f64) * 30.0);
-                        })),
-                )
-                .child(skinned_button(&format!("mx/m/{}/{i}", node.id), theme, &s.assets, if muted { ButtonLook::Unsaved } else { ButtonLook::Edged }, None, Some(if muted { "Muted" } else { "Mute" }), None, 22.0, 10.0, false, move |s| {
+                .child(text(format!("IN {} · {}", port + 1, src_name)).font(theme.ui_font(10.0, 700.0)).color(theme.text_secondary()).truncate())
+                .child(row().gap(8.0).child(lvl_knob).child(pan_knob).child(dly_knob))
+                .child(skinned_button(&format!("mx/m/{}/{port}", node.id), theme, &s.assets, if muted { ButtonLook::Unsaved } else { ButtonLook::Edged }, None, Some(if muted { "Muted" } else { "Mute" }), None, 22.0, 10.0, false, move |s| {
                     s.proto.set_node_param(&mut s.client, &nid3, &mk, if muted { 0.0 } else { 1.0 });
                 })),
         );
@@ -1087,7 +1749,9 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
 
     let nid_open = node.id.clone();
     let nid_clr = node.id.clone();
+    let nid_br = node.id.clone();
     let q = s.hosted_plugin_search.text.trim().to_lowercase();
+    let favs_only = s.hosted_plugin_favs_only;
     let plugins: Vec<LibraryResource> = s
         .client
         .resources
@@ -1095,21 +1759,40 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
         .cloned()
         .unwrap_or_default()
         .into_iter()
-        .filter(|p| q.is_empty() || p.name.to_lowercase().contains(&q) || p.category.to_lowercase().contains(&q))
+        .filter(|p| {
+            (!favs_only || p.favorite)
+                && (q.is_empty()
+                    || p.name.to_lowercase().contains(&q)
+                    || p.category.to_lowercase().contains(&q)
+                    || p.creator.to_lowercase().contains(&q))
+        })
         .collect();
 
-    let mut list = col().w_full().max_h(210.0).scroll(rune::ScrollSpec::default()).gap(3.0);
+    let mut list = col().w_full().max_h(220.0).scroll(rune::ScrollSpec::default()).gap(3.0);
     if plugins.is_empty() {
         list = list.child(
-            text("No hosted VST3/AU plugins found — scan plugins in Settings -> Plugins.")
-                .font(theme.ui_font(11.0, 500.0))
-                .color(theme.text_muted()),
+            text(if favs_only {
+                "No favourite plugins yet — star any plugin below."
+            } else {
+                "No hosted VST3/AU plugins found — browse or scan plugins in Settings → Plugins."
+            })
+            .font(theme.ui_font(11.0, 500.0))
+            .color(theme.text_muted()),
         );
     } else {
-        for p in plugins.into_iter().take(60) {
+        for p in plugins {
             let active = p.id == cur_id;
             let nid = node.id.clone();
             let pid = p.id.clone();
+            let pid_fav = p.id.clone();
+            let is_fav = p.favorite;
+            let meta = if !p.creator.is_empty() && !p.category.is_empty() {
+                format!("{} · {}", p.creator, p.category)
+            } else if !p.category.is_empty() {
+                p.category.clone()
+            } else {
+                p.creator.clone()
+            };
             list = list.child(
                 row()
                     .key(format!("hp/{}/{}", node.id, p.id))
@@ -1125,8 +1808,23 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
                     .on_press(move |s: &mut AppState| {
                         s.proto.set_node_resource(&mut s.client, &nid, "plugin", &pid, 0);
                     })
+                    .child(skinned_button(
+                        &format!("hp/fav/{}", p.id),
+                        theme,
+                        &s.assets,
+                        if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
+                        None,
+                        Some(if is_fav { "★" } else { "☆" }),
+                        Some(22.0),
+                        20.0,
+                        10.0,
+                        false,
+                        move |s| {
+                            s.proto.toggle_hosted_plugin_favorite(&mut s.client, &pid_fav);
+                        },
+                    ))
                     .child(text(p.name).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                    .child(text(p.category).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
+                    .child(text(meta).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
             );
         }
     }
@@ -1139,9 +1837,13 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
             row()
                 .w_full()
                 .center_y()
-                .gap(8.0)
+                .gap(6.0)
+                .wrap()
                 .child(text("HOSTED PLUGIN").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
                 .child(text(cur_name).font(theme.ui_font(11.5, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
+                .child(skinned_button("hp/browse", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Browse…"), None, 26.0, 10.5, false, move |s| {
+                    s.proto.browse_node_resource(&nid_br, "plugin", 0);
+                }))
                 .child(skinned_button("hp/open", theme, &s.assets, ButtonLook::Primary, None, Some("Open Plugin Editor"), None, 26.0, 10.5, cur_id.is_empty(), move |s| {
                     s.proto.open_hosted_plugin_editor(&nid_open);
                 }))
@@ -1152,20 +1854,43 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
         .child(
             row()
                 .w_full()
-                .h(28.0)
-                .px(8.0)
+                .gap(6.0)
                 .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.border())
                 .child(
-                    rune::text_input(&s.hosted_plugin_search, theme.ui_font(11.5, 500.0))
-                        .label("Filter hosted plugins…")
-                        .color(theme.text())
+                    row()
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.hosted_plugin_search),
-                ),
+                        .h(28.0)
+                        .px(8.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.border())
+                        .child(
+                            rune::text_input(&s.hosted_plugin_search, theme.ui_font(11.5, 500.0))
+                                .label("Filter hosted plugins…")
+                                .placeholder("Filter by plugin name, vendor, or format…", theme.text_muted())
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.hosted_plugin_search),
+                        ),
+                )
+                .child(skinned_button(
+                    "hp/favs-only",
+                    theme,
+                    &s.assets,
+                    if favs_only { ButtonLook::Active } else { ButtonLook::Edged },
+                    None,
+                    Some("★ Favourites"),
+                    None,
+                    28.0,
+                    10.0,
+                    false,
+                    |s| {
+                        s.hosted_plugin_favs_only = !s.hosted_plugin_favs_only;
+                    },
+                )),
         )
         .child(list);
     card = apply_control_box(card, &theme.skin.group, None);
@@ -1373,8 +2098,38 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                 .child(text(readout).font(theme.ui_font(11.0, 600.0)).color(theme.accent()).truncate()),
         );
 
-    // Dynamic mapped parameter knobs (displayed 0..10, stored 0..1)
+    // Dynamic mapped parameter knobs (respecting actual min/max + Snap-mode cross-knob snapping)
     if let Some(b) = &blend {
+        let effective_mode = if !override_mode.is_empty() {
+            override_mode.as_str()
+        } else {
+            b.mode.as_str()
+        };
+        let is_snap = effective_mode == "snap";
+
+        // Calibration mismatch notice across blend models
+        let mut cal_vals: Vec<f64> = Vec::new();
+        for m in &b.model_mappings {
+            if let Some(r) = s.client.find_library_resource("nam", &m.resource_id) {
+                if let Some(cal) = r.input_level_dbu {
+                    cal_vals.push(cal);
+                }
+            }
+        }
+        if cal_vals.len() >= 2 {
+            let min_c = cal_vals.iter().copied().fold(f64::INFINITY, f64::min);
+            let max_c = cal_vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            if (max_c - min_c).abs() > 1.5 {
+                card = card.child(
+                    text(format!(
+                        "⚠ Mixed NAM calibration levels ({min_c:+.1} to {max_c:+.1} dBu) — use per-model trim in Edit Blend."
+                    ))
+                    .font(theme.ui_font(9.5, 500.0))
+                    .color(theme.warning()),
+                );
+            }
+        }
+
         let mut active_params: Vec<(&str, &str, Vec<f64>)> = Vec::new();
         for &(pk, plbl) in BLEND_PARAM_KEYS {
             let mut ticks: Vec<f64> = b
@@ -1391,32 +2146,74 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         if !active_params.is_empty() {
             let mut knobs = row().w_full().gap(14.0).wrap();
             for (pk, plbl, ticks) in active_params {
-                let cur = node.param(pk, 0.5).clamp(0.0, 1.0);
+                let pmin = ticks.first().copied().unwrap_or(0.0).min(0.0);
+                let pmax = ticks.last().copied().unwrap_or(1.0).max(1.0);
+                let span = (pmax - pmin).max(1e-4);
+                let cur = node.param(pk, 0.5).clamp(pmin, pmax);
+                let norm_cur = ((cur - pmin) / span).clamp(0.0, 1.0) as f32;
                 let nid_k = node.id.clone();
+                let nid_kt = node.id.clone();
                 let pk_s = pk.to_string();
+                let pk_st = pk.to_string();
+                let mappings_snap = b.model_mappings.clone();
+                let mappings_snap_t = b.model_mappings.clone();
                 let tick_str = ticks
                     .iter()
                     .take(5)
                     .map(|t| format!("{:.1}", t * 10.0))
                     .collect::<Vec<_>>()
                     .join(" · ");
+
+                let apply_blend_val = move |s: &mut AppState, nid_ref: &str, key_ref: &str, v: f64, maps: &[BlendModelMapping]| {
+                    if is_snap && !maps.is_empty() {
+                        // Snap to nearest model mapping on this axis and sync all its other mapped axes
+                        if let Some(best) = maps
+                            .iter()
+                            .filter_map(|m| m.parameters.get(key_ref).map(|&mv| (m, (mv - v).abs())))
+                            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+                            .map(|(m, _)| m)
+                        {
+                            for (mk, &mv) in &best.parameters {
+                                s.proto.set_node_param(&mut s.client, nid_ref, mk, mv);
+                            }
+                            return;
+                        }
+                    }
+                    s.proto.set_node_param(&mut s.client, nid_ref, key_ref, v);
+                };
+
+                let apply_t = apply_blend_val;
                 knobs = knobs.child(
                     col()
                         .items_center()
                         .gap(3.0)
-                        .child(rotary_knob(
-                            &format!("nb-k/{}/{pk}", node.id),
-                            theme,
-                            &s.assets,
-                            46.0,
-                            cur as f32,
-                            0.5,
-                            plbl,
-                            &format!("{:.1}", cur * 10.0),
-                            None,
-                            move |s, norm| {
-                                s.proto.set_node_param(&mut s.client, &nid_k, &pk_s, norm as f64);
-                            },
+                        .child(with_midi_learn(
+                            rotary_knob_editable(
+                                s,
+                                &format!("nb-k/{}/{pk}", node.id),
+                                theme,
+                                46.0,
+                                norm_cur,
+                                0.5,
+                                plbl,
+                                &format!("{:.1}", cur * 10.0),
+                                format!("{:.1}", cur * 10.0),
+                                None,
+                                move |s, norm| {
+                                    let v = pmin + (norm as f64) * span;
+                                    apply_blend_val(s, &nid_k, &pk_s, v, &mappings_snap);
+                                },
+                                move |s, typed| {
+                                    let v = if pmax <= 1.0 && typed > 1.0 {
+                                        (typed / 10.0).clamp(pmin, pmax)
+                                    } else {
+                                        typed.clamp(pmin, pmax)
+                                    };
+                                    apply_t(s, &nid_kt, &pk_st, v, &mappings_snap_t);
+                                },
+                            ),
+                            format!("param:{}:{pk}", node.id),
+                            format!("NAM Blend {plbl}"),
                         ))
                         .child(text(tick_str).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
                 );
@@ -1552,14 +2349,28 @@ fn build_pickup_match_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInf
         let ind_h = sum.get(&format!("{side}InductanceH")).copied();
         let q_val = sum.get(&format!("{side}Q")).copied();
         let cap_pf = sum.get(&format!("{side}CapacitancePf")).copied();
+        let wire_m = sum.get(&format!("{side}WireLengthM")).copied();
+        let res_kohm = sum.get(&format!("{side}ResistanceKohm")).copied();
+        let lvl_db = sum.get(&format!("{side}LevelDb")).copied();
         let summary_line = if let (Some(pk), Some(ind), Some(q)) = (peak_hz, ind_h, q_val) {
-            format!(
-                "Predicted: {:.0} Hz peak · Q {:.2} · {:.2} H{}",
-                pk,
-                q,
-                ind,
-                cap_pf.map(|c| format!(" · {:.0} pF", c)).unwrap_or_default()
-            )
+            let mut parts = vec![
+                format!("{pk:.0} Hz peak"),
+                format!("Q {q:.2}"),
+                format!("{ind:.2} H"),
+            ];
+            if let Some(c) = cap_pf {
+                parts.push(format!("{c:.0} pF"));
+            }
+            if let Some(rk) = res_kohm {
+                parts.push(format!("{rk:.1} kΩ"));
+            }
+            if let Some(wm) = wire_m {
+                parts.push(format!("{wm:.0} m wire"));
+            }
+            if let Some(ld) = lvl_db {
+                parts.push(format!("{ld:+.1} dB"));
+            }
+            format!("Predicted: {}", parts.join(" · "))
         } else {
             String::new()
         };
@@ -1609,6 +2420,7 @@ fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, theme: &Theme) 
     let norm = ((cur_st - min_st) / span) as f32;
 
     let nid_k = node.id.clone();
+    let nid_kt = node.id.clone();
     let nid_snap = node.id.clone();
     let nid_min_d = node.id.clone();
     let nid_min_u = node.id.clone();
@@ -1621,21 +2433,30 @@ fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, theme: &Theme) 
         .gap(14.0)
         .center_y()
         .wrap()
-        .child(rotary_knob(
-            &format!("ps/shift/{}", node.id),
-            theme,
-            &s.assets,
-            54.0,
-            norm,
-            ((0.0 - min_st) / span).clamp(0.0, 1.0) as f32,
-            "SEMITONES",
-            &if snap { format!("{:+.0} st", cur_st.round()) } else { format!("{:+.2} st", cur_st) },
-            None,
-            move |s, n| {
-                let raw = min_st + (n as f64) * span;
-                let v = if snap { raw.round() } else { (raw * 100.0).round() / 100.0 };
-                s.proto.set_node_param(&mut s.client, &nid_k, "semitones", v.clamp(min_st, max_st));
-            },
+        .child(with_midi_learn(
+            rotary_knob_editable(
+                s,
+                &format!("ps/shift/{}", node.id),
+                theme,
+                54.0,
+                norm,
+                ((0.0 - min_st) / span).clamp(0.0, 1.0) as f32,
+                "SEMITONES",
+                &if snap { format!("{:+.0} st", cur_st.round()) } else { format!("{:+.2} st", cur_st) },
+                if snap { format!("{:.0}", cur_st.round()) } else { format!("{cur_st:.2}") },
+                None,
+                move |s, n| {
+                    let raw = min_st + (n as f64) * span;
+                    let v = if snap { raw.round() } else { (raw * 100.0).round() / 100.0 };
+                    s.proto.set_node_param(&mut s.client, &nid_k, "semitones", v.clamp(min_st, max_st));
+                },
+                move |s, typed| {
+                    let v = if snap { typed.round() } else { (typed * 100.0).round() / 100.0 };
+                    s.proto.set_node_param(&mut s.client, &nid_kt, "semitones", v.clamp(min_st, max_st));
+                },
+            ),
+            format!("param:{}:semitones", node.id),
+            "Pitch Shift Semitones".to_string(),
         ))
         .child(
             col()

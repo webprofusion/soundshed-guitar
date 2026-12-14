@@ -80,6 +80,8 @@ pub struct AudioDeviceState {
     pub show_midi_output: bool,
     pub input_level_db: f64,
     pub xruns: i32,
+    pub sample_rate_hint: String,
+    pub buffer_size_hint: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -579,6 +581,8 @@ pub struct MetronomeState {
     pub beat_pattern: Vec<String>, // UI tokens "accent"|"medium"|"normal"|"silent" (encoded to "H"/"M"/"L"/"S" string on wire!)
     pub current_beat: i32,
     pub tempo_locked: bool,
+    pub editable: bool,
+    pub source: String, // "standalone" | "host"
     pub tap_times: Vec<Instant>,
 }
 
@@ -608,6 +612,8 @@ impl Default for MetronomeState {
             ],
             current_beat: -1,
             tempo_locked: false,
+            editable: true,
+            source: "standalone".to_string(),
             tap_times: Vec::new(),
         }
     }
@@ -625,7 +631,8 @@ impl MetronomeState {
         if self.tap_times.len() > 8 {
             self.tap_times.remove(0);
         }
-        if self.tap_times.len() >= 2 {
+        // Require 3 taps for stability (matches WebView metronome.ts)
+        if self.tap_times.len() >= 3 {
             let total = self
                 .tap_times
                 .last()
@@ -654,6 +661,10 @@ pub struct LooperLayer {
     pub solo: bool,
     pub preset_name: String,
     pub has_original: bool,
+    pub recording: bool,
+    pub tone_changed: bool,
+    pub is_reamped: bool,
+    pub retone_progress: f64,
     pub peaks: Vec<f32>,
 }
 
@@ -677,6 +688,10 @@ pub struct LooperState {
     pub can_redo: bool,
     pub layer_count: usize,
     pub memory_mb: f64,
+    pub memory_budget_mb: f64,
+    pub armed_waiting_sec: f64,
+    pub recorded_sec: f64,
+    pub live_peaks: Vec<f32>,
     pub tempo_locked: bool,
     pub click: bool,
     pub bars: i32,
@@ -713,6 +728,10 @@ impl Default for LooperState {
             can_redo: false,
             layer_count: 0,
             memory_mb: 0.0,
+            memory_budget_mb: 512.0,
+            armed_waiting_sec: 0.0,
+            recorded_sec: 0.0,
+            live_peaks: Vec::new(),
             tempo_locked: false,
             click: false,
             bars: 4,
@@ -806,11 +825,14 @@ pub struct PracticeToolState {
     pub active_loop_idx: Option<usize>,
     pub saved_loops: Vec<PracticeLoopItem>,
     pub stems_available: bool,
+    pub stems_model_downloaded: bool,
+    pub stems_cached_available: bool,
     pub stems_status: String,
     pub stems_progress: f64,
     pub stems_stage: String,
     pub stems_error: String,
     pub stems: Vec<PracticeStem>,
+    pub jump_back_sec: f64,
     pub smart_metro: SmartMetronomeState,
     pub tab_id: String,
     pub tab_file_name: String,
@@ -856,11 +878,14 @@ impl Default for PracticeToolState {
             active_loop_idx: None,
             saved_loops: Vec::new(),
             stems_available: true,
+            stems_model_downloaded: false,
+            stems_cached_available: false,
             stems_status: "idle".to_string(),
             stems_progress: 0.0,
             stems_stage: String::new(),
             stems_error: String::new(),
             stems: default_stems,
+            jump_back_sec: 0.0,
             smart_metro: SmartMetronomeState::default(),
             tab_id: String::new(),
             tab_file_name: String::new(),
@@ -1288,10 +1313,19 @@ pub struct IrAlignmentData {
 
 #[derive(Clone, Debug, Default)]
 pub struct LoudnessReading {
-    pub momentary: f64,
-    pub short_term: f64,
-    pub integrated: f64,
+    pub momentary: Option<f64>,
+    pub short_term: Option<f64>,
+    pub integrated: Option<f64>,
     pub integrated_seconds: f64,
+}
+
+impl LoudnessReading {
+    pub fn fmt_lufs(v: Option<f64>) -> String {
+        match v {
+            Some(x) if x.is_finite() && x > -119.5 => format!("{x:.1} LUFS"),
+            _ => "—".to_string(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1308,6 +1342,8 @@ pub struct DspPerfState {
     pub load_history: Vec<f32>,
     pub output_loudness: LoudnessReading,
     pub node_loudness: LoudnessReading,
+    pub clip_counts: HashMap<String, u32>,
+    pub input_raw_peak_10s: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1375,6 +1411,7 @@ pub struct AutomationRegistryItem {
 
 #[derive(Clone, Debug, Default)]
 pub struct MidiLogEntry {
+    pub timestamp: String,
     pub midi_type: String,
     pub channel: i32,
     pub data1: i32,
@@ -1533,6 +1570,8 @@ pub struct CommunityItem {
     pub creator_name: String,
     pub creator_handle: String,
     pub downloads: i64,
+    pub favorites: i64,
+    pub rating: f64,
     pub tags: Vec<String>,
     pub thumbnail_url: String,
     pub archive_url: String,
@@ -1547,13 +1586,27 @@ pub struct Tone3000Tone {
     pub creator: String,
     pub gear: String,
     pub category: String,
+    pub format: String, // "nam" | "ir"
     pub downloads: i64,
     pub favorites: i64,
+    pub models_count: usize,
+    pub irs_count: usize,
     pub thumbnail_url: String,
     pub description: String,
     pub license: String,
     pub architecture: String,
+    pub tags: Vec<String>,
+    pub makes: Vec<String>,
     pub models: Vec<Tone3000Model>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct CompositeEditState {
+    pub active: bool,
+    pub composite_id: String,
+    pub name: String,
+    pub dirty: bool,
+    pub tab: usize, // 0=Chain, 1=Properties
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1638,6 +1691,17 @@ pub struct ExtendedState {
     pub t3k_arch: String,
     pub t3k_query_cache: HashMap<String, (Instant, Vec<Tone3000Tone>, i32)>,
     pub community_page: i32,
+    pub community_has_more: bool,
+    pub community_tag_filter: String,
+    pub community_item_detail: Option<CommunityItem>,
+    pub composite_edit: CompositeEditState,
+    pub folder_browser_path: String,
+    pub folder_browser_dirs: Vec<(String, String)>,
+    pub folder_browser_files: Vec<LocalIndexEntry>,
+    pub resource_usage_text: String,
+    pub resource_cleanup_summary: String,
+    pub visualizer_bg_image: String,
+    pub visualizer_bg_fade: f64,
     pub inspected_preset: Option<crate::model::Preset>,
     pub tuner_cent_history: Vec<f64>,
     pub mixer: MultiRigMixerState,
@@ -1724,6 +1788,17 @@ impl Default for ExtendedState {
             t3k_arch: String::new(),
             t3k_query_cache: HashMap::new(),
             community_page: 1,
+            community_has_more: false,
+            community_tag_filter: String::new(),
+            community_item_detail: None,
+            composite_edit: CompositeEditState::default(),
+            folder_browser_path: String::new(),
+            folder_browser_dirs: Vec::new(),
+            folder_browser_files: Vec::new(),
+            resource_usage_text: String::new(),
+            resource_cleanup_summary: String::new(),
+            visualizer_bg_image: String::new(),
+            visualizer_bg_fade: 0.35,
             inspected_preset: None,
             tuner_cent_history: Vec::new(),
             mixer: MultiRigMixerState::default(),

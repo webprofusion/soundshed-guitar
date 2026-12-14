@@ -267,6 +267,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     ~SsgRuneBridge() override
     {
         mStopping.store(true, std::memory_order_release);
+        mAlive->store(false, std::memory_order_release);
         mHttpWorkers.reset();
         mWake.notify_all();
 
@@ -446,9 +447,10 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             return;
         }
 #ifdef _WIN32
-        std::thread([this, type, title, cb = std::move(callback)]() mutable {
+        auto alive = mAlive;
+        std::thread([this, alive, type, title, cb = std::move(callback)]() mutable {
             const auto res = RunWin32OpenDialog(type, title);
-            if (!mStopping.load(std::memory_order_acquire))
+            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
             {
                 Post([cb = std::move(cb), res]() { cb(res); });
             }
@@ -466,9 +468,10 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
             return;
         }
 #ifdef _WIN32
-        std::thread([this, type, title, defaultName, cb = std::move(callback)]() mutable {
+        auto alive = mAlive;
+        std::thread([this, alive, type, title, defaultName, cb = std::move(callback)]() mutable {
             const auto res = RunWin32SaveDialog(type, title, defaultName);
-            if (!mStopping.load(std::memory_order_acquire))
+            if (alive->load(std::memory_order_acquire) && !mStopping.load(std::memory_order_acquire))
             {
                 Post([cb = std::move(cb), res]() { cb(res); });
             }
@@ -708,6 +711,7 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
     std::thread::id mEngineThreadId;
     std::atomic<bool> mReady{false};
     std::atomic<bool> mStopping{false};
+    std::shared_ptr<std::atomic<bool>> mAlive = std::make_shared<std::atomic<bool>>(true);
 
     std::mutex mTaskMutex;
     std::condition_variable mWake;

@@ -388,14 +388,32 @@ fn arc_path(cx: f32, cy: f32, r: f32, start_deg: f32, end_deg: f32, steps: usize
     path
 }
 
-/// Parses a user-typed numeric value (strips trailing unit text such as "dB", "Hz", "kHz", "ms", "%", "st").
+/// Parses a user-typed numeric value (strips trailing unit text such as "dB", "Hz", "kHz", "k", "ms", "%", "st",
+/// and supports pan notation like "C", "L50", "R75").
 pub fn parse_typed_number(raw: &str) -> Option<f64> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
     let lc = trimmed.to_lowercase();
-    let is_khz = lc.ends_with("khz");
+    if lc == "c" || lc == "center" {
+        return Some(0.0);
+    }
+    if let Some(rest) = lc.strip_prefix('l') {
+        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
+            if v.is_finite() {
+                return Some(-(v / 100.0).clamp(0.0, 1.0));
+            }
+        }
+    }
+    if let Some(rest) = lc.strip_prefix('r') {
+        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
+            if v.is_finite() {
+                return Some((v / 100.0).clamp(0.0, 1.0));
+            }
+        }
+    }
+    let is_khz = lc.ends_with("khz") || (lc.ends_with('k') && !lc.ends_with("db"));
     // Collect leading signed numeric token
     let mut num = String::new();
     for (i, ch) in trimmed.chars().enumerate() {
@@ -412,6 +430,102 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
         return None;
     }
     Some(if is_khz { v * 1000.0 } else { v })
+}
+
+/// Attaches a right-click MIDI / Key Learn context menu to any widget.
+pub fn with_midi_learn(el_in: El, midi_target: String, midi_label: String) -> El {
+    el_in.on_secondary_press(move |s: &mut AppState, p, _tx| {
+        s.close_all_popovers();
+        s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
+    })
+}
+
+/// Interactive continuous horizontal slider (click/drag + Shift fine-adjust + double-click reset + wheel).
+pub fn h_slider<F>(
+    key: &str,
+    theme: &Theme,
+    width: f32,
+    norm: f32,
+    default_norm: f32,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
+    let n = norm.clamp(0.0, 1.0);
+    let track_h = 6.0_f32;
+    let thumb_d = 12.0_f32;
+    let h = 18.0_f32;
+    let fill_w = (width * n).clamp(0.0, width);
+    let thumb_x = (fill_w - thumb_d * 0.5).clamp(0.0, (width - thumb_d).max(0.0));
+    let on_drag_cb = on_change.clone();
+    let on_wheel_cb = on_change;
+
+    el().key(key)
+        .role("slider")
+        .focusable(true)
+        .w(width)
+        .h(h)
+        .cursor(Cursor::Pointer)
+        .child(
+            el().w(width)
+                .h(track_h)
+                .absolute(0.0, (h - track_h) * 0.5)
+                .radius(track_h * 0.5)
+                .fill(set_alpha(theme.text(), 0.14)),
+        )
+        .child(
+            el().w(fill_w)
+                .h(track_h)
+                .absolute(0.0, (h - track_h) * 0.5)
+                .radius(track_h * 0.5)
+                .fill(theme.accent()),
+        )
+        .child(
+            el().size(thumb_d, thumb_d)
+                .absolute(thumb_x, (h - thumb_d) * 0.5)
+                .radius(thumb_d * 0.5)
+                .fill(theme.text())
+                .border(1.5, theme.accent()),
+        )
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                if d.clicks >= 2 {
+                    on_drag_cb(s, default_norm);
+                    d.data = -1.0;
+                } else {
+                    let next = (d.x / d.w.max(1.0)).clamp(0.0, 1.0);
+                    d.data = next;
+                    on_drag_cb(s, next);
+                }
+            }
+            Phase::Move => {
+                if d.data < 0.0 {
+                    return;
+                }
+                let fine = tx.mods().shift || d.press_mods().shift;
+                let next = if fine {
+                    (d.data + d.dx / (d.w.max(1.0) * 5.0)).clamp(0.0, 1.0)
+                } else {
+                    (d.x / d.w.max(1.0)).clamp(0.0, 1.0)
+                };
+                on_drag_cb(s, next);
+            }
+            Phase::Up => {}
+        })
+        .on_wheel(move |s: &mut AppState, wheel, _tx| {
+            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+                return false;
+            }
+            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+            if delta != 0.0 {
+                on_wheel_cb(s, (n + delta).clamp(0.0, 1.0));
+                true
+            } else {
+                false
+            }
+        })
 }
 
 /// Interactive skinned rotary knob (vertical drag + double-click reset + wheel + keyboard stepping).
@@ -529,7 +643,8 @@ where
 
     if !ks.image.is_empty() {
         if let Some(px) = assets.image(ks.image) {
-            face = face.pixels_fit(&px, SurfaceFit::Fit);
+            let angle_rad = (-135.0 + norm.clamp(0.0, 1.0) * 270.0) * PI / 180.0;
+            face = face.pixels_fit(&px, SurfaceFit::Fit).rotate(angle_rad);
         } else {
             face = apply_control_box(face, &ks.face, Some(face_size * 0.5));
         }
@@ -558,16 +673,24 @@ where
     dial = dial
         .child(face)
         .child(overlay)
-        .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
+        .help(format!("{label_text}: {value_text} (Drag · Shift=fine · Double-click=reset)"))
+        .on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| {
             match drag.phase {
                 Phase::Down => {
                     if drag.clicks >= 2 {
                         on_drag_cb(s, default_norm);
+                        // Sentinel -1.0 prevents micro-jitter during double-click release from clobbering reset
+                        drag.data = -1.0;
+                    } else {
+                        drag.data = norm;
                     }
-                    drag.data = norm;
                 }
                 Phase::Move => {
-                    let sensitivity = 180.0_f32;
+                    if drag.data < 0.0 {
+                        return;
+                    }
+                    let fine = tx.mods().shift || drag.press_mods().shift;
+                    let sensitivity = if fine { 900.0_f32 } else { 180.0_f32 };
                     let next = (drag.data - drag.dy / sensitivity).clamp(0.0, 1.0);
                     on_drag_cb(s, next);
                 }
@@ -575,7 +698,11 @@ where
             }
         })
         .on_wheel(move |s: &mut AppState, wheel, _tx| {
-            let delta = if wheel.dy < 0.0 { 0.03 } else if wheel.dy > 0.0 { -0.03 } else { 0.0 };
+            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+                return false;
+            }
+            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
                 on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));
                 true
@@ -614,6 +741,7 @@ where
     let value_el = if let (Some((active_edit, raw_str)), Some(commit_cb)) = (inline_edit, on_typed) {
         if let Some(edit_state) = active_edit {
             let commit_c = commit_cb.clone();
+            let commit_blur = commit_cb.clone();
             el().key(format!("{key}/val-edit"))
                 .w(66.0)
                 .h(18.0)
@@ -632,13 +760,20 @@ where
                             if let Some(k) = &mut s.editing_knob {
                                 &mut k.edit
                             } else {
-                                &mut s.preset_search
+                                &mut s.knob_edit_dummy
                             }
                         })
                         .on_submit(move |s: &mut AppState, _tx| {
                             if let Some(ed) = s.editing_knob.take() {
                                 if let Some(v) = parse_typed_number(&ed.edit.text) {
                                     commit_c(s, v);
+                                }
+                            }
+                        })
+                        .on_focus_lost(move |s: &mut AppState, _tx| {
+                            if let Some(ed) = s.editing_knob.take() {
+                                if let Some(v) = parse_typed_number(&ed.edit.text) {
+                                    commit_blur(s, v);
                                 }
                             }
                         }),
@@ -839,8 +974,11 @@ pub fn level_meter(
         for i in 0..segments {
             let y = h - pad - (i as f32 + 1.0) * (inner_h / segments as f32);
             let frac = i as f32 / segments as f32;
-            let col = if i < lit {
-                if frac > 0.84 || clipped {
+            let is_top_clip = i + 1 == segments && clipped;
+            let col = if is_top_clip {
+                red
+            } else if i < lit {
+                if frac > 0.84 {
                     red
                 } else if frac > 0.65 {
                     yellow

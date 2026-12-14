@@ -74,7 +74,20 @@ impl ProtocolClient {
         for raw in msgs {
             if let Ok(val) = serde_json::from_str::<Value>(&raw) {
                 let mt = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                let is_telem = matches!(mt, "sld" | "spectrum" | "nodeSpectrum" | "dspPerformance" | "tunerUpdate");
+                let is_telem = matches!(
+                    mt,
+                    "sld"
+                        | "sldS"
+                        | "sldL"
+                        | "sldA"
+                        | "dspPerformance"
+                        | "tunerUpdate"
+                        | "spatialPosition"
+                        | "audioDeviceLevels"
+                        | "metronomeBeat"
+                        | "inputLevellingTraining"
+                        | "riffCaptureProgress"
+                );
                 if self.apply_message(&val, state) {
                     if is_telem {
                         res.telemetry_changed = true;
@@ -194,6 +207,18 @@ impl ProtocolClient {
                 false
             }
             "effectPresets" => {
+                // Rebuild user/factory presets cleanly per effect type so overwrites and deletes propagate
+                let has_custom = m.get("byEffectType").is_some();
+                let has_factory = m.get("presets").is_some() || m.get("factoryByEffectType").is_some();
+                for eff in &mut state.catalog {
+                    if has_custom && has_factory {
+                        eff.presets.clear();
+                    } else if has_custom {
+                        eff.presets.retain(|p| p.source != "custom" && p.source != "user");
+                    } else if has_factory {
+                        eff.presets.retain(|p| p.source == "custom" || p.source == "user");
+                    }
+                }
                 for (key, default_src) in [
                     ("presets", "factory"),
                     ("byEffectType", "custom"),
@@ -212,7 +237,9 @@ impl ProtocolClient {
                                             if ep.source.is_empty() {
                                                 ep.source = default_src.to_string();
                                             }
-                                            if !eff.presets.iter().any(|x| x.id == ep.id) {
+                                            if let Some(existing) = eff.presets.iter_mut().find(|x| x.id == ep.id) {
+                                                *existing = ep;
+                                            } else {
                                                 eff.presets.push(ep);
                                             }
                                         }
@@ -245,14 +272,24 @@ impl ProtocolClient {
                         }
                     }
                 }
-                false
+                // Forward to protocol_ext so spectrogramRange & barkRange are parsed
+                protocol_ext::apply_extended_message(msg_type, m, state)
             }
             "sld" => {
                 if let Some(arr) = m.get("i").and_then(|v| v.as_array()) {
                     state.telemetry.input = parse_level_tuple(arr, 0, false);
+                    if state.telemetry.input.peak_db > state.ext.dsp_perf.input_raw_peak_10s {
+                        state.ext.dsp_perf.input_raw_peak_10s = state.telemetry.input.peak_db;
+                    }
+                    if state.telemetry.input.clipped {
+                        *state.ext.dsp_perf.clip_counts.entry("__input__".to_string()).or_insert(0) += 1;
+                    }
                 }
                 if let Some(arr) = m.get("o").and_then(|v| v.as_array()) {
                     state.telemetry.output = parse_level_tuple(arr, 0, false);
+                    if state.telemetry.output.clipped {
+                        *state.ext.dsp_perf.clip_counts.entry("__output__".to_string()).or_insert(0) += 1;
+                    }
                 }
                 let seq = m.get("seq").and_then(|v| v.as_i64()).unwrap_or(-2);
                 if seq == self.roster_seq {
@@ -261,6 +298,9 @@ impl ProtocolClient {
                             state.telemetry.nodes.clear();
                             for (idx, (key, node_id)) in self.roster_keys.iter().enumerate() {
                                 let r = parse_level_tuple(frame, idx * 5, true);
+                                if r.clipped {
+                                    *state.ext.dsp_perf.clip_counts.entry(key.clone()).or_insert(0) += 1;
+                                }
                                 state.telemetry.nodes.insert(key.clone(), r);
                                 state.telemetry.nodes.insert(node_id.clone(), r);
                             }
@@ -348,8 +388,25 @@ impl ProtocolClient {
             }
             "notification" => {
                 if let Some(msg) = m.get("message").and_then(|v| v.as_str()) {
-                    state.toast = Some(msg.to_string());
+                    state.set_toast(msg);
                     return true;
+                }
+                false
+            }
+            "openSettings" => {
+                state.pending_open_settings = true;
+                true
+            }
+            "runeFilesDropped" => {
+                if let Some(arr) = m.get("paths").and_then(|v| v.as_array()) {
+                    for p in arr {
+                        if let Some(s) = p.as_str() {
+                            if !s.is_empty() {
+                                state.pending_dropped_files.push(s.to_string());
+                            }
+                        }
+                    }
+                    return !state.pending_dropped_files.is_empty();
                 }
                 false
             }
@@ -364,7 +421,11 @@ impl ProtocolClient {
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
                 if let Some(res) = state.ext.simple_cab_match.clone() {
                     if res.error.is_empty() && !res.params.is_empty() {
+                        let preferred = state.simple_cab_match_node_id.clone();
                         let cab_nid = state.active_preset.as_ref().and_then(|p| {
+                            if !preferred.is_empty() && p.graph.find_node(&preferred).is_some() {
+                                return Some(preferred);
+                            }
                             p.graph
                                 .nodes
                                 .iter()
@@ -407,6 +468,7 @@ impl ProtocolClient {
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
                 if state.ext.folder_roots.len() != prev_len {
                     self.persist_folder_roots(state);
+                    self.send("reindexLocalFolders", json!({}));
                     self.send("getLocalIndexStatus", json!({}));
                 }
                 changed
@@ -551,11 +613,8 @@ impl ProtocolClient {
                     state.preset_trail.push(state.active_preset_id.clone());
                     state.preset_trail_pos = state.preset_trail.len() - 1;
                 }
-                state.chain_history.undo_stack.clear();
-                state.chain_history.redo_stack.clear();
-                state.chain_history.slot_a = None;
-                state.chain_history.slot_b = None;
-                state.chain_history.active_slot_b = false;
+                state.ext.dsp_perf.clip_counts.clear();
+                state.ext.dsp_perf.input_raw_peak_10s = -120.0;
             }
             if let Some(sc) = m.get("sceneId").and_then(|v| v.as_str()) {
                 state.active_scene_id = sc.to_string();
@@ -564,6 +623,10 @@ impl ProtocolClient {
             } else if let Some(first) = preset.scenes.first() {
                 state.active_scene_id = first.id.clone();
             }
+            state
+                .chain_history
+                .reset_for(format!("{}::{}", state.active_preset_id, state.active_scene_id));
+            state.active_preset_created = m.get("created").and_then(|v| v.as_bool()).unwrap_or(false);
             if !state.active_scene_id.is_empty() {
                 if let Some(scene) = preset.scenes.iter().find(|s| s.id == state.active_scene_id) {
                     if !scene.graph.nodes.is_empty() {
@@ -618,6 +681,9 @@ impl ProtocolClient {
             return;
         }
         state.active_scene_id = scene_id.to_string();
+        state
+            .chain_history
+            .reset_for(format!("{}::{}", state.active_preset_id, state.active_scene_id));
         if let Some(p) = &mut state.active_preset {
             if let Some(sc) = p.scenes.iter().find(|s| s.id == scene_id) {
                 if !sc.graph.nodes.is_empty() {
@@ -857,62 +923,120 @@ impl ProtocolClient {
         );
     }
 
-    pub fn sync_graph_to_engine(&self, state: &ClientState) {
+    /// Fast diff-based sync for Undo/Redo/A-B: when topology and resources are unchanged, replays
+    /// targeted param/bypass/config messages with ZERO audio dropout or NAM reload; otherwise falls
+    /// back to full graph sync preserving all scenes' resources and metadata.
+    pub fn sync_graph_diff_or_full(&self, state: &ClientState, prev: &SignalGraph) {
         let Some(p) = &state.active_preset else { return };
-        let nodes: Vec<Value> = p
-            .graph
-            .nodes
-            .iter()
-            .map(|n| {
-                let mut obj = json!({
-                    "id": n.id,
-                    "type": n.node_type,
-                    "title": n.title,
-                    "label": n.label,
-                    "enabled": n.enabled,
-                    "bypassed": !n.enabled,
-                    "channelMode": n.channel_mode,
-                    "params": n.params,
-                    "config": n.config,
-                });
-                if let Some(r) = &n.resource {
-                    obj["resource"] = json!({
-                        "resourceType": r.resource_type,
-                        "resourceId": r.resource_id,
-                        "filePath": r.file_path,
-                    });
-                }
-                if !n.resources.is_empty() {
-                    obj["resources"] = Value::Array(
-                        n.resources
-                            .iter()
-                            .map(|r| {
-                                json!({
-                                    "resourceType": r.resource_type,
-                                    "resourceId": r.resource_id,
-                                    "filePath": r.file_path,
-                                })
-                            })
-                            .collect(),
+        let next = &p.graph;
+        let same_topology = prev.nodes.len() == next.nodes.len()
+            && prev.edges.len() == next.edges.len()
+            && prev.edges.iter().zip(next.edges.iter()).all(|(a, b)| {
+                a.from == b.from && a.to == b.to && a.from_port == b.from_port && a.to_port == b.to_port
+            })
+            && prev.nodes.iter().zip(next.nodes.iter()).all(|(a, b)| {
+                a.id == b.id
+                    && a.node_type == b.node_type
+                    && a.channel_mode == b.channel_mode
+                    && a.resource.as_ref().map(|r| (&r.resource_id, &r.file_path))
+                        == b.resource.as_ref().map(|r| (&r.resource_id, &r.file_path))
+                    && a.resources.len() == b.resources.len()
+                    && a.resources.iter().zip(b.resources.iter()).all(|(ra, rb)| {
+                        ra.resource_id == rb.resource_id && ra.file_path == rb.file_path
+                    })
+            });
+        if same_topology {
+            for (pn, nn) in prev.nodes.iter().zip(next.nodes.iter()) {
+                if pn.enabled != nn.enabled {
+                    self.send(
+                        "updateSignalPathNodeBypass",
+                        json!({ "nodeId": nn.id, "bypassed": !nn.enabled }),
                     );
                 }
-                obj
-            })
-            .collect();
-        let edges: Vec<Value> = p
-            .graph
-            .edges
-            .iter()
-            .map(|e| {
-                json!({
-                    "from": e.from,
-                    "to": e.to,
-                    "fromPort": e.from_port,
-                    "toPort": e.to_port,
+                if pn.title != nn.title {
+                    self.send(
+                        "renameSignalPathNode",
+                        json!({ "nodeId": nn.id, "title": nn.title }),
+                    );
+                }
+                for (k, v) in &nn.params {
+                    if pn.params.get(k).is_none_or(|pv| (*pv - *v).abs() > 1e-9) {
+                        self.send(
+                            "updateSignalPathNodeParam",
+                            json!({ "nodeId": nn.id, "paramKey": k, "value": v }),
+                        );
+                    }
+                }
+                for (k, v) in &nn.config {
+                    if pn.config.get(k) != Some(v) {
+                        self.send(
+                            "updateSignalPathNodeConfig",
+                            json!({ "nodeId": nn.id, "key": k, "value": v }),
+                        );
+                    }
+                }
+            }
+            return;
+        }
+        self.sync_graph_to_engine(state);
+    }
+
+    pub fn sync_graph_to_engine(&self, state: &ClientState) {
+        let Some(p) = &state.active_preset else { return };
+        fn serialize_node(n: &GraphNode) -> Value {
+            let mut obj = json!({
+                "id": n.id,
+                "type": n.node_type,
+                "title": n.title,
+                "label": n.label,
+                "enabled": n.enabled,
+                "bypassed": !n.enabled,
+                "channelMode": n.channel_mode,
+                "params": n.params,
+                "config": n.config,
+            });
+            if let Some(r) = &n.resource {
+                obj["resource"] = json!({
+                    "resourceType": r.resource_type,
+                    "resourceId": r.resource_id,
+                    "filePath": r.file_path,
+                    "embeddedId": r.embedded_id,
+                });
+            }
+            if !n.resources.is_empty() {
+                obj["resources"] = Value::Array(
+                    n.resources
+                        .iter()
+                        .map(|r| {
+                            json!({
+                                "resourceType": r.resource_type,
+                                "resourceId": r.resource_id,
+                                "filePath": r.file_path,
+                                "embeddedId": r.embedded_id,
+                            })
+                        })
+                        .collect(),
+                );
+            }
+            obj
+        }
+        fn serialize_graph(g: &SignalGraph) -> Value {
+            let nodes: Vec<Value> = g.nodes.iter().map(serialize_node).collect();
+            let edges: Vec<Value> = g
+                .edges
+                .iter()
+                .map(|e| {
+                    json!({
+                        "from": e.from,
+                        "to": e.to,
+                        "fromPort": e.from_port,
+                        "toPort": e.to_port,
+                    })
                 })
-            })
-            .collect();
-        let graph_json = json!({ "nodes": nodes, "edges": edges });
+                .collect();
+            json!({ "nodes": nodes, "edges": edges })
+        }
+        let graph_json = serialize_graph(&p.graph);
         let scenes_json: Vec<Value> = p
             .scenes
             .iter()
@@ -920,54 +1044,27 @@ impl ProtocolClient {
                 if sc.id == state.active_scene_id {
                     json!({ "id": sc.id, "title": sc.title, "graph": graph_json })
                 } else {
-                    let sn: Vec<Value> = sc
-                        .graph
-                        .nodes
-                        .iter()
-                        .map(|n| {
-                            json!({
-                                "id": n.id,
-                                "type": n.node_type,
-                                "title": n.title,
-                                "label": n.label,
-                                "enabled": n.enabled,
-                                "bypassed": !n.enabled,
-                                "channelMode": n.channel_mode,
-                                "params": n.params,
-                                "config": n.config,
-                            })
-                        })
-                        .collect();
-                    let se: Vec<Value> = sc
-                        .graph
-                        .edges
-                        .iter()
-                        .map(|e| {
-                            json!({
-                                "from": e.from,
-                                "to": e.to,
-                                "fromPort": e.from_port,
-                                "toPort": e.to_port,
-                            })
-                        })
-                        .collect();
-                    json!({ "id": sc.id, "title": sc.title, "graph": { "nodes": sn, "edges": se } })
+                    json!({ "id": sc.id, "title": sc.title, "graph": serialize_graph(&sc.graph) })
                 }
             })
             .collect();
+        let mut preset_obj = json!({
+            "id": p.id,
+            "name": p.name,
+            "category": p.category,
+            "description": p.description,
+            "tags": p.tags,
+            "graph": graph_json,
+            "scenes": scenes_json,
+            "activeSceneId": state.active_scene_id,
+        });
+        if let Some(peak) = p.designed_peak_input_dbfs {
+            preset_obj["designedPeakInputDbfs"] = json!(peak);
+        }
         self.send(
             "loadPreset",
             json!({
-                "preset": {
-                    "id": p.id,
-                    "name": p.name,
-                    "category": p.category,
-                    "description": p.description,
-                    "tags": p.tags,
-                    "graph": graph_json,
-                    "scenes": scenes_json,
-                    "activeSceneId": state.active_scene_id,
-                },
+                "preset": preset_obj,
                 "sceneId": state.active_scene_id,
             }),
         );
@@ -1241,12 +1338,14 @@ pub(crate) fn parse_preset(v: &Value) -> Preset {
             }
         }
     }
+    let designed_peak_input_dbfs = v.get("designedPeakInputDbfs").and_then(|x| x.as_f64());
     Preset {
         id,
         name,
         category,
         description,
         tags,
+        designed_peak_input_dbfs,
         graph,
         scenes,
         active_scene_id,
@@ -1376,6 +1475,8 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
         })
         .unwrap_or_default();
 
+    let catalog_hidden = obj.get("catalogHidden").and_then(|x| x.as_bool()).unwrap_or(false);
+
     Some(EffectTypeInfo {
         effect_type,
         name,
@@ -1385,6 +1486,7 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
         parameters,
         presets,
         exposed_resources,
+        catalog_hidden,
     })
 }
 
@@ -1434,6 +1536,22 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
             .and_then(|x| x.as_i64())
             .or_else(|| meta.and_then(|m| m.get("sampleRate")).and_then(|x| x.as_i64()))
             .unwrap_or(0) as i32,
+        size_bytes: obj
+            .get("sizeBytes")
+            .or_else(|| obj.get("fileSize"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0),
+        modified_ms: obj
+            .get("modifiedMs")
+            .or_else(|| obj.get("updatedAt"))
+            .or_else(|| obj.get("createdAt"))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0),
+        content_hash: str_field("contentHash"),
+        esr: obj
+            .get("esr")
+            .and_then(|x| x.as_f64())
+            .or_else(|| meta.and_then(|m| m.get("esr")).and_then(|x| x.as_f64())),
     })
 }
 

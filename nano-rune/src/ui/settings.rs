@@ -3,10 +3,10 @@
 use crate::app_state::AppState;
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, icon_el, skinned_button, toggle_switch};
+use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
 use rune::{
     Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
-    text,
+    text, text_input,
 };
 use serde_json::json;
 
@@ -278,7 +278,62 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     active_idx,
                     theme,
                     move |s| s.proto.set_app_setting(&mut s.client, "resources.folderBrowser.activeIndexing", json!(!active_idx)),
-                )),
+                ))
+                .child(el().w_full().h(1.0).fill(theme.border()))
+                .child(
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(text("Riff Library Storage Folder").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                        .child(
+                            text(if s.client.ext.riffs.storage_path.is_empty() {
+                                "Default Soundshed data directory".to_string()
+                            } else {
+                                format!("Current: {}", s.client.ext.riffs.storage_path)
+                            })
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.text_muted())
+                            .truncate(),
+                        )
+                        .child(
+                            row()
+                                .w_full()
+                                .gap(6.0)
+                                .center_y()
+                                .child(
+                                    row()
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .h(28.0)
+                                        .px(8.0)
+                                        .center_y()
+                                        .radius(6.0)
+                                        .fill(theme.input())
+                                        .border(1.0, theme.border())
+                                        .child(
+                                            text_input(&s.riff_library_path_edit, theme.ui_font(11.0, 500.0))
+                                                .label("Enter custom Riff Library folder path…")
+                                                .color(theme.text())
+                                                .grow(1.0)
+                                                .min_w(0.0)
+                                                .on_edit(|s: &mut AppState| &mut s.riff_library_path_edit)
+                                                .on_submit(|s: &mut AppState, _tx| {
+                                                    let p = s.riff_library_path_edit.text.trim().to_string();
+                                                    s.proto.set_riff_library_path(&p);
+                                                    s.client.toast = Some("Updated Riff Library folder".to_string());
+                                                }),
+                                        ),
+                                )
+                                .child(skinned_button("set/riff-path-save", theme, &s.assets, ButtonLook::Primary, None, Some("Save Path"), None, 28.0, 10.5, false, |s| {
+                                    let p = s.riff_library_path_edit.text.trim().to_string();
+                                    s.proto.set_riff_library_path(&p);
+                                    s.client.toast = Some("Updated Riff Library folder".to_string());
+                                }))
+                                .child(skinned_button("set/riff-path-ref", theme, &s.assets, ButtonLook::Edged, None, Some("Refresh"), None, 28.0, 10.5, false, |s| {
+                                    s.proto.send("getRiffLibrary", json!({}));
+                                })),
+                        ),
+                ),
         ))
 }
 
@@ -324,9 +379,26 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                     })),
             );
         } else {
+            if !ad.device_open {
+                dev_card = dev_card.child(
+                    row()
+                        .w_full()
+                        .padding(10.0)
+                        .gap(8.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(set_alpha(theme.warning(), 0.14))
+                        .border(1.0, set_alpha(theme.warning(), 0.5))
+                        .child(text("Audio device is currently closed. Select an audio device below or click Reset Device.").font(theme.ui_font(11.0, 600.0)).color(theme.warning()).grow(1.0))
+                        .child(skinned_button("set/ad-reopen", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Device"), None, 24.0, 10.0, false, |s| {
+                            s.proto.audio_device_action("resetDevice", json!({}));
+                        })),
+                );
+            }
+
             // Audio Driver Type chips
             if ad.device_types.len() > 1 {
-                let mut drv_row = row().w_full().gap(6.0).center_y();
+                let mut drv_row = row().w_full().gap(6.0).center_y().wrap();
                 drv_row = drv_row.child(text("AUDIO DRIVER").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0));
                 for dt in &ad.device_types {
                     let active = ad.device_type == *dt;
@@ -342,43 +414,48 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         26.0,
                         10.5,
                         false,
-                        move |s| s.proto.audio_device_action("setDeviceType", json!({ "deviceType": dt_c })),
+                        move |s| {
+                            s.audio_dropdown_open = None;
+                            s.proto.audio_device_action("setDeviceType", json!({ "deviceType": dt_c }));
+                        },
                     ));
                 }
                 dev_card = dev_card.child(drv_row);
             }
 
-            // Output / Linked Device cycling + Test Tone
-            let out_devs = ad.output_devices.clone();
+            // Output / Linked Device expandable dropdown picker + Test Tone
             let cur_out = ad.output_device.clone();
             let cur_out_lbl = if cur_out.is_empty() {
-                "(None — click to pick)".to_string()
+                "(None — choose device)".to_string()
             } else {
                 cur_out.clone()
             };
             let dev_kind = if ad.separate_io { "output" } else { "linked" };
             let out_label = if ad.separate_io { "OUTPUT DEVICE" } else { "AUDIO DEVICE" };
-            dev_card = dev_card.child(
+            let out_open = s.audio_dropdown_open.as_deref() == Some("output");
+            let mut out_block = col().w_full().gap(4.0).child(
                 row()
                     .w_full()
                     .gap(8.0)
                     .center_y()
                     .child(text(out_label).font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
                     .child(skinned_button(
-                        "set/ad-out-cycle",
+                        "set/ad-out-dd",
                         theme,
                         &s.assets,
-                        ButtonLook::Edged,
+                        if out_open { ButtonLook::Active } else { ButtonLook::Edged },
                         None,
-                        Some(cur_out_lbl.as_str()),
+                        Some(&format!("{cur_out_lbl}  ▾")),
                         None,
                         28.0,
                         11.0,
-                        out_devs.is_empty(),
-                        move |s| {
-                            if out_devs.is_empty() { return; }
-                            let idx = out_devs.iter().position(|d| d == &cur_out).map(|i| (i + 1) % out_devs.len()).unwrap_or(0);
-                            s.proto.audio_device_action("setDevice", json!({ "kind": dev_kind, "name": out_devs[idx] }));
+                        ad.output_devices.is_empty(),
+                        |s| {
+                            s.audio_dropdown_open = if s.audio_dropdown_open.as_deref() == Some("output") {
+                                None
+                            } else {
+                                Some("output".to_string())
+                            };
                         },
                     ))
                     .child(skinned_button(
@@ -395,72 +472,133 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         |s| s.proto.audio_device_action("playTestTone", json!({})),
                     )),
             );
+            if out_open && !ad.output_devices.is_empty() {
+                let mut opts = col()
+                    .w_full()
+                    .pl(138.0)
+                    .gap(3.0);
+                for (di, dname) in ad.output_devices.iter().enumerate() {
+                    let active = *dname == cur_out;
+                    let dn = dname.clone();
+                    opts = opts.child(
+                        row()
+                            .key(format!("set/ad-out-opt/{di}"))
+                            .w(420.0)
+                            .h(26.0)
+                            .px(10.0)
+                            .center_y()
+                            .radius(5.0)
+                            .fill(if active { theme.accent_tint() } else { theme.input() })
+                            .hover_fill(theme.elevated())
+                            .border(1.0, if active { theme.accent() } else { theme.border() })
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut AppState| {
+                                s.audio_dropdown_open = None;
+                                s.proto.audio_device_action("setDevice", json!({ "kind": dev_kind, "name": dn }));
+                            })
+                            .child(text(dname.as_str()).font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 })).color(theme.text()).grow(1.0).truncate())
+                            .child(if active { icon_el(&s.assets, "ui-check", 11.0, theme.accent()) } else { el().size(11.0, 11.0) }),
+                    );
+                }
+                out_block = out_block.child(opts);
+            }
+            dev_card = dev_card.child(out_block);
 
-            // Input Device (when separateIO)
+            // Input Device expandable dropdown picker (when separateIO)
             if ad.separate_io {
-                let in_devs = ad.input_devices.clone();
                 let cur_in = ad.input_device.clone();
                 let cur_in_lbl = if cur_in.is_empty() {
                     "No input".to_string()
                 } else {
                     cur_in.clone()
                 };
-                dev_card = dev_card.child(
+                let in_open = s.audio_dropdown_open.as_deref() == Some("input");
+                let mut in_block = col().w_full().gap(4.0).child(
                     row()
                         .w_full()
                         .gap(8.0)
                         .center_y()
                         .child(text("INPUT DEVICE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
                         .child(skinned_button(
-                            "set/ad-in-cycle",
+                            "set/ad-in-dd",
                             theme,
                             &s.assets,
-                            ButtonLook::Edged,
+                            if in_open { ButtonLook::Active } else { ButtonLook::Edged },
                             None,
-                            Some(cur_in_lbl.as_str()),
+                            Some(&format!("{cur_in_lbl}  ▾")),
                             None,
                             28.0,
                             11.0,
-                            in_devs.is_empty(),
-                            move |s| {
-                                if in_devs.is_empty() { return; }
-                                let idx = in_devs.iter().position(|d| d == &cur_in).map(|i| (i + 1) % in_devs.len()).unwrap_or(0);
-                                s.proto.audio_device_action("setDevice", json!({ "kind": "input", "name": in_devs[idx] }));
+                            ad.input_devices.is_empty(),
+                            |s| {
+                                s.audio_dropdown_open = if s.audio_dropdown_open.as_deref() == Some("input") {
+                                    None
+                                } else {
+                                    Some("input".to_string())
+                                };
                             },
                         )),
                 );
+                if in_open && !ad.input_devices.is_empty() {
+                    let mut opts = col().w_full().pl(138.0).gap(3.0);
+                    for (di, dname) in ad.input_devices.iter().enumerate() {
+                        let active = *dname == cur_in;
+                        let dn = dname.clone();
+                        opts = opts.child(
+                            row()
+                                .key(format!("set/ad-in-opt/{di}"))
+                                .w(420.0)
+                                .h(26.0)
+                                .px(10.0)
+                                .center_y()
+                                .radius(5.0)
+                                .fill(if active { theme.accent_tint() } else { theme.input() })
+                                .hover_fill(theme.elevated())
+                                .border(1.0, if active { theme.accent() } else { theme.border() })
+                                .cursor(Cursor::Pointer)
+                                .on_press(move |s: &mut AppState| {
+                                    s.audio_dropdown_open = None;
+                                    s.proto.audio_device_action("setDevice", json!({ "kind": "input", "name": dn }));
+                                })
+                                .child(text(dname.as_str()).font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 })).color(theme.text()).grow(1.0).truncate())
+                                .child(if active { icon_el(&s.assets, "ui-check", 11.0, theme.accent()) } else { el().size(11.0, 11.0) }),
+                        );
+                    }
+                    in_block = in_block.child(opts);
+                }
+                dev_card = dev_card.child(in_block);
             }
 
-            // Input Channels + Live Input Level Meter
+            // Input Channels expandable picker + Live Input Level Meter
             if !ad.input_channels.is_empty() {
                 let active_idx = ad.input_channels.iter().position(|c| c.active);
                 let cur_ch = active_idx.map(|i| ad.input_channels[i].name.as_str()).unwrap_or("None");
-                let ch_count = ad.input_channels.len();
+                let inch_open = s.audio_dropdown_open.as_deref() == Some("inch");
                 let lv_norm = ((ad.input_level_db + 60.0) / 60.0).clamp(0.0, 1.0) as f32;
                 let lv_col = if ad.input_level_db > -0.5 { theme.error() } else if ad.input_level_db > -6.0 { theme.warning() } else { theme.success() };
-                dev_card = dev_card.child(
+                let mut inch_block = col().w_full().gap(4.0).child(
                     row()
                         .w_full()
                         .gap(8.0)
                         .center_y()
                         .child(text("INPUT CHANNELS").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
                         .child(skinned_button(
-                            "set/ad-inch",
+                            "set/ad-inch-dd",
                             theme,
                             &s.assets,
-                            ButtonLook::Edged,
+                            if inch_open { ButtonLook::Active } else { ButtonLook::Edged },
                             None,
-                            Some(cur_ch),
+                            Some(&format!("{cur_ch}  ▾")),
                             None,
                             26.0,
                             10.5,
-                            ch_count <= 1,
-                            move |s| {
-                                let next = match active_idx {
-                                    Some(i) => ((i + 1) % ch_count) as i32,
-                                    None => 0,
+                            ad.input_channels.len() <= 1,
+                            |s| {
+                                s.audio_dropdown_open = if s.audio_dropdown_open.as_deref() == Some("inch") {
+                                    None
+                                } else {
+                                    Some("inch".to_string())
                                 };
-                                s.proto.audio_device_action("setInputChannels", json!({ "group": next }));
                             },
                         ))
                         .child(
@@ -472,48 +610,93 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(text(if ad.input_level_db <= -59.5 { "-∞ dB".to_string() } else { format!("{:.1} dB", ad.input_level_db) }).font(theme.ui_font(10.0, 600.0)).color(theme.text_muted())),
                 );
+                if inch_open {
+                    let mut opts = row().w_full().pl(138.0).gap(4.0).wrap();
+                    for (ci, ch) in ad.input_channels.iter().enumerate() {
+                        opts = opts.child(skinned_button(
+                            &format!("set/ad-inch-opt/{ci}"),
+                            theme,
+                            &s.assets,
+                            if ch.active { ButtonLook::Active } else { ButtonLook::Edged },
+                            None,
+                            Some(ch.name.as_str()),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            move |s| {
+                                s.audio_dropdown_open = None;
+                                s.proto.audio_device_action("setInputChannels", json!({ "group": ci as i32 }));
+                            },
+                        ));
+                    }
+                    inch_block = inch_block.child(opts);
+                }
+                dev_card = dev_card.child(inch_block);
             }
 
-            // Output Channels selector
+            // Output Channels expandable picker
             if !ad.output_channels.is_empty() {
                 let active_out_idx = ad.output_channels.iter().position(|c| c.active);
                 let cur_out_ch = active_out_idx.map(|i| ad.output_channels[i].name.as_str()).unwrap_or("None");
-                let out_ch_count = ad.output_channels.len();
-                dev_card = dev_card.child(
+                let outch_open = s.audio_dropdown_open.as_deref() == Some("outch");
+                let mut outch_block = col().w_full().gap(4.0).child(
                     row()
                         .w_full()
                         .gap(8.0)
                         .center_y()
                         .child(text("OUTPUT CHANNELS").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
                         .child(skinned_button(
-                            "set/ad-outch",
+                            "set/ad-outch-dd",
                             theme,
                             &s.assets,
-                            ButtonLook::Edged,
+                            if outch_open { ButtonLook::Active } else { ButtonLook::Edged },
                             None,
-                            Some(cur_out_ch),
+                            Some(&format!("{cur_out_ch}  ▾")),
                             None,
                             26.0,
                             10.5,
-                            out_ch_count <= 1,
-                            move |s| {
-                                let next = match active_out_idx {
-                                    Some(i) => ((i + 1) % out_ch_count) as i32,
-                                    None => 0,
+                            ad.output_channels.len() <= 1,
+                            |s| {
+                                s.audio_dropdown_open = if s.audio_dropdown_open.as_deref() == Some("outch") {
+                                    None
+                                } else {
+                                    Some("outch".to_string())
                                 };
-                                s.proto.audio_device_action("setOutputChannels", json!({ "group": next }));
                             },
                         )),
                 );
+                if outch_open {
+                    let mut opts = row().w_full().pl(138.0).gap(4.0).wrap();
+                    for (ci, ch) in ad.output_channels.iter().enumerate() {
+                        opts = opts.child(skinned_button(
+                            &format!("set/ad-outch-opt/{ci}"),
+                            theme,
+                            &s.assets,
+                            if ch.active { ButtonLook::Active } else { ButtonLook::Edged },
+                            None,
+                            Some(ch.name.as_str()),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            move |s| {
+                                s.audio_dropdown_open = None;
+                                s.proto.audio_device_action("setOutputChannels", json!({ "group": ci as i32 }));
+                            },
+                        ));
+                    }
+                    outch_block = outch_block.child(opts);
+                }
+                dev_card = dev_card.child(outch_block);
             }
 
-            // Sample Rate & Buffer Size chips
+            // Sample Rate & Buffer Size chips (uncapped + wrapped + ms latency + hints)
             if !ad.sample_rates.is_empty() {
-                let mut sr_row = row().w_full().gap(6.0).center_y();
-                sr_row = sr_row.child(text("SAMPLE RATE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0));
-                for &sr in ad.sample_rates.iter().take(6) {
+                let mut sr_chips = row().grow(1.0).min_w(0.0).gap(6.0).center_y().wrap();
+                for &sr in &ad.sample_rates {
                     let active = (ad.sample_rate - sr).abs() < 1.0;
-                    sr_row = sr_row.child(skinned_button(
+                    sr_chips = sr_chips.child(skinned_button(
                         &format!("set/ad-sr/{sr:.0}"),
                         theme,
                         &s.assets,
@@ -527,21 +710,33 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         move |s| s.proto.audio_device_action("setSampleRate", json!({ "sampleRate": sr })),
                     ));
                 }
-                dev_card = dev_card.child(sr_row);
+                let mut sr_col = col().w_full().gap(3.0).child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text("SAMPLE RATE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
+                        .child(sr_chips),
+                );
+                if !ad.sample_rate_hint.is_empty() {
+                    sr_col = sr_col.child(text(ad.sample_rate_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(136.0));
+                }
+                dev_card = dev_card.child(sr_col);
             }
 
             if !ad.buffer_sizes.is_empty() {
-                let mut bs_row = row().w_full().gap(6.0).center_y();
-                bs_row = bs_row.child(text("BUFFER SIZE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0));
-                for &bs in ad.buffer_sizes.iter().take(8) {
+                let sr_cur = ad.sample_rate.max(48000.0);
+                let mut bs_chips = row().grow(1.0).min_w(0.0).gap(6.0).center_y().wrap();
+                for &bs in &ad.buffer_sizes {
                     let active = ad.buffer_size == bs;
-                    bs_row = bs_row.child(skinned_button(
+                    let ms = (bs as f64 / sr_cur) * 1000.0;
+                    bs_chips = bs_chips.child(skinned_button(
                         &format!("set/ad-bs/{bs}"),
                         theme,
                         &s.assets,
                         if active { ButtonLook::Active } else { ButtonLook::Edged },
                         None,
-                        Some(&format!("{bs}")),
+                        Some(&format!("{bs} ({ms:.1}ms)")),
                         None,
                         24.0,
                         10.0,
@@ -549,7 +744,18 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                         move |s| s.proto.audio_device_action("setBufferSize", json!({ "bufferSize": bs })),
                     ));
                 }
-                dev_card = dev_card.child(bs_row);
+                let mut bs_col = col().w_full().gap(3.0).child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text("BUFFER SIZE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
+                        .child(bs_chips),
+                );
+                if !ad.buffer_size_hint.is_empty() {
+                    bs_col = bs_col.child(text(ad.buffer_size_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(136.0));
+                }
+                dev_card = dev_card.child(bs_col);
             }
 
             // Driver latency + action buttons
@@ -741,30 +947,82 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
             }
 
             let mut table = col().w_full().gap(4.0);
+            let total_clips: u32 = dp.clip_counts.values().copied().sum();
+            let make_perf_row = |label: String, peak_str: String, us: f64, lat: i32, clips: u32| {
+                row()
+                    .w_full()
+                    .h(28.0)
+                    .px(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.surface())
+                    .child(text(label).font(theme.ui_font(11.0, 600.0)).color(theme.text()).grow(1.0).truncate())
+                    .child(text(peak_str).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()).w(86.0))
+                    .child(text(format!("{us:.0} µs")).font(theme.ui_font(10.5, 600.0)).color(theme.accent()).w(68.0))
+                    .child(text(format!("{lat} smp")).font(theme.ui_font(10.5, 600.0)).color(theme.text_muted()).w(62.0))
+                    .child(if clips > 0 {
+                        text(format!("{clips} clip")).font(theme.ui_font(10.0, 700.0)).color(theme.error()).w(56.0)
+                    } else {
+                        text("—").font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()).w(56.0)
+                    })
+            };
+            // Global Pre/Post stages
+            let pre_us = dp.node_times_us.get("globalPre").or_else(|| dp.node_times_us.get("global::pre")).copied().unwrap_or(0.0);
+            let pre_lat = dp.node_latency_samples.get("globalPre").or_else(|| dp.node_latency_samples.get("global::pre")).copied().unwrap_or(0);
+            let post_us = dp.node_times_us.get("globalPost").or_else(|| dp.node_times_us.get("global::post")).copied().unwrap_or(0.0);
+            let post_lat = dp.node_latency_samples.get("globalPost").or_else(|| dp.node_latency_samples.get("global::post")).copied().unwrap_or(0);
+            if pre_us > 0.0 || pre_lat > 0 {
+                table = table.child(make_perf_row("Global Pre (Gate / Transpose / Pickup)".to_string(), format!("{:.1} dBFS", s.client.telemetry.input.peak_db), pre_us, pre_lat, 0));
+            }
             if let Some(preset) = &s.client.active_preset {
                 for node in &preset.graph.nodes {
                     if node.id == crate::model::INPUT_NODE_ID || node.id == crate::model::OUTPUT_NODE_ID {
                         continue;
                     }
-                    let us = dp.node_times_us.get(&node.id).copied().unwrap_or(0.0);
-                    let lat = dp.node_latency_samples.get(&node.id).copied().unwrap_or(0);
+                    let scoped = format!("{}::{}", preset.id, node.id);
+                    let us = dp.node_times_us.get(&scoped).or_else(|| dp.node_times_us.get(&node.id)).copied().unwrap_or(0.0);
+                    let lat = dp.node_latency_samples.get(&scoped).or_else(|| dp.node_latency_samples.get(&node.id)).copied().unwrap_or(0);
+                    let clips = dp.clip_counts.get(&scoped).or_else(|| dp.clip_counts.get(&node.id)).copied().unwrap_or(0);
                     let lvl = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
                     let name = s.client.node_display_name(node);
-                    table = table.child(
-                        row()
-                            .w_full()
-                            .h(28.0)
-                            .px(10.0)
-                            .center_y()
-                            .radius(6.0)
-                            .fill(theme.surface())
-                            .child(text(name).font(theme.ui_font(11.0, 600.0)).color(theme.text()).grow(1.0).truncate())
-                            .child(text(format!("{:.1} dBFS", lvl.peak_db)).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()).w(90.0))
-                            .child(text(format!("{us:.0} µs")).font(theme.ui_font(10.5, 600.0)).color(theme.accent()).w(70.0))
-                            .child(text(format!("{lat} smp")).font(theme.ui_font(10.5, 600.0)).color(theme.text_muted()).w(65.0)),
-                    );
+                    table = table.child(make_perf_row(name, format!("{:.1} dBFS", lvl.peak_db), us, lat, clips));
                 }
             }
+            if post_us > 0.0 || post_lat > 0 {
+                table = table.child(make_perf_row("Global Post (EQ / Doubler / Limiter)".to_string(), format!("{:.1} dBFS", s.client.telemetry.output.peak_db), post_us, post_lat, 0));
+            }
+
+            // Visual DSP real-time budget bar
+            let budget_frac = (dp.dsp_load_percent / 100.0).clamp(0.0, 1.0) as f32;
+            let budget_col = if dp.dsp_load_percent > 80.0 {
+                theme.error()
+            } else if dp.dsp_load_percent > 50.0 {
+                theme.warning()
+            } else {
+                theme.success()
+            };
+            let rt_label = if dp.real_time_us > 0.0 {
+                format!("{:.0} µs / {:.0} µs real-time budget ({:.1}%)", dp.total_processing_us, dp.real_time_us, dp.dsp_load_percent)
+            } else {
+                format!("{:.1}% DSP load", dp.dsp_load_percent)
+            };
+
+            let designed_pk = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
+            let headroom = -s.client.telemetry.output.peak_db;
+            let sig_diag = row()
+                .w_full()
+                .gap(10.0)
+                .wrap()
+                .child(text(format!("In Peak: {:.1} dBFS (RMS {:.1})", s.client.telemetry.input.peak_db, s.client.telemetry.input.rms_db)).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
+                .child(text(format!("Out Peak: {:.1} dBFS (Headroom {:.1} dB)", s.client.telemetry.output.peak_db, headroom.clamp(0.0, 120.0))).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
+                .child(text(format!("10s Raw In Peak: {:.1} dBFS", dp.input_raw_peak_10s)).font(theme.ui_font(10.5, 600.0)).color(theme.text_muted()))
+                .child(if let Some(dpk) = designed_pk {
+                    text(format!("Preset Target In: {dpk:.1} dBFS")).font(theme.ui_font(10.5, 600.0)).color(theme.accent())
+                } else {
+                    el()
+                })
+                .child(text(format!("Total Clips: {total_clips}")).font(theme.ui_font(10.5, 700.0)).color(if total_clips > 0 { theme.error() } else { theme.success() }));
 
             section_card(
                 "LIVE DSP DIAGNOSTICS",
@@ -772,6 +1030,27 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                 col()
                     .w_full()
                     .gap(10.0)
+                    .child(
+                        col()
+                            .w_full()
+                            .gap(4.0)
+                            .child(
+                                row()
+                                    .w_full()
+                                    .center_y()
+                                    .child(text("REAL-TIME BUDGET").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
+                                    .child(spacer())
+                                    .child(text(rt_label).font(theme.ui_font(10.5, 600.0)).color(budget_col)),
+                            )
+                            .child(
+                                el().w_full()
+                                    .h(10.0)
+                                    .radius(5.0)
+                                    .fill(theme.input())
+                                    .child(el().w(720.0 * budget_frac).h(10.0).radius(5.0).fill(budget_col)),
+                            ),
+                    )
+                    .child(sig_diag)
                     .child(el().w_full().h(ph).radius(6.0).fill(theme.input()).child(canvas(sh).w_full().h(ph)))
                     .child(text("PER-NODE PROCESSING & LATENCY").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
                     .child(table),
@@ -801,9 +1080,15 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_app_setting(&mut s.client, "audio.nam.antiAliasPhase", json!(idx));
                 }));
             }
-            let mut qual_row = row().gap(6.0).center_y();
-            for (q, lbl) in [(0.25, "25%"), (0.5, "50%"), (0.75, "75%"), (1.0, "100% (Full)")] {
-                qual_row = qual_row.child(skinned_button(&format!("set/slim/{lbl}"), theme, &s.assets, if (slim - q).abs() < 0.05 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
+            let mut qual_row = row().gap(8.0).center_y();
+            qual_row = qual_row
+                .child(h_slider("set/slim-slider", theme, 160.0, slim.clamp(0.0, 1.0) as f32, 1.0, |s, n| {
+                    let v = ((n as f64) * 100.0).round() / 100.0;
+                    s.proto.set_app_setting(&mut s.client, "audio.nam.slimmableSize", json!(v));
+                }))
+                .child(text(format!("{:.0}%", slim * 100.0)).font(theme.ui_font(11.0, 600.0)).color(theme.text()).w(38.0));
+            for (q, lbl) in [(0.25, "25%"), (0.5, "50%"), (0.75, "75%"), (1.0, "100%")] {
+                qual_row = qual_row.child(skinned_button(&format!("set/slim/{lbl}"), theme, &s.assets, if (slim - q).abs() < 0.03 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 24.0, 10.0, false, move |s| {
                     s.proto.set_app_setting(&mut s.client, "audio.nam.slimmableSize", json!(q));
                 }));
             }
@@ -858,13 +1143,21 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
                             .gap(6.0)
                             .child(text("Output Protection Ceiling").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                             .child(spacer())
-                            .child(skinned_button("set/ceil-dn", theme, &s.assets, ButtonLook::Edged, None, Some("-0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = (ceil_db - 0.5).clamp(-6.0, 0.0);
+                            .child(skinned_button("set/ceil-dn5", theme, &s.assets, ButtonLook::Edged, None, Some("-0.5"), None, 24.0, 10.0, false, move |s| {
+                                let v = ((ceil_db - 0.5).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
                                 s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
                             }))
-                            .child(text(format!("{ceil_db:.1} dBFS")).font(theme.ui_font(11.0, 600.0)).color(theme.text()))
-                            .child(skinned_button("set/ceil-up", theme, &s.assets, ButtonLook::Edged, None, Some("+0.5"), None, 24.0, 10.0, false, move |s| {
-                                let v = (ceil_db + 0.5).clamp(-6.0, 0.0);
+                            .child(skinned_button("set/ceil-dn1", theme, &s.assets, ButtonLook::Edged, None, Some("-0.1"), None, 24.0, 10.0, false, move |s| {
+                                let v = ((ceil_db - 0.1).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                            }))
+                            .child(text(format!("{ceil_db:.1} dBFS")).font(theme.ui_font(11.0, 600.0)).color(theme.text()).w(62.0))
+                            .child(skinned_button("set/ceil-up1", theme, &s.assets, ButtonLook::Edged, None, Some("+0.1"), None, 24.0, 10.0, false, move |s| {
+                                let v = ((ceil_db + 0.1).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
+                                s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
+                            }))
+                            .child(skinned_button("set/ceil-up5", theme, &s.assets, ButtonLook::Edged, None, Some("+0.5"), None, 24.0, 10.0, false, move |s| {
+                                let v = ((ceil_db + 0.5).clamp(-6.0, 0.0) * 10.0).round() / 10.0;
                                 s.proto.set_app_setting(&mut s.client, "audio.dsp.outputProtectionCeilingDbfs", json!(v));
                             })),
                     )
@@ -920,9 +1213,16 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
     let body = if s.settings_ui_subtab == 0 {
         let wheel_adj = s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true);
+        let native_ui = s.client.ext.setting_bool("ui.nativeEditor", false);
         let rune_ui = s.client.ext.setting_bool("ui.runeNativeEditor", true);
-        let show_rune_opt = s.client.ext.environment.rune_native_editor || s.client.ext.environment.native_editor;
-        let bg_img = s.client.ext.setting_str("ui.visualizerBackground.image", "");
+        let show_native_opt = s.client.ext.environment.native_editor;
+        let show_rune_opt = s.client.ext.environment.rune_native_editor;
+        let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
+            s.client.ext.visualizer_bg_image.clone()
+        } else {
+            s.client.ext.setting_str("ui.visualizerBackground.image", "").to_string()
+        };
+        let bg_fade = s.client.ext.visualizer_bg_fade.clamp(0.0, 0.9);
 
         let mut theme_grid = col().w_full().gap(8.0);
         for chunk in THEMES.chunks(4) {
@@ -986,18 +1286,46 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                 s.proto.set_app_setting(&mut s.client, "ui.mouseWheelAdjustsControls", json!(!wheel_adj));
             }))
             .child(
-                row()
+                col()
                     .w_full()
-                    .center_y()
                     .gap(8.0)
-                    .child(text("Effect Panel Background").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                    .child(spacer())
-                    .child(skinned_button("set/bg-pick", theme, &s.assets, ButtonLook::Edged, None, Some("Choose Image…"), None, 26.0, 10.5, false, |s| {
-                        s.proto.send("browseUiBackgroundImage", json!({}));
-                    }))
-                    .child(skinned_button("set/bg-clear", theme, &s.assets, ButtonLook::Edged, None, Some("Remove"), None, 26.0, 10.5, bg_img.is_empty(), |s| {
-                        s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.image", json!(null));
-                    })),
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(8.0)
+                            .child(text("Effect Panel Background").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                            .child(if !bg_img.is_empty() {
+                                if let Some(px) = s.assets.image_sized(&bg_img, 48.0, 1.0) {
+                                    el().size(48.0, 26.0).radius(4.0).border(1.0, theme.border()).clip_rounded(4.0).pixels_fit(&px, SurfaceFit::Fill)
+                                } else {
+                                    text("Custom image set").font(theme.ui_font(10.0, 500.0)).color(theme.accent())
+                                }
+                            } else {
+                                el()
+                            })
+                            .child(spacer())
+                            .child(skinned_button("set/bg-pick", theme, &s.assets, ButtonLook::Edged, None, Some("Choose Image…"), None, 26.0, 10.5, false, |s| {
+                                s.proto.send("browseUiBackgroundImage", json!({}));
+                            }))
+                            .child(skinned_button("set/bg-clear", theme, &s.assets, ButtonLook::Edged, None, Some("Remove"), None, 26.0, 10.5, bg_img.is_empty(), |s| {
+                                s.proto.clear_ui_background_image(&mut s.client);
+                            })),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(10.0)
+                            .child(text("Background Fade").font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()))
+                            .child(spacer())
+                            .child(h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.35 / 0.9, |s, n| {
+                                let v = ((n as f64 * 0.9) * 100.0).round() / 100.0;
+                                s.client.ext.visualizer_bg_fade = v;
+                                s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(v));
+                            }))
+                            .child(text(format!("{:.0}%", bg_fade * 100.0)).font(theme.ui_font(10.5, 600.0)).color(theme.text()).w(36.0)),
+                    ),
             );
 
         let mut stack = col()
@@ -1006,19 +1334,29 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             .child(section_card("THEME", theme, theme_grid))
             .child(section_card("LAYOUT & CONTROLS", theme, layout_inner));
 
-        if show_rune_opt {
-            stack = stack.child(section_card(
-                "NATIVE UI (EXPERIMENTAL)",
-                theme,
-                setting_toggle_row(
+        if show_native_opt || show_rune_opt {
+            let mut native_col = col().w_full().gap(10.0);
+            if show_native_opt {
+                native_col = native_col.child(setting_toggle_row(
+                    "set/native-ui",
+                    "Use Native (Nano) Editor",
+                    "Switch between the lightweight Native GPU editor and the WebView editor.",
+                    native_ui,
+                    theme,
+                    move |s| s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(!native_ui)),
+                ));
+            }
+            if show_rune_opt {
+                native_col = native_col.child(setting_toggle_row(
                     "set/rune-native-ui",
                     "Use Rust Rune for Nano UI",
-                    "When Native (Nano) UI is selected in the Theme menu, launch the experimental Rust + Rune GPU renderer instead of the C++ Nano Q UI. Audio processing remains inside JUCE.",
+                    "When Native (Nano) UI is selected, launch the Rust + Rune GPU renderer instead of the C++ Nano Q UI. Audio processing remains inside JUCE.",
                     rune_ui,
                     theme,
                     move |s| s.proto.set_app_setting(&mut s.client, "ui.runeNativeEditor", json!(!rune_ui)),
-                ),
-            ));
+                ));
+            }
+            stack = stack.child(section_card("NATIVE UI", theme, native_col));
         }
 
         stack
@@ -1154,6 +1492,41 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
             s.tones_tab = 3;
         }));
 
+    let col_q = s.settings_col_search.text.trim().to_lowercase();
+    let tools_bar = row()
+        .w_full()
+        .max_w(1080.0)
+        .gap(8.0)
+        .center_y()
+        .wrap()
+        .child(
+            row()
+                .w(240.0)
+                .h(26.0)
+                .px(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.border())
+                .child(
+                    text_input(&s.settings_col_search, theme.ui_font(11.0, 500.0))
+                        .label("Filter collections")
+                        .placeholder("Filter collections…", theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.settings_col_search),
+                ),
+        )
+        .child(spacer())
+        .child(skinned_button("set/col-namz", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import .namz / Archive…"), None, 26.0, 10.5, false, |s| {
+            s.proto.import_preset_archive();
+        }))
+        .child(skinned_button("set/col-cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-trash"), Some("Clean Unused Resources"), None, 26.0, 10.5, false, |s| {
+            s.proto.cleanup_resource_library();
+            s.client.toast = Some("Scanning resource library for unused files…".to_string());
+        }));
+
     let eff_sub = match s.settings_col_subtab {
         0 if show_comp => 0,
         1 if show_blends => 1,
@@ -1166,6 +1539,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         0 => {
             let mut list = col().w_full().gap(6.0);
             for comp in &s.client.ext.composites {
+                if !col_q.is_empty() && !comp.name.to_lowercase().contains(&col_q) && !comp.category.to_lowercase().contains(&col_q) {
+                    continue;
+                }
                 let cid1 = comp.id.clone();
                 let cid2 = comp.id.clone();
                 let cid3 = comp.id.clone();
@@ -1224,6 +1600,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         1 => {
             let mut list = col().w_full().gap(6.0);
             for b in &s.client.ext.blends {
+                if !col_q.is_empty() && !b.name.to_lowercase().contains(&col_q) {
+                    continue;
+                }
                 let b_edit = b.clone();
                 let bid_del = b.id.clone();
                 list = list.child(
@@ -1286,6 +1665,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
             let mut list = col().w_full().gap(6.0);
             for (lk, entries) in &s.client.ext.layout_library.by_effect_type {
                 for entry in entries {
+                    if !col_q.is_empty() && !entry.layout.name.to_lowercase().contains(&col_q) && !lk.to_lowercase().contains(&col_q) {
+                        continue;
+                    }
                     let et = entry.layout.effect_type.clone();
                     let bid = entry.layout.blend_id.clone();
                     let lid = entry.layout.layout_id.clone();
@@ -1351,6 +1733,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         _ => {
             let mut list = col().w_full().gap(6.0);
             for ce in &s.client.ext.custom_effects {
+                if !col_q.is_empty() && !ce.name.to_lowercase().contains(&col_q) && !ce.category.to_lowercase().contains(&col_q) {
+                    continue;
+                }
                 let id_del = ce.id.clone();
                 list = list.child(
                     row()
@@ -1380,7 +1765,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         }
     };
 
-    col().w_full().gap(12.0).child(sub_tabs).child(body)
+    col().w_full().gap(12.0).child(sub_tabs).child(tools_bar).child(body)
 }
 
 // ── Tab 5: Help ────────────────────────────────────────────────────────────────
@@ -1403,6 +1788,18 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
             .child(spacer())
             .child(text("Open ↗").font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
     };
+    let guide_card = |title: &str, body: &str| {
+        col()
+            .grow(1.0)
+            .min_w(220.0)
+            .padding(10.0)
+            .gap(4.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, theme.border())
+            .child(text(title).font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
+            .child(text(body).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()))
+    };
 
     col()
         .w_full()
@@ -1410,11 +1807,37 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
         .child(section_card(
             "ABOUT",
             theme,
-            col()
+            row()
                 .w_full()
-                .gap(4.0)
-                .child(text(format!("Soundshed Guitar {} ({} · {})", info.version, info.os, info.cpu)).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                .child(text("Interface: Native editor (Experimental Rust + Rune GPU)").font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary())),
+                .center_y()
+                .gap(10.0)
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(4.0)
+                        .child(text(format!("Soundshed Guitar {} ({} · {})", info.version, info.os, info.cpu)).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                        .child(text("Interface: Native GPU editor (Rust + Rune)").font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary())),
+                )
+                .child(skinned_button("help/data-dir", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Open Data Folder"), None, 26.0, 10.5, false, |s| {
+                    s.proto.send("openDataFolder", json!({}));
+                }))
+                .child(skinned_button("help/upd", theme, &s.assets, ButtonLook::Edged, None, Some("Check for Updates"), None, 26.0, 10.5, info.update_checking, |s| {
+                    s.client.ext.app_info.update_checking = true;
+                    s.proto.send("checkForUpdates", json!({ "force": true }));
+                    s.client.toast = Some("Checking for updates…".to_string());
+                })),
+        ))
+        .child(section_card(
+            "QUICK GUIDE",
+            theme,
+            row()
+                .w_full()
+                .gap(8.0)
+                .wrap()
+                .child(guide_card("Signal Chain", "Drag effects to reorder, click + edge dots to insert, or right-click an edge dot to split into parallel stereo/wet-dry branches. Drop .nam, .wav, .zip, or .ssg files directly onto the window."))
+                .child(guide_card("Multi-Rig & Scenes", "Layer multiple complete presets simultaneously in the Multi-Rig Mixer, or store up to 8 instant A–H Scene snapshots per preset for gapless verse/chorus/lead switching."))
+                .child(guide_card("Live Performance", "Use Performance Pads for footswitch-ready Setlist banks and Effect stomp pads, plus the docked multi-layer Looper with non-destructive Re-amping."))
+                .child(guide_card("MIDI & Command Palette", "Right-click any knob or fader to MIDI Learn (Global, Preset, or Toggle). Press Ctrl+K anytime to jump straight to any preset, effect, page, or tool.")),
         ))
         .child(section_card(
             "HELP & RESOURCES",
@@ -1433,11 +1856,12 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
             col()
                 .w_full()
                 .gap(4.0)
-                .child(text("Ctrl+Z / Ctrl+Shift+Z — Undo / Redo signal chain edit").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
-                .child(text("Ctrl+ / Ctrl- / Ctrl+0 — UI Zoom In / Out / Reset").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
-                .child(text("Esc — Close active modal, flyout, or popover").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
-                .child(text("Double-click knob/fader — Reset to default value (Shift+drag for fine tune)").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
-                .child(text("Right-click effect card — Bypass / Move / Replace / Remove").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
-                .child(text("Right-click + edge dot — Split into parallel branch").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary())),
+                .child(text("Ctrl+K — Open Command Palette (jump to presets, effects, tools, themes)").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Ctrl+S / Ctrl+O / Ctrl+, — Save Preset / Preset Chooser / Settings").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Ctrl+Z / Ctrl+Shift+Z — Undo / Redo signal chain edit (zero-dropout diff)").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Space — Bypass/Enable selected effect · Delete — Remove selected effect · F2 — Rename").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Ctrl+ / Ctrl- / Ctrl+0 — UI Zoom In / Out / Reset · Esc — Close modal or Settings").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Double-click knob/fader — Reset to default · Shift+drag — Fine-tune · Right-click — MIDI Learn").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()))
+                .child(text("Right-click effect card — Bypass / Move / Replace / Remove · Right-click + dot — Parallel branch").font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary())),
         ))
 }

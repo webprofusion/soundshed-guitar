@@ -24,6 +24,7 @@ fn main() {
             ("dark-compact", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Compact;
+                s.viewport = [920.0, 600.0];
             }),
             ("studio-1973", |s| {
                 s.client.theme = "studio-1973".to_string();

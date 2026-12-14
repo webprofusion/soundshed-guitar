@@ -16,6 +16,7 @@
 #if JUCE_WINDOWS
     #include <windows.h>
     #include <windowsx.h>
+    #include <shellapi.h>
 #endif
 
 namespace
@@ -532,8 +533,91 @@ struct RuneUiEditor::Impl
             return 0;
         }
 
+        case WM_XBUTTONDOWN:
+        case WM_XBUTTONDBLCLK: {
+            SetFocus(hwnd);
+            const float x = static_cast<float>(GET_X_LPARAM(lParam));
+            const float y = static_cast<float>(GET_Y_LPARAM(lParam));
+            const uint8_t btn = HIWORD(wParam) == XBUTTON1 ? 3 : 4;
+
+            if (self->api.pointerButton)
+            {
+                self->api.pointerButton(self->runeInst, x, y, btn, 1);
+            }
+
+            if (self->owner)
+            {
+                self->owner->pumpFrame();
+            }
+
+            return TRUE;
+        }
+
+        case WM_XBUTTONUP: {
+            const float x = static_cast<float>(GET_X_LPARAM(lParam));
+            const float y = static_cast<float>(GET_Y_LPARAM(lParam));
+            const uint8_t btn = HIWORD(wParam) == XBUTTON1 ? 3 : 4;
+
+            if (self->api.pointerButton)
+            {
+                self->api.pointerButton(self->runeInst, x, y, btn, 0);
+            }
+
+            if (self->owner)
+            {
+                self->owner->pumpFrame();
+            }
+
+            return TRUE;
+        }
+
+        case WM_DROPFILES: {
+            auto* hDrop = reinterpret_cast<HDROP>(wParam);
+            const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFFu, nullptr, 0);
+            nlohmann::json paths = nlohmann::json::array();
+
+            for (UINT i = 0; i < count; ++i)
+            {
+                const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
+
+                if (len > 0)
+                {
+                    std::wstring buf(len + 1, L'\0');
+                    DragQueryFileW(hDrop, i, buf.data(), len + 1);
+                    buf.resize(len);
+                    const int utf8Len = WideCharToMultiByte(CP_UTF8, 0, buf.c_str(), static_cast<int>(buf.size()),
+                                                            nullptr, 0, nullptr, nullptr);
+
+                    if (utf8Len > 0)
+                    {
+                        std::string u8(static_cast<size_t>(utf8Len), '\0');
+                        WideCharToMultiByte(CP_UTF8, 0, buf.c_str(), static_cast<int>(buf.size()), u8.data(), utf8Len,
+                                            nullptr, nullptr);
+                        paths.push_back(std::move(u8));
+                    }
+                }
+            }
+
+            DragFinish(hDrop);
+
+            if (!paths.empty() && self->api.pushMessage)
+            {
+                const nlohmann::json dropMsg = {{"type", "runeFilesDropped"}, {"paths", paths}};
+                self->api.pushMessage(self->runeInst, dropMsg.dump().c_str());
+                cbWakeHost(self);
+            }
+
+            return 0;
+        }
+
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN: {
+            // Always allow Windows system shortcuts (Alt+F4, Alt+Space, Alt+Tab) to behave natively.
+            if (msg == WM_SYSKEYDOWN && (wParam == VK_F4 || wParam == VK_SPACE || wParam == VK_TAB))
+            {
+                return DefWindowProcW(hwnd, msg, wParam, lParam);
+            }
+
             const uint8_t repeat = (lParam & (1 << 30)) != 0 ? 1 : 0;
 
             if (self->api.key)
@@ -546,7 +630,7 @@ struct RuneUiEditor::Impl
                 self->owner->pumpFrame();
             }
 
-            return 0;
+            return msg == WM_SYSKEYDOWN ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
         }
 
         case WM_KEYUP:
@@ -556,7 +640,7 @@ struct RuneUiEditor::Impl
                 self->api.key(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods(), 0, 0);
             }
 
-            return 0;
+            return msg == WM_SYSKEYUP ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
         }
 
         case WM_CHAR: {
@@ -786,6 +870,7 @@ void RuneUiEditor::attachToPeer()
             if (mImpl->childHwnd != nullptr)
             {
                 SetWindowLongPtrW(mImpl->childHwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(mImpl.get()));
+                DragAcceptFiles(mImpl->childHwnd, TRUE);
 
                 RuneHostCallbacksC cbs{};
                 cbs.user_data = mImpl.get();
@@ -800,6 +885,7 @@ void RuneUiEditor::attachToPeer()
                     if (impl->runeInst != nullptr)
                     {
                         impl->api.pushMessage(impl->runeInst, message.toRawUTF8());
+                        Impl::cbWakeHost(impl);
                     }
                 });
 

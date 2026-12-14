@@ -13,7 +13,7 @@ use crate::ui::custom_effects;
 use crate::ui::layout_view;
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch,
+    ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use std::collections::BTreeMap;
@@ -32,7 +32,7 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .py(8.0)
         .child(stage_inner);
 
-    dressed(
+    let mut stage = dressed(
         theme,
         &s.assets,
         theme.bg(),
@@ -42,7 +42,38 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
     )
     .w_full()
     .grow(1.0)
-    .min_h(0.0)
+    .min_h(0.0);
+
+    // Custom Effect Panel Background image + fade (`ui.visualizerBackground.image` & `.fade`)
+    if !s.client.ext.visualizer_bg_image.is_empty() {
+        let img_path = s.client.ext.visualizer_bg_image.clone();
+        if let Some(px) = s.assets.image(&img_path) {
+            let opacity = (1.0 - s.client.ext.visualizer_bg_fade).clamp(0.1, 1.0) as f32;
+            let bg_layer = el()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&px, SurfaceFit::Fill)
+                .opacity(opacity * 0.45);
+            let inner = col()
+                .w_full()
+                .h_full()
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .items_center()
+                .px(12.0)
+                .py(8.0)
+                .child(build_effect_shell(s, theme, wide));
+            stage = el()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(theme.bg())
+                .child(bg_layer)
+                .child(inner);
+        }
+    }
+    stage
 }
 
 fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
@@ -114,8 +145,12 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     // Right controls column
     let mut controls_col = col().grow(1.0).min_w(0.0).gap(12.0);
 
-    // 1. Resource slot(s): Model (NAM), Reverb IR, or exposed composite slots (IR Cab renders custom A/B cards below)
-    if !is_ir_cab {
+    // 1. Resource slot(s): Model (NAM), Reverb IR, or exposed composite slots
+    //    (IR Cab, Hosted Plugin, and Custom WASM render their own dedicated resource selectors below)
+    let has_custom_res_ui = is_ir_cab
+        || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PLUGIN_HOST)
+        || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_WASM_HOST);
+    if !has_custom_res_ui {
         if let Some(res_section) = build_resource_slots(s, node, info, theme) {
             controls_col = controls_col.child(res_section);
         }
@@ -147,13 +182,17 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
 
     // 6. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
     if !replace_params || s.effect_tab_advanced {
-        controls_col = controls_col.child(build_parameter_groups(s, node, info, theme));
+        controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
     }
 
     let body = if let Some(entry) = active_layout {
         let avail = (stage_w - 56.0).clamp(360.0, 912.0);
         let default_el = if entry.layout.use_default_controls {
-            Some(controls_col.w_full())
+            if entry.layout.default_controls_main_only {
+                Some(build_parameter_groups(s, node, info, false, theme).w_full())
+            } else {
+                Some(controls_col.w_full())
+            }
         } else {
             None
         };
@@ -511,10 +550,13 @@ fn build_effect_header(
                     s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
                     if s.effect_dsp_drawer_open {
                         s.proto.watch_loudness("preset", &nid_w);
+                    } else {
+                        s.proto.stop_loudness_watch(0);
                     }
                 }
             },
-        ));
+        )
+        .help("Toggle live DSP status & loudness readout"));
     if show_channels {
         let ch_lbl = match cur_ch.as_str() {
             "mono" => "Mono",
@@ -532,7 +574,7 @@ fn build_effect_header(
             s.proto.set_node_channel_mode(&mut s.client, &nid_ch, next);
         }));
     }
-    if !available_layouts.is_empty() {
+    if !available_layouts.is_empty() || s.client.ext.feature_enabled("effectLayouts") {
         let lookup_key = lookup_keys_for_node(node).into_iter().next().unwrap_or_default();
         let has_custom = active_layout.is_some();
         let lk_std = lookup_key.clone();
@@ -849,12 +891,23 @@ fn build_main_advanced_tabs(s: &AppState, theme: &Theme) -> El {
 }
 
 fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
-    let branch_count = s
+    let (branch_count, min_occupied) = s
         .client
         .active_preset
         .as_ref()
-        .map(|p| p.graph.edges.iter().filter(|e| e.from == node.id).count().max(2))
-        .unwrap_or(2) as i32;
+        .map(|p| {
+            let out_edges: Vec<&GraphEdge> = p.graph.edges.iter().filter(|e| e.from == node.id).collect();
+            let cnt = out_edges.len().max(2) as i32;
+            let mut max_occ = 2i32;
+            for e in &out_edges {
+                let is_empty_direct = p.graph.find_node(&e.to).is_some_and(|n| is_mixer_type(&n.node_type));
+                if !is_empty_direct {
+                    max_occ = max_occ.max(e.from_port + 1);
+                }
+            }
+            (cnt, max_occ)
+        })
+        .unwrap_or((2, 2));
 
     let mut chips = row().gap(6.0).center_y();
     for cnt in 2..=4 {
@@ -869,7 +922,7 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
             None,
             26.0,
             11.0,
-            false,
+            cnt < min_occupied,
             move |s| s.proto.set_split_branch_count(&nid, cnt),
         ));
     }
@@ -896,10 +949,29 @@ fn build_parameter_groups(
     s: &AppState,
     node: &GraphNode,
     info: &EffectTypeInfo,
+    show_art: bool,
     theme: &Theme,
 ) -> El {
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let is_mixer = node.node_type.eq_ignore_ascii_case(GUID_MIXER);
+    let is_pickup_match = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH);
+    let is_pitch_shift = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PITCH_SHIFT);
+    let is_nam_blend = node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_AMP_NAM_BLEND);
+    let is_splitter = is_splitter_type(&node.node_type);
+    let split_branches = if is_splitter {
+        s.client
+            .active_preset
+            .as_ref()
+            .map(|p| p.graph.edges.iter().filter(|e| e.from == node.id).count().max(2))
+            .unwrap_or(2)
+    } else {
+        2
+    };
+    let has_blend_def = is_nam_blend
+        && node
+            .config
+            .get("blendId")
+            .is_some_and(|bid| !bid.is_empty() && s.client.ext.blends.iter().any(|b| b.id == *bid));
     let has_main = info.parameters.iter().any(|p| !p.advanced);
     let ir_ab_excluded = |k: &str| {
         matches!(
@@ -909,11 +981,39 @@ fn build_parameter_groups(
                 | "irBlend" | "lrSplit" | "micEmulation" | "slotBOffset"
         )
     };
+    let pickup_excluded = |k: &str| {
+        matches!(
+            k,
+            "source"
+                | "target"
+                | "sourceDesignType"
+                | "sourceResistance"
+                | "sourceGauge"
+                | "sourceMagnet"
+                | "sourceCover"
+                | "sourceWiring"
+                | "sourceCapacitanceTrim"
+                | "targetDesignType"
+                | "targetResistance"
+                | "targetGauge"
+                | "targetMagnet"
+                | "targetCover"
+                | "targetWiring"
+                | "targetCapacitanceTrim"
+        )
+    };
+    let pitch_shift_excluded = |k: &str| {
+        matches!(k, "semitones" | "minSemitones" | "maxSemitones" | "stepMode")
+    };
     let visible_params: Vec<&EffectParamInfo> = info
         .parameters
         .iter()
         .filter(|p| !has_main || p.advanced == s.effect_tab_advanced)
         .filter(|p| !(is_ir_cab && ir_ab_excluded(&p.key)))
+        .filter(|p| !(is_pickup_match && pickup_excluded(&p.key)))
+        .filter(|p| !(is_pitch_shift && pitch_shift_excluded(&p.key)))
+        .filter(|p| !(has_blend_def && p.key == "blend"))
+        .filter(|p| !(is_splitter && ((p.key == "splitNote2" && split_branches < 3) || (p.key == "splitNote3" && split_branches < 4))))
         .filter(|p| {
             !(is_mixer
                 && (p.key.starts_with("level_")
@@ -953,14 +1053,9 @@ fn build_parameter_groups(
         groups.entry(gname).or_default().push(p);
     }
 
-    let has_art = s
-        .assets
-        .presentation
-        .equipment_image(&node.node_type, &info.category)
-        .is_some();
     let shell_inner_w = (s.viewport[0] - if s.is_wide() { 112.0 } else { 152.0 })
         .clamp(420.0, 900.0)
-        - if has_art { 290.0 } else { 0.0 };
+        - if show_art { 290.0 } else { 0.0 };
     let max_cells_per_row = ((shell_inner_w - 36.0) / 76.0).floor().max(2.0) as usize;
 
     let mut group_cards: Vec<(f32, El)> = Vec::new();
@@ -973,6 +1068,8 @@ fn build_parameter_groups(
             let val = node.param(&p.key, p.default_value);
             let short_label = name_in_group(&p.name, &gname);
 
+            let midi_target = format!("node.{}.{}|id:{}", node.node_type, p.key, node.id);
+            let midi_label = format!("{} · {}", s.client.node_display_name(node), short_label);
             let cell = if is_switch_param(p) {
                 let on = val >= 0.5;
                 let nid = node.id.clone();
@@ -982,33 +1079,37 @@ fn build_parameter_groups(
                 } else {
                     short_label
                 };
-                col()
-                    .items_center()
-                    .justify_center()
-                    .min_w(66.0)
-                    .h(78.0)
-                    .gap(8.0)
-                    .child(
-                        text(lbl_str)
-                            .font(theme.control_text_style(&theme.skin.label))
-                            .color(argb(theme.skin.label.colour)),
-                    )
-                    .child(toggle_switch(
-                        &format!("sw/{}/{}", node.id, p.key),
-                        theme,
-                        on,
-                        false,
-                        move |s| {
-                            s.proto
-                                .set_node_param(&mut s.client, &nid, &pk, if on { 0.0 } else { 1.0 });
-                            s.request_response_if_needed();
-                        },
-                    ))
-                    .child(
-                        text(format_param_value(p, val))
-                            .font(theme.control_text_style(&theme.skin.value))
-                            .color(argb(theme.skin.value.colour)),
-                    )
+                with_midi_learn(
+                    col()
+                        .items_center()
+                        .justify_center()
+                        .min_w(66.0)
+                        .h(78.0)
+                        .gap(8.0)
+                        .child(
+                            text(lbl_str)
+                                .font(theme.control_text_style(&theme.skin.label))
+                                .color(argb(theme.skin.label.colour)),
+                        )
+                        .child(toggle_switch(
+                            &format!("sw/{}/{}", node.id, p.key),
+                            theme,
+                            on,
+                            false,
+                            move |s| {
+                                s.proto
+                                    .set_node_param(&mut s.client, &nid, &pk, if on { 0.0 } else { 1.0 });
+                                s.request_response_if_needed();
+                            },
+                        ))
+                        .child(
+                            text(format_param_value(p, val))
+                                .font(theme.control_text_style(&theme.skin.value))
+                                .color(argb(theme.skin.value.colour)),
+                        ),
+                    midi_target,
+                    midi_label,
+                )
             } else if wants_picker(p) && !p.labels.is_empty() {
                 let nid = node.id.clone();
                 let pk = p.key.clone();
@@ -1018,43 +1119,47 @@ fn build_parameter_groups(
                 } else {
                     short_label
                 };
-                col()
-                    .min_w(168.0)
-                    .gap(6.0)
-                    .child(
-                        text(lbl_str)
-                            .font(theme.control_text_style(&theme.skin.label))
-                            .color(argb(theme.skin.label.colour)),
-                    )
-                    .child(
-                        row()
-                            .key(format!("picker/{}/{}", node.id, p.key))
-                            .w(180.0)
-                            .h(30.0)
-                            .px(10.0)
-                            .center_y()
-                            .radius(6.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.border())
-                            .hover_border(theme.accent())
-                            .cursor(Cursor::Pointer)
-                            .on_press(move |s: &mut AppState| {
-                                s.close_all_popovers();
-                                s.enum_menu = Some(EnumMenuState {
-                                    node_id: nid.clone(),
-                                    param_key: pk.clone(),
-                                });
-                            })
-                            .child(
-                                text(cur_text)
-                                    .font(theme.ui_font(11.5, 500.0))
-                                    .color(theme.text())
-                                    .truncate()
-                                    .grow(1.0)
-                                    .min_w(0.0),
-                            )
-                            .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
-                    )
+                with_midi_learn(
+                    col()
+                        .min_w(168.0)
+                        .gap(6.0)
+                        .child(
+                            text(lbl_str)
+                                .font(theme.control_text_style(&theme.skin.label))
+                                .color(argb(theme.skin.label.colour)),
+                        )
+                        .child(
+                            row()
+                                .key(format!("picker/{}/{}", node.id, p.key))
+                                .w(180.0)
+                                .h(30.0)
+                                .px(10.0)
+                                .center_y()
+                                .radius(6.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.border())
+                                .hover_border(theme.accent())
+                                .cursor(Cursor::Pointer)
+                                .on_press(move |s: &mut AppState| {
+                                    s.close_all_popovers();
+                                    s.enum_menu = Some(EnumMenuState {
+                                        node_id: nid.clone(),
+                                        param_key: pk.clone(),
+                                    });
+                                })
+                                .child(
+                                    text(cur_text)
+                                        .font(theme.ui_font(11.5, 500.0))
+                                        .color(theme.text())
+                                        .truncate()
+                                        .grow(1.0)
+                                        .min_w(0.0),
+                                )
+                                .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted())),
+                        ),
+                    midi_target,
+                    midi_label,
+                )
             } else {
                 param_knob(s, &node.id, p, &short_label, val, theme)
             };
@@ -1393,7 +1498,14 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     13.0,
                     false,
-                    |s| s.resource_picker = None,
+                    |s| {
+                        if let Some(rp) = s.resource_picker.take() {
+                            if !s.resource_picker_for_cab_match && !rp.original_resource_id.is_empty() {
+                                s.proto.set_node_resource(&mut s.client, &rp.node_id, &rp.resource_type, &rp.original_resource_id, rp.resource_index);
+                            }
+                        }
+                        s.resource_picker_for_cab_match = false;
+                    },
                 )),
         )
         .child(tab_bar)
@@ -1406,7 +1518,14 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0x66000000))
-        .on_press(|s: &mut AppState| s.resource_picker = None)
+        .on_press(|s: &mut AppState| {
+            if let Some(rp) = s.resource_picker.take() {
+                if !s.resource_picker_for_cab_match && !rp.original_resource_id.is_empty() {
+                    s.proto.set_node_resource(&mut s.client, &rp.node_id, &rp.resource_type, &rp.original_resource_id, rp.resource_index);
+                }
+            }
+            s.resource_picker_for_cab_match = false;
+        })
         .child(card)
 }
 
@@ -1497,7 +1616,18 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
                         .color(theme.modal_text())
                         .grow(1.0)
                         .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.effect_preset_save_name),
+                        .on_edit(|s: &mut AppState| &mut s.effect_preset_save_name)
+                        .on_submit({
+                            let et_sub = node.node_type.clone();
+                            let nid_sub = node.id.clone();
+                            move |s: &mut AppState, _tx| {
+                                let name = s.effect_preset_save_name.text.trim().to_string();
+                                if !name.is_empty() {
+                                    s.proto.save_effect_preset(&et_sub, &name, &nid_sub);
+                                    s.effect_preset_save_name = rune::TextEdit::new("");
+                                }
+                            }
+                        }),
                 ),
         )
         .child(skinned_button("ep/save", theme, &s.assets, ButtonLook::Primary, None, Some("Save"), None, 26.0, 10.5, s.effect_preset_save_name.text.trim().is_empty(), move |s| {
@@ -1570,10 +1700,11 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let q = s.enum_picker_search.text.trim().to_lowercase();
+    let q_tokens: Vec<&str> = q.split_whitespace().collect();
     let active_grp = s.enum_picker_group.as_str();
 
     let mut list = col().w_full().gap(2.0);
-    let mut shown = 0usize;
+    let mut last_subgroup = String::new();
     for (idx, lbl) in param.labels.iter().enumerate() {
         let info = param.label_info.get(idx);
         let grp = info.map(|li| li.group.as_str()).unwrap_or("");
@@ -1583,18 +1714,22 @@ pub fn build_enum_menu_overlay(s: &AppState, theme: &Theme) -> El {
         if !active_grp.is_empty() && grp != active_grp {
             continue;
         }
-        if !q.is_empty()
-            && !lbl.to_lowercase().contains(&q)
-            && !grp.to_lowercase().contains(&q)
-            && !sub.to_lowercase().contains(&q)
-            && !det.to_lowercase().contains(&q)
-        {
-            continue;
+        if !q_tokens.is_empty() {
+            let hay = format!("{lbl} {grp} {sub} {det}").to_lowercase();
+            if !q_tokens.iter().all(|tok| hay.contains(tok)) {
+                continue;
+            }
         }
-        if shown >= 120 {
-            break;
+        if !sub.is_empty() && sub != last_subgroup {
+            last_subgroup = sub.to_string();
+            list = list.child(
+                el().w_full().pt(6.0).pb(2.0).px(8.0).child(
+                    text(sub.to_uppercase())
+                        .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                        .color(theme.accent()),
+                ),
+            );
         }
-        shown += 1;
 
         let val = param.min_value + (idx as f64) * step;
         let selected = (cur - val).abs() < step * 0.5;
@@ -1716,8 +1851,19 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
     let reading = s.client.telemetry.nodes.get(&node.id).copied().unwrap_or_default();
     let dp = &s.client.ext.dsp_perf;
     let l = &dp.node_loudness;
-    let proc_us = dp.node_times_us.get(&node.id).copied().unwrap_or(0.0);
-    let lat_samp = dp.node_latency_samples.get(&node.id).copied().unwrap_or(0);
+    let scoped_key = format!("{}::{}", s.client.active_preset_id, node.id);
+    let proc_us = dp
+        .node_times_us
+        .get(&scoped_key)
+        .or_else(|| dp.node_times_us.get(&node.id))
+        .copied()
+        .unwrap_or(0.0);
+    let lat_samp = dp
+        .node_latency_samples
+        .get(&scoped_key)
+        .or_else(|| dp.node_latency_samples.get(&node.id))
+        .copied()
+        .unwrap_or(0);
     let lat_ms = if dp.sample_rate > 0.0 {
         (lat_samp as f64 / dp.sample_rate) * 1000.0
     } else {
@@ -1744,8 +1890,9 @@ fn build_effect_dsp_drawer(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         .child(tile("PEAK", format!("{:.1} dBFS", reading.peak_db)))
         .child(tile("RMS", format!("{:.1} dBFS", reading.rms_db)))
         .child(tile("HEADROOM", format!("{:.1} dB", (-reading.peak_db).max(0.0))))
-        .child(tile("MOMENTARY", format!("{:.1} LUFS", l.momentary)))
-        .child(tile("SHORT-TERM", format!("{:.1} LUFS", l.short_term)))
+        .child(tile("MOMENTARY", crate::model_ext::LoudnessReading::fmt_lufs(l.momentary)))
+        .child(tile("SHORT-TERM", crate::model_ext::LoudnessReading::fmt_lufs(l.short_term)))
+        .child(tile("INTEGRATED", crate::model_ext::LoudnessReading::fmt_lufs(l.integrated)))
         .child(tile("CPU", format!("{proc_us:.0} µs")))
         .child(tile("LATENCY", format!("{lat_ms:.2} ms")))
 }

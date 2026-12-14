@@ -336,14 +336,29 @@ fn map_vk_to_key(vk: u32, mods: Mods) -> Option<Key> {
         0x27 => Some(Key::Right),
         0x28 => Some(Key::Down),
         0x2E => Some(Key::Delete),
-        // Ctrl/Alt shortcut keys (letters/digits/+/-) when WM_CHAR won't emit printable text
+        // Function keys F1..F12 (needed for F2 scene/node rename & Automation Key Learn)
+        0x70..=0x7B => Some(Key::Text(format!("F{}", vk - 0x6F))),
+        // Numpad +/- for zoom shortcuts when Ctrl is held
+        0x6B if mods.ctrl => Some(Key::Text("+".to_string())),
+        0x6D if mods.ctrl => Some(Key::Text("-".to_string())),
+        // Ctrl/Alt shortcut keys (letters/digits/punctuation) when WM_CHAR won't emit printable text
+        0x20 if mods.ctrl || mods.alt => Some(Key::Text(" ".to_string())),
         0x30..=0x39 if mods.ctrl || mods.alt => Some(Key::Text(((vk as u8) as char).to_string())),
         0x41..=0x5A if mods.ctrl || mods.alt => {
             let ch = ((vk as u8) as char).to_ascii_lowercase();
             Some(Key::Text(ch.to_string()))
         }
-        0xBB if mods.ctrl => Some(Key::Text("=".to_string())),
-        0xBD if mods.ctrl => Some(Key::Text("-".to_string())),
+        0xBA if mods.ctrl || mods.alt => Some(Key::Text(";".to_string())),
+        0xBB if mods.ctrl || mods.alt => Some(Key::Text("=".to_string())),
+        0xBC if mods.ctrl || mods.alt => Some(Key::Text(",".to_string())),
+        0xBD if mods.ctrl || mods.alt => Some(Key::Text("-".to_string())),
+        0xBE if mods.ctrl || mods.alt => Some(Key::Text(".".to_string())),
+        0xBF if mods.ctrl || mods.alt => Some(Key::Text("/".to_string())),
+        0xC0 if mods.ctrl || mods.alt => Some(Key::Text("`".to_string())),
+        0xDB if mods.ctrl || mods.alt => Some(Key::Text("[".to_string())),
+        0xDC if mods.ctrl || mods.alt => Some(Key::Text("\\".to_string())),
+        0xDD if mods.ctrl || mods.alt => Some(Key::Text("]".to_string())),
+        0xDE if mods.ctrl || mods.alt => Some(Key::Text("'".to_string())),
         _ => None,
     }
 }

@@ -4,8 +4,8 @@ use crate::app_state::{AppState, PendingPresetAction};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, icon_el, icon_rect_el, level_meter, mini_toggle_switch, rotary_knob,
-    rotary_knob_editable, skinned_button, toggle_switch,
+    ButtonLook, dressed, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
+    rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -243,28 +243,34 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let in_knob = col()
         .items_center()
         .gap(2.0)
-        .child(rotary_knob_editable(
-            s,
-            "ctrl/in-gain",
-            theme,
-            32.0,
-            ((gc.input_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
-            0.5,
-            "IN",
-            &format!("{:.1}dB", gc.input_gain_db),
-            format!("{:.1}", gc.input_gain_db),
-            None,
-            |s, norm| {
-                let db = ((norm as f64) * 48.0 - 24.0).clamp(-24.0, 24.0);
-                s.client.global_chain.input_gain_db = db;
-                s.proto.set_global_chain_param("input.gain", json!(db));
-            },
-            |s, v| {
-                let db = v.clamp(-24.0, 24.0);
-                s.client.global_chain.input_gain_db = db;
-                s.proto.set_global_chain_param("input.gain", json!(db));
-            },
-        ))
+        .child(
+            with_midi_learn(
+                rotary_knob_editable(
+                    s,
+                    "ctrl/in-gain",
+                    theme,
+                    32.0,
+                    ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                    0.5,
+                    "IN",
+                    &format!("{:.1}dB", gc.input_gain_db),
+                    format!("{:.1}", gc.input_gain_db),
+                    None,
+                    |s, norm| {
+                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                        s.client.global_chain.input_gain_db = db;
+                        s.proto.set_global_chain_param("input.gain", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-12.0, 12.0);
+                        s.client.global_chain.input_gain_db = db;
+                        s.proto.set_global_chain_param("input.gain", json!(db));
+                    },
+                ),
+                "global.inputTrim".to_string(),
+                "Global · Input Trim".to_string(),
+            ),
+        )
         .child(
             row()
                 .key("ctrl/in-mode")
@@ -316,28 +322,35 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             row()
                 .items_end()
                 .gap(1.0)
-                .child(rotary_knob_editable(
-                    s,
-                    "ctrl/gate-thresh",
-                    theme,
-                    32.0,
-                    ((gc.gate_threshold_db + 90.0) / 80.0).clamp(0.0, 1.0) as f32,
-                    0.375,
-                    "",
-                    &format!("{:.0}dB", gc.gate_threshold_db),
-                    format!("{:.0}", gc.gate_threshold_db),
-                    None,
-                    |s, norm| {
-                        let db = ((norm as f64) * 80.0 - 90.0).clamp(-90.0, -10.0);
-                        s.client.global_chain.gate_threshold_db = db;
-                        s.proto.set_global_chain_param("gate.threshold", json!(db));
-                    },
-                    |s, v| {
-                        let db = v.clamp(-90.0, -10.0);
-                        s.client.global_chain.gate_threshold_db = db;
-                        s.proto.set_global_chain_param("gate.threshold", json!(db));
-                    },
-                ))
+                .child(
+                    with_midi_learn(
+                        rotary_knob_editable(
+                            s,
+                            "ctrl/gate-thresh",
+                            theme,
+                            32.0,
+                            ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                            0.25,
+                            "",
+                            &format!("{:.0}dB", gc.gate_threshold_db),
+                            format!("{:.0}", gc.gate_threshold_db),
+                            None,
+                            |s, norm| {
+                                let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                                s.client.global_chain.gate_threshold_db = db;
+                                s.proto.set_global_chain_param("gate.threshold", json!(db));
+                            },
+                            |s, v| {
+                                let db = v.clamp(-80.0, 0.0);
+                                s.client.global_chain.gate_threshold_db = db;
+                                s.proto.set_global_chain_param("gate.threshold", json!(db));
+                            },
+                        )
+                        .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
+                        "global.gateThreshold".to_string(),
+                        "Global · Gate Threshold".to_string(),
+                    ),
+                )
                 .child(
                     el().key("ctrl/gate-more")
                         .role("button")
@@ -643,50 +656,61 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_global_chain_param("doubler.enabled", json!(on));
                 })),
         )
-        .child(rotary_knob_editable(
+        .child(
+            with_midi_learn(
+                rotary_knob_editable(
+                    s,
+                    "ctrl/doubler-delay",
+                    theme,
+                    32.0,
+                    ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
+                    ((6.0 - 0.5) / 49.5) as f32,
+                    "",
+                    &format!("{:.1}ms", gc.doubler_delay_ms),
+                    format!("{:.2}", gc.doubler_delay_ms),
+                    None,
+                    |s, norm| {
+                        let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
+                        s.client.global_chain.doubler_delay_ms = ms;
+                        s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                    },
+                    |s, v| {
+                        let ms = v.clamp(0.5, 50.0);
+                        s.client.global_chain.doubler_delay_ms = ms;
+                        s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                    },
+                )
+                .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
+                "global.doublerDelay".to_string(),
+                "Global · Doubler Delay".to_string(),
+            ),
+        );
+
+    let out_knob = with_midi_learn(
+        rotary_knob_editable(
             s,
-            "ctrl/doubler-delay",
+            "ctrl/out-gain",
             theme,
             32.0,
-            ((gc.doubler_delay_ms - 5.0) / 45.0).clamp(0.0, 1.0) as f32,
-            0.22,
-            "",
-            &format!("{:.0}ms", gc.doubler_delay_ms),
-            format!("{:.0}", gc.doubler_delay_ms),
+            ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+            0.5,
+            "OUT",
+            &format!("{:.1}dB", gc.output_gain_db),
+            format!("{:.1}", gc.output_gain_db),
             None,
             |s, norm| {
-                let ms = (5.0 + (norm as f64) * 45.0).clamp(5.0, 50.0);
-                s.client.global_chain.doubler_delay_ms = ms;
-                s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                s.client.global_chain.output_gain_db = db;
+                s.proto.set_global_chain_param("output.gain", json!(db));
             },
             |s, v| {
-                let ms = v.clamp(5.0, 50.0);
-                s.client.global_chain.doubler_delay_ms = ms;
-                s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                let db = v.clamp(-12.0, 12.0);
+                s.client.global_chain.output_gain_db = db;
+                s.proto.set_global_chain_param("output.gain", json!(db));
             },
-        ));
-
-    let out_knob = rotary_knob_editable(
-        s,
-        "ctrl/out-gain",
-        theme,
-        32.0,
-        ((gc.output_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
-        0.5,
-        "OUT",
-        &format!("{:.1}dB", gc.output_gain_db),
-        format!("{:.1}", gc.output_gain_db),
-        None,
-        |s, norm| {
-            let db = ((norm as f64) * 48.0 - 24.0).clamp(-24.0, 24.0);
-            s.client.global_chain.output_gain_db = db;
-            s.proto.set_global_chain_param("output.gain", json!(db));
-        },
-        |s, v| {
-            let db = v.clamp(-24.0, 24.0);
-            s.client.global_chain.output_gain_db = db;
-            s.proto.set_global_chain_param("output.gain", json!(db));
-        },
+        ),
+        "global.outputTrim".to_string(),
+        "Global · Output Trim".to_string(),
     );
 
     let out_meter = col()
@@ -790,10 +814,16 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
         .find_preset_summary(&pid)
         .map(|p| p.source.as_str())
         .unwrap_or("factory");
-    let badge_text = match source {
-        "factory" => "Factory",
-        "user" => "User",
-        _ => "",
+    let badge_text = if s.client.active_preset_created {
+        "New"
+    } else {
+        match source {
+            "factory" => "Factory",
+            "user" => "User",
+            "archive" => "Archive",
+            "imported" => "Imported",
+            _ => "",
+        }
     };
 
     let disp = &theme.skin.preset_display;
@@ -881,16 +911,31 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
                 ),
         );
     }
+    if s.client.active_preset_dirty {
+        pill = pill.child(
+            el().px(6.0)
+                .py(2.0)
+                .radius(4.0)
+                .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
+                .border(1.0, theme.preset_unsaved_border())
+                .child(
+                    text("Unsaved")
+                        .font(theme.ui_font(9.0, 700.0))
+                        .color(theme.preset_unsaved_ink()),
+                ),
+        );
+    }
 
-    pill
+    pill.help("Open Preset Library").help_keys(["Ctrl", "O"])
 }
 
 /// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
 pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
+    let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(300.0));
     let card = col()
         .key("controls-sheet/card")
-        .w(540.0)
+        .w(card_w)
         .padding(18.0)
         .gap(14.0)
         .radius(12.0)
@@ -923,19 +968,25 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .justify_around()
                 .center_y()
-                .gap(12.0)
-                .child(rotary_knob(
+                .gap(10.0)
+                .child(rotary_knob_editable(
+                    s,
                     "sheet/in",
                     theme,
-                    &s.assets,
                     36.0,
-                    ((gc.input_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
+                    ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "IN",
                     &format!("{:.1}dB", gc.input_gain_db),
+                    format!("{:.1}", gc.input_gain_db),
                     None,
                     |s, norm| {
-                        let db = (norm as f64) * 48.0 - 24.0;
+                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                        s.client.global_chain.input_gain_db = db;
+                        s.proto.set_global_chain_param("input.gain", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-12.0, 12.0);
                         s.client.global_chain.input_gain_db = db;
                         s.proto.set_global_chain_param("input.gain", json!(db));
                     },
@@ -944,87 +995,146 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     col()
                         .items_center()
                         .gap(6.0)
-                        .child(rotary_knob(
-                            "sheet/gate",
-                            theme,
-                            &s.assets,
-                            36.0,
-                            ((gc.gate_threshold_db + 90.0) / 80.0).clamp(0.0, 1.0) as f32,
-                            0.375,
-                            "GATE",
-                            &format!("{:.0}dB", gc.gate_threshold_db),
-                            None,
-                            |s, norm| {
-                                let db = (norm as f64) * 80.0 - 90.0;
-                                s.client.global_chain.gate_threshold_db = db;
-                                s.proto.set_global_chain_param("gate.threshold", json!(db));
-                            },
-                        ))
+                        .child(
+                            rotary_knob_editable(
+                                s,
+                                "sheet/gate",
+                                theme,
+                                36.0,
+                                ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                                0.25,
+                                "GATE",
+                                &format!("{:.0}dB", gc.gate_threshold_db),
+                                format!("{:.0}", gc.gate_threshold_db),
+                                None,
+                                |s, norm| {
+                                    let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                                    s.client.global_chain.gate_threshold_db = db;
+                                    s.proto.set_global_chain_param("gate.threshold", json!(db));
+                                },
+                                |s, v| {
+                                    let db = v.clamp(-80.0, 0.0);
+                                    s.client.global_chain.gate_threshold_db = db;
+                                    s.proto.set_global_chain_param("gate.threshold", json!(db));
+                                },
+                            )
+                            .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
+                        )
                         .child(mini_toggle_switch("sheet/gate-on", theme, gc.gate_enabled, |s| {
                             s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                             let on = s.client.global_chain.gate_enabled;
                             s.proto.set_global_chain_param("gate.enabled", json!(on));
                         })),
                 )
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "sheet/transpose",
                     theme,
-                    &s.assets,
                     36.0,
                     ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "PITCH",
                     &format!("{:+.0}st", gc.transpose_semitones),
+                    format!("{:.0}", gc.transpose_semitones),
                     None,
                     |s, norm| {
                         let st = ((norm as f64) * 24.0 - 12.0).round();
                         s.client.global_chain.transpose_semitones = st;
                         s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
-            s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+                        s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
+                    },
+                    |s, v| {
+                        let st = v.round().clamp(-12.0, 12.0);
+                        s.client.global_chain.transpose_semitones = st;
+                        s.proto.set_global_chain_param("transpose.semitones", json!(st as i32));
+                        s.proto.set_global_chain_param("transpose.enabled", json!(st.abs() > 0.1));
                     },
                 ))
                 .child(
                     col()
                         .items_center()
                         .gap(6.0)
-                        .child(rotary_knob(
-                            "sheet/doubler",
-                            theme,
-                            &s.assets,
-                            36.0,
-                            ((gc.doubler_delay_ms - 5.0) / 45.0).clamp(0.0, 1.0) as f32,
-                            0.22,
-                            "DOUBLER",
-                            &format!("{:.0}ms", gc.doubler_delay_ms),
-                            None,
-                            |s, norm| {
-                                let ms = 5.0 + (norm as f64) * 45.0;
-                                s.client.global_chain.doubler_delay_ms = ms;
-                                s.proto.set_global_chain_param("doubler.delay", json!(ms));
-                            },
-                        ))
+                        .child(
+                            rotary_knob_editable(
+                                s,
+                                "sheet/doubler",
+                                theme,
+                                36.0,
+                                ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
+                                ((6.0 - 0.5) / 49.5) as f32,
+                                "DOUBLER",
+                                &format!("{:.1}ms", gc.doubler_delay_ms),
+                                format!("{:.2}", gc.doubler_delay_ms),
+                                None,
+                                |s, norm| {
+                                    let ms = (0.5 + (norm as f64) * 49.5).clamp(0.5, 50.0);
+                                    s.client.global_chain.doubler_delay_ms = ms;
+                                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                                },
+                                |s, v| {
+                                    let ms = v.clamp(0.5, 50.0);
+                                    s.client.global_chain.doubler_delay_ms = ms;
+                                    s.proto.set_global_chain_param("doubler.delay", json!(ms));
+                                },
+                            )
+                            .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
+                        )
                         .child(mini_toggle_switch("sheet/doubler-on", theme, gc.doubler_enabled, |s| {
                             s.client.global_chain.doubler_enabled = !s.client.global_chain.doubler_enabled;
                             let on = s.client.global_chain.doubler_enabled;
                             s.proto.set_global_chain_param("doubler.enabled", json!(on));
                         })),
                 )
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "sheet/out",
                     theme,
-                    &s.assets,
                     36.0,
-                    ((gc.output_gain_db + 24.0) / 48.0).clamp(0.0, 1.0) as f32,
+                    ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "OUT",
                     &format!("{:.1}dB", gc.output_gain_db),
+                    format!("{:.1}", gc.output_gain_db),
                     None,
                     |s, norm| {
-                        let db = (norm as f64) * 48.0 - 24.0;
+                        let db = ((norm as f64) * 24.0 - 12.0).clamp(-12.0, 12.0);
+                        s.client.global_chain.output_gain_db = db;
+                        s.proto.set_global_chain_param("output.gain", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-12.0, 12.0);
                         s.client.global_chain.output_gain_db = db;
                         s.proto.set_global_chain_param("output.gain", json!(db));
                     },
                 )),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .wrap()
+                .child(skinned_button("sheet/in-mode", theme, &s.assets, ButtonLook::Edged, None, Some("Input Mode…"), None, 26.0, 10.5, false, |s| {
+                    s.controls_sheet_open = false;
+                    s.input_mode_flyout_open = true;
+                }))
+                .child(skinned_button("sheet/in-lvl", theme, &s.assets, ButtonLook::Edged, None, Some("Input Levelling…"), None, 26.0, 10.5, false, |s| {
+                    s.controls_sheet_open = false;
+                    s.input_levelling_flyout_open = true;
+                }))
+                .child(skinned_button("sheet/gate-cfg", theme, &s.assets, ButtonLook::Edged, None, Some("Gate & Learn…"), None, 26.0, 10.5, false, |s| {
+                    s.controls_sheet_open = false;
+                    s.gate_settings_flyout_open = true;
+                }))
+                .child(skinned_button("sheet/eq", theme, &s.assets, if gc.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("4-Band EQ…"), None, 26.0, 10.5, false, |s| {
+                    s.controls_sheet_open = false;
+                    s.global_eq_open = true;
+                    s.proto.watch_spectrum("post", "global_eq");
+                }))
+                .child(spacer())
+                .child(skinned_button("sheet/mute", theme, &s.assets, if s.client.output_muted { ButtonLook::Unsaved } else { ButtonLook::Edged }, Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }), Some(if s.client.output_muted { "Muted" } else { "Mute" }), None, 26.0, 10.5, false, |s| {
+                    let m = !s.client.output_muted;
+                    s.proto.set_output_muted(&mut s.client, m);
+                })),
         );
 
     el().key("controls-sheet/backdrop")
@@ -1057,87 +1167,118 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             format!("{:.0}Hz", band.freq_hz)
         };
-        bands_row = bands_row.child(
-            col()
-                .items_center()
-                .gap(8.0)
-                .padding(10.0)
-                .radius(8.0)
-                .fill(theme.surface())
-                .border(1.0, theme.border())
-                .child(text(lbl).font(theme.ui_font(10.5, 700.0)).color(theme.text_secondary()))
-                .child(rotary_knob_editable(
-                    s,
-                    &format!("geq/gain/{idx}"),
-                    theme,
-                    34.0,
-                    ((band.gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
-                    0.5,
-                    "GAIN",
-                    &format!("{:+.1}dB", band.gain_db),
-                    format!("{:.1}", band.gain_db),
-                    None,
-                    move |s, norm| {
-                        let g = (norm as f64) * 24.0 - 12.0;
-                        s.client.global_chain.eq_bands[idx].gain_db = g;
-                        s.proto.set_global_chain_param(gk, json!(g));
-                    },
-                    move |s, v| {
-                        let g = v.clamp(-12.0, 12.0);
-                        s.client.global_chain.eq_bands[idx].gain_db = g;
-                        s.proto.set_global_chain_param(gk, json!(g));
-                    },
-                ))
-                .child(rotary_knob_editable(
-                    s,
-                    &format!("geq/freq/{idx}"),
-                    theme,
-                    28.0,
-                    f_norm,
-                    f_def_norm,
-                    "FREQ",
-                    &freq_txt,
-                    format!("{:.0}", band.freq_hz),
-                    None,
-                    move |s, norm| {
-                        let hz = fmin * (fmax / fmin).powf(norm as f64);
-                        s.client.global_chain.eq_bands[idx].freq_hz = hz;
-                        s.proto.set_global_chain_param(fk, json!(hz));
-                    },
-                    move |s, v| {
-                        let hz = v.clamp(fmin, fmax);
-                        s.client.global_chain.eq_bands[idx].freq_hz = hz;
-                        s.proto.set_global_chain_param(fk, json!(hz));
-                    },
-                ))
-                .child(rotary_knob_editable(
-                    s,
-                    &format!("geq/q/{idx}"),
-                    theme,
-                    26.0,
-                    q_norm,
-                    0.09,
-                    "Q",
-                    &format!("{:.2}", band.q),
-                    format!("{:.2}", band.q),
-                    None,
-                    move |s, norm| {
-                        let q = 0.1 + (norm as f64) * 9.9;
-                        s.client.global_chain.eq_bands[idx].q = q;
-                        s.proto.set_global_chain_param(qk, json!(q));
-                    },
-                    move |s, v| {
-                        let q = v.clamp(0.1, 10.0);
-                        s.client.global_chain.eq_bands[idx].q = q;
-                        s.proto.set_global_chain_param(qk, json!(q));
-                    },
-                )),
-        );
+        let mut band_col = col()
+            .items_center()
+            .gap(8.0)
+            .padding(10.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, theme.border())
+            .opacity(if gc.eq_enabled { 1.0 } else { 0.55 })
+            .child(text(lbl).font(theme.ui_font(10.5, 700.0)).color(theme.text_secondary()))
+            .child(rotary_knob_editable(
+                s,
+                &format!("geq/gain/{idx}"),
+                theme,
+                34.0,
+                ((band.gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
+                0.5,
+                "GAIN",
+                &format!("{:+.1}dB", band.gain_db),
+                format!("{:.1}", band.gain_db),
+                None,
+                move |s, norm| {
+                    let g = (norm as f64) * 24.0 - 12.0;
+                    s.client.global_chain.eq_bands[idx].gain_db = g;
+                    s.proto.set_global_chain_param(gk, json!(g));
+                },
+                move |s, v| {
+                    let g = v.clamp(-12.0, 12.0);
+                    s.client.global_chain.eq_bands[idx].gain_db = g;
+                    s.proto.set_global_chain_param(gk, json!(g));
+                },
+            ))
+            .child(rotary_knob_editable(
+                s,
+                &format!("geq/freq/{idx}"),
+                theme,
+                28.0,
+                f_norm,
+                f_def_norm,
+                "FREQ",
+                &freq_txt,
+                format!("{:.0}", band.freq_hz),
+                None,
+                move |s, norm| {
+                    let hz = fmin * (fmax / fmin).powf(norm as f64);
+                    s.client.global_chain.eq_bands[idx].freq_hz = hz;
+                    s.proto.set_global_chain_param(fk, json!(hz));
+                },
+                move |s, v| {
+                    let hz = v.clamp(fmin, fmax);
+                    s.client.global_chain.eq_bands[idx].freq_hz = hz;
+                    s.proto.set_global_chain_param(fk, json!(hz));
+                },
+            ))
+            .child(rotary_knob_editable(
+                s,
+                &format!("geq/q/{idx}"),
+                theme,
+                26.0,
+                q_norm,
+                0.09,
+                "Q",
+                &format!("{:.2}", band.q),
+                format!("{:.2}", band.q),
+                None,
+                move |s, norm| {
+                    let q = 0.1 + (norm as f64) * 9.9;
+                    s.client.global_chain.eq_bands[idx].q = q;
+                    s.proto.set_global_chain_param(qk, json!(q));
+                },
+                move |s, v| {
+                    let q = v.clamp(0.1, 10.0);
+                    s.client.global_chain.eq_bands[idx].q = q;
+                    s.proto.set_global_chain_param(qk, json!(q));
+                },
+            ));
+        if idx == 0 || idx == 3 {
+            let is_low = idx == 0;
+            let shape_val = if is_low { gc.eq_low_shape } else { gc.eq_high_shape };
+            let shape_key = if is_low { "eq.lowShape" } else { "eq.highShape" };
+            let shape_lbl = match shape_val {
+                1 => "Bell",
+                2 => "Cut",
+                _ => "Shelf",
+            };
+            band_col = band_col.child(skinned_button(
+                &format!("geq/shape/{idx}"),
+                theme,
+                &s.assets,
+                if shape_val != 0 { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(shape_lbl),
+                None,
+                20.0,
+                9.5,
+                false,
+                move |s| {
+                    let next = (shape_val + 1) % 3;
+                    if is_low {
+                        s.client.global_chain.eq_low_shape = next;
+                    } else {
+                        s.client.global_chain.eq_high_shape = next;
+                    }
+                    s.proto.set_global_chain_param(shape_key, json!(next));
+                },
+            ));
+        }
+        bands_row = bands_row.child(band_col);
     }
 
     let card = col()
         .key("geq/card")
-        .w(600.0)
+        .w(600.0_f32.min((s.viewport[0] - 24.0).max(320.0)))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -1153,11 +1294,24 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text("Global 4-Band EQ").font(theme.title_font(14.0)).color(theme.modal_text()))
                 .child(spacer())
                 .child(skinned_button("geq/reset", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Flat"), None, 24.0, 10.5, false, |s| {
-                    let keys = ["eq.lowGain", "eq.lowMidGain", "eq.highMidGain", "eq.highGain"];
-                    for (i, k) in keys.iter().enumerate() {
+                    let defaults = [
+                        ("eq.lowGain", "eq.lowFreq", "eq.lowQ", 100.0, 0.707),
+                        ("eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 400.0, 1.0),
+                        ("eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 2000.0, 1.0),
+                        ("eq.highGain", "eq.highFreq", "eq.highQ", 6000.0, 0.707),
+                    ];
+                    for (i, (gk, fk, qk, f, q)) in defaults.iter().enumerate() {
                         s.client.global_chain.eq_bands[i].gain_db = 0.0;
-                        s.proto.set_global_chain_param(k, json!(0.0));
+                        s.client.global_chain.eq_bands[i].freq_hz = *f;
+                        s.client.global_chain.eq_bands[i].q = *q;
+                        s.proto.set_global_chain_param(gk, json!(0.0));
+                        s.proto.set_global_chain_param(fk, json!(*f));
+                        s.proto.set_global_chain_param(qk, json!(*q));
                     }
+                    s.client.global_chain.eq_low_shape = 0;
+                    s.client.global_chain.eq_high_shape = 0;
+                    s.proto.set_global_chain_param("eq.lowShape", json!(0));
+                    s.proto.set_global_chain_param("eq.highShape", json!(0));
                 }))
                 .child(toggle_switch("geq/on", theme, gc.eq_enabled, true, |s| {
                     s.client.global_chain.eq_enabled = !s.client.global_chain.eq_enabled;
@@ -1365,7 +1519,13 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()))
         .child(item("px/delete", "ui-trash", "Delete Preset", true, is_factory || s.client.active_preset_id.is_empty(), Box::new(|s| {
             let pid = s.client.active_preset_id.clone();
-            s.proto.delete_preset(&pid);
+            let pname = s.client.preset_title();
+            s.ask_confirm(
+                "Delete Preset?",
+                format!("Permanently delete \"{pname}\"? This cannot be undone."),
+                "Delete",
+                crate::app_state::ConfirmAction::DeletePreset(pid),
+            );
         })));
 
     let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0).min(s.viewport[0] - 224.0).max(16.0);
@@ -1918,12 +2078,11 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 .child(skinned_button("unsaved/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if is_factory { "Save As…" } else { "Save" }), None, 28.0, 11.0, false, move |s| {
                     s.pending_preset_action = None;
-                    if is_factory {
-                        s.after_save_action = Some(p_save.clone());
-                        open_save_modal(s, true);
+                    s.after_save_action = Some(p_save.clone());
+                    if is_factory || s.client.active_preset_created {
+                        open_save_modal(s, is_factory);
                     } else {
                         s.proto.save_preset(&s.client);
-                        s.execute_preset_action(p_save.clone());
                     }
                 })),
         );
@@ -2033,7 +2192,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }));
     let mut flat_folders = Vec::new();
     flatten_folders(&s.client.ext.preset_folders, 0, &mut flat_folders);
-    for (fid, fname, _depth) in flat_folders.into_iter().take(12) {
+    for (fid, fname, _depth) in flat_folders.into_iter() {
         let pid_mv = pid.clone();
         let fid_c = fid.clone();
         let fname_c = fname.clone();
@@ -2125,15 +2284,26 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("pdet/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export"), None, 26.0, 10.5, false, move |s| {
                     s.proto.export_preset_archive(&[pid_exp.clone()], &title_exp);
                 }))
-                .child(skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, move |s| {
-                    let dup_name = format!("{title_dup} (Copy)");
-                    s.proto.save_preset_detailed(&pid_dup, &dup_name, "User", "", &[], "", "save-as", None);
-                    s.client.toast = Some(format!("Duplicated as '{dup_name}'"));
+                .child(skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, {
+                    let cat_dup = category.to_string();
+                    let desc_dup = description.to_string();
+                    let tags_dup = tags.clone();
+                    let folder_dup = find_folder_for_preset(&s.client.ext.preset_folders, &pid_dup);
+                    move |s| {
+                        let dup_name = format!("{title_dup} (Copy)");
+                        s.proto.save_preset_detailed(&pid_dup, &dup_name, &cat_dup, &desc_dup, &tags_dup, &folder_dup, "save-as", None);
+                        s.client.set_toast(format!("Duplicated as '{dup_name}'"));
+                    }
                 }))
                 .child(if !is_factory {
+                    let title_del = title.clone();
                     skinned_button("pdet/del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Delete"), None, 26.0, 10.5, false, move |s| {
-                        s.proto.delete_preset(&pid_del);
-                        s.preset_details_id = None;
+                        s.ask_confirm(
+                            "Delete Preset?",
+                            format!("Permanently delete \"{title_del}\"? This cannot be undone."),
+                            "Delete",
+                            crate::app_state::ConfirmAction::DeletePreset(pid_del.clone()),
+                        );
                     })
                 } else {
                     el()
@@ -2564,9 +2734,13 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let card = col()
+    let pickup_enabled = s.client.ext.feature_enabled("pickupMatch");
+    let show_pickup = pickup_enabled && s.input_levelling_tab == 1;
+    let gc = &s.client.global_chain;
+
+    let mut card = col()
         .key("il/card")
-        .w(320.0)
+        .w(340.0)
         .padding(12.0)
         .gap(10.0)
         .radius(10.0)
@@ -2578,16 +2752,106 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text("Input Levelling").font(theme.title_font(13.0)).color(theme.modal_text()))
+                .gap(6.0)
+                .child(text("Input Calibration").font(theme.title_font(13.0)).color(theme.modal_text()))
                 .child(spacer())
                 .child(text(format!("Peak {:.1} dBFS", s.client.telemetry.input.peak_db)).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary())),
-        )
-        .child(rows)
-        .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some("Train Input Level…"), None, 28.0, 11.5, false, |s| {
-            s.input_levelling_flyout_open = false;
-            s.input_levelling_modal_open = true;
-            s.proto.send("startInputLevellingTraining", json!({}));
-        }));
+        );
+    if pickup_enabled {
+        card = card.child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button("il/tab/lvl", theme, &s.assets, if !show_pickup { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Levelling"), None, 24.0, 10.5, false, |s| {
+                    s.input_levelling_tab = 0;
+                }))
+                .child(skinned_button("il/tab/pm", theme, &s.assets, if show_pickup { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Pickup Match"), None, 24.0, 10.5, false, |s| {
+                    s.input_levelling_tab = 1;
+                })),
+        );
+    }
+    if show_pickup {
+        let pm_info = s.client.find_effect_type(crate::model_ext::GUID_PICKUP_MATCH);
+        let src_labels: Vec<String> = pm_info.and_then(|e| e.find_param("source")).map(|p| p.labels.clone()).unwrap_or_default();
+        let tgt_labels: Vec<String> = pm_info.and_then(|e| e.find_param("target")).map(|p| p.labels.clone()).unwrap_or_default();
+        let src_cur = gc.pickup_params.get("source").copied().unwrap_or(0.0).round() as i32;
+        let tgt_cur = gc.pickup_params.get("target").copied().unwrap_or(0.0).round() as i32;
+        let pm_mix = gc.pickup_params.get("mix").copied().unwrap_or(1.0);
+        let pm_out = gc.pickup_params.get("outputGain").copied().unwrap_or(0.0);
+        let src_name = src_labels.get(src_cur.max(0) as usize).cloned().unwrap_or_else(|| format!("Pickup #{src_cur}"));
+        let tgt_name = tgt_labels.get(tgt_cur.max(0) as usize).cloned().unwrap_or_else(|| format!("Pickup #{tgt_cur}"));
+        let src_len = src_labels.len().max(1);
+        let tgt_len = tgt_labels.len().max(1);
+        card = card
+            .child(
+                row().w_full().center_y()
+                    .child(text("Global Pickup Match").font(theme.ui_font(11.5, 600.0)).color(theme.modal_text()))
+                    .child(spacer())
+                    .child(toggle_switch("il/pm/on", theme, gc.pickup_enabled, true, |s| {
+                        let next = !s.client.global_chain.pickup_enabled;
+                        s.client.global_chain.pickup_enabled = next;
+                        s.proto.set_global_chain_param("pickup.enabled", json!(next));
+                    })),
+            )
+            .child(
+                row().w_full().gap(6.0).center_y()
+                    .child(text("Source").font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_muted()).w(48.0))
+                    .child(skinned_button("il/pm/src-prev", theme, &s.assets, ButtonLook::Edged, None, Some("<"), Some(24.0), 24.0, 10.0, false, move |s| {
+                        let next = (src_cur - 1).rem_euclid(src_len as i32);
+                        s.client.global_chain.pickup_params.insert("source".to_string(), next as f64);
+                        s.proto.set_global_chain_param("pickup.source", json!(next));
+                    }))
+                    .child(text(src_name).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button("il/pm/src-next", theme, &s.assets, ButtonLook::Edged, None, Some(">"), Some(24.0), 24.0, 10.0, false, move |s| {
+                        let next = (src_cur + 1).rem_euclid(src_len as i32);
+                        s.client.global_chain.pickup_params.insert("source".to_string(), next as f64);
+                        s.proto.set_global_chain_param("pickup.source", json!(next));
+                    })),
+            )
+            .child(
+                row().w_full().gap(6.0).center_y()
+                    .child(text("Target").font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_muted()).w(48.0))
+                    .child(skinned_button("il/pm/tgt-prev", theme, &s.assets, ButtonLook::Edged, None, Some("<"), Some(24.0), 24.0, 10.0, false, move |s| {
+                        let next = (tgt_cur - 1).rem_euclid(tgt_len as i32);
+                        s.client.global_chain.pickup_params.insert("target".to_string(), next as f64);
+                        s.proto.set_global_chain_param("pickup.target", json!(next));
+                    }))
+                    .child(text(tgt_name).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button("il/pm/tgt-next", theme, &s.assets, ButtonLook::Edged, None, Some(">"), Some(24.0), 24.0, 10.0, false, move |s| {
+                        let next = (tgt_cur + 1).rem_euclid(tgt_len as i32);
+                        s.client.global_chain.pickup_params.insert("target".to_string(), next as f64);
+                        s.proto.set_global_chain_param("pickup.target", json!(next));
+                    })),
+            )
+            .child(
+                row().w_full().justify_around()
+                    .child(rotary_knob_editable(s, "il/pm/mix", theme, 32.0, pm_mix.clamp(0.0, 1.0) as f32, 1.0, "MIX", &format!("{:.0}%", pm_mix * 100.0), format!("{:.0}", pm_mix * 100.0), None, |s, n| {
+                        s.client.global_chain.pickup_params.insert("mix".to_string(), n as f64);
+                        s.proto.set_global_chain_param("pickup.mix", json!(n as f64));
+                    }, |s, v| {
+                        let m = (v / 100.0).clamp(0.0, 1.0);
+                        s.client.global_chain.pickup_params.insert("mix".to_string(), m);
+                        s.proto.set_global_chain_param("pickup.mix", json!(m));
+                    }))
+                    .child(rotary_knob_editable(s, "il/pm/out", theme, 32.0, ((pm_out + 12.0) / 24.0).clamp(0.0, 1.0) as f32, 0.5, "LEVEL", &format!("{:+.1}dB", pm_out), format!("{:.1}", pm_out), None, |s, n| {
+                        let db = (n as f64) * 24.0 - 12.0;
+                        s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
+                        s.proto.set_global_chain_param("pickup.outputGain", json!(db));
+                    }, |s, v| {
+                        let db = v.clamp(-12.0, 12.0);
+                        s.client.global_chain.pickup_params.insert("outputGain".to_string(), db);
+                        s.proto.set_global_chain_param("pickup.outputGain", json!(db));
+                    })),
+            );
+    } else {
+        card = card
+            .child(rows)
+            .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some("Train Input Level…"), None, 28.0, 11.5, false, |s| {
+                s.input_levelling_flyout_open = false;
+                s.input_levelling_modal_open = true;
+                s.proto.send("startInputLevellingTraining", json!({}));
+            }));
+    }
 
     el().key("il/backdrop")
         .absolute(0.0, 0.0)
@@ -2630,6 +2894,12 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(metric_tile("CAPTURED PEAK", &format!("{:.1} dBFS", il.captured_peak_dbfs), theme))
                 .child(metric_tile("RECOMMENDED", &format!("{:+.1} dB", il.recommended_trim_db), theme)),
         )
+        .child(if il.clipped {
+            el().w_full().px(10.0).py(6.0).radius(6.0).fill(set_alpha(theme.error(), 0.16)).border(1.0, theme.error())
+                .child(text("Input clipped! Lower your audio interface preamp gain and reset peak hold.").font(theme.ui_font(10.5, 600.0)).color(theme.error()))
+        } else {
+            el().size(0.0, 0.0)
+        })
         .child(
             row()
                 .w_full()
@@ -2685,9 +2955,26 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let listening = gl.state == "listening" && gl.scope == "global";
     let floor_norm = ((gl.noise_floor_db + 96.0) / 96.0).clamp(0.0, 1.0) as f32;
 
+    let thr_marker_x = (((gc.gate_threshold_db + 96.0) / 96.0).clamp(0.0, 1.0) as f32) * 288.0;
+    let hyst_w = ((gc.gate_hysteresis_db / 96.0).clamp(0.0, 0.3) as f32) * 288.0;
+    let learn_status_msg = if listening {
+        format!("Listening… {:.0}% (don't play guitar)", gl.progress * 100.0)
+    } else if gl.state == "done" {
+        format!("Learned floor {:.1} dB → threshold {:.1} dB", gl.noise_floor_db, gl.threshold_db)
+    } else if gl.state == "failed" {
+        match gl.reason.as_str() {
+            "playing" => "Failed: guitar signal detected — stay quiet while learning.".to_string(),
+            "noSignal" => "Failed: no input signal detected.".to_string(),
+            "notFound" => "Failed: gate node not found.".to_string(),
+            other => format!("Failed: {other}"),
+        }
+    } else {
+        format!("Current threshold: {:.0} dB", gc.gate_threshold_db)
+    };
+
     let card = col()
         .key("gate-fly/card")
-        .w(320.0)
+        .w(340.0)
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)
@@ -2699,8 +2986,26 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
+                .gap(8.0)
                 .child(text("Global Noise Gate").font(theme.title_font(13.5)).color(theme.modal_text()))
                 .child(spacer())
+                .child(skinned_button("gf/reset", theme, &s.assets, ButtonLook::Tool, None, Some("Reset"), None, 22.0, 10.0, false, |s| {
+                    let gc = &mut s.client.global_chain;
+                    gc.gate_threshold_db = -60.0;
+                    gc.gate_attack_ms = 2.0;
+                    gc.gate_hold_ms = 50.0;
+                    gc.gate_release_ms = 120.0;
+                    gc.gate_hysteresis_db = 4.0;
+                    gc.gate_range_db = -80.0;
+                    gc.gate_stereo_link = true;
+                    s.proto.set_global_chain_param("gate.threshold", json!(-60.0));
+                    s.proto.set_global_chain_param("gate.attack", json!(2.0));
+                    s.proto.set_global_chain_param("gate.hold", json!(50.0));
+                    s.proto.set_global_chain_param("gate.release", json!(120.0));
+                    s.proto.set_global_chain_param("gate.hysteresis", json!(4.0));
+                    s.proto.set_global_chain_param("gate.range", json!(-80.0));
+                    s.proto.set_global_chain_param("gate.stereoLink", json!(true));
+                }))
                 .child(toggle_switch("gf/on", theme, gc.gate_enabled, true, |s| {
                     s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
                     let on = s.client.global_chain.gate_enabled;
@@ -2734,92 +3039,175 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         })),
                 )
                 .child(
-                    el().w_full()
-                        .h(8.0)
-                        .radius(4.0)
+                    el().w(288.0)
+                        .h(10.0)
+                        .radius(5.0)
                         .fill(theme.input())
-                        .child(el().w(268.0 * floor_norm).h(8.0).radius(4.0).fill(theme.accent())),
+                        .clip_rounded(5.0)
+                        .child(el().w(288.0 * floor_norm).h(10.0).fill(theme.accent()))
+                        .child(el().absolute((thr_marker_x - hyst_w).max(0.0), 0.0).w(hyst_w).h(10.0).fill(set_alpha(theme.warning(), 0.35)))
+                        .child(el().absolute(thr_marker_x.clamp(0.0, 286.0), 0.0).w(2.0).h(10.0).fill(theme.text())),
                 )
                 .child(
-                    text(if listening {
-                        format!("Listening… {:.0}% (don't play guitar)", gl.progress * 100.0)
-                    } else if gl.state == "done" {
-                        format!("Learned floor {:.1} dB → threshold {:.1} dB", gl.noise_floor_db, gl.threshold_db)
-                    } else {
-                        format!("Current threshold: {:.0} dB", gc.gate_threshold_db)
-                    })
+                    text(learn_status_msg)
                     .font(theme.ui_font(10.5, 500.0))
-                    .color(theme.modal_text_secondary()),
+                    .color(if gl.state == "failed" { theme.error() } else { theme.modal_text_secondary() }),
                 ),
         )
         .child(
             row()
                 .w_full()
                 .justify_around()
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "gf/thresh",
                     theme,
-                    &s.assets,
-                    36.0,
-                    ((gc.gate_threshold_db + 90.0) / 80.0).clamp(0.0, 1.0) as f32,
-                    0.375,
+                    34.0,
+                    ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                    0.25,
                     "THRESHOLD",
                     &format!("{:.0}dB", gc.gate_threshold_db),
+                    format!("{:.0}", gc.gate_threshold_db),
                     None,
                     |s, norm| {
-                        let db = ((norm as f64) * 80.0 - 90.0).clamp(-90.0, -10.0);
+                        let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                        s.client.global_chain.gate_threshold_db = db;
+                        s.proto.set_global_chain_param("gate.threshold", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-80.0, 0.0);
                         s.client.global_chain.gate_threshold_db = db;
                         s.proto.set_global_chain_param("gate.threshold", json!(db));
                     },
                 ))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "gf/attack",
                     theme,
-                    &s.assets,
-                    34.0,
+                    32.0,
                     ((gc.gate_attack_ms - 0.1) / 49.9).clamp(0.0, 1.0) as f32,
-                    0.02,
+                    0.04,
                     "ATTACK",
                     &format!("{:.1}ms", gc.gate_attack_ms),
+                    format!("{:.1}", gc.gate_attack_ms),
                     None,
                     |s, norm| {
                         let ms = 0.1 + (norm as f64) * 49.9;
                         s.client.global_chain.gate_attack_ms = ms;
                         s.proto.set_global_chain_param("gate.attack", json!(ms));
                     },
+                    |s, v| {
+                        let ms = v.clamp(0.1, 50.0);
+                        s.client.global_chain.gate_attack_ms = ms;
+                        s.proto.set_global_chain_param("gate.attack", json!(ms));
+                    },
                 ))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "gf/hold",
                     theme,
-                    &s.assets,
-                    34.0,
+                    32.0,
                     (gc.gate_hold_ms / 200.0).clamp(0.0, 1.0) as f32,
                     0.25,
                     "HOLD",
                     &format!("{:.0}ms", gc.gate_hold_ms),
+                    format!("{:.0}", gc.gate_hold_ms),
                     None,
                     |s, norm| {
                         let ms = (norm as f64) * 200.0;
                         s.client.global_chain.gate_hold_ms = ms;
                         s.proto.set_global_chain_param("gate.hold", json!(ms));
                     },
+                    |s, v| {
+                        let ms = v.clamp(0.0, 200.0);
+                        s.client.global_chain.gate_hold_ms = ms;
+                        s.proto.set_global_chain_param("gate.hold", json!(ms));
+                    },
                 ))
-                .child(rotary_knob(
+                .child(rotary_knob_editable(
+                    s,
                     "gf/rel",
                     theme,
-                    &s.assets,
-                    34.0,
+                    32.0,
                     ((gc.gate_release_ms - 10.0) / 490.0).clamp(0.0, 1.0) as f32,
                     0.22,
                     "RELEASE",
                     &format!("{:.0}ms", gc.gate_release_ms),
+                    format!("{:.0}", gc.gate_release_ms),
                     None,
                     |s, norm| {
                         let ms = 10.0 + (norm as f64) * 490.0;
                         s.client.global_chain.gate_release_ms = ms;
                         s.proto.set_global_chain_param("gate.release", json!(ms));
                     },
+                    |s, v| {
+                        let ms = v.clamp(10.0, 500.0);
+                        s.client.global_chain.gate_release_ms = ms;
+                        s.proto.set_global_chain_param("gate.release", json!(ms));
+                    },
                 )),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_around()
+                .center_y()
+                .pt(2.0)
+                .child(rotary_knob_editable(
+                    s,
+                    "gf/hyst",
+                    theme,
+                    30.0,
+                    (gc.gate_hysteresis_db / 18.0).clamp(0.0, 1.0) as f32,
+                    4.0 / 18.0,
+                    "HYSTERESIS",
+                    &format!("{:.1}dB", gc.gate_hysteresis_db),
+                    format!("{:.1}", gc.gate_hysteresis_db),
+                    None,
+                    |s, norm| {
+                        let db = (norm as f64) * 18.0;
+                        s.client.global_chain.gate_hysteresis_db = db;
+                        s.proto.set_global_chain_param("gate.hysteresis", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(0.0, 18.0);
+                        s.client.global_chain.gate_hysteresis_db = db;
+                        s.proto.set_global_chain_param("gate.hysteresis", json!(db));
+                    },
+                ))
+                .child(rotary_knob_editable(
+                    s,
+                    "gf/range",
+                    theme,
+                    30.0,
+                    ((gc.gate_range_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
+                    0.0,
+                    "RANGE",
+                    &format!("{:.0}dB", gc.gate_range_db),
+                    format!("{:.0}", gc.gate_range_db),
+                    None,
+                    |s, norm| {
+                        let db = (norm as f64) * 80.0 - 80.0;
+                        s.client.global_chain.gate_range_db = db;
+                        s.proto.set_global_chain_param("gate.range", json!(db));
+                    },
+                    |s, v| {
+                        let db = v.clamp(-80.0, 0.0);
+                        s.client.global_chain.gate_range_db = db;
+                        s.proto.set_global_chain_param("gate.range", json!(db));
+                    },
+                ))
+                .child(
+                    col()
+                        .items_center()
+                        .gap(4.0)
+                        .child(text("STEREO LINK").font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()))
+                        .child(toggle_switch("gf/slink", theme, gc.gate_stereo_link, false, |s| {
+                            let next = !s.client.global_chain.gate_stereo_link;
+                            s.client.global_chain.gate_stereo_link = next;
+                            s.proto.set_global_chain_param("gate.stereoLink", json!(next));
+                        })),
+                ),
         );
 
     el().key("gate-fly/backdrop")
@@ -2871,15 +3259,15 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .gap(6.0)
-                .child(metric_tile("MOMENTARY", &format!("{:.1} LUFS", l.momentary), theme))
-                .child(metric_tile("SHORT-TERM", &format!("{:.1} LUFS", l.short_term), theme))
-                .child(metric_tile("INTEGRATED", &format!("{:.1} LUFS", l.integrated), theme)),
+                .child(metric_tile("MOMENTARY", &crate::model_ext::LoudnessReading::fmt_lufs(l.momentary), theme))
+                .child(metric_tile("SHORT-TERM", &crate::model_ext::LoudnessReading::fmt_lufs(l.short_term), theme))
+                .child(metric_tile("INTEGRATED", &crate::model_ext::LoudnessReading::fmt_lufs(l.integrated), theme)),
         )
         .child(
             row()
                 .w_full()
                 .gap(6.0)
-                .child(metric_tile("DSP LOAD", &format!("{:.1}%", dp.dsp_load_percent), theme))
+                .child(metric_tile("DSP LOAD", &format!("{:.1}% ({:.0} µs)", dp.dsp_load_percent, dp.total_processing_us), theme))
                 .child(metric_tile("PEAK LOAD", &format!("{:.1}%", dp.peak_dsp_load_percent), theme))
                 .child(metric_tile("LATENCY", &format!("{lat_ms:.1} ms"), theme)),
         );
@@ -2889,7 +3277,10 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .on_press(|s: &mut AppState| s.output_status_flyout_open = false)
+        .on_press(|s: &mut AppState| {
+            s.output_status_flyout_open = false;
+            s.proto.stop_loudness_watch(1);
+        })
         .child(card.absolute(x, 152.0))
 }
 

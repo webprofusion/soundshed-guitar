@@ -1,11 +1,11 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, ConfirmAction, PendingPresetAction};
 use crate::model::{GUID_MIXER, INPUT_NODE_ID, OUTPUT_NODE_ID, is_splitter_type};
 use crate::model_ext::{EffectPadAssignment, SetlistBank};
 use crate::theme::{Theme, set_alpha};
 use crate::ui::widgets::{ButtonLook, skinned_button};
-use rune::{Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 fn persist_effect_assignments(s: &mut AppState) {
@@ -78,58 +78,98 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         )
     };
 
-    let header = row()
-        .w_full()
-        .center_y()
-        .gap(8.0)
-        .child(text(if builder { "SETLIST BUILDER" } else { "PERFORMANCE PADS" }).font(theme.title_font(if builder { 12.5 } else { 15.0 })).color(theme.text()))
-        .child(spacer())
-        .child(if !builder && fx_pads_enabled {
-            row()
-                .gap(4.0)
-                .child(skinned_button("sl/mode-sl", theme, &s.assets, if !effective_effects_mode { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Setlist"), None, 24.0, 10.5, false, |s| {
-                    s.client.ext.setlists.effects_mode = false;
-                    s.proto.set_app_setting(&mut s.client, "performancePads.mode", json!("setlist"));
-                }))
-                .child(skinned_button("sl/mode-fx", theme, &s.assets, if effective_effects_mode { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Effects"), None, 24.0, 10.5, false, |s| {
-                    s.client.ext.setlists.effects_mode = true;
-                    s.proto.set_app_setting(&mut s.client, "performancePads.mode", json!("effects"));
-                }))
-        } else {
-            el()
-        })
-        .child(text("PADS").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.text_muted()))
-        .child(pad_btn(4))
-        .child(pad_btn(6))
-        .child(pad_btn(8))
-        .child(if effective_effects_mode {
-            el()
-        } else {
-            skinned_button(
-                &format!("sl/add-bank/{builder}"),
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-plus"),
-                Some("Add Bank"),
-                None,
-                24.0,
-                10.5,
-                false,
-                |s| {
-                    let used: std::collections::HashSet<i32> = s
-                        .client
-                        .ext
-                        .setlists
-                        .banks
-                        .iter()
-                        .map(|b| b.bank_number)
-                        .collect();
-                    let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                    s.proto.send("createSetlist", json!({ "name": format!("Bank {n}"), "bank": n }));
-                },
+    let add_bank_btn = skinned_button(
+        &format!("sl/add-bank/{builder}"),
+        theme,
+        &s.assets,
+        ButtonLook::Primary,
+        Some("ui-plus"),
+        if builder { Some("Bank") } else { Some("Add Bank") },
+        None,
+        24.0,
+        10.5,
+        false,
+        |s| {
+            let used: std::collections::HashSet<i32> = s
+                .client
+                .ext
+                .setlists
+                .banks
+                .iter()
+                .map(|b| b.bank_number)
+                .collect();
+            let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
+            s.proto.send("createSetlist", json!({ "name": format!("Bank {n}"), "bank": n }));
+        },
+    );
+
+    let header = if builder {
+        col()
+            .w_full()
+            .gap(6.0)
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(6.0)
+                    .child(text("SETLIST BUILDER").font(theme.title_font(12.5)).color(theme.text()))
+                    .child(spacer())
+                    .child(add_bank_btn),
             )
-        });
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(4.0)
+                    .child(text("PADS").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.text_muted()))
+                    .child(pad_btn(4))
+                    .child(pad_btn(6))
+                    .child(pad_btn(8)),
+            )
+    } else {
+        row()
+            .w_full()
+            .center_y()
+            .gap(8.0)
+            .wrap()
+            .child(text("PERFORMANCE PADS").font(theme.title_font(15.0)).color(theme.text()))
+            .child(spacer())
+            .child(if fx_pads_enabled {
+                row()
+                    .gap(4.0)
+                    .child(skinned_button("sl/mode-sl", theme, &s.assets, if !effective_effects_mode { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Setlist"), None, 24.0, 10.5, false, |s| {
+                        s.client.ext.setlists.effects_mode = false;
+                        s.proto.set_app_setting(&mut s.client, "performancePads.mode", json!("setlist"));
+                    }))
+                    .child(skinned_button("sl/mode-fx", theme, &s.assets, if effective_effects_mode { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Effects"), None, 24.0, 10.5, false, |s| {
+                        s.client.ext.setlists.effects_mode = true;
+                        s.proto.set_app_setting(&mut s.client, "performancePads.mode", json!("effects"));
+                    }))
+            } else {
+                el()
+            })
+            .child(text("PADS").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.text_muted()))
+            .child(pad_btn(4))
+            .child(pad_btn(6))
+            .child(pad_btn(8))
+            .child(if effective_effects_mode {
+                skinned_button(
+                    "sl/fx-edit-mode",
+                    theme,
+                    &s.assets,
+                    if s.setlist_effects_edit_mode { ButtonLook::Active } else { ButtonLook::Edged },
+                    Some("ui-pencil"),
+                    Some(if s.setlist_effects_edit_mode { "Done Editing" } else { "Edit Assignments" }),
+                    None,
+                    24.0,
+                    10.5,
+                    false,
+                    |s| s.setlist_effects_edit_mode = !s.setlist_effects_edit_mode,
+                )
+            } else {
+                add_bank_btn
+            })
+    };
 
     // Effects Bypass Pads mode (when toggled in full Performance view)
     if effective_effects_mode {
@@ -156,21 +196,22 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
 
         let saved_for_preset = sl.effect_assignments.get(&active_pid);
         let selected_assign_pad = s.setlist_assign_pad.min(pad_count.saturating_sub(1));
+        let edit_mode = s.setlist_effects_edit_mode;
 
         let cols = if pad_count <= 4 { 2 } else if pad_count == 6 { 3 } else { 4 };
-        let mut grid = col().w_full().grow(1.0).gap(10.0);
+        let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
         for row_i in 0..((pad_count + cols - 1) / cols) {
-            let mut r = row().w_full().grow(1.0).gap(10.0);
+            let mut r = row().w_full().grow(1.0).min_h(116.0).gap(10.0);
             for col_i in 0..cols {
                 let idx = row_i * cols + col_i;
                 if idx >= pad_count {
                     r = r.child(el().grow(1.0).min_w(0.0));
                     continue;
                 }
-                // Resolve pad target: explicit saved assignment if preset has any saved mappings, else fallback by index
-                let resolved: Option<(String, String, bool)> = if let Some(list) = saved_for_preset {
-                    list.iter().find(|a| a.pad_index == idx).and_then(|a| {
-                        toggleable_nodes
+                // Resolve pad target: (node_id, label, enabled, is_missing)
+                let (nid, name, enabled, is_missing) = if let Some(list) = saved_for_preset {
+                    if let Some(a) = list.iter().find(|a| a.pad_index == idx) {
+                        if let Some((nid, _, nname, en)) = toggleable_nodes
                             .iter()
                             .find(|(nid, _, _, _)| *nid == a.node_id)
                             .or_else(|| {
@@ -178,22 +219,25 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                     .iter()
                                     .find(|(_, et, _, _)| !a.effect_type.is_empty() && et.eq_ignore_ascii_case(&a.effect_type))
                             })
-                            .map(|(nid, _, name, en)| {
-                                let lbl = if !a.label.is_empty() { a.label.clone() } else { name.clone() };
-                                (nid.clone(), lbl, *en)
-                            })
-                    })
+                        {
+                            let lbl = if !a.label.is_empty() { a.label.clone() } else { nname.clone() };
+                            (nid.clone(), lbl, *en, false)
+                        } else {
+                            let lbl = if !a.label.is_empty() { a.label.clone() } else { "Removed Effect".to_string() };
+                            (String::new(), lbl, false, true)
+                        }
+                    } else {
+                        (String::new(), "Empty Pad".to_string(), false, false)
+                    }
+                } else if let Some((nid, _, nname, en)) = toggleable_nodes.get(idx) {
+                    (nid.clone(), nname.clone(), *en, false)
                 } else {
-                    toggleable_nodes
-                        .get(idx)
-                        .map(|(nid, _, name, en)| (nid.clone(), name.clone(), *en))
+                    (String::new(), "Empty Pad".to_string(), false, false)
                 };
 
-                let (nid, name, enabled) = resolved
-                    .unwrap_or_else(|| (String::new(), "Empty Pad".to_string(), false));
                 let has = !nid.is_empty();
                 let nid_click = nid.clone();
-                let is_target_pad = selected_assign_pad == idx;
+                let is_target_pad = edit_mode && selected_assign_pad == idx;
                 let pid_clr = active_pid.clone();
 
                 r = r.child(
@@ -201,7 +245,8 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         .key(format!("sl/fxpad/{idx}"))
                         .grow(1.0)
                         .min_w(0.0)
-                        .h(120.0)
+                        .h_full()
+                        .min_h(116.0)
                         .padding(14.0)
                         .gap(6.0)
                         .justify_between()
@@ -212,15 +257,18 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             if has && enabled {
                                 theme.accent()
                             } else if is_target_pad {
-                                set_alpha(theme.accent(), 0.65)
+                                set_alpha(theme.accent(), 0.75)
+                            } else if is_missing {
+                                theme.warning()
                             } else {
                                 theme.border()
                             },
                         )
-                        .cursor(if has { Cursor::Pointer } else { Cursor::Default })
+                        .cursor(if has || edit_mode { Cursor::Pointer } else { Cursor::Default })
                         .on_press(move |s: &mut AppState| {
-                            s.setlist_assign_pad = idx;
-                            if !nid_click.is_empty() {
+                            if edit_mode {
+                                s.setlist_assign_pad = idx;
+                            } else if !nid_click.is_empty() {
                                 s.proto.set_node_bypassed(&mut s.client, &nid_click, enabled);
                             }
                         })
@@ -231,72 +279,62 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                 .gap(6.0)
                                 .child(text(format!("PAD {}", idx + 1)).font(theme.ui_font(10.0, 800.0).tracking(0.8)).color(if is_target_pad { theme.accent() } else { theme.text_muted() }))
                                 .child(spacer())
-                                .child(text(if !has { "—" } else if enabled { "ON" } else { "BYPASSED" }).font(theme.ui_font(10.0, 700.0)).color(if !has { theme.text_muted() } else if enabled { theme.success() } else { theme.error() }))
-                                .child(skinned_button(
-                                    &format!("sl/fxpad-sel/{idx}"),
-                                    theme,
-                                    &s.assets,
-                                    if is_target_pad { ButtonLook::Active } else { ButtonLook::Tool },
-                                    Some("ui-pencil"),
-                                    None,
-                                    Some(22.0),
-                                    22.0,
-                                    10.0,
-                                    false,
-                                    move |s| s.setlist_assign_pad = idx,
-                                ))
-                                .child(skinned_button(
-                                    &format!("sl/fxpad-clr/{idx}"),
-                                    theme,
-                                    &s.assets,
-                                    ButtonLook::Tool,
-                                    Some("ui-close"),
-                                    None,
-                                    Some(22.0),
-                                    22.0,
-                                    10.0,
-                                    !has,
-                                    move |s| {
-                                        if pid_clr.is_empty() {
-                                            return;
-                                        }
-                                        // Materialize defaults first if no explicit map yet
-                                        if !s.client.ext.setlists.effect_assignments.contains_key(&pid_clr) {
-                                            let defaults: Vec<EffectPadAssignment> = s
-                                                .client
-                                                .active_preset
-                                                .as_ref()
-                                                .map(|p| {
-                                                    p.graph
-                                                        .nodes
-                                                        .iter()
-                                                        .filter(|n| {
-                                                            n.id != INPUT_NODE_ID
-                                                                && n.id != OUTPUT_NODE_ID
-                                                                && !is_splitter_type(&n.node_type)
-                                                                && !n.node_type.eq_ignore_ascii_case(GUID_MIXER)
-                                                        })
-                                                        .enumerate()
-                                                        .take(8)
-                                                        .map(|(i, n)| EffectPadAssignment {
-                                                            pad_index: i,
-                                                            node_id: n.id.clone(),
-                                                            effect_type: n.node_type.clone(),
-                                                            label: s.client.node_display_name(n),
-                                                        })
-                                                        .collect()
-                                                })
-                                                .unwrap_or_default();
-                                            s.client.ext.setlists.effect_assignments.insert(pid_clr.clone(), defaults);
-                                        }
-                                        if let Some(list) = s.client.ext.setlists.effect_assignments.get_mut(&pid_clr) {
-                                            list.retain(|a| a.pad_index != idx);
-                                        }
-                                        persist_effect_assignments(s);
-                                    },
-                                )),
+                                .child(text(if is_missing { "MISSING" } else if !has { "—" } else if enabled { "ON" } else { "BYPASSED" }).font(theme.ui_font(10.0, 700.0)).color(if is_missing { theme.warning() } else if !has { theme.text_muted() } else if enabled { theme.success() } else { theme.error() }))
+                                .child(if edit_mode {
+                                    skinned_button(
+                                        &format!("sl/fxpad-clr/{idx}"),
+                                        theme,
+                                        &s.assets,
+                                        ButtonLook::Tool,
+                                        Some("ui-close"),
+                                        None,
+                                        Some(22.0),
+                                        22.0,
+                                        10.0,
+                                        !has && !is_missing,
+                                        move |s| {
+                                            if pid_clr.is_empty() {
+                                                return;
+                                            }
+                                            if !s.client.ext.setlists.effect_assignments.contains_key(&pid_clr) {
+                                                let defaults: Vec<EffectPadAssignment> = s
+                                                    .client
+                                                    .active_preset
+                                                    .as_ref()
+                                                    .map(|p| {
+                                                        p.graph
+                                                            .nodes
+                                                            .iter()
+                                                            .filter(|n| {
+                                                                n.id != INPUT_NODE_ID
+                                                                    && n.id != OUTPUT_NODE_ID
+                                                                    && !is_splitter_type(&n.node_type)
+                                                                    && !n.node_type.eq_ignore_ascii_case(GUID_MIXER)
+                                                            })
+                                                            .enumerate()
+                                                            .take(8)
+                                                            .map(|(i, n)| EffectPadAssignment {
+                                                                pad_index: i,
+                                                                node_id: n.id.clone(),
+                                                                effect_type: n.node_type.clone(),
+                                                                label: s.client.node_display_name(n),
+                                                            })
+                                                            .collect()
+                                                    })
+                                                    .unwrap_or_default();
+                                                s.client.ext.setlists.effect_assignments.insert(pid_clr.clone(), defaults);
+                                            }
+                                            if let Some(list) = s.client.ext.setlists.effect_assignments.get_mut(&pid_clr) {
+                                                list.retain(|a| a.pad_index != idx);
+                                            }
+                                            persist_effect_assignments(s);
+                                        },
+                                    )
+                                } else {
+                                    el()
+                                }),
                         )
-                        .child(text(name).font(theme.title_font(16.0)).color(if has { theme.text() } else { theme.text_muted() }).truncate()),
+                        .child(text(name).font(theme.title_font(16.0)).color(if has { theme.text() } else if is_missing { theme.warning() } else { theme.text_muted() }).truncate()),
                 );
             }
             grid = grid.child(r);
@@ -386,95 +424,147 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 node_chips
             });
 
-        return col()
+        let mut fx_root = col()
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .gap(12.0)
-            .child(header)
-            .child(assign_bar)
-            .child(grid);
+            .child(header);
+        if edit_mode {
+            fx_root = fx_root.child(assign_bar);
+        }
+        return fx_root.child(grid);
     }
 
-    // Bank Strip (Prev | Current + inline Edit/Delete | Next)
+    // Bank Strip (Prev | Current + inline Edit/Delete | Next) + Quick Bank Jump chips
     let bank_strip = if let Some(bank) = active_bank {
         let prev_id = if bank_idx > 0 { Some(sl.banks[bank_idx - 1].id.clone()) } else { None };
         let next_id = sl.banks.get(bank_idx + 1).map(|b| b.id.clone());
         let bid_save = bank.id.clone();
+        let bid_save_ent = bank.id.clone();
         let bid_del = bank.id.clone();
         let bname_init = bank.name.clone();
+        let bname_del = bank.name.clone();
 
-        row()
-            .w_full()
-            .padding(10.0)
-            .gap(8.0)
-            .center_y()
-            .radius(8.0)
-            .fill(theme.surface())
-            .border(1.0, theme.border())
-            .child(skinned_button(&format!("sl/prev/{builder}"), theme, &s.assets, ButtonLook::Soft, Some("ui-prev"), None, Some(28.0), 28.0, 14.0, prev_id.is_none(), move |s| {
-                if let Some(id) = &prev_id {
-                    s.proto.send("selectSetlist", json!({ "setlistId": id }));
-                }
-            }))
-            .child(if s.setlist_editing_bank {
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(6.0)
-                    .center_y()
-                    .child(
-                        row()
-                            .grow(1.0)
-                            .h(26.0)
-                            .px(8.0)
-                            .center_y()
-                            .radius(5.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.accent())
-                            .child(
-                                text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0))
-                                    .label("Bank name")
-                                    .color(theme.text())
-                                    .grow(1.0)
-                                    .min_w(0.0)
-                                    .on_edit(|s: &mut AppState| &mut s.setlist_bank_name_edit),
-                            ),
-                    )
-                    .child(skinned_button("sl/bsave", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), None, Some(24.0), 24.0, 11.0, false, move |s| {
-                        let name = s.setlist_bank_name_edit.text.trim().to_string();
-                        if !name.is_empty() {
-                            s.proto.send("updateSetlist", json!({ "setlistId": bid_save, "name": name }));
-                        }
-                        s.setlist_editing_bank = false;
-                    }))
-                    .child(skinned_button("sl/bdel", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 11.0, false, move |s| {
-                        s.proto.send("deleteSetlist", json!({ "setlistId": bid_del }));
-                        s.setlist_editing_bank = false;
-                    }))
-            } else {
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .center_y()
-                    .gap(8.0)
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .child(text(format!("BANK {} · {}", bank_idx + 1, bank.name)).font(theme.title_font(13.5)).color(theme.text()).truncate())
-                            .child(text(format!("{} / {} banks", bank_idx + 1, sl.banks.len())).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())),
-                    )
-                    .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), None, Some(24.0), 24.0, 11.0, false, move |s| {
-                        s.setlist_editing_bank = true;
-                        s.setlist_bank_name_edit = rune::TextEdit::new(&bname_init);
-                    }))
-            })
-            .child(skinned_button(&format!("sl/next/{builder}"), theme, &s.assets, ButtonLook::Soft, Some("ui-next"), None, Some(28.0), 28.0, 14.0, next_id.is_none(), move |s| {
-                if let Some(id) = &next_id {
-                    s.proto.send("selectSetlist", json!({ "setlistId": id }));
-                }
-            }))
+        let mut wrap = col().w_full().gap(6.0);
+        wrap = wrap.child(
+            row()
+                .w_full()
+                .padding(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(8.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .child(skinned_button(&format!("sl/prev/{builder}"), theme, &s.assets, ButtonLook::Soft, Some("ui-prev"), None, Some(28.0), 28.0, 14.0, prev_id.is_none(), move |s| {
+                    if let Some(id) = &prev_id {
+                        s.proto.send("selectSetlist", json!({ "setlistId": id }));
+                    }
+                }))
+                .child(if s.setlist_editing_bank {
+                    row()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .h(26.0)
+                                .px(8.0)
+                                .center_y()
+                                .radius(5.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.accent())
+                                .child(
+                                    text_input(&s.setlist_bank_name_edit, theme.ui_font(12.0, 600.0))
+                                        .label("Bank name")
+                                        .color(theme.text())
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .autofocus()
+                                        .on_edit(|s: &mut AppState| &mut s.setlist_bank_name_edit)
+                                        .on_submit(move |s: &mut AppState, _tx| {
+                                            let name = s.setlist_bank_name_edit.text.trim().to_string();
+                                            if !name.is_empty() {
+                                                s.proto.send("updateSetlist", json!({ "setlistId": bid_save_ent, "name": name }));
+                                            }
+                                            s.setlist_editing_bank = false;
+                                        })
+                                        .on_key(|s: &mut AppState, ev, _tx| {
+                                            if ev.key == Key::Escape {
+                                                s.setlist_editing_bank = false;
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }),
+                                ),
+                        )
+                        .child(skinned_button("sl/bsave", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), None, Some(24.0), 24.0, 11.0, false, move |s| {
+                            let name = s.setlist_bank_name_edit.text.trim().to_string();
+                            if !name.is_empty() {
+                                s.proto.send("updateSetlist", json!({ "setlistId": bid_save, "name": name }));
+                            }
+                            s.setlist_editing_bank = false;
+                        }))
+                        .child(skinned_button("sl/bdel", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 11.0, false, move |s| {
+                            s.setlist_editing_bank = false;
+                            s.ask_confirm(
+                                "Delete Setlist Bank?",
+                                format!("Delete bank '{}' and its pad assignments?", bname_del),
+                                "Delete",
+                                ConfirmAction::DeleteSetlistBank(bid_del.clone()),
+                            );
+                        }))
+                } else {
+                    row()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            col()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .child(text(format!("BANK {} · {}", bank.bank_number, bank.name)).font(theme.title_font(13.5)).color(theme.text()).truncate())
+                                .child(text(format!("{} / {} banks", bank_idx + 1, sl.banks.len())).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())),
+                        )
+                        .child(skinned_button(&format!("sl/bedit/{builder}"), theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), None, Some(24.0), 24.0, 11.0, false, move |s| {
+                            s.setlist_editing_bank = true;
+                            s.setlist_bank_name_edit = rune::TextEdit::new(&bname_init);
+                        }))
+                })
+                .child(skinned_button(&format!("sl/next/{builder}"), theme, &s.assets, ButtonLook::Soft, Some("ui-next"), None, Some(28.0), 28.0, 14.0, next_id.is_none(), move |s| {
+                    if let Some(id) = &next_id {
+                        s.proto.send("selectSetlist", json!({ "setlistId": id }));
+                    }
+                })),
+        );
+        if sl.banks.len() > 1 {
+            let mut jump = row().w_full().gap(4.0).wrap();
+            for b in &sl.banks {
+                let active_b = b.id == bank.id;
+                let bid = b.id.clone();
+                jump = jump.child(skinned_button(
+                    &format!("sl/jump/{builder}/{}", b.id),
+                    theme,
+                    &s.assets,
+                    if active_b { ButtonLook::Active } else { ButtonLook::Tool },
+                    None,
+                    Some(&format!("B{}: {}", b.bank_number, b.name)),
+                    None,
+                    20.0,
+                    9.0,
+                    false,
+                    move |s| {
+                        s.proto.send("selectSetlist", json!({ "setlistId": bid }));
+                    },
+                ));
+            }
+            wrap = wrap.child(jump);
+        }
+        wrap
     } else {
         row()
             .w_full()
@@ -486,12 +576,11 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .child(text("No setlist banks yet. Click '+ Add Bank' to create your first stage bank.").font(theme.ui_font(11.5, 500.0)).color(theme.text_muted()))
     };
 
-    // Pad Grid (4 / 6 / 8 stage pads)
+    // Pad Grid (4 / 6 / 8 stage pads — grows to fill full stage height!)
     let cols = if builder { 2 } else if pad_count <= 4 { 2 } else if pad_count == 6 { 3 } else { 4 };
-    let pad_h = if builder { 74.0 } else { 132.0 };
     let mut grid = col().w_full().grow(1.0).min_h(0.0).gap(10.0);
     for row_i in 0..((pad_count + cols - 1) / cols) {
-        let mut r = row().w_full().gap(10.0);
+        let mut r = row().w_full().grow(1.0).min_h(if builder { 78.0 } else { 124.0 }).gap(10.0);
         for col_i in 0..cols {
             let idx = row_i * cols + col_i;
             if idx >= pad_count {
@@ -514,14 +603,19 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 || (!assigned_id.is_empty() && assigned_id == s.client.active_preset_id);
             let bid_set = active_bank.map(|b| b.id.clone()).unwrap_or_default();
             let bid_clr = bid_set.clone();
+            let bid_ml = bid_set.clone();
+            let bid_mr = bid_set.clone();
             let has_bank = active_bank.is_some();
+            let has_assigned = !assigned_id.is_empty();
+            let assigned_name_clr = assigned_name.clone();
 
             r = r.child(
                 col()
                     .key(format!("sl/pad/{builder}/{idx}"))
                     .grow(1.0)
                     .min_w(0.0)
-                    .h(pad_h)
+                    .h_full()
+                    .min_h(if builder { 78.0 } else { 124.0 })
                     .padding(if builder { 8.0 } else { 14.0 })
                     .gap(6.0)
                     .justify_between()
@@ -531,16 +625,15 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
-                        if !assigned_id.is_empty() {
-                            s.client.ext.setlists.cursor_index = idx as i32;
-                            s.proto.send("setSetlistCursor", json!({ "cursorIndex": idx }));
+                        if has_assigned {
+                            s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
                         }
                     })
                     .child(
                         row()
                             .w_full()
                             .center_y()
-                            .gap(4.0)
+                            .gap(3.0)
                             .child(
                                 el().px(6.0)
                                     .py(2.0)
@@ -549,17 +642,36 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                                     .child(text(format!("{}", idx + 1)).font(theme.ui_font(10.0, 800.0)).color(if is_active { theme.on_accent() } else { theme.text_secondary() })),
                             )
                             .child(spacer())
-                            .child(skinned_button(&format!("sl/assign/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-save"), if builder { None } else { Some("Assign") }, if builder { Some(22.0) } else { None }, 22.0, 10.0, !has_bank || s.client.active_preset_id.is_empty(), move |s| {
+                            .child(if has_assigned && idx > 0 {
+                                skinned_button(&format!("sl/ml/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("←"), Some(18.0), 20.0, 9.0, !has_bank, move |s| {
+                                    s.proto.move_setlist_slot(&bid_ml, idx, idx - 1);
+                                })
+                            } else {
+                                el()
+                            })
+                            .child(if has_assigned && idx + 1 < pad_count {
+                                skinned_button(&format!("sl/mr/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some("→"), Some(18.0), 20.0, 9.0, !has_bank, move |s| {
+                                    s.proto.move_setlist_slot(&bid_mr, idx, idx + 1);
+                                })
+                            } else {
+                                el()
+                            })
+                            .child(skinned_button(&format!("sl/assign/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-save"), if builder { None } else { Some("Assign") }, if builder { Some(20.0) } else { None }, 20.0, 9.5, !has_bank || s.client.active_preset_id.is_empty(), move |s| {
                                 let pid = s.client.active_preset_id.clone();
                                 s.proto.send("setSetlistSlot", json!({ "setlistId": bid_set, "index": idx, "presetId": pid }));
                             }))
-                            .child(skinned_button(&format!("sl/clr/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(22.0), 22.0, 10.0, !has_bank, move |s| {
-                                s.proto.send("setSetlistSlot", json!({ "setlistId": bid_clr, "index": idx, "presetId": "" }));
+                            .child(skinned_button(&format!("sl/clr/{builder}/{idx}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(20.0), 20.0, 9.5, !has_bank || !has_assigned, move |s| {
+                                s.ask_confirm(
+                                    "Clear Pad?",
+                                    format!("Unassign '{}' from Pad {}?", assigned_name_clr, idx + 1),
+                                    "Clear",
+                                    ConfirmAction::ClearSetlistPad(bid_clr.clone(), idx),
+                                );
                             })),
                     )
                     .child(
                         text(assigned_name)
-                            .font(theme.title_font(if builder { 12.0 } else { 16.0 }))
+                            .font(theme.title_font(if builder { 11.5 } else { 16.0 }))
                             .color(if is_active { theme.accent() } else { theme.text() })
                             .truncate(),
                     ),

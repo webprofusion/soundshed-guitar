@@ -33,22 +33,39 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let history_group = row()
         .center_y()
         .gap(4.0)
-        .child(skinned_button("ft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
-        .child(skinned_button("ft/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.redo_stack.is_empty(), |s| s.redo_chain()))
-        .child(skinned_button(
-            "ft/ab",
-            theme,
-            &s.assets,
-            if s.client.chain_history.active_slot_b { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(if s.client.chain_history.active_slot_b { "B" } else { "A" }),
-            Some(26.0),
-            24.0,
-            11.0,
-            false,
-            |s| s.toggle_ab(),
-        ))
-        .child(skinned_button("ft/ab-copy", theme, &s.assets, ButtonLook::Tool, Some("ui-swap"), None, Some(24.0), 24.0, 11.5, false, |s| s.copy_a_to_b()));
+        .child(
+            skinned_button("ft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain())
+                .help("Undo signal chain change")
+                .help_keys(["Ctrl", "Z"]),
+        )
+        .child(
+            skinned_button("ft/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.redo_stack.is_empty(), |s| s.redo_chain())
+                .help("Redo signal chain change")
+                .help_keys(["Ctrl", "Y"]),
+        )
+        .child(
+            skinned_button(
+                "ft/ab",
+                theme,
+                &s.assets,
+                if s.client.chain_history.active_slot_b { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(if s.client.chain_history.active_slot_b { "B" } else { "A" }),
+                Some(26.0),
+                24.0,
+                11.0,
+                false,
+                |s| s.toggle_ab(),
+            )
+            .help("Compare A/B chain slots"),
+        )
+        .child(
+            skinned_button("ft/ab-copy", theme, &s.assets, ButtonLook::Tool, Some("ui-swap"), None, Some(24.0), 24.0, 11.5, false, |s| {
+                s.copy_a_to_b();
+                s.client.set_toast(if s.client.chain_history.active_slot_b { "Copied B → A" } else { "Copied A → B" });
+            })
+            .help(if s.client.chain_history.active_slot_b { "Copy B → A" } else { "Copy A → B" }),
+        );
 
     let demo_group = row()
         .center_y()
@@ -99,12 +116,9 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             false,
             |s| {
                 s.client.demo_repeat = !s.client.demo_repeat;
-                if s.client.demo_playing {
-                    s.proto.send("stopDemoAudio", json!({}));
-                    s.proto.play_demo_source(&mut s.client);
-                }
             },
-        ));
+        )
+        .help("Loop demo audio playback"));
 
     // Tools group: Setlists, Tuner, MIDI, Rec, Loop (WebView footer-bar.html)
     let tools_group = row()
@@ -622,9 +636,10 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let show_app_ui = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
     let is_native = s.client.ext.setting_bool("ui.nativeEditor", true);
 
+    let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(320.0));
     let mut card = col()
         .key("theme-flyout/card")
-        .w(540.0)
+        .w(card_w)
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -775,8 +790,8 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    let mut sr_row = row().w_full().gap(4.0).center_y();
-    for (sr, lbl) in [(0, "Auto"), (44100, "44.1k"), (48000, "48k"), (96000, "96k")] {
+    let mut sr_row = row().w_full().gap(4.0).center_y().wrap();
+    for (sr, lbl) in [(0, "Auto"), (44100, "44.1k"), (48000, "48k"), (88200, "88.2k"), (96000, "96k"), (176400, "176.4k"), (192000, "192k")] {
         let active = s.client.demo_render_sample_rate == sr;
         sr_row = sr_row.child(skinned_button(
             &format!("demo-menu/sr/{sr}"),
@@ -880,6 +895,23 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Looper"), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.looper_strip_open = !s.looper_strip_open;
+                    if s.looper_strip_open {
+                        s.proto.send("setLooper", json!({ "enabled": true }));
+                        s.proto.send("getLooperState", json!({}));
+                    }
+                })),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .child(skinned_button("opt/metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some("Metronome"), None, 28.0, 11.0, false, |s| {
+                    s.options_sheet_open = false;
+                    s.metronome_modal_open = true;
+                }))
+                .child(skinned_button("opt/render", theme, &s.assets, ButtonLook::Edged, None, Some("Render WAV…"), None, 28.0, 11.0, false, |s| {
+                    s.options_sheet_open = false;
+                    s.proto.render_demo_audio(&s.client);
                 })),
         )
         .child(
@@ -899,9 +931,18 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .child(text("LAYOUT").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(spacer())
-                .child(skinned_button("opt/d-auto", theme, &s.assets, if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Auto"), None, 26.0, 11.0, false, |s| s.client.density = DensityMode::Auto))
-                .child(skinned_button("opt/d-full", theme, &s.assets, if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Full"), None, 26.0, 11.0, false, |s| s.client.density = DensityMode::Full))
-                .child(skinned_button("opt/d-cmp", theme, &s.assets, if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Compact"), None, 26.0, 11.0, false, |s| s.client.density = DensityMode::Compact)),
+                .child(skinned_button("opt/d-auto", theme, &s.assets, if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Auto"), None, 26.0, 11.0, false, |s| {
+                    s.client.density = DensityMode::Auto;
+                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("auto"));
+                }))
+                .child(skinned_button("opt/d-full", theme, &s.assets, if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Full"), None, 26.0, 11.0, false, |s| {
+                    s.client.density = DensityMode::Full;
+                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("full"));
+                }))
+                .child(skinned_button("opt/d-cmp", theme, &s.assets, if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Compact"), None, 26.0, 11.0, false, |s| {
+                    s.client.density = DensityMode::Compact;
+                    s.proto.set_app_setting(&mut s.client, "ui.density", json!("compact"));
+                })),
         );
 
     let x = (s.viewport[0] - 376.0).max(12.0);
@@ -923,17 +964,31 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let query = s.preset_search.text.to_lowercase();
     let folder = s.preset_chooser_folder.as_str();
 
-    let folder_preset_set: Option<std::collections::HashSet<&str>> = if folder == "__recents__" {
-        Some(s.client.ext.preset_recents.iter().map(|x| x.as_str()).collect())
+    fn find_folder_recursive<'a>(
+        folders: &'a [crate::model_ext::PresetFolder],
+        id: &str,
+    ) -> Option<&'a crate::model_ext::PresetFolder> {
+        for f in folders {
+            if f.id == id {
+                return Some(f);
+            }
+            if let Some(child) = find_folder_recursive(&f.children, id) {
+                return Some(child);
+            }
+        }
+        None
+    }
+
+    let folder_preset_set: Option<std::collections::HashSet<String>> = if folder == "__recents__" {
+        Some(s.client.ext.preset_recents.iter().cloned().collect())
     } else if folder == "__favorites__" {
-        Some(s.client.favorite_preset_ids.iter().map(|x| x.as_str()).collect())
+        Some(s.client.favorite_preset_ids.iter().cloned().collect())
     } else if !folder.is_empty() {
-        s.client
-            .ext
-            .preset_folders
-            .iter()
-            .find(|f| f.id == folder)
-            .map(|f| f.preset_ids.iter().map(|x| x.as_str()).collect())
+        find_folder_recursive(&s.client.ext.preset_folders, folder).map(|f| {
+            let mut set = std::collections::HashSet::new();
+            f.collect_all_preset_ids(&mut set);
+            set
+        })
     } else {
         None
     };
@@ -959,6 +1014,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             query.is_empty()
                 || p.name.to_lowercase().contains(&query)
                 || p.category.to_lowercase().contains(&query)
+                || p.description.to_lowercase().contains(&query)
+                || p.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
         .collect();
 
@@ -975,20 +1032,24 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             24.0,
             10.5,
             false,
-            move |s| s.preset_filter = f,
+            move |s| {
+                s.preset_filter = f;
+                s.preset_chooser_page = 0;
+            },
         )
     };
 
-    // Left folder tree sidebar
-    let mut folder_tree = col().w(168.0).gap(3.0);
-    let make_folder_row = |id: String, name: String, count: usize| {
+    // Left folder tree sidebar (recursive with nested subfolders & total counts)
+    let mut folder_tree = col().w(176.0).gap(3.0);
+    let make_folder_row = |id: String, name: String, count: usize, depth: usize| {
         let active = s.preset_chooser_folder == id;
         let id_click = id.clone();
         row()
             .key(format!("pc/fld/{id}"))
             .w_full()
-            .h(26.0)
-            .px(8.0)
+            .h(25.0)
+            .pl(8.0 + (depth as f32) * 12.0)
+            .pr(8.0)
             .gap(6.0)
             .center_y()
             .radius(5.0)
@@ -996,7 +1057,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .border(1.0, if active { set_alpha(theme.accent(), 0.45) } else { Color::TRANSPARENT })
             .hover_fill(set_alpha(theme.modal_text(), 0.06))
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| s.preset_chooser_folder = id_click.clone())
+            .on_press(move |s: &mut AppState| {
+                s.preset_chooser_folder = id_click.clone();
+                s.preset_chooser_page = 0;
+            })
             .child(
                 text(name)
                     .font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 }))
@@ -1009,14 +1073,29 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     folder_tree = folder_tree
-        .child(make_folder_row("".into(), "All Presets".into(), s.client.preset_list.len()))
-        .child(make_folder_row("__recents__".into(), "Recents".into(), s.client.ext.preset_recents.len()))
-        .child(make_folder_row("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len()));
+        .child(make_folder_row("".into(), "All Presets".into(), s.client.preset_list.len(), 0))
+        .child(make_folder_row("__recents__".into(), "Recents".into(), s.client.ext.preset_recents.len(), 0))
+        .child(make_folder_row("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len(), 0));
+
+    fn append_folder_tree_rows(
+        folders: &[crate::model_ext::PresetFolder],
+        depth: usize,
+        out: &mut Vec<(String, String, usize, usize)>,
+    ) {
+        let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
+        sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        for f in sorted {
+            out.push((f.id.clone(), f.name.clone(), f.total_preset_count(), depth));
+            append_folder_tree_rows(&f.children, depth + 1, out);
+        }
+    }
 
     if !s.client.ext.preset_folders.is_empty() {
         folder_tree = folder_tree.child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()));
-        for fld in &s.client.ext.preset_folders {
-            folder_tree = folder_tree.child(make_folder_row(fld.id.clone(), fld.name.clone(), fld.preset_ids.len()));
+        let mut flat = Vec::new();
+        append_folder_tree_rows(&s.client.ext.preset_folders, 0, &mut flat);
+        for (fid, fname, fcount, fdepth) in flat {
+            folder_tree = folder_tree.child(make_folder_row(fid, fname, fcount, fdepth));
         }
     }
 
@@ -1063,6 +1142,40 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let body = if s.preset_chooser_tab == 1 {
         // Multi-Rig Composite Presets tab
         let mut mr_list = col().w_full().gap(6.0);
+        if s.client.ext.mixer.active_preset_ids.len() >= 2 {
+            mr_list = mr_list.child(
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .pb(4.0)
+                    .child(
+                        row()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .h(28.0)
+                            .px(8.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .border(1.0, theme.modal_border())
+                            .child(
+                                text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
+                                    .placeholder("Multi-Rig mix name…", theme.modal_text_muted())
+                                    .color(theme.modal_text())
+                                    .grow(1.0)
+                                    .on_edit(|s: &mut AppState| &mut s.multi_rig_save_name),
+                            ),
+                    )
+                    .child(skinned_button("pc/mr-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Current Mix"), None, 28.0, 10.5, s.multi_rig_save_name.text.trim().is_empty(), |s| {
+                        let name = s.multi_rig_save_name.text.trim().to_string();
+                        if !name.is_empty() {
+                            s.proto.save_composite_preset(&name, "");
+                            s.client.set_toast(format!("Saved Multi-Rig mix '{name}'"));
+                        }
+                    })),
+            );
+        }
         for (cid, cname) in &s.client.ext.mixer.composite_presets {
             let cid1 = cid.clone();
             let cid2 = cid.clone();

@@ -1,11 +1,11 @@
 #![allow(dead_code)]
 
 use crate::app_state::AppState;
-use crate::model::{DensityMode, Page};
+use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
 use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, setlist, settings, tones, tools_modals};
-use rune::{Color, Cursor, Cx, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text};
+use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
@@ -17,6 +17,16 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.tab_into_view();
     cx.focus_ring(2.0, 2.0, theme.accent());
     cx.press_cursor(Cursor::Pointer);
+    cx.help_look(
+        HelpLook::system(!theme.is_light())
+            .fill(theme.modal_bg_raised())
+            .ink(theme.modal_text())
+            .ring(1.0, theme.border_medium())
+            .radius(6.0)
+            .padding(8.0, 5.0)
+            .font(theme.ui_font(11.0, 500.0))
+            .delay(0.45),
+    );
     let wide = s.is_wide();
     let split = s.is_split();
 
@@ -171,6 +181,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.client.ext.community_pack_detail.is_some() {
         root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
     }
+    if s.client.ext.community_item_detail.is_some() {
+        root = root.child(tones::build_ts_item_detail_modal_overlay(s, &theme));
+    }
     if s.practice_eq_modal_open {
         root = root.child(jam::build_practice_eq_modal_overlay(s, &theme));
     }
@@ -186,13 +199,91 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.wasm_designer_open {
         root = root.child(designers::build_wasm_designer_modal_overlay(s, &theme));
     }
+    if s.command_palette_open {
+        root = root.child(build_command_palette_overlay(s, &theme));
+    }
+    if s.confirm_modal.is_some() {
+        root = root.child(build_confirm_modal_overlay(s, &theme));
+    }
 
-    // Toast notification banner
+    // Floating MIDI / Key Learn HUD pill whenever armed (matches WebView midiLearnMenu banner)
+    if !s.client.ext.automation.midi_learn_slot_id.is_empty()
+        || !s.client.ext.automation.key_learn_slot_id.is_empty()
+    {
+        let is_midi = !s.client.ext.automation.midi_learn_slot_id.is_empty();
+        let slot_id = if is_midi {
+            &s.client.ext.automation.midi_learn_slot_id
+        } else {
+            &s.client.ext.automation.key_learn_slot_id
+        };
+        let label = s
+            .client
+            .ext
+            .automation
+            .slots
+            .iter()
+            .find(|sl| sl.slot_id == *slot_id)
+            .map(|sl| sl.label.as_str())
+            .unwrap_or("Control");
+        let banner_msg = if is_midi {
+            format!("Move a MIDI control to map {label}…")
+        } else {
+            format!("Press a key to map {label}…")
+        };
+        let pill_w = 340.0_f32;
+        root = root.child(
+            row()
+                .key("learn-hud")
+                .absolute(((s.viewport[0] - pill_w) * 0.5).max(12.0), 46.0)
+                .w(pill_w)
+                .px(14.0)
+                .py(8.0)
+                .gap(10.0)
+                .center_y()
+                .radius(20.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.5, theme.accent())
+                .shadow(6.0, 18.0, argb(0x77000000))
+                .child(el().size(8.0, 8.0).radius(4.0).fill(theme.accent()))
+                .child(
+                    text(banner_msg)
+                        .font(theme.ui_font(11.5, 600.0))
+                        .color(theme.modal_text())
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(skinned_button(
+                    "learn-hud/cancel",
+                    &theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some("Cancel"),
+                    None,
+                    22.0,
+                    10.0,
+                    false,
+                    |s| {
+                        s.proto.send("cancelMidiLearn", json!({}));
+                        s.proto.send("armKeyLearn", json!({ "slotId": "" }));
+                        s.client.ext.automation.midi_learn_slot_id.clear();
+                        s.client.ext.automation.key_learn_slot_id.clear();
+                    },
+                )),
+        );
+    }
+
+    // Toast notification banner (auto-dismisses after 4s, positioned clear of footer & looper strip)
     if let Some(msg) = &s.client.toast {
+        let bottom_offset = if s.looper_strip_open {
+            if s.looper_layers_open { 240.0 } else { 118.0 }
+        } else {
+            72.0
+        };
         root = root.child(
             row()
                 .key("toast")
-                .absolute(16.0, (s.viewport[1] - 72.0).max(48.0))
+                .absolute(16.0, (s.viewport[1] - bottom_offset).max(48.0))
                 .px(14.0)
                 .py(8.0)
                 .gap(10.0)
@@ -206,7 +297,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                     el().size(18.0, 18.0)
                         .center()
                         .cursor(Cursor::Pointer)
-                        .on_press(|s: &mut AppState| s.client.toast = None)
+                        .on_press(|s: &mut AppState| {
+                            s.client.toast = None;
+                            s.client.toast_at = None;
+                        })
                         .child(icon_el(&s.assets, "ui-close", 12.0, theme.modal_text_muted())),
                 ),
         );
@@ -269,7 +363,29 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
                 s.page = Page::Settings;
             }
         },
-    );
+    )
+    .help("Settings")
+    .help_keys(["Ctrl", ","]);
+
+    let quick_jump_btn = skinned_button(
+        "wide/cmd-palette",
+        theme,
+        &s.assets,
+        if s.command_palette_open { ButtonLook::Active } else { ButtonLook::Tool },
+        Some("ui-search"),
+        None,
+        Some(26.0),
+        26.0,
+        13.0,
+        false,
+        |s| {
+            s.close_all_popovers();
+            s.command_palette_open = true;
+            s.command_palette_query = rune::TextEdit::new("");
+        },
+    )
+    .help("Quick Jump (Presets, Effects & Tools)")
+    .help_keys(["Ctrl", "K"]);
 
     let mut nav_tabs = row()
         .gap(4.0)
@@ -299,7 +415,7 @@ fn build_wide_tab_bar(s: &AppState, theme: &Theme) -> El {
             },
         ));
     }
-    right_actions = right_actions.child(settings_btn);
+    right_actions = right_actions.child(quick_jump_btn).child(settings_btn);
 
     let inner = row()
         .w_full()
@@ -534,209 +650,280 @@ fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .child(editor_part)
 }
 
-fn build_placeholder_panel(
-    s: &AppState,
-    theme: &Theme,
-    icon_name: &str,
-    title: &str,
-    subtitle: &str,
-) -> El {
+/// Reusable confirmation dialog for destructive actions (delete preset/scene/riff/folder/bank/layer/clear looper).
+fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(cm) = &s.confirm_modal else {
+        return el().size(0.0, 0.0);
+    };
+    let action = cm.action.clone();
     let card = col()
-        .w(440.0)
-        .padding(28.0)
+        .w(400.0)
+        .max_w((s.viewport[0] - 32.0).max(280.0))
+        .padding(20.0)
         .gap(14.0)
-        .items_center()
-        .radius(14.0)
-        .fill(theme.card())
-        .border(1.0, theme.border())
-        .shadow(8.0, 24.0, argb(0x44000000))
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.border_medium())
+        .shadow(10.0, 32.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(text(cm.title.as_str()).font(theme.title_font(15.0)).color(theme.modal_text()))
         .child(
-            el().size(52.0, 52.0)
-                .radius(26.0)
-                .center()
-                .fill(theme.accent_tint())
-                .border(1.0, set_alpha(theme.accent(), 0.45))
-                .child(icon_el(&s.assets, icon_name, 24.0, theme.accent())),
-        )
-        .child(text(title).font(theme.title_font(17.0)).color(theme.text()))
-        .child(
-            text(subtitle)
-                .font(theme.ui_font(12.5, 400.0))
-                .color(theme.text_secondary())
+            text(cm.message.as_str())
+                .font(theme.ui_font(12.0, 400.0))
+                .color(theme.modal_text_muted())
                 .wrap(),
         )
-        .child(skinned_button(
-            "placeholder/back",
-            theme,
-            &s.assets,
-            ButtonLook::Primary,
-            Some("ui-chain"),
-            Some("Back to Play"),
-            None,
-            32.0,
-            14.0,
-            false,
-            |s| s.page = Page::Chain,
-        ));
-
-    col().w_full().h_full().center().child(card)
-}
-
-fn build_settings_panel(s: &AppState, theme: &Theme) -> El {
-    let mut theme_grid = row().wrap().gap(10.0);
-    for tinfo in THEMES {
-        let active = s.client.theme == tinfo.id;
-        let tid = tinfo.id;
-        let thumb_rel = format!("images/themes/thumbnails/{tid}.jpg");
-        let mut tile = col()
-            .key(format!("settings/theme/{tid}"))
-            .w(136.0)
-            .radius(8.0)
-            .fill(theme.surface())
-            .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
-            .clip_rounded(8.0)
-            .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| {
-                s.proto.set_theme(&mut s.client, tid);
-            });
-        let mut preview = el().w(136.0).h(64.0).fill(argb(tinfo.tokens.bg_primary));
-        if let Some(px) = s.assets.image(&thumb_rel) {
-            preview = preview.pixels_fit(&px, SurfaceFit::Fill);
-        }
-        tile = tile.child(preview).child(
+        .child(
             row()
                 .w_full()
-                .px(8.0)
-                .py(6.0)
-                .center_y()
-                .child(text(tinfo.label).font(theme.ui_font(11.5, 600.0)).color(theme.text()))
-                .child(spacer())
-                .child(if active {
-                    icon_el(&s.assets, "ui-check", 12.0, theme.accent())
-                } else {
-                    el().size(12.0, 12.0)
-                }),
+                .justify_end()
+                .gap(8.0)
+                .child(skinned_button(
+                    "confirm/cancel",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some("Cancel"),
+                    None,
+                    30.0,
+                    12.0,
+                    false,
+                    |s| s.confirm_modal = None,
+                ))
+                .child(skinned_button(
+                    "confirm/ok",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    None,
+                    Some(cm.confirm_label.as_str()),
+                    None,
+                    30.0,
+                    12.0,
+                    false,
+                    move |s| {
+                        s.confirm_modal = None;
+                        s.execute_confirm_action(action.clone());
+                    },
+                )),
         );
-        theme_grid = theme_grid.child(tile);
-    }
 
-    let density_row = row()
-        .gap(8.0)
-        .child(skinned_button(
-            "settings/density-auto",
-            theme,
-            &s.assets,
-            if s.client.density == DensityMode::Auto { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some("Auto"),
-            Some(88.0),
-            30.0,
-            12.0,
-            false,
-            |s| s.client.density = DensityMode::Auto,
-        ))
-        .child(skinned_button(
-            "settings/density-full",
-            theme,
-            &s.assets,
-            if s.client.density == DensityMode::Full { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some("Full"),
-            Some(88.0),
-            30.0,
-            12.0,
-            false,
-            |s| s.client.density = DensityMode::Full,
-        ))
-        .child(skinned_button(
-            "settings/density-compact",
-            theme,
-            &s.assets,
-            if s.client.density == DensityMode::Compact { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some("Compact"),
-            Some(88.0),
-            30.0,
-            12.0,
-            false,
-            |s| s.client.density = DensityMode::Compact,
-        ));
+    el().key("confirm-modal-backdrop")
+        .absolute(0.0, 0.0)
+        .size(s.viewport[0], s.viewport[1])
+        .fill(argb(0x77000000))
+        .center()
+        .on_press(|s: &mut AppState| s.confirm_modal = None)
+        .child(card)
+}
 
-    let status_text = if s.proto.bridge.is_some() {
-        format!(
-            "Connected to live C++ PluginController ({} presets, {} effects in catalog)",
-            s.client.preset_list.len(),
-            s.client.catalog.len()
-        )
-    } else {
-        "Running in offline fallback demo mode (soundshed_rune_bridge.dll not loaded)".to_string()
+/// Instant fuzzy-search Quick Command Palette (`Ctrl+K`) across Presets, Effects, Tools, Pages & Themes.
+fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
+    let q = s.command_palette_query.text.trim().to_lowercase();
+    let matches_q = |hay: &str| {
+        q.is_empty() || q.split_whitespace().all(|tok| hay.to_lowercase().contains(tok))
     };
 
-    col()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .padding(24.0)
-        .gap(16.0)
-        .items_center()
+    let mut list = col().w_full().gap(3.0);
+    let mut count = 0usize;
+
+    let mut add_item = |list: &mut El, key: String, badge: &str, label: String, hint: &str, cb: Box<dyn Fn(&mut AppState)>| {
+        if count >= 24 {
+            return;
+        }
+        count += 1;
+        *list = std::mem::replace(list, el()).child(
+            row()
+                .key(key)
+                .w_full()
+                .h(32.0)
+                .px(10.0)
+                .gap(10.0)
+                .center_y()
+                .radius(6.0)
+                .hover_fill(set_alpha(theme.accent(), 0.16))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.command_palette_open = false;
+                    cb(s);
+                })
+                .child(
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.accent(), 0.18))
+                        .child(text(badge).font(theme.ui_font(9.5, 700.0)).color(theme.accent())),
+                )
+                .child(
+                    text(label)
+                        .font(theme.ui_font(12.0, 500.0))
+                        .color(theme.modal_text())
+                        .truncate()
+                        .grow(1.0),
+                )
+                .child(text(hint).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_muted())),
+        );
+    };
+
+    // Quick Tools & Navigation
+    let actions: &[(&str, &str, &str, fn(&mut AppState))] = &[
+        ("TOOL", "Open Chromatic Tuner", "Tuner & Intonation", |s| {
+            s.tuner_modal_open = true;
+            s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
+        }),
+        ("TOOL", "Open Metronome", "BPM & Beat Grid", |s| s.metronome_modal_open = true),
+        ("TOOL", "Toggle Looper Strip", "Multi-layer Looper", |s| {
+            s.looper_strip_open = !s.looper_strip_open;
+            if s.looper_strip_open {
+                s.proto.send("setLooper", json!({ "enabled": true }));
+                s.proto.send("getLooperState", json!({}));
+            }
+        }),
+        ("TOOL", "Open MIDI & Automation", "Mappings & Keyboard", |s| {
+            s.midi_modal_open = true;
+            s.proto.send("getAutomation", json!({}));
+        }),
+        ("TOOL", "Open Global 4-Band EQ", "Post-chain EQ", |s| {
+            s.global_eq_open = true;
+            s.proto.watch_spectrum("post", "global_eq");
+        }),
+        ("TOOL", "Toggle Multi-Rig Mixer", "Blend multiple presets", |s| {
+            s.page = Page::Chain;
+            s.chain_mixer_view = !s.chain_mixer_view;
+        }),
+        ("PAGE", "Go to Play / Signal Chain", "Main rig", |s| s.page = Page::Chain),
+        ("PAGE", "Go to Tones (Community, Presets, TONE3000, Library)", "Browse", |s| s.page = Page::Tones),
+        ("PAGE", "Go to Jam (Scale Guide, Riffs, Practice Tool)", "Practice", |s| s.page = Page::Jam),
+        ("PAGE", "Go to Setlist / Performance Pads", "Stage view", |s| s.page = Page::Setlist),
+        ("PAGE", "Go to Settings", "Ctrl+,", |s| {
+            s.page_before_settings = s.page;
+            s.page = Page::Settings;
+        }),
+    ];
+    for (i, (badge, lbl, hint, f)) in actions.iter().enumerate() {
+        if matches_q(&format!("{badge} {lbl} {hint}")) {
+            let fn_ptr = *f;
+            add_item(&mut list, format!("cmd/act/{i}"), badge, (*lbl).to_string(), hint, Box::new(fn_ptr));
+        }
+    }
+
+    // Matching Presets
+    for p in &s.client.preset_list {
+        let hay = format!("preset {} {} {}", p.name, p.category, p.tags.join(" "));
+        if matches_q(&hay) {
+            let pid = p.id.clone();
+            add_item(
+                &mut list,
+                format!("cmd/pre/{}", p.id),
+                "PRESET",
+                p.name.clone(),
+                &p.category,
+                Box::new(move |s| {
+                    s.request_preset_action(crate::app_state::PendingPresetAction::LoadPreset(pid.clone()));
+                }),
+            );
+        }
+    }
+
+    // Matching Effects to append to chain
+    for eff in &s.client.catalog {
+        if eff.catalog_hidden || crate::model::is_mixer_type(&eff.effect_type) {
+            continue;
+        }
+        let hay = format!("add fx effect {} {}", eff.name, eff.category);
+        if matches_q(&hay) {
+            let et = eff.effect_type.clone();
+            add_item(
+                &mut list,
+                format!("cmd/fx/{}", eff.effect_type),
+                "ADD FX",
+                eff.name.clone(),
+                &eff.category,
+                Box::new(move |s| {
+                    s.page = Page::Chain;
+                    s.proto.add_node_end(&mut s.client, &et);
+                    s.proto.record_fx_recent(&mut s.client, &et);
+                }),
+            );
+        }
+    }
+
+    // Matching Themes
+    for th in THEMES {
+        let hay = format!("theme {} {}", th.label, th.id);
+        if matches_q(&hay) {
+            let tid = th.id;
+            add_item(
+                &mut list,
+                format!("cmd/th/{tid}"),
+                "THEME",
+                format!("Switch Theme: {}", th.label),
+                if s.client.theme == tid { "Active" } else { "" },
+                Box::new(move |s| s.proto.set_theme(&mut s.client, tid)),
+            );
+        }
+    }
+
+    let card_w = 540.0_f32.min((s.viewport[0] - 32.0).max(320.0));
+    let card = col()
+        .w(card_w)
+        .max_h((s.viewport[1] - 120.0).max(280.0))
+        .padding(14.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.border_medium())
+        .shadow(12.0, 36.0, argb(0x99000000))
+        .on_press(|_: &mut AppState| {})
         .child(
-            col()
-                .w(640.0)
-                .max_w(720.0)
-                .gap(16.0)
+            row()
+                .w_full()
+                .h(36.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(8.0)
+                .fill(theme.input())
+                .border(1.0, theme.accent())
+                .child(icon_el(&s.assets, "ui-search", 14.0, theme.accent()))
                 .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .child(text("Settings").font(theme.title_font(18.0)).color(theme.text()))
-                        .child(spacer())
-                        .child(skinned_button(
-                            "settings/done",
-                            theme,
-                            &s.assets,
-                            ButtonLook::Edged,
-                            None,
-                            Some("Back to Play"),
-                            None,
-                            28.0,
-                            12.0,
-                            false,
-                            |s| s.page = Page::Chain,
-                        )),
+                    text_input(&s.command_palette_query, theme.ui_font(13.0, 500.0))
+                        .placeholder("Jump to preset, add effect, open tool, or switch theme…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| &mut s.command_palette_query),
                 )
                 .child(
-                    col()
-                        .w_full()
-                        .padding(16.0)
-                        .gap(12.0)
-                        .radius(12.0)
-                        .fill(theme.card())
-                        .border(1.0, theme.border())
-                        .child(text("APPEARANCE & THEME").font(theme.ui_font(10.5, 700.0).tracking(0.8)).color(theme.text_muted()))
-                        .child(theme_grid),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .padding(16.0)
-                        .gap(10.0)
-                        .radius(12.0)
-                        .fill(theme.card())
-                        .border(1.0, theme.border())
-                        .child(text("LAYOUT DENSITY").font(theme.ui_font(10.5, 700.0).tracking(0.8)).color(theme.text_muted()))
-                        .child(density_row),
-                )
-                .child(
-                    col()
-                        .w_full()
-                        .padding(16.0)
-                        .gap(6.0)
-                        .radius(12.0)
-                        .fill(theme.card())
-                        .border(1.0, theme.border())
-                        .child(text("ENGINE BRIDGE").font(theme.ui_font(10.5, 700.0).tracking(0.8)).color(theme.text_muted()))
-                        .child(text(status_text).font(theme.ui_font(12.0, 500.0)).color(theme.text_secondary())),
+                    text("Esc")
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(theme.modal_text_muted()),
                 ),
         )
+        .child(
+            el().w_full()
+                .grow(1.0)
+                .min_h(120.0)
+                .max_h(360.0)
+                .scroll(ScrollSpec::default())
+                .child(if count == 0 {
+                    el().w_full().py(24.0).center().child(
+                        text("No matching commands, presets, or effects")
+                            .font(theme.ui_font(12.0, 400.0))
+                            .color(theme.modal_text_muted()),
+                    )
+                } else {
+                    list
+                }),
+        );
+
+    el().key("cmd-palette-backdrop")
+        .absolute(0.0, 0.0)
+        .size(s.viewport[0], s.viewport[1])
+        .fill(argb(0x66000000))
+        .items_center()
+        .pt(76.0)
+        .on_press(|s: &mut AppState| s.command_palette_open = false)
+        .child(card)
 }

@@ -99,6 +99,7 @@ pub struct Preset {
     pub category: String,
     pub description: String,
     pub tags: Vec<String>,
+    pub designed_peak_input_dbfs: Option<f64>,
     pub graph: SignalGraph,
     pub scenes: Vec<PresetScene>,
     pub active_scene_id: String,
@@ -166,6 +167,7 @@ pub struct EffectTypeInfo {
     pub parameters: Vec<EffectParamInfo>,
     pub presets: Vec<EffectPresetInfo>,
     pub exposed_resources: Vec<ExposedResourceInfo>,
+    pub catalog_hidden: bool,
 }
 
 impl EffectTypeInfo {
@@ -192,6 +194,10 @@ pub struct LibraryResource {
     pub output_level_dbu: Option<f64>,
     pub file_missing: bool,
     pub sample_rate: i32,
+    pub size_bytes: u64,
+    pub modified_ms: u64,
+    pub content_hash: String,
+    pub esr: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -542,6 +548,7 @@ pub fn is_mixer_type(t: &str) -> bool {
 /// Keeps chain undo/redo history and A/B snapshot buffers.
 #[derive(Clone, Debug, Default)]
 pub struct ChainHistory {
+    pub scope_key: String, // "presetId::sceneId"
     pub undo_stack: Vec<SignalGraph>,
     pub redo_stack: Vec<SignalGraph>,
     pub active_slot_b: bool,
@@ -550,6 +557,17 @@ pub struct ChainHistory {
 }
 
 impl ChainHistory {
+    pub fn reset_for(&mut self, scope_key: String) {
+        if self.scope_key != scope_key {
+            self.scope_key = scope_key;
+            self.undo_stack.clear();
+            self.redo_stack.clear();
+            self.slot_a = None;
+            self.slot_b = None;
+            self.active_slot_b = false;
+        }
+    }
+
     pub fn push_undo(&mut self, graph: SignalGraph) {
         self.undo_stack.push(graph);
         if self.undo_stack.len() > 32 {
@@ -568,6 +586,7 @@ pub struct ClientState {
     pub active_preset_id: String,
     pub active_scene_id: String,
     pub active_preset_dirty: bool,
+    pub active_preset_created: bool,
     pub active_preset: Option<Preset>,
     pub preset_list: Vec<PresetSummary>,
     pub favorite_preset_ids: HashSet<String>,
@@ -590,10 +609,16 @@ pub struct ClientState {
     pub spectrum_bins: Vec<f64>,
     pub output_spectrum_bins: Vec<f64>,
     pub spectrum_freqs: Vec<f64>,
+    pub spectrum_updated_at: Option<std::time::Instant>,
     pub preset_trail: Vec<String>,
     pub preset_trail_pos: usize,
     pub chain_history: ChainHistory,
     pub toast: Option<String>,
+    pub toast_at: Option<std::time::Instant>,
+    pub simple_cab_match_node_id: String,
+    pub pending_open_settings: bool,
+    pub pending_dropped_files: Vec<String>,
+    pub preset_saved_seq: u64,
     pub ext: ExtendedState,
 }
 
@@ -607,6 +632,7 @@ impl Default for ClientState {
             active_preset_id: String::new(),
             active_scene_id: String::new(),
             active_preset_dirty: false,
+            active_preset_created: false,
             active_preset: None,
             preset_list: Vec::new(),
             favorite_preset_ids: HashSet::new(),
@@ -632,12 +658,25 @@ impl Default for ClientState {
             spectrum_bins: Vec::new(),
             output_spectrum_bins: Vec::new(),
             spectrum_freqs: Vec::new(),
+            spectrum_updated_at: None,
             preset_trail: Vec::new(),
             preset_trail_pos: 0,
             chain_history: ChainHistory::default(),
             toast: None,
+            toast_at: None,
+            simple_cab_match_node_id: String::new(),
+            pending_open_settings: false,
+            pending_dropped_files: Vec::new(),
+            preset_saved_seq: 0,
             ext: ExtendedState::default(),
         }
+    }
+}
+
+impl ClientState {
+    pub fn set_toast(&mut self, msg: impl Into<String>) {
+        self.toast = Some(msg.into());
+        self.toast_at = Some(std::time::Instant::now());
     }
 }
 
@@ -752,6 +791,24 @@ impl ClientState {
     pub fn node_subtitle(&self, node: &GraphNode) -> String {
         if node.id == INPUT_NODE_ID || node.id == OUTPUT_NODE_ID {
             return String::new();
+        }
+        // When a user manually renamed a resource-backed node, show the loaded resource name as subtitle
+        if !node.title.trim().is_empty() {
+            if let Some(res) = node.resource_at(0) {
+                if !res.resource_id.is_empty() {
+                    if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
+                        if !lib.name.is_empty() && !lib.name.eq_ignore_ascii_case(node.title.trim()) {
+                            return lib.name.clone();
+                        }
+                    }
+                } else if !res.file_path.is_empty() {
+                    if let Some(stem) = std::path::Path::new(&res.file_path).file_stem().and_then(|s| s.to_str()) {
+                        if !stem.eq_ignore_ascii_case(node.title.trim()) {
+                            return stem.to_string();
+                        }
+                    }
+                }
+            }
         }
         if let Some(info) = self.find_effect_type(&node.node_type) {
             let disp = self.node_display_name(node);

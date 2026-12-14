@@ -1,19 +1,25 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, ConfirmAction};
 use crate::model_ext::{
     INTONATION_MAX_FRET, IntonationQuality, format_intonation_cents, fret_reading,
     intonation_advice, string_advice,
 };
 use crate::theme::{Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, fill_circle, icon_el, rotary_knob, skinned_button, toggle_switch};
+use crate::ui::widgets::{
+    ButtonLook, fill_circle, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch,
+};
 use rune::{
-    Color, Cursor, El, LineCap, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input,
+    Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, canvas, col, el, row, spacer, text,
+    text_input,
 };
 use serde_json::json;
 
 const NOTE_NAMES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+const NOTE_ENHARMONIC: [&str; 12] = [
+    "C", "C#/Db", "D", "D#/Eb", "E", "F", "F#/Gb", "G", "G#/Ab", "A", "A#/Bb", "B",
 ];
 
 // ── Tuner Modal (tuner-modal.html + tuner.ts + tunerIntonationView.ts) ─────────
@@ -61,8 +67,8 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         let primary_note = t.note_name.split('/').next().unwrap_or(t.note_name.as_str()).trim();
         let note_idx = NOTE_NAMES.iter().position(|&n| n.eq_ignore_ascii_case(primary_note));
-        let prev_note = note_idx.map(|i| NOTE_NAMES[(i + 11) % 12]).unwrap_or("").to_string();
-        let next_note = note_idx.map(|i| NOTE_NAMES[(i + 1) % 12]).unwrap_or("").to_string();
+        let prev_note = note_idx.map(|i| NOTE_ENHARMONIC[(i + 11) % 12]).unwrap_or("").to_string();
+        let next_note = note_idx.map(|i| NOTE_ENHARMONIC[(i + 1) % 12]).unwrap_or("").to_string();
         let main = if t.detected { t.note_name.clone() } else { "--".to_string() };
         let oct = if t.detected { format!("{}", t.octave) } else { String::new() };
         (prev_note, main, oct, next_note)
@@ -188,11 +194,16 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .justify_center()
-                .gap(32.0)
+                .gap(20.0)
                 .child(
                     text(prev_label)
-                        .font(theme.ui_font(18.0, 600.0))
+                        .font(theme.ui_font(15.0, 600.0))
                         .color(set_alpha(theme.modal_text_muted(), 0.55)),
+                )
+                .child(
+                    text(if t.detected && active_cents < -3.0 { "▶" } else { " " })
+                        .font(theme.ui_font(16.0, 800.0))
+                        .color(indicator_col),
                 )
                 .child(
                     row()
@@ -213,8 +224,13 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         }),
                 )
                 .child(
+                    text(if in_tune { "✓" } else if t.detected && active_cents > 3.0 { "◀" } else { " " })
+                        .font(theme.ui_font(16.0, 800.0))
+                        .color(indicator_col),
+                )
+                .child(
                     text(next_label)
-                        .font(theme.ui_font(18.0, 600.0))
+                        .font(theme.ui_font(15.0, 600.0))
                         .color(set_alpha(theme.modal_text_muted(), 0.55)),
                 ),
         );
@@ -392,7 +408,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let mut str_list = col().w_full().max_h(160.0).gap(6.0).scroll(ScrollSpec::default());
             for (s_idx, st) in it.strings.iter().enumerate() {
                 let is_cur = it.current_index == Some(s_idx);
-                let mut fret_chips = row().gap(5.0).center_y();
+                let mut fret_chips = row().gap(5.0).center_y().wrap().grow(1.0);
                 if st.frets.is_empty() {
                     fret_chips = fret_chips.child(
                         text("No frets checked yet")
@@ -520,11 +536,60 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.tuner_action("setReference", json!({ "referenceFrequency": rf }));
                     },
                 ))
-                .child(
-                    text(format!("{:.1} Hz", t.reference_hz))
-                        .font(theme.ui_font(11.5, 700.0))
-                        .color(theme.modal_text()),
-                )
+                .child(if s.tuner_ref_editing {
+                    row()
+                        .w(68.0)
+                        .h(24.0)
+                        .px(6.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.accent())
+                        .child(
+                            text_input(&s.tuner_ref_edit, theme.ui_font(11.0, 700.0))
+                                .label("A4 reference Hz")
+                                .color(theme.modal_text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .autofocus()
+                                .on_edit(|s: &mut AppState| &mut s.tuner_ref_edit)
+                                .on_submit(|s: &mut AppState, _tx| {
+                                    if let Some(v) = crate::ui::widgets::parse_typed_number(&s.tuner_ref_edit.text) {
+                                        let rf = (v.clamp(400.0, 480.0) * 10.0).round() / 10.0;
+                                        s.client.ext.tuner.reference_hz = rf;
+                                        s.client.ext.tuner.intonation.reference_hz = rf;
+                                        s.proto.tuner_action("setReference", json!({ "referenceFrequency": rf }));
+                                    }
+                                    s.tuner_ref_editing = false;
+                                })
+                                .on_key(|s: &mut AppState, ev, _tx| {
+                                    if ev.key == Key::Escape {
+                                        s.tuner_ref_editing = false;
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }),
+                        )
+                } else {
+                    let cur_rf = t.reference_hz;
+                    el().key("tuner/ref-val")
+                        .px(6.0)
+                        .py(3.0)
+                        .radius(4.0)
+                        .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                        .cursor(Cursor::Text)
+                        .help("Click to type custom A4 reference (e.g. 432)")
+                        .on_press(move |s: &mut AppState| {
+                            s.tuner_ref_edit = rune::TextEdit::new(&format!("{cur_rf:.1}"));
+                            s.tuner_ref_editing = true;
+                        })
+                        .child(
+                            text(format!("{:.1} Hz", t.reference_hz))
+                                .font(theme.ui_font(11.5, 700.0))
+                                .color(theme.modal_text()),
+                        )
+                })
                 .child(skinned_button(
                     "tuner/ref-inc",
                     theme,
@@ -565,18 +630,55 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
 // ── Metronome Modal (metronome-modal.html + metronome.ts) ──────────────────────
 
+fn default_beat_pattern_for(num: i32, den: i32) -> Vec<String> {
+    let n = num.max(1) as usize;
+    let mut pat = vec!["normal".to_string(); n];
+    pat[0] = "accent".to_string();
+    if den == 8 && n % 3 == 0 && n >= 6 {
+        // Compound meters (6/8, 9/8, 12/8): medium accent on every 3rd beat head
+        for i in (3..n).step_by(3) {
+            pat[i] = "medium".to_string();
+        }
+    } else if n == 5 {
+        pat[3] = "medium".to_string(); // 3+2
+    } else if n == 7 {
+        pat[2] = "medium".to_string(); // 2+2+3
+        pat[4] = "medium".to_string();
+    } else if n == 11 {
+        pat[3] = "medium".to_string();
+        pat[6] = "medium".to_string();
+        pat[9] = "medium".to_string();
+    }
+    pat
+}
+
 pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mt = &s.client.ext.metronome;
+    let editable = mt.editable;
 
+    // Full 21 time signatures covering simple, compound, and odd meters
     let time_sigs: &[(&str, i32, i32)] = &[
         ("2/4", 2, 4),
         ("3/4", 3, 4),
         ("4/4", 4, 4),
         ("5/4", 5, 4),
+        ("6/4", 6, 4),
+        ("7/4", 7, 4),
+        ("3/8", 3, 8),
+        ("5/8", 5, 8),
         ("6/8", 6, 8),
         ("7/8", 7, 8),
         ("9/8", 9, 8),
+        ("10/8", 10, 8),
+        ("11/8", 11, 8),
         ("12/8", 12, 8),
+        ("2/2", 2, 2),
+        ("3/2", 3, 2),
+        ("4/2", 4, 2),
+        ("7/16", 7, 16),
+        ("9/16", 9, 16),
+        ("11/16", 11, 16),
+        ("15/16", 15, 16),
     ];
     let sounds: Vec<(String, String)> = if !mt.click_types.is_empty() {
         mt.click_types.clone()
@@ -590,55 +692,63 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let subdivs: &[&str] = &["1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
 
-    let mut ts_row = row().gap(4.0).wrap();
-    for &(label, num, den) in time_sigs {
-        let active = mt.time_sig_num == num && mt.time_sig_den == den;
-        ts_row = ts_row.child(skinned_button(
-            &format!("metro/ts/{label}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label),
-            None,
-            24.0,
-            10.5,
-            false,
-            move |s| {
-                let m = &mut s.client.ext.metronome;
-                m.time_sig_num = num;
-                m.time_sig_den = den;
-                m.beat_pattern = (0..num)
-                    .map(|i| if i == 0 { "accent" } else { "normal" }.to_string())
-                    .collect();
-                s.proto.send_metronome(m);
-            },
-        ));
+    let mut ts_col = col().w_full().gap(4.0);
+    for chunk in time_sigs.chunks(11) {
+        let mut r = row().w_full().gap(4.0);
+        for &(label, num, den) in chunk {
+            let active = mt.time_sig_num == num && mt.time_sig_den == den;
+            r = r.child(skinned_button(
+                &format!("metro/ts/{label}"),
+                theme,
+                &s.assets,
+                if active { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(label),
+                None,
+                22.0,
+                9.5,
+                !editable,
+                move |s| {
+                    let m = &mut s.client.ext.metronome;
+                    m.time_sig_num = num;
+                    m.time_sig_den = den;
+                    m.beat_pattern = default_beat_pattern_for(num, den);
+                    s.proto.send_metronome(m);
+                },
+            ));
+        }
+        ts_col = ts_col.child(r);
     }
+    let ts_row = ts_col;
 
-    let mut sound_row = row().gap(4.0).wrap();
-    for (id, label) in &sounds {
-        let active = mt.click_type.eq_ignore_ascii_case(id);
-        let id_c = id.clone();
-        sound_row = sound_row.child(skinned_button(
-            &format!("metro/snd/{id}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label.as_str()),
-            None,
-            24.0,
-            10.5,
-            false,
-            move |s| {
-                s.client.ext.metronome.click_type = id_c.clone();
-                s.proto.send_metronome(&s.client.ext.metronome);
-            },
-        ));
+    let mut sound_col = col().w_full().gap(4.0);
+    for chunk in sounds.chunks(6) {
+        let mut r = row().w_full().gap(5.0);
+        for (id, label) in chunk {
+            let active = mt.click_type.eq_ignore_ascii_case(id);
+            let id_c = id.clone();
+            r = r.child(skinned_button(
+                &format!("metro/snd/{id}"),
+                theme,
+                &s.assets,
+                if active { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(label.as_str()),
+                None,
+                24.0,
+                10.0,
+                false,
+                move |s| {
+                    s.client.ext.metronome.click_type = id_c.clone();
+                    s.proto.send_metronome(&s.client.ext.metronome);
+                },
+            ));
+        }
+        sound_col = sound_col.child(r);
     }
+    let sound_row = sound_col;
 
-    let mut sub_row = row().gap(4.0);
+    let mut sub_row = row().w_full().gap(5.0).wrap();
     for &sub in subdivs {
         let active = mt.subdivision == sub;
         sub_row = sub_row.child(skinned_button(
@@ -650,7 +760,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             Some(sub),
             None,
             24.0,
-            10.5,
+            10.0,
             false,
             move |s| {
                 s.client.ext.metronome.subdivision = sub.to_string();
@@ -659,52 +769,58 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ));
     }
 
-    // Clickable Beat Accent Grid (H -> M -> L -> S)
-    let mut beat_grid = row().w_full().gap(6.0).justify_center();
+    // Clickable Beat Accent Grid (H -> M -> L -> S), chunked cleanly for 9/8, 12/8, 15/16
     let beat_count = mt.beat_pattern.len().max(mt.time_sig_num.max(1) as usize);
-    for i in 0..beat_count {
-        let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
-        let is_now = mt.enabled && mt.current_beat == i as i32;
-        let (code, bar_h, bar_col) = match lvl {
-            "accent" => ("H", 38.0, theme.accent()),
-            "medium" => ("M", 26.0, theme.warning()),
-            "silent" => ("S", 6.0, set_alpha(theme.modal_text_muted(), 0.25)),
-            _ => ("L", 18.0, theme.info_col()),
-        };
-        beat_grid = beat_grid.child(
-            col()
-                .key(format!("metro/beat/{i}"))
-                .w(42.0)
-                .h(66.0)
-                .padding(4.0)
-                .items_center()
-                .justify_end()
-                .gap(4.0)
-                .radius(6.0)
-                .fill(if is_now { set_alpha(bar_col, 0.22) } else { theme.input() })
-                .border(1.0, if is_now { bar_col } else { theme.modal_border() })
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    let m = &mut s.client.ext.metronome;
-                    if m.beat_pattern.len() <= i {
-                        m.beat_pattern.resize(i + 1, "normal".to_string());
-                    }
-                    m.beat_pattern[i] = match m.beat_pattern[i].as_str() {
-                        "accent" => "medium",
-                        "medium" => "normal",
-                        "normal" => "silent",
-                        _ => "accent",
-                    }
-                    .to_string();
-                    s.proto.send_metronome(m);
-                })
-                .child(el().w(24.0).h(bar_h).radius(4.0).fill(bar_col))
-                .child(
-                    text(format!("{} {code}", i + 1))
-                        .font(theme.ui_font(9.0, 700.0))
-                        .color(theme.modal_text_secondary()),
-                ),
-        );
+    let cell_w = if beat_count > 8 { 38.0 } else { 42.0 };
+    let beat_indices: Vec<usize> = (0..beat_count).collect();
+    let mut beat_grid = col().w_full().gap(5.0).items_center();
+    for chunk in beat_indices.chunks(8) {
+        let mut brow = row().gap(5.0).justify_center();
+        for &i in chunk {
+            let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
+            let is_now = mt.enabled && mt.current_beat == i as i32;
+            let (code, bar_h, bar_col) = match lvl {
+                "accent" => ("H", 36.0, theme.accent()),
+                "medium" => ("M", 25.0, theme.warning()),
+                "silent" => ("S", 6.0, set_alpha(theme.modal_text_muted(), 0.25)),
+                _ => ("L", 17.0, theme.info_col()),
+            };
+            brow = brow.child(
+                col()
+                    .key(format!("metro/beat/{i}"))
+                    .w(cell_w)
+                    .h(62.0)
+                    .padding(4.0)
+                    .items_center()
+                    .justify_end()
+                    .gap(4.0)
+                    .radius(6.0)
+                    .fill(if is_now { set_alpha(bar_col, 0.22) } else { theme.input() })
+                    .border(1.0, if is_now { bar_col } else { theme.modal_border() })
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        let m = &mut s.client.ext.metronome;
+                        if m.beat_pattern.len() <= i {
+                            m.beat_pattern.resize(i + 1, "normal".to_string());
+                        }
+                        m.beat_pattern[i] = match m.beat_pattern[i].as_str() {
+                            "accent" => "medium",
+                            "medium" => "normal",
+                            "normal" => "silent",
+                            _ => "accent",
+                        }
+                        .to_string();
+                        s.proto.send_metronome(m);
+                    })
+                    .child(el().w(cell_w - 14.0).h(bar_h).radius(4.0).fill(bar_col))
+                    .child(
+                        text(format!("{} {code}", i + 1))
+                            .font(theme.ui_font(8.5, 700.0))
+                            .color(theme.modal_text_secondary()),
+                    ),
+            );
+        }
+        beat_grid = beat_grid.child(brow);
     }
 
     let vol_knob = rotary_knob(
@@ -722,6 +838,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             s.proto.send_metronome(&s.client.ext.metronome);
         },
     );
+    let pan_txt = if mt.pan.abs() < 0.015 {
+        "C".to_string()
+    } else if mt.pan < 0.0 {
+        format!("{:.0} L", (-mt.pan * 100.0).round())
+    } else {
+        format!("{:.0} R", (mt.pan * 100.0).round())
+    };
     let pan_knob = rotary_knob(
         "metro/pan",
         theme,
@@ -730,7 +853,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ((mt.pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
         0.5,
         "PAN",
-        if mt.pan.abs() < 0.05 { "C" } else if mt.pan < 0.0 { "L" } else { "R" },
+        &pan_txt,
         None,
         |s, norm| {
             s.client.ext.metronome.pan = (norm as f64) * 2.0 - 1.0;
@@ -738,11 +861,66 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         },
     );
 
+    let bpm_display = if s.metronome_bpm_editing {
+        row()
+            .w(88.0)
+            .h(30.0)
+            .px(8.0)
+            .center_y()
+            .radius(6.0)
+            .fill(theme.input())
+            .border(1.0, theme.accent())
+            .child(
+                text_input(&s.metronome_bpm_edit, theme.title_font(18.0))
+                    .label("BPM")
+                    .color(theme.accent())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .autofocus()
+                    .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
+                    .on_submit(|s: &mut AppState, _tx| {
+                        if let Some(v) = crate::ui::widgets::parse_typed_number(&s.metronome_bpm_edit.text) {
+                            s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                        }
+                        s.metronome_bpm_editing = false;
+                    })
+                    .on_key(|s: &mut AppState, ev, _tx| {
+                        if ev.key == Key::Escape {
+                            s.metronome_bpm_editing = false;
+                            true
+                        } else {
+                            false
+                        }
+                    }),
+            )
+    } else {
+        let cur_bpm = mt.bpm;
+        el().key("metro/bpm-val")
+            .px(6.0)
+            .py(2.0)
+            .radius(5.0)
+            .hover_fill(set_alpha(theme.modal_text(), 0.08))
+            .cursor(if editable { Cursor::Text } else { Cursor::Default })
+            .help("Click to type exact BPM")
+            .on_press(move |s: &mut AppState| {
+                if editable {
+                    s.metronome_bpm_edit = rune::TextEdit::new(&format!("{cur_bpm:.1}"));
+                    s.metronome_bpm_editing = true;
+                }
+            })
+            .child(
+                text(format!("{:.1} BPM", mt.bpm))
+                    .font(theme.title_font(20.0))
+                    .color(theme.accent()),
+            )
+    };
+
     let card = col()
         .key("metro/card")
-        .w(560.0)
+        .w(590.0)
+        .max_h((s.viewport[1] - 40.0).max(400.0))
         .padding(16.0)
-        .gap(12.0)
+        .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -755,6 +933,13 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(icon_el(&s.assets, "ui-metronome", 16.0, theme.accent()))
                 .child(text("Metronome").font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(
+                    el().px(6.0)
+                        .py(2.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.modal_text(), 0.08))
+                        .child(text(if !editable { "HOST SYNC" } else if !mt.source.is_empty() { mt.source.as_str() } else { "STANDALONE" }).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted())),
+                )
                 .child(spacer())
                 .child(skinned_button(
                     "metro/play",
@@ -787,7 +972,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .gap(16.0)
+                .gap(12.0)
                 .padding(12.0)
                 .radius(8.0)
                 .fill(theme.modal_bg_raised())
@@ -802,25 +987,29 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(
                             row()
                                 .center_y()
-                                .gap(6.0)
-                                .child(skinned_button("metro/bpm-5", theme, &s.assets, ButtonLook::Tool, None, Some("-5"), Some(28.0), 26.0, 11.0, false, |s| {
+                                .gap(4.0)
+                                .child(skinned_button("metro/bpm-5", theme, &s.assets, ButtonLook::Tool, None, Some("-5"), Some(26.0), 24.0, 10.0, !editable, |s| {
                                     let b = s.client.ext.metronome.bpm - 5.0;
                                     s.proto.set_metronome_bpm(&mut s.client, b);
                                 }))
-                                .child(skinned_button("metro/bpm-1", theme, &s.assets, ButtonLook::Tool, None, Some("-1"), Some(26.0), 26.0, 11.0, false, |s| {
+                                .child(skinned_button("metro/bpm-1", theme, &s.assets, ButtonLook::Tool, None, Some("-1"), Some(24.0), 24.0, 10.0, !editable, |s| {
                                     let b = s.client.ext.metronome.bpm - 1.0;
                                     s.proto.set_metronome_bpm(&mut s.client, b);
                                 }))
-                                .child(
-                                    text(format!("{:.1} BPM", mt.bpm))
-                                        .font(theme.title_font(22.0))
-                                        .color(theme.accent()),
-                                )
-                                .child(skinned_button("metro/bpm+1", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(26.0), 26.0, 11.0, false, |s| {
+                                .child(skinned_button("metro/bpm-01", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.5, !editable, |s| {
+                                    let b = ((s.client.ext.metronome.bpm - 0.1) * 10.0).round() / 10.0;
+                                    s.proto.set_metronome_bpm(&mut s.client, b);
+                                }))
+                                .child(bpm_display)
+                                .child(skinned_button("metro/bpm+01", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.5, !editable, |s| {
+                                    let b = ((s.client.ext.metronome.bpm + 0.1) * 10.0).round() / 10.0;
+                                    s.proto.set_metronome_bpm(&mut s.client, b);
+                                }))
+                                .child(skinned_button("metro/bpm+1", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, !editable, |s| {
                                     let b = s.client.ext.metronome.bpm + 1.0;
                                     s.proto.set_metronome_bpm(&mut s.client, b);
                                 }))
-                                .child(skinned_button("metro/bpm+5", theme, &s.assets, ButtonLook::Tool, None, Some("+5"), Some(28.0), 26.0, 11.0, false, |s| {
+                                .child(skinned_button("metro/bpm+5", theme, &s.assets, ButtonLook::Tool, None, Some("+5"), Some(26.0), 24.0, 10.0, !editable, |s| {
                                     let b = s.client.ext.metronome.bpm + 5.0;
                                     s.proto.set_metronome_bpm(&mut s.client, b);
                                 })),
@@ -835,7 +1024,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             Some(112.0),
                             26.0,
                             11.0,
-                            false,
+                            !editable,
                             |s| {
                                 if let Some(bpm) = s.client.ext.metronome.record_tap() {
                                     s.proto.set_metronome_bpm(&mut s.client, bpm);
@@ -846,29 +1035,28 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(
             col()
+                .w_full()
                 .gap(4.0)
                 .child(text("TIME SIGNATURE").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(ts_row),
         )
         .child(
-            row()
+            col()
                 .w_full()
-                .gap(16.0)
-                .child(
-                    col()
-                        .gap(4.0)
-                        .child(text("SOUND").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                        .child(sound_row),
-                )
-                .child(
-                    col()
-                        .gap(4.0)
-                        .child(text("SUBDIVISION").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                        .child(sub_row),
-                ),
+                .gap(4.0)
+                .child(text("SOUND").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(sound_row),
         )
         .child(
             col()
+                .w_full()
+                .gap(4.0)
+                .child(text("SUBDIVISION").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(sub_row),
+        )
+        .child(
+            col()
+                .w_full()
                 .gap(4.0)
                 .child(text("BEAT ACCENT GRID (CLICK TO CYCLE H / M / L / S)").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(beat_grid),
@@ -961,7 +1149,8 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let sysex_disp = s.client.ext.setting_bool("midi.controllerDisplay.presetName", true);
             let send_pc = s.client.ext.setting_bool("midi.setlistOut.enabled", false);
             let pc_ch = (s.client.ext.setting_f64("midi.setlistOut.channel", 1.0).round() as i64).clamp(1, 16);
-            let send_bank = s.client.ext.setting_bool("midi.setlistOut.bankSelect", true);
+            // 4-way string enum matching WebView/C++ ("msbLsb" | "msb" | "lsb" | "none")
+            let bank_sel_mode = s.client.ext.setting_str("midi.setlistOut.bankSelect", "msbLsb");
 
             let mut list = col().w_full().gap(4.0);
             if auto.slots.is_empty() {
@@ -976,146 +1165,208 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         ),
                 );
             } else {
-                for slot in &auto.slots {
-                    let sid1 = slot.slot_id.clone();
-                    let sid2 = slot.slot_id.clone();
-                    let sid_mode = slot.slot_id.clone();
-                    let sid_test = slot.slot_id.clone();
-                    let lbl_mode = slot.label.clone();
-                    let addr_mode = slot.address.clone();
-                    let sel_mode = slot.node_selector.clone();
-                    let pid_mode = slot.preset_id.clone();
-                    let cur_mode = slot.midi_mode;
-                    let ev_type = slot.midi_event_type;
-                    let ev_ch = slot.midi_channel;
-                    let ev_cc = slot.midi_controller;
-                    let has_midi = !slot.midi_desc.is_empty();
-                    let next_test_val = if slot.value > 0.5 { 0.0 } else { 1.0 };
-                    let learning = auto.midi_learn_slot_id == slot.slot_id;
-                    let scope_badge = if slot.preset_id.is_empty() { "Global" } else { "Preset" };
-
-                    let mut srow = row()
-                        .key(format!("midi/slot/{}", slot.slot_id))
-                        .w_full()
-                        .px(10.0)
-                        .py(7.0)
-                        .gap(6.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(theme.modal_bg_raised())
-                        .border(1.0, if learning { theme.accent() } else { theme.modal_border() })
-                        .child(
-                            col()
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .child(
-                                    row()
-                                        .center_y()
-                                        .gap(6.0)
-                                        .child(text(slot.label.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.modal_text()).truncate())
-                                        .child(
-                                            el().px(4.0)
-                                                .py(1.0)
-                                                .radius(3.0)
-                                                .fill(set_alpha(theme.modal_text(), 0.08))
-                                                .child(text(scope_badge).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted())),
-                                        ),
-                                )
-                                .child(text(slot.address.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.modal_text_muted()).truncate()),
-                        )
-                        .child(
-                            text(if slot.midi_desc.is_empty() { "Unmapped" } else { slot.midi_desc.as_str() })
-                                .font(theme.ui_font(10.5, 600.0))
-                                .color(if slot.midi_desc.is_empty() { theme.modal_text_muted() } else { theme.accent() }),
-                        );
-
-                    if has_midi {
-                        srow = srow.child(skinned_button(
-                            &format!("midi/mode/{}", slot.slot_id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            None,
-                            Some(midi_mode_label(cur_mode)),
-                            None,
-                            22.0,
-                            9.5,
-                            false,
-                            move |s| {
-                                let next_m = (cur_mode + 1) % 4;
-                                let mut payload = json!({
-                                    "slotId": sid_mode,
-                                    "label": lbl_mode,
-                                    "address": addr_mode,
-                                    "midiMap": {
-                                        "eventType": ev_type,
-                                        "channel": ev_ch,
-                                        "controller": ev_cc,
-                                        "mode": next_m,
-                                    },
-                                });
-                                if !sel_mode.is_empty() {
-                                    payload["nodeSelector"] = json!(sel_mode);
-                                }
-                                if !pid_mode.is_empty() {
-                                    payload["presetId"] = json!(pid_mode);
-                                }
-                                s.proto.send("setAutomationSlot", payload);
-                            },
-                        ));
+                // Group slots cleanly into Default, Custom Global, and Per-Preset sections
+                let groups: [(&str, Vec<&crate::model_ext::AutomationSlot>); 3] = [
+                    ("DEFAULT SLOTS", auto.slots.iter().filter(|sl| sl.is_default).collect()),
+                    ("CUSTOM GLOBAL SLOTS", auto.slots.iter().filter(|sl| !sl.is_default && sl.preset_id.is_empty()).collect()),
+                    ("PER-PRESET SLOTS", auto.slots.iter().filter(|sl| !sl.is_default && !sl.preset_id.is_empty()).collect()),
+                ];
+                for (grp_title, grp_slots) in groups {
+                    if grp_slots.is_empty() {
+                        continue;
                     }
+                    list = list.child(
+                        text(format!("{grp_title} ({})", grp_slots.len()))
+                            .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                            .color(theme.modal_text_muted())
+                            .pt(4.0),
+                    );
+                    for slot in grp_slots {
+                        let sid1 = slot.slot_id.clone();
+                        let sid2 = slot.slot_id.clone();
+                        let sid_clr = slot.slot_id.clone();
+                        let sid_mode = slot.slot_id.clone();
+                        let sid_test = slot.slot_id.clone();
+                        let lbl_mode = slot.label.clone();
+                        let addr_mode = slot.address.clone();
+                        let sel_mode = slot.node_selector.clone();
+                        let pid_mode = slot.preset_id.clone();
+                        let lbl_clr = slot.label.clone();
+                        let addr_clr = slot.address.clone();
+                        let sel_clr = slot.node_selector.clone();
+                        let pid_clr = slot.preset_id.clone();
+                        let cur_mode = slot.midi_mode;
+                        let ev_type = slot.midi_event_type;
+                        let ev_ch = slot.midi_channel;
+                        let ev_cc = slot.midi_controller;
+                        let has_midi = !slot.midi_desc.is_empty();
+                        let next_test_val = if slot.value > 0.5 { 0.0 } else { 1.0 };
+                        let learning = auto.midi_learn_slot_id == slot.slot_id;
+                        let scope_badge = if slot.is_default {
+                            "Default".to_string()
+                        } else if slot.preset_id.is_empty() {
+                            "Global".to_string()
+                        } else {
+                            s.client
+                                .find_preset_summary(&slot.preset_id)
+                                .map(|p| p.name.clone())
+                                .unwrap_or_else(|| "Preset".to_string())
+                        };
 
-                    srow = srow
-                        .child(skinned_button(
-                            &format!("midi/test/{}", slot.slot_id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            None,
-                            Some("Test"),
-                            None,
-                            22.0,
-                            9.5,
-                            false,
-                            move |s| {
-                                s.proto.send("setAutomationValue", json!({ "slotId": sid_test, "value": next_test_val }));
-                            },
-                        ))
-                        .child(skinned_button(
-                            &format!("midi/learn/{}", slot.slot_id),
-                            theme,
-                            &s.assets,
-                            if learning { ButtonLook::Primary } else { ButtonLook::Edged },
-                            None,
-                            Some(if learning { "Listening…" } else { "Learn" }),
-                            None,
-                            24.0,
-                            10.0,
-                            false,
-                            move |s| {
-                                if s.client.ext.automation.midi_learn_slot_id == sid1 {
-                                    s.client.ext.automation.midi_learn_slot_id.clear();
-                                    s.proto.send("cancelMidiLearn", json!({}));
-                                } else {
-                                    s.client.ext.automation.midi_learn_slot_id = sid1.clone();
-                                    s.proto.send("armMidiLearn", json!({ "slotId": sid1 }));
-                                }
-                            },
-                        ))
-                        .child(skinned_button(
-                            &format!("midi/rm/{}", slot.slot_id),
-                            theme,
-                            &s.assets,
-                            ButtonLook::Tool,
-                            Some("ui-trash"),
-                            None,
-                            Some(24.0),
-                            24.0,
-                            12.0,
-                            false,
-                            move |s| s.proto.send("removeAutomationSlot", json!({ "slotId": sid2 })),
-                        ));
-                    list = list.child(srow);
+                        let mut srow = row()
+                            .key(format!("midi/slot/{}", slot.slot_id))
+                            .w_full()
+                            .px(10.0)
+                            .py(7.0)
+                            .gap(6.0)
+                            .center_y()
+                            .radius(6.0)
+                            .fill(theme.modal_bg_raised())
+                            .border(1.0, if learning { theme.accent() } else { theme.modal_border() })
+                            .child(
+                                col()
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .child(
+                                        row()
+                                            .center_y()
+                                            .gap(6.0)
+                                            .child(text(slot.label.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.modal_text()).truncate())
+                                            .child(
+                                                el().px(4.0)
+                                                    .py(1.0)
+                                                    .radius(3.0)
+                                                    .fill(set_alpha(theme.modal_text(), 0.08))
+                                                    .child(text(scope_badge).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()).truncate().max_w(120.0)),
+                                            ),
+                                    )
+                                    .child(text(slot.address.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.modal_text_muted()).truncate()),
+                            )
+                            .child(
+                                text(if slot.midi_desc.is_empty() { "Unmapped" } else { slot.midi_desc.as_str() })
+                                    .font(theme.ui_font(10.5, 600.0))
+                                    .color(if slot.midi_desc.is_empty() { theme.modal_text_muted() } else { theme.accent() }),
+                            );
+
+                        if has_midi {
+                            srow = srow
+                                .child(skinned_button(
+                                    &format!("midi/mode/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    ButtonLook::Tool,
+                                    None,
+                                    Some(midi_mode_label(cur_mode)),
+                                    None,
+                                    22.0,
+                                    9.5,
+                                    false,
+                                    move |s| {
+                                        let next_m = (cur_mode + 1) % 4;
+                                        let mut payload = json!({
+                                            "slotId": sid_mode,
+                                            "label": lbl_mode,
+                                            "address": addr_mode,
+                                            "midiMap": {
+                                                "eventType": ev_type,
+                                                "channel": ev_ch,
+                                                "controller": ev_cc,
+                                                "mode": next_m,
+                                            },
+                                        });
+                                        if !sel_mode.is_empty() {
+                                            payload["nodeSelector"] = json!(sel_mode);
+                                        }
+                                        if !pid_mode.is_empty() {
+                                            payload["presetId"] = json!(pid_mode);
+                                        }
+                                        s.proto.send("setAutomationSlot", payload);
+                                    },
+                                ))
+                                .child(skinned_button(
+                                    &format!("midi/clrm/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    ButtonLook::Tool,
+                                    Some("ui-close"),
+                                    None,
+                                    Some(22.0),
+                                    22.0,
+                                    9.5,
+                                    false,
+                                    move |s| {
+                                        let mut payload = json!({
+                                            "slotId": sid_clr,
+                                            "label": lbl_clr,
+                                            "address": addr_clr,
+                                            "midiMap": serde_json::Value::Null,
+                                        });
+                                        if !sel_clr.is_empty() {
+                                            payload["nodeSelector"] = json!(sel_clr);
+                                        }
+                                        if !pid_clr.is_empty() {
+                                            payload["presetId"] = json!(pid_clr);
+                                        }
+                                        s.proto.send("setAutomationSlot", payload);
+                                    },
+                                ).help("Clear MIDI binding (keep slot)"));
+                        }
+
+                        srow = srow
+                            .child(skinned_button(
+                                &format!("midi/test/{}", slot.slot_id),
+                                theme,
+                                &s.assets,
+                                ButtonLook::Tool,
+                                None,
+                                Some("Test"),
+                                None,
+                                22.0,
+                                9.5,
+                                false,
+                                move |s| {
+                                    s.proto.send("setAutomationValue", json!({ "slotId": sid_test, "value": next_test_val }));
+                                },
+                            ))
+                            .child(skinned_button(
+                                &format!("midi/learn/{}", slot.slot_id),
+                                theme,
+                                &s.assets,
+                                if learning { ButtonLook::Primary } else { ButtonLook::Edged },
+                                None,
+                                Some(if learning { "Listening…" } else { "Learn" }),
+                                None,
+                                24.0,
+                                10.0,
+                                false,
+                                move |s| {
+                                    if s.client.ext.automation.midi_learn_slot_id == sid1 {
+                                        s.client.ext.automation.midi_learn_slot_id.clear();
+                                        s.proto.send("cancelMidiLearn", json!({}));
+                                    } else {
+                                        s.client.ext.automation.midi_learn_slot_id = sid1.clone();
+                                        s.proto.send("armMidiLearn", json!({ "slotId": sid1 }));
+                                    }
+                                },
+                            ));
+
+                        if !slot.is_default {
+                            srow = srow.child(skinned_button(
+                                &format!("midi/rm/{}", slot.slot_id),
+                                theme,
+                                &s.assets,
+                                ButtonLook::Tool,
+                                Some("ui-trash"),
+                                None,
+                                Some(24.0),
+                                24.0,
+                                12.0,
+                                false,
+                                move |s| s.proto.send("removeAutomationSlot", json!({ "slotId": sid2 })),
+                            ).help("Delete automation slot"));
+                        }
+                        list = list.child(srow);
+                    }
                 }
             }
 
@@ -1174,11 +1425,32 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 );
 
             if send_pc {
+                let mut bank_btns = row().center_y().gap(4.0).pl(8.0)
+                    .child(text("BANK SELECT").font(theme.ui_font(9.0, 700.0)).color(theme.modal_text_muted()));
+                for (val, lbl) in [("msbLsb", "MSB+LSB"), ("msb", "MSB"), ("lsb", "LSB"), ("none", "None")] {
+                    let active = bank_sel_mode.eq_ignore_ascii_case(val);
+                    bank_btns = bank_btns.child(skinned_button(
+                        &format!("midi/bs/{val}"),
+                        theme,
+                        &s.assets,
+                        if active { ButtonLook::Active } else { ButtonLook::Edged },
+                        None,
+                        Some(lbl),
+                        None,
+                        22.0,
+                        9.0,
+                        false,
+                        move |s| {
+                            s.proto.set_app_setting(&mut s.client, "midi.setlistOut.bankSelect", json!(val));
+                        },
+                    ));
+                }
                 settings_bar = settings_bar.child(
                     row()
                         .w_full()
                         .center_y()
-                        .gap(10.0)
+                        .gap(6.0)
+                        .wrap()
                         .child(text("MIDI OUT CH").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
                         .child(skinned_button("midi/ch-dec", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(22.0), 22.0, 10.0, pc_ch <= 1, move |s| {
                             s.proto.set_app_setting(&mut s.client, "midi.setlistOut.channel", json!((pc_ch - 1).max(1)));
@@ -1187,16 +1459,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(skinned_button("midi/ch-inc", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(22.0), 22.0, 10.0, pc_ch >= 16, move |s| {
                             s.proto.set_app_setting(&mut s.client, "midi.setlistOut.channel", json!((pc_ch + 1).min(16)));
                         }))
-                        .child(
-                            row()
-                                .center_y()
-                                .gap(6.0)
-                                .pl(12.0)
-                                .child(toggle_switch("midi/bank-sel", theme, send_bank, false, move |s| {
-                                    s.proto.set_app_setting(&mut s.client, "midi.setlistOut.bankSelect", json!(!send_bank));
-                                }))
-                                .child(text("Send Bank Select (CC0/CC32)").font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_secondary())),
-                        ),
+                        .child(bank_btns),
                 );
             }
 
@@ -1471,9 +1734,14 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .w_full()
                         .px(8.0)
                         .py(4.0)
-                        .gap(12.0)
+                        .gap(10.0)
                         .radius(4.0)
                         .fill(theme.input())
+                        .child(if !e.timestamp.is_empty() {
+                            text(e.timestamp.as_str()).font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_muted())
+                        } else {
+                            el()
+                        })
                         .child(text(e.midi_type.as_str()).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
                         .child(text(format!("Ch {}", e.channel)).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text()))
                         .child(text(format!("Data1: {}   Data2: {}", e.data1, e.data2)).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_secondary())),
@@ -1559,12 +1827,13 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         "playing" => "DUB",
         "overdubbing" => "PLAY",
         "stopped" => "PLAY",
+        "armed" => "REC",
         _ => "REC",
     };
 
-    // Multi-layer waveform display canvas
-    let wave_w = 240.0_f32;
-    let wave_h = 30.0_f32;
+    // Multi-layer waveform display canvas + live recording peaks
+    let wave_w = 148.0_f32;
+    let wave_h = 28.0_f32;
     let mut sh = Shape::new().view_box(wave_w, wave_h);
     let mid = wave_h * 0.5;
     sh = sh.line([0.0, mid], [wave_w, mid], 1.0, LineCap::Butt, set_alpha(theme.text(), 0.14));
@@ -1581,22 +1850,57 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             sh = sh.line([x, mid - amp], [x, mid + amp], 1.5, LineCap::Butt, col);
         }
     }
+    if is_rec && !l.live_peaks.is_empty() {
+        let col = set_alpha(theme.error(), 0.88);
+        let n = l.live_peaks.len().max(1);
+        for (i, &pk) in l.live_peaks.iter().enumerate() {
+            let x = (i as f32 / n as f32) * wave_w;
+            let amp = (pk.clamp(0.0, 1.0)) * (wave_h * 0.46);
+            sh = sh.line([x, mid - amp], [x, mid + amp], 1.5, LineCap::Butt, col);
+        }
+    }
     if l.length_sec > 0.01 {
         let px = ((l.position_sec / l.length_sec).clamp(0.0, 1.0) as f32) * wave_w;
         sh = sh.line([px, 0.0], [px, wave_h], 2.0, LineCap::Butt, if is_rec { theme.error() } else { Color::WHITE });
     }
 
+    let elapsed = if is_rec && l.recorded_sec > 0.01 {
+        l.recorded_sec
+    } else {
+        l.position_sec
+    };
     let status_text = if l.count_in_beats_left > 0 {
         format!("Count-in: {}", l.count_in_beats_left)
+    } else if l.state == "armed" {
+        format!("ARMED ({:.1}s) · waiting", l.armed_waiting_sec)
+    } else if l.length_mode == "bars" && l.bars > 0 {
+        let cur_bar = (l.bar_index + 1).clamp(1, l.bars);
+        format!(
+            "{} · Bar {}/{} · {:.1}s/{:.1}s · {}L",
+            l.state.to_uppercase(),
+            cur_bar,
+            l.bars,
+            elapsed,
+            l.length_sec,
+            l.layer_count
+        )
     } else {
-        format!("{} · {:.1}s / {:.1}s · {} layers", l.state.to_uppercase(), l.position_sec, l.length_sec, l.layer_count)
+        format!(
+            "{} · {:.1}s/{:.1}s · {}L",
+            l.state.to_uppercase(),
+            elapsed,
+            l.length_sec,
+            l.layer_count
+        )
     };
 
-    let main_strip = row()
+    let bpm = s.client.ext.metronome.bpm.max(20.0);
+    let mut main_strip = row()
         .w_full()
-        .h(46.0)
-        .px(12.0)
-        .gap(8.0)
+        .min_h(44.0)
+        .px(10.0)
+        .py(5.0)
+        .gap(5.0)
         .center_y()
         .child(skinned_button(
             "loop/rec-play-dub",
@@ -1619,7 +1923,14 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         .child(skinned_button("loop/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(26.0), 26.0, 12.0, false, |s| s.proto.looper_cmd("stop")))
         .child(skinned_button("loop/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(26.0), 26.0, 12.0, !l.can_undo, |s| s.proto.looper_cmd("undo")))
         .child(skinned_button("loop/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(26.0), 26.0, 12.0, !l.can_redo, |s| s.proto.looper_cmd("redo")))
-        .child(skinned_button("loop/clear", theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(26.0), 26.0, 12.0, l.layer_count == 0, |s| s.proto.looper_cmd("clear")))
+        .child(skinned_button("loop/clear", theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(26.0), 26.0, 12.0, l.layer_count == 0, |s| {
+            s.ask_confirm(
+                "Clear Looper?",
+                "Clear all recorded layers from the current loop? Unsaved audio will be lost.",
+                "Clear",
+                ConfirmAction::ClearLooper,
+            );
+        }))
         .child(
             row()
                 .h(34.0)
@@ -1630,7 +1941,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, if is_rec { theme.error() } else { theme.border() })
                 .child(canvas(sh).size(wave_w, wave_h))
-                .child(text(status_text).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary())),
+                .child(text(status_text).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())),
         )
         .child(skinned_button(
             "loop/start-mode",
@@ -1641,7 +1952,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             Some(if l.start_mode == "armed" { "Armed" } else { "Press" }),
             None,
             24.0,
-            10.5,
+            10.0,
             false,
             |s| {
                 let next = if s.client.ext.looper.start_mode == "armed" { "press" } else { "armed" };
@@ -1658,24 +1969,87 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             Some(if l.length_mode == "bars" { "Bars" } else { "Free" }),
             None,
             24.0,
-            10.5,
+            10.0,
             false,
             |s| {
                 let next = if s.client.ext.looper.length_mode == "bars" { "free" } else { "bars" };
                 s.client.ext.looper.length_mode = next.to_string();
                 s.proto.set_looper(json!({ "length": next, "bars": s.client.ext.looper.bars }));
             },
+        ));
+
+    if l.length_mode == "bars" {
+        let cur_bars = l.bars.clamp(1, 32);
+        main_strip = main_strip.child(
+            row()
+                .h(24.0)
+                .px(4.0)
+                .gap(4.0)
+                .center_y()
+                .radius(5.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .child(skinned_button("loop/bars-dn", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 10.0, cur_bars <= 1, move |s| {
+                    let b = (cur_bars - 1).clamp(1, 32);
+                    s.client.ext.looper.bars = b;
+                    s.proto.set_looper(json!({ "length": "bars", "bars": b }));
+                }))
+                .child(text(format!("{cur_bars} bar{}", if cur_bars == 1 { "" } else { "s" })).font(theme.ui_font(10.0, 600.0)).color(theme.text()))
+                .child(skinned_button("loop/bars-up", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, cur_bars >= 32, move |s| {
+                    let b = (cur_bars + 1).clamp(1, 32);
+                    s.client.ext.looper.bars = b;
+                    s.proto.set_looper(json!({ "length": "bars", "bars": b }));
+                })),
+        );
+    }
+
+    main_strip = main_strip
+        .child(
+            row()
+                .h(24.0)
+                .px(6.0)
+                .gap(4.0)
+                .center_y()
+                .radius(5.0)
+                .fill(theme.surface())
+                .border(1.0, theme.border())
+                .cursor(Cursor::Pointer)
+                .on_press(|s: &mut AppState| s.metronome_modal_open = true)
+                .child(text(format!("{bpm:.0} BPM")).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())),
+        )
+        .child(skinned_button(
+            "loop/click",
+            theme,
+            &s.assets,
+            if l.click { ButtonLook::Active } else { ButtonLook::Edged },
+            Some("ui-metronome"),
+            Some("Click"),
+            None,
+            24.0,
+            10.0,
+            false,
+            |s| {
+                let next = !s.client.ext.looper.click;
+                s.client.ext.looper.click = next;
+                s.proto.set_looper(json!({ "click": next }));
+            },
         ))
         .child(spacer())
         .child(
             row()
-                .w(128.0)
+                .w(96.0)
                 .h(24.0)
                 .px(6.0)
+                .gap(4.0)
                 .center_y()
                 .radius(5.0)
                 .fill(theme.input())
-                .border(1.0, theme.border())
+                .border(1.0, if l.dirty { theme.warning() } else { theme.border() })
+                .child(if l.dirty {
+                    text("•").font(theme.ui_font(12.0, 700.0)).color(theme.warning())
+                } else {
+                    el()
+                })
                 .child(
                     text_input(&s.looper_title_edit, theme.ui_font(11.0, 500.0))
                         .label("Loop title")
@@ -1685,7 +2059,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.looper_title_edit),
                 ),
         )
-        .child(skinned_button("loop/save", theme, &s.assets, ButtonLook::Tool, Some("ui-save"), Some("Save"), None, 24.0, 10.5, l.layer_count == 0, |s| {
+        .child(skinned_button("loop/save", theme, &s.assets, ButtonLook::Tool, Some("ui-save"), Some("Save"), None, 24.0, 10.0, l.layer_count == 0, |s| {
             let title = s.looper_title_edit.text.trim().to_string();
             s.proto.send("saveLooperProject", json!({ "title": if title.is_empty() { "Untitled Loop" } else { &title } }));
         }))
@@ -1698,7 +2072,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             Some(&format!("Projects ({})", l.projects.len())),
             None,
             24.0,
-            10.5,
+            10.0,
             false,
             |s| {
                 s.looper_projects_open = !s.looper_projects_open;
@@ -1713,12 +2087,25 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if s.looper_layers_open { ButtonLook::Active } else { ButtonLook::Edged },
             None,
-            Some("Layers"),
+            Some(&format!("Layers ({})", l.layers.len())),
             None,
             24.0,
-            10.5,
+            10.0,
             false,
             |s| s.looper_layers_open = !s.looper_layers_open,
+        ))
+        .child(skinned_button(
+            "loop/opts",
+            theme,
+            &s.assets,
+            if s.looper_options_open { ButtonLook::Active } else { ButtonLook::Edged },
+            Some("ui-gear"),
+            Some("Options"),
+            None,
+            24.0,
+            10.0,
+            false,
+            |s| s.looper_options_open = !s.looper_options_open,
         ))
         .child(skinned_button("loop/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
             s.looper_strip_open = false;
@@ -1728,6 +2115,19 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .fill(theme.bar())
         .border(1.0, theme.border());
+
+    if !l.notice.is_empty() {
+        container = container.child(
+            row()
+                .w_full()
+                .px(12.0)
+                .py(5.0)
+                .gap(8.0)
+                .center_y()
+                .fill(set_alpha(theme.info_col(), 0.14))
+                .child(text(l.notice.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.info_col())),
+        );
+    }
 
     if l.recoverable {
         container = container.child(
@@ -1751,15 +2151,206 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
 
     container = container.child(main_strip);
 
+    if s.looper_options_open {
+        let level_norm = (l.level / 2.0).clamp(0.0, 1.0) as f32;
+        let align_ms = l.align_offset_ms;
+        let click_rec = l.click_while_recording;
+        let mem_pct = if l.memory_budget_mb > 1.0 {
+            ((l.memory_mb / l.memory_budget_mb) * 100.0).clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        let mut ci_row = row().gap(4.0).center_y();
+        for c in [0, 1, 2] {
+            ci_row = ci_row.child(skinned_button(
+                &format!("loop/opt/ci/{c}"),
+                theme,
+                &s.assets,
+                if l.count_in_bars == c { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(&if c == 0 { "Off".to_string() } else { format!("{c}b") }),
+                None,
+                22.0,
+                9.5,
+                false,
+                move |s| {
+                    s.client.ext.looper.count_in_bars = c;
+                    s.proto.set_looper(json!({ "countInBars": c }));
+                },
+            ));
+        }
+        let mut arm_row = row().gap(4.0).center_y();
+        for db in [-60, -48, -42, -36, -24, -12] {
+            let active = (l.arm_threshold_db - db as f64).abs() < 3.0;
+            arm_row = arm_row.child(skinned_button(
+                &format!("loop/opt/arm/{db}"),
+                theme,
+                &s.assets,
+                if active { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(&format!("{db}dB")),
+                None,
+                22.0,
+                9.5,
+                false,
+                move |s| {
+                    s.client.ext.looper.arm_threshold_db = db as f64;
+                    s.proto.set_looper(json!({ "armThresholdDb": db }));
+                },
+            ));
+        }
+        let mut max_row = row().gap(4.0).center_y();
+        for sec in [30, 60, 120, 240] {
+            let active = (l.max_seconds - sec as f64).abs() < 5.0;
+            max_row = max_row.child(skinned_button(
+                &format!("loop/opt/max/{sec}"),
+                theme,
+                &s.assets,
+                if active { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(&format!("{sec}s")),
+                None,
+                22.0,
+                9.5,
+                false,
+                move |s| {
+                    s.client.ext.looper.max_seconds = sec as f64;
+                    s.proto.set_looper(json!({ "maxSeconds": sec }));
+                },
+            ));
+        }
+        let mut mem_row = row().gap(4.0).center_y();
+        for mb in [256, 512, 1024] {
+            let active = (l.memory_budget_mb - mb as f64).abs() < 16.0;
+            mem_row = mem_row.child(skinned_button(
+                &format!("loop/opt/mem/{mb}"),
+                theme,
+                &s.assets,
+                if active { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(&format!("{mb}MB")),
+                None,
+                22.0,
+                9.5,
+                false,
+                move |s| {
+                    s.client.ext.looper.memory_budget_mb = mb as f64;
+                    s.proto.set_looper(json!({ "memoryBudgetMb": mb }));
+                },
+            ));
+        }
+
+        let opts_panel = col()
+            .w_full()
+            .px(12.0)
+            .py(8.0)
+            .gap(8.0)
+            .fill(theme.surface())
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(12.0)
+                    .wrap()
+                    .child(text("LOOPER OPTIONS").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(text("Master Level").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(h_slider("loop/opt/lvl", theme, 100.0, level_norm, 0.5, |s, n| {
+                                let v = (n as f64 * 2.0).clamp(0.0, 2.0);
+                                s.client.ext.looper.level = v;
+                                s.proto.set_looper(json!({ "level": v }));
+                            }))
+                            .child(text(format!("{:.0}%", l.level * 100.0)).font(theme.ui_font(10.0, 600.0)).color(theme.text())),
+                    )
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .center_y()
+                            .child(text("Count-in").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(ci_row),
+                    )
+                    .child(
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(toggle_switch("loop/opt/click-rec", theme, click_rec, false, move |s| {
+                                let next = !click_rec;
+                                s.client.ext.looper.click_while_recording = next;
+                                s.proto.set_looper(json!({ "clickWhileRecording": next }));
+                            }))
+                            .child(text("Click while recording").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())),
+                    )
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .center_y()
+                            .child(text("After Bars").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(skinned_button("loop/opt/af-play", theme, &s.assets, if l.after_record != "overdub" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Play"), None, 22.0, 9.5, false, |s| {
+                                s.client.ext.looper.after_record = "play".to_string();
+                                s.proto.set_looper(json!({ "afterRecord": "play" }));
+                            }))
+                            .child(skinned_button("loop/opt/af-dub", theme, &s.assets, if l.after_record == "overdub" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Overdub"), None, 22.0, 9.5, false, |s| {
+                                s.client.ext.looper.after_record = "overdub".to_string();
+                                s.proto.set_looper(json!({ "afterRecord": "overdub" }));
+                            })),
+                    ),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(12.0)
+                    .wrap()
+                    .child(row().gap(4.0).center_y().child(text("Arm Threshold").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())).child(arm_row))
+                    .child(row().gap(4.0).center_y().child(text("Max Length").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary())).child(max_row))
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .center_y()
+                            .child(text("Align").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(skinned_button("loop/opt/al-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 9.5, false, move |s| {
+                                let v = (align_ms - 1.0).clamp(-20.0, 20.0);
+                                s.client.ext.looper.align_offset_ms = v;
+                                s.proto.set_looper(json!({ "alignOffsetMs": v }));
+                            }))
+                            .child(text(format!("{align_ms:+.0} ms")).font(theme.ui_font(10.0, 600.0)).color(theme.text()))
+                            .child(skinned_button("loop/opt/al+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 9.5, false, move |s| {
+                                let v = (align_ms + 1.0).clamp(-20.0, 20.0);
+                                s.client.ext.looper.align_offset_ms = v;
+                                s.proto.set_looper(json!({ "alignOffsetMs": v }));
+                            })),
+                    )
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .center_y()
+                            .child(text("Memory").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                            .child(mem_row)
+                            .child(
+                                text(format!("{:.1}/{:.0} MB ({:.0}%)", l.memory_mb, l.memory_budget_mb, mem_pct))
+                                    .font(theme.ui_font(9.5, 600.0))
+                                    .color(if mem_pct > 80.0 { theme.warning() } else { theme.text_muted() }),
+                            ),
+                    ),
+            );
+        container = container.child(opts_panel);
+    }
+
     if s.looper_projects_open {
         let mut pcol = col().w_full().px(12.0).py(8.0).gap(5.0).fill(theme.surface());
         pcol = pcol.child(text("SAVED LOOPER PROJECTS").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()));
         if l.projects.is_empty() {
             pcol = pcol.child(text("No saved looper projects yet.").font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()));
         } else {
+            let need_load_confirm = l.dirty || l.layer_count > 0;
             for pr in &l.projects {
                 let pid1 = pr.id.clone();
                 let pid2 = pr.id.clone();
+                let ptitle1 = pr.title.clone();
+                let ptitle2 = pr.title.clone();
                 pcol = pcol.child(
                     row()
                         .key(format!("loop/proj/{}", pr.id))
@@ -1774,11 +2365,25 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                         .child(text(pr.title.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.text()).grow(1.0).truncate())
                         .child(text(format!("{} layers · {:.1}s", pr.layer_count, pr.length_sec)).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
                         .child(skinned_button(&format!("loop/pload/{}", pr.id), theme, &s.assets, ButtonLook::Primary, None, Some("Load"), None, 22.0, 10.0, false, move |s| {
-                            s.proto.send("loadLooperProject", json!({ "projectId": pid1 }));
-                            s.looper_projects_open = false;
+                            if need_load_confirm {
+                                s.ask_confirm(
+                                    "Load Looper Project?",
+                                    &format!("Load '{}' and replace the current looper session?", ptitle1),
+                                    "Load",
+                                    ConfirmAction::LoadLooperProject(pid1.clone()),
+                                );
+                            } else {
+                                s.proto.send("loadLooperProject", json!({ "projectId": pid1 }));
+                                s.looper_projects_open = false;
+                            }
                         }))
                         .child(skinned_button(&format!("loop/pdel/{}", pr.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
-                            s.proto.send("deleteLooperProject", json!({ "projectId": pid2 }));
+                            s.ask_confirm(
+                                "Delete Looper Project?",
+                                &format!("Permanently delete saved looper project '{}'?", ptitle2),
+                                "Delete",
+                                ConfirmAction::DeleteLooperProject(pid2.clone()),
+                            );
                         })),
                 );
             }
@@ -1812,9 +2417,97 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             let lid6 = layer.id.clone();
             let lid7 = layer.id.clone();
             let lid8 = layer.id.clone();
+            let lid9 = layer.id.clone();
+            let lid_ren = layer.id.clone();
+            let lid_sub = layer.id.clone();
+            let lid_blur = layer.id.clone();
+            let title_orig = layer.title.clone();
             let muted = layer.muted;
             let solo = layer.solo;
-            let level = layer.level;
+            let level_norm = (layer.level / 2.0).clamp(0.0, 1.0) as f32;
+            let bal_norm = ((layer.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32;
+            let bal_lbl = if layer.balance.abs() < 0.04 {
+                "C".to_string()
+            } else if layer.balance < 0.0 {
+                format!("L{:.0}", -layer.balance * 100.0)
+            } else {
+                format!("R{:.0}", layer.balance * 100.0)
+            };
+            let is_renaming = s.looper_layer_rename_id.as_deref() == Some(layer.id.as_str());
+            let lcol = layer_cols[idx % layer_cols.len()];
+
+            // Per-layer mini waveform
+            let mw = 68.0_f32;
+            let mh = 20.0_f32;
+            let mut msh = Shape::new().view_box(mw, mh);
+            let mmid = mh * 0.5;
+            msh = msh.line([0.0, mmid], [mw, mmid], 1.0, LineCap::Butt, set_alpha(theme.text(), 0.14));
+            if !layer.peaks.is_empty() {
+                let n = layer.peaks.len().max(1);
+                let wcol = if muted { set_alpha(theme.text_muted(), 0.35) } else { set_alpha(lcol, 0.85) };
+                for (i, &pk) in layer.peaks.iter().enumerate() {
+                    let x = (i as f32 / n as f32) * mw;
+                    let amp = pk.clamp(0.0, 1.0) * (mh * 0.44);
+                    msh = msh.line([x, mmid - amp], [x, mmid + amp], 1.2, LineCap::Butt, wcol);
+                }
+            }
+
+            let title_el = if is_renaming {
+                row()
+                    .w(118.0)
+                    .h(22.0)
+                    .px(5.0)
+                    .center_y()
+                    .radius(4.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.accent())
+                    .child(
+                        text_input(&s.looper_layer_rename_edit, theme.ui_font(11.0, 600.0))
+                            .label("Layer name")
+                            .color(theme.text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .autofocus()
+                            .on_edit(|s: &mut AppState| &mut s.looper_layer_rename_edit)
+                            .on_submit(move |s: &mut AppState, _tx| {
+                                let nm = s.looper_layer_rename_edit.text.trim().to_string();
+                                if !nm.is_empty() {
+                                    s.proto.set_looper_layer(json!({ "layerId": lid_sub, "title": nm }));
+                                }
+                                s.looper_layer_rename_id = None;
+                            })
+                            .on_focus_lost(move |s: &mut AppState, _tx| {
+                                if s.looper_layer_rename_id.as_deref() == Some(lid_blur.as_str()) {
+                                    let nm = s.looper_layer_rename_edit.text.trim().to_string();
+                                    if !nm.is_empty() {
+                                        s.proto.set_looper_layer(json!({ "layerId": lid_blur, "title": nm }));
+                                    }
+                                    s.looper_layer_rename_id = None;
+                                }
+                            })
+                            .on_key(|s: &mut AppState, ev, _tx| {
+                                if ev.key == Key::Escape {
+                                    s.looper_layer_rename_id = None;
+                                    true
+                                } else {
+                                    false
+                                }
+                            }),
+                    )
+            } else {
+                row()
+                    .w(118.0)
+                    .gap(4.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        s.looper_layer_rename_id = Some(lid_ren.clone());
+                        s.looper_layer_rename_edit = rune::TextEdit::new(&title_orig);
+                    })
+                    .child(text(layer.title.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.text()).grow(1.0).truncate())
+                    .child(icon_el(&s.assets, "ui-edit", 10.0, theme.text_muted()))
+            };
+
             let mut lrow = row()
                 .key(format!("loop/layer/{}", layer.id))
                 .w_full()
@@ -1822,14 +2515,29 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .py(5.0)
                 .gap(6.0)
                 .center_y()
+                .wrap()
                 .radius(6.0)
                 .fill(theme.card())
                 .border(1.0, theme.border())
-                .child(el().size(8.0, 18.0).radius(3.0).fill(layer_cols[idx % layer_cols.len()]))
-                .child(text(layer.title.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.text()).w(110.0).truncate())
-                .child(skinned_button(&format!("loop/reamp/{}", layer.id), theme, &s.assets, ButtonLook::Soft, None, Some(if layer.preset_name.is_empty() { "Re-amp" } else { layer.preset_name.as_str() }), None, 22.0, 10.0, false, move |s| {
+                .child(el().size(6.0, 20.0).radius(3.0).fill(lcol))
+                .child(title_el)
+                .child(el().w(mw).h(mh).radius(4.0).fill(theme.input()).child(canvas(msh).size(mw, mh)))
+                .child(skinned_button(&format!("loop/reamp/{}", layer.id), theme, &s.assets, ButtonLook::Soft, None, Some(if layer.preset_name.is_empty() { "Re-amp" } else { layer.preset_name.as_str() }), None, 22.0, 9.5, false, move |s| {
                     s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid1], "presetId": s.client.active_preset_id }));
                 }));
+            if layer.retone_progress > 0.0 && layer.retone_progress < 0.999 {
+                lrow = lrow.child(
+                    text(format!("Re-amping {:.0}%", layer.retone_progress * 100.0))
+                        .font(theme.ui_font(9.5, 700.0))
+                        .color(theme.accent()),
+                );
+            } else if layer.tone_changed {
+                lrow = lrow.child(
+                    text("Tone edited")
+                        .font(theme.ui_font(9.0, 600.0))
+                        .color(theme.warning()),
+                );
+            }
             if layer.has_original {
                 lrow = lrow.child(skinned_button(&format!("loop/rev/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("Revert Tone"), None, 22.0, 9.5, false, move |s| {
                     s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid6], "revert": true }));
@@ -1837,20 +2545,38 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             }
             lrow = lrow
                 .child(spacer())
-                .child(skinned_button(&format!("loop/lvl-/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    s.proto.set_looper_layer(json!({ "layerId": lid7, "level": (level - 0.1).clamp(0.0, 1.5) }));
-                }))
-                .child(text(format!("{:.0}%", level * 100.0)).font(theme.ui_font(10.5, 600.0)).color(theme.text_secondary()))
-                .child(skinned_button(&format!("loop/lvl+/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, false, move |s| {
-                    s.proto.set_looper_layer(json!({ "layerId": lid8, "level": (level + 0.1).clamp(0.0, 1.5) }));
-                }))
-                .child(skinned_button(&format!("loop/m/{}", layer.id), theme, &s.assets, if muted { ButtonLook::Unsaved } else { ButtonLook::Tool }, None, Some("M"), Some(24.0), 22.0, 10.0, false, move |s| {
+                .child(
+                    row()
+                        .gap(4.0)
+                        .center_y()
+                        .child(text("Lvl").font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
+                        .child(h_slider(&format!("loop/lvl/{}", layer.id), theme, 68.0, level_norm, 0.5, move |s, n| {
+                            let v = (n as f64 * 2.0).clamp(0.0, 2.0);
+                            s.proto.set_looper_layer(json!({ "layerId": lid7, "level": v }));
+                        }))
+                        .child(text(format!("{:.0}%", layer.level * 100.0)).font(theme.ui_font(9.5, 600.0)).color(theme.text_secondary()).w(30.0)),
+                )
+                .child(
+                    row()
+                        .gap(4.0)
+                        .center_y()
+                        .child(text("Pan").font(theme.ui_font(9.5, 600.0)).color(theme.text_muted()))
+                        .child(h_slider(&format!("loop/bal/{}", layer.id), theme, 52.0, bal_norm, 0.5, move |s, n| {
+                            let v = (n as f64 * 2.0 - 1.0).clamp(-1.0, 1.0);
+                            s.proto.set_looper_layer(json!({ "layerId": lid8, "balance": v }));
+                        }))
+                        .child(text(bal_lbl).font(theme.ui_font(9.5, 600.0)).color(theme.text_secondary()).w(24.0)),
+                )
+                .child(skinned_button(&format!("loop/m/{}", layer.id), theme, &s.assets, if muted { ButtonLook::Unsaved } else { ButtonLook::Tool }, None, Some("M"), Some(22.0), 22.0, 9.5, false, move |s| {
                     s.proto.set_looper_layer(json!({ "layerId": lid2, "muted": !muted }));
                 }))
-                .child(skinned_button(&format!("loop/s/{}", layer.id), theme, &s.assets, if solo { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("S"), Some(24.0), 22.0, 10.0, false, move |s| {
+                .child(skinned_button(&format!("loop/s/{}", layer.id), theme, &s.assets, if solo { ButtonLook::Active } else { ButtonLook::Tool }, None, Some("S"), Some(22.0), 22.0, 9.5, false, move |s| {
                     s.proto.set_looper_layer(json!({ "layerId": lid3, "solo": !solo }));
                 }))
-                .child(skinned_button(&format!("loop/wav/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("WAV"), None, 22.0, 10.0, false, move |s| {
+                .child(skinned_button(&format!("loop/riff/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("→ Riff"), None, 22.0, 9.5, false, move |s| {
+                    s.proto.send("exportLooperLayer", json!({ "layerId": lid9, "as": "riff" }));
+                }))
+                .child(skinned_button(&format!("loop/wav/{}", layer.id), theme, &s.assets, ButtonLook::Tool, None, Some("WAV"), None, 22.0, 9.5, false, move |s| {
                     s.proto.send("exportLooperLayer", json!({ "layerId": lid4, "as": "wetWav" }));
                 }))
                 .child(skinned_button(&format!("loop/del/{}", layer.id), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(22.0), 22.0, 10.0, false, move |s| {
@@ -1879,17 +2605,23 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let addr1 = address.clone();
     let sel1 = node_selector.clone();
     let lbl1 = label.clone();
-    let addr2 = address.clone();
-    let sel2 = node_selector.clone();
-    let existing_slot_id = s
+    let addr_pr = address.clone();
+    let sel_pr = node_selector.clone();
+    let lbl_pr = label.clone();
+    let addr_tog = address.clone();
+    let sel_tog = node_selector.clone();
+    let lbl_tog = label.clone();
+    let existing_slot = s
         .client
         .ext
         .automation
         .slots
         .iter()
         .find(|sl| sl.address == address && sl.node_selector == node_selector)
-        .map(|sl| sl.slot_id.clone());
-    let has_existing = existing_slot_id.is_some();
+        .cloned();
+    let has_midi = existing_slot
+        .as_ref()
+        .is_some_and(|sl| !sl.midi_desc.is_empty());
 
     let item = |key: &str, text_str: &str, danger: bool, on_click: Box<dyn Fn(&mut AppState)>| {
         row()
@@ -1914,7 +2646,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
 
     let mut card = col()
         .key("midi-learn-menu/card")
-        .w(232.0)
+        .w(248.0)
         .padding(6.0)
         .gap(2.0)
         .radius(8.0)
@@ -1934,22 +2666,48 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
             let sid = find_or_create_slot_for_target(s, &addr1, &sel1, "", &lbl1);
             s.client.ext.automation.midi_learn_slot_id = sid.clone();
             s.proto.send("armMidiLearn", json!({ "slotId": sid }));
-            s.client.toast = Some("MIDI Learn armed — move a MIDI controller".to_string());
+            s.client.toast = Some("MIDI Learn armed (Global) — move a MIDI controller".to_string());
+        })))
+        .child(item("mlm/learn-preset", "MIDI Learn (This Preset)…", false, Box::new(move |s| {
+            let pid = s.client.active_preset_id.clone();
+            let sid = find_or_create_slot_for_target(s, &addr_pr, &sel_pr, &pid, &lbl_pr);
+            s.client.ext.automation.midi_learn_slot_id = sid.clone();
+            s.proto.send("armMidiLearn", json!({ "slotId": sid }));
+            s.client.toast = Some("MIDI Learn armed (This Preset) — move a MIDI controller".to_string());
+        })))
+        .child(item("mlm/learn-toggle", "MIDI Learn Toggle / Latch…", false, Box::new(move |s| {
+            let sid = find_or_create_slot_for_target(s, &addr_tog, &sel_tog, "", &lbl_tog);
+            s.client.ext.automation.midi_learn_slot_id = sid.clone();
+            s.proto.send("armMidiLearn", json!({ "slotId": sid, "mode": "toggle" }));
+            s.client.toast = Some("MIDI Learn armed (Toggle/Latch) — press a footswitch or pad".to_string());
         })))
         .child(item("mlm/open", "Open MIDI Mappings…", false, Box::new(|s| {
             s.midi_modal_open = true;
             s.midi_modal_tab = 0;
         })));
-    if has_existing {
-        let ex_id = existing_slot_id.unwrap_or_default();
-        card = card.child(item("mlm/clear", "Clear MIDI mapping", true, Box::new(move |s| {
-            let _ = (&addr2, &sel2);
-            s.proto.send("removeAutomationSlot", json!({ "slotId": ex_id }));
-        })));
+    if has_midi {
+        if let Some(ex) = existing_slot {
+            card = card.child(item("mlm/clear", "Clear MIDI mapping", true, Box::new(move |s| {
+                let mut payload = json!({
+                    "slotId": ex.slot_id,
+                    "label": ex.label,
+                    "address": ex.address,
+                    "midiMap": serde_json::Value::Null,
+                });
+                if !ex.node_selector.is_empty() {
+                    payload["nodeSelector"] = json!(ex.node_selector);
+                }
+                if !ex.preset_id.is_empty() {
+                    payload["presetId"] = json!(ex.preset_id);
+                }
+                s.proto.send("setAutomationSlot", payload);
+                s.client.toast = Some("Cleared MIDI mapping".to_string());
+            })));
+        }
     }
 
-    let mx = x.clamp(8.0, (s.viewport[0] - 230.0).max(8.0));
-    let my = y.clamp(8.0, (s.viewport[1] - 130.0).max(8.0));
+    let mx = x.clamp(8.0, (s.viewport[0] - 256.0).max(8.0));
+    let my = y.clamp(8.0, (s.viewport[1] - 180.0).max(8.0));
 
     el().key("midi-learn-menu/backdrop")
         .absolute(0.0, 0.0)
