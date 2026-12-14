@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
-use crate::app_state::{AppState, PendingPresetAction, PresetFilter};
+use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
+use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, segmented, skinned_button};
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
@@ -602,47 +602,37 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         grid = grid.child(r);
     }
 
-    let density_chip = |label: &'static str, mode: DensityMode, wire: &'static str| {
-        let active = s.client.density == mode;
-        skinned_button(
-            &format!("flyout/density/{label}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label),
-            None,
-            24.0,
-            10.5,
-            false,
-            move |s| {
-                s.client.density = mode;
-                s.proto.set_app_setting(&mut s.client, "ui.density", json!(wire));
-            },
-        )
-    };
-
-    let zoom_chip = |label: &'static str, z: f32| {
-        let active = (s.client.zoom - z).abs() < 0.02;
-        skinned_button(
-            &format!("flyout/zoom/{label}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label),
-            None,
-            22.0,
-            9.5,
-            false,
-            move |s| {
-                s.proto.set_ui_zoom(&mut s.client, z);
-            },
-        )
-    };
+    // Zoom as a dropdown and Layout as joined segments; the WebView's flyout has the same zoom
+    // select (Layout is Rune's own density switch).
+    let zooms: [(&str, f32); 8] = [("75%", 0.75), ("90%", 0.90), ("100%", 1.0), ("110%", 1.10), ("125%", 1.25), ("150%", 1.50), ("175%", 1.75), ("200%", 2.0)];
+    let zoom_cur = zooms.iter().position(|(_, z)| (s.client.zoom - z).abs() < 0.02);
+    let zoom_lbl = zoom_cur.map(|i| zooms[i].0.to_string()).unwrap_or_else(|| format!("{:.0}%", s.client.zoom * 100.0));
+    let zoom_dd = dropdown(
+        "flyout/zoom",
+        s,
+        theme,
+        &zoom_lbl,
+        Some(96.0),
+        30.0,
+        zooms.iter().enumerate().map(|(i, (l, _))| DropdownItem::new(*l, zoom_cur == Some(i))).collect(),
+        move |s, i| s.proto.set_ui_zoom(&mut s.client, zooms[i].1),
+    );
+    let densities = [(DensityMode::Auto, "auto"), (DensityMode::Full, "full"), (DensityMode::Compact, "compact")];
+    let density_seg = segmented(
+        "flyout/density",
+        theme,
+        &["Auto".to_string(), "Full".to_string(), "Compact".to_string()],
+        densities.iter().position(|(m, _)| s.client.density == *m),
+        30.0,
+        move |s, i| {
+            s.client.density = densities[i].0;
+            s.proto.set_app_setting(&mut s.client, "ui.density", json!(densities[i].1));
+        },
+    );
 
     let show_app_ui = s.client.ext.environment.native_editor && !s.client.ext.environment.native_editor_only;
     let is_native = s.client.ext.setting_bool("ui.nativeEditor", true);
+    let section = |t: &str| text(t).font(theme.ui_font(10.0, 700.0).tracking(1.0)).color(theme.modal_text_secondary());
 
     let card_w = 540.0_f32.min((s.viewport[0] - 24.0).max(320.0));
     let mut card = col()
@@ -659,75 +649,55 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .gap(6.0)
-                .child(text("THEME").font(theme.ui_font(10.0, 700.0).tracking(1.0)).color(theme.modal_text_secondary()))
+                .gap(10.0)
+                .child(section("THEME"))
                 .child(spacer())
-                .child(text("LAYOUT").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(density_chip("Auto", DensityMode::Auto, "auto"))
-                .child(density_chip("Full", DensityMode::Full, "full"))
-                .child(density_chip("Compact", DensityMode::Compact, "compact")),
+                .child(text("Zoom").font(theme.ui_font(11.5, 500.0)).color(theme.modal_text_secondary()))
+                .child(zoom_dd),
         )
         .child(grid)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(4.0)
-                .child(text("ZOOM").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(zoom_chip("75%", 0.75))
-                .child(zoom_chip("90%", 0.90))
-                .child(zoom_chip("100%", 1.0))
-                .child(zoom_chip("110%", 1.10))
-                .child(zoom_chip("125%", 1.25))
-                .child(zoom_chip("150%", 1.50))
-                .child(zoom_chip("175%", 1.75))
-                .child(zoom_chip("200%", 2.0)),
-        );
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(row().w_full().center_y().gap(8.0).child(section("LAYOUT")).child(spacer()).child(density_seg));
 
     if show_app_ui {
-        card = card.child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .pt(4.0)
-                .child(text("APP UI").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(skinned_button(
-                    "flyout/ui-std",
-                    theme,
-                    &s.assets,
-                    if !is_native { ButtonLook::Active } else { ButtonLook::Edged },
-                    None,
-                    Some("Standard (WebView)"),
-                    None,
-                    24.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.theme_flyout_open = false;
-                        s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(false));
-                    },
-                ))
-                .child(skinned_button(
-                    "flyout/ui-native",
-                    theme,
-                    &s.assets,
-                    if is_native { ButtonLook::Active } else { ButtonLook::Edged },
-                    None,
-                    Some("Native (Nano)"),
-                    None,
-                    24.0,
-                    10.5,
-                    false,
-                    |s| {
-                        s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(true));
-                    },
-                )),
-        );
+        card = card
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .child(section("APP UI"))
+                    .child(spacer())
+                    .child(segmented(
+                        "flyout/app-ui",
+                        theme,
+                        &["Standard".to_string(), "Native (Nano)".to_string()],
+                        Some(if is_native { 1 } else { 0 }),
+                        30.0,
+                        |s, i| {
+                            if i == 0 {
+                                s.theme_flyout_open = false;
+                            }
+                            s.proto.set_app_setting(&mut s.client, "ui.nativeEditor", json!(i == 1));
+                        },
+                    ))
+                    .child(
+                        el().px(6.0).py(2.0).radius(4.0).border(1.0, theme.accent()).child(
+                            text("BETA").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.accent()),
+                        ),
+                    ),
+            )
+            .child(
+                text("Native (Nano) draws the app with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet.")
+                    .font(theme.ui_font(11.0, 400.0))
+                    .color(theme.modal_text_secondary())
+                    .w_full()
+                    .wrap(),
+            );
     }
 
     let x = (s.viewport[0] - 556.0).max(12.0);
-    let y = (s.viewport[1] - if show_app_ui { 348.0 } else { 310.0 }).max(40.0);
+    let y = (s.viewport[1] - if show_app_ui { 420.0 } else { 350.0 }).max(40.0);
 
     el().key("theme-flyout/backdrop")
         .absolute(0.0, 0.0)
@@ -798,26 +768,22 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    let mut sr_row = row().w_full().gap(4.0).center_y().wrap();
-    for (sr, lbl) in [(0, "Auto"), (44100, "44.1k"), (48000, "48k"), (88200, "88.2k"), (96000, "96k"), (176400, "176.4k"), (192000, "192k")] {
-        let active = s.client.demo_render_sample_rate == sr;
-        sr_row = sr_row.child(skinned_button(
-            &format!("demo-menu/sr/{sr}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(lbl),
-            None,
-            22.0,
-            9.5,
-            false,
-            move |s| {
-                s.client.demo_render_sample_rate = sr;
-                s.proto.set_app_setting(&mut s.client, "demoAudio.renderSampleRate", json!(sr));
-            },
-        ));
-    }
+    let rates: [(u32, &str); 7] = [(0, "Auto"), (44100, "44.1 kHz"), (48000, "48 kHz"), (88200, "88.2 kHz"), (96000, "96 kHz"), (176400, "176.4 kHz"), (192000, "192 kHz")];
+    let sr_cur = rates.iter().position(|(r, _)| s.client.demo_render_sample_rate as u32 == *r);
+    let sr_row = dropdown(
+        "demo-menu/sr",
+        s,
+        theme,
+        sr_cur.map(|i| rates[i].1).unwrap_or("Auto"),
+        Some(140.0),
+        28.0,
+        rates.iter().enumerate().map(|(i, (_, l))| DropdownItem::new(*l, sr_cur == Some(i))).collect(),
+        move |s, i| {
+            let sr = rates[i].0;
+            s.client.demo_render_sample_rate = sr as _;
+            s.proto.set_app_setting(&mut s.client, "demoAudio.renderSampleRate", json!(sr));
+        },
+    );
 
     let card = col()
         .key("demo-menu/card")
@@ -1010,7 +976,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     // Favourites is this chooser's own. Factory presets are hidden when the packs feature is off.
     let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
     let effective = s.effective_preset_filter(s.preset_filter);
-    let filtered: Vec<_> = s
+    let mut filtered: Vec<_> = s
         .client
         .preset_list
         .iter()
@@ -1036,6 +1002,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 || p.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
         .collect();
+    // A to Z by name, as the WebView's chooser lists them.
+    filtered.sort_by_cached_key(|p| p.name.to_lowercase());
 
     let chip = |label: &'static str, f: PresetFilter| {
         let active = effective == f;

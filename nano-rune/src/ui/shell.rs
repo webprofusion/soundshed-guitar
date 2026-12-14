@@ -4,7 +4,7 @@ use crate::app_state::AppState;
 use crate::model::Page;
 use crate::theme::{THEMES, Theme, argb, set_alpha};
 use crate::ui::widgets::{ButtonLook, dressed, icon_el, skinned_button};
-use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, setlist, settings, tones, tools_modals};
+use crate::ui::{chain, control_bar, designers, effect_panel, footer, jam, setlist, settings, tones, tools_modals, widgets};
 use rune::{Color, Cursor, Cx, El, HelpLook, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
@@ -74,8 +74,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .h_full()
         .fill(theme.bg())
         .on_layout(|s: &mut AppState, r| {
-            let w = r[2] - r[0];
-            let h = r[3] - r[1];
+            // on_layout reports [x, y, width, height].
+            let (w, h) = (r[2], r[3]);
             if (s.viewport[0] - w).abs() > 1.0 || (s.viewport[1] - h).abs() > 1.0 {
                 s.viewport = [w, h];
             }
@@ -207,6 +207,13 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
     if s.confirm_modal.is_some() {
         root = root.child(build_confirm_modal_overlay(s, &theme));
+    }
+    if s.sg_setup_open {
+        root = root.child(jam::build_scale_setup_overlay(s, &theme));
+    }
+    // Last: a dropdown list opens over whatever modal holds its trigger.
+    if s.dropdown.is_some() {
+        root = root.child(widgets::build_dropdown_overlay(s, &theme));
     }
 
     // Floating MIDI / Key Learn HUD pill whenever armed (matches WebView midiLearnMenu banner)

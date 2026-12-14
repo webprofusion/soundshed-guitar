@@ -3213,7 +3213,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("ts-pack/card")
         .w(540.0)
-        .max_h((s.viewport[1] - 64.0).max(360.0))
+        .h((s.viewport[1] - 64.0).clamp(360.0, 640.0))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)

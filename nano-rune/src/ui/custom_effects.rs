@@ -523,7 +523,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             .cursor(Cursor::ResizeEw)
             .help("Drag horizontally to slide IR B phase alignment (Shift = fine · Double-click = zero)")
             .on_layout(|s: &mut AppState, r| {
-                let mw = (r[2] - r[0]).max(260.0);
+                let mw = r[2].max(260.0);
                 if (s.dynamic_widths.get("ir_align").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                     s.dynamic_widths.insert("ir_align".to_string(), mw);
                 }
@@ -968,7 +968,7 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
         let labels = ["<150Hz", "150-400", "400-1k", "1k-2.5k", "2.5k-6k", ">6kHz"];
         let each_w = ((bar_total_w - 30.0) / 6.0).max(36.0);
         let mut bars = row().w_full().gap(6.0).on_layout(|s: &mut AppState, r| {
-            let mw = (r[2] - r[0]).max(200.0);
+            let mw = r[2].max(200.0);
             if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("gate_learn".to_string(), mw);
             }
@@ -1013,7 +1013,7 @@ fn build_gate_learn_panel(s: &AppState, node: &GraphNode, theme: &Theme, is_mult
                 .radius(6.0)
                 .fill(theme.input())
                 .on_layout(|s: &mut AppState, r| {
-                    let mw = (r[2] - r[0]).max(200.0);
+                    let mw = r[2].max(200.0);
                     if (s.dynamic_widths.get("gate_learn").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                         s.dynamic_widths.insert("gate_learn".to_string(), mw);
                     }
@@ -1124,7 +1124,7 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         .radius(6.0)
         .fill(theme.input())
         .on_layout(|s: &mut AppState, r| {
-            let mw = (r[2] - r[0]).max(280.0);
+            let mw = r[2].max(280.0);
             if (s.dynamic_widths.get("multiband_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("multiband_plot".to_string(), mw);
             }
@@ -1346,7 +1346,7 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
                 .radius(6.0)
                 .fill(theme.input())
                 .on_layout(|s: &mut AppState, r| {
-                    let mw = (r[2] - r[0]).max(260.0);
+                    let mw = r[2].max(260.0);
                     if (s.dynamic_widths.get("analyzer_plot").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                         s.dynamic_widths.insert("analyzer_plot".to_string(), mw);
                     }

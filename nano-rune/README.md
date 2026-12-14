@@ -163,6 +163,12 @@ Still different from the WebView:
 - Practice Tool score view, cursor and bar sync are web-only, by decision (deferred 2026-12-14), as in Nano Q: the web UI renders scores with a third-party score engine that a native UI would have to reimplement.
 - Restoring the saved view was checked in REAPER (VST3, 2026-12-14): the editor was left on Jam → Riff Library, the project saved `"rune":{"page":"jam","jamSection":3,…}`, and on reopening the editor came back on that page. The same run found an unedited preset reopening as "Unsaved": saving a project stamps each model's `source`, which the library copy lacked, and the unsaved-changes comparison counted it. The comparison now ignores `source` (`PresetComparisonForm`; test `TestRestoredProjectOpensClean`).
 
+A second, screen-by-screen pass the same day (every view and modal side by side, button rows turned into dropdowns, open items listed) is in [`docs/rune-webview-screen-review-2026-12-14.md`](../docs/rune-webview-screen-review-2026-12-14.md).
+
+Two traps it found, worth knowing before writing Rune UI code:
+- `on_layout` reports `[x, y, width, height]`, not `[left, top, right, bottom]`. Width is `r[2]`, the bottom edge is `r[1] + r[3]`.
+- Text wraps only with `.wrap()`; without it, a long `text(…)` runs past its box on one line.
+
 ## Evaluation Findings: Rust Rune vs Cycfi Elements (Nano Q)
 
 ### What Worked Exceptionally Well

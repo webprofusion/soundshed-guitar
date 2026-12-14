@@ -444,7 +444,7 @@ fn build_eq_response_card(
         .h(plot_h)
         .clip_rounded(theme.skin.plot.radius)
         .on_layout(|s: &mut AppState, r| {
-            let w = (r[2] - r[0]).max(160.0);
+            let w = r[2].max(160.0);
             if (s.eq_plot_width - w).abs() > 0.5 {
                 s.eq_plot_width = w;
             }
@@ -777,7 +777,7 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
         .h(plot_h)
         .clip_rounded(theme.skin.plot.radius)
         .on_layout(|s: &mut AppState, r| {
-            let w = (r[2] - r[0]).max(200.0);
+            let w = r[2].max(200.0);
             if (s.global_eq_plot_width - w).abs() > 0.5 {
                 s.global_eq_plot_width = w;
             }
@@ -994,7 +994,7 @@ fn build_frequency_response_card(
         .h(plot_h)
         .clip_rounded(theme.skin.plot.radius)
         .on_layout(|s: &mut AppState, r| {
-            let mw = (r[2] - r[0]).max(240.0);
+            let mw = r[2].max(240.0);
             if (s.dynamic_widths.get("freq_resp").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
                 s.dynamic_widths.insert("freq_resp".to_string(), mw);
             }

@@ -1,13 +1,13 @@
 #![allow(dead_code)]
 
-use crate::app_state::{AppState, ConfirmAction};
+use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{
     INTONATION_MAX_FRET, IntonationQuality, format_intonation_cents, fret_reading,
     intonation_advice, string_advice,
 };
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{
-    ButtonLook, fill_circle, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch,
+    ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch,
 };
 use rune::{
     Color, Cursor, El, Key, LineCap, ScrollSpec, Shape, canvas, col, el, row, spacer, text,
@@ -740,143 +740,105 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     };
     let subdivs: &[&str] = &["1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
 
-    let mut ts_col = col().w_full().gap(4.0);
-    // Simple meters on two rows, then the compound and grouped ones (longer labels) on two more.
-    for chunk in [&time_sigs[0..6], &time_sigs[6..11], &time_sigs[11..17], &time_sigs[17..]] {
-        let mut r = row().w_full().gap(4.0);
-        for &(label, num, den, grouping) in chunk {
-            let active = mt.time_sig_num == num && mt.time_sig_den == den && mt.grouping == grouping;
-            r = r.child(skinned_button(
-                &format!("metro/ts/{label}"),
-                theme,
-                &s.assets,
-                if active { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(label),
-                None,
-                22.0,
-                9.5,
-                !editable,
-                move |s| {
-                    let m = &mut s.client.ext.metronome;
-                    m.time_sig_num = num;
-                    m.time_sig_den = den;
-                    // The grouping goes with the meter; a stale one would no longer add up.
-                    m.grouping = grouping.to_string();
-                    m.beat_pattern = default_beat_pattern_for(num, den, grouping);
-                    s.proto.send_metronome(m);
-                },
-            ));
-        }
-        ts_col = ts_col.child(r);
+    // Time signature, sound and rhythm as dropdowns, as the WebView's metronome selects.
+    let label = |t: &str| text(t).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted());
+    let ts_cur = time_sigs
+        .iter()
+        .position(|&(_, n, d, g)| mt.time_sig_num == n && mt.time_sig_den == d && mt.grouping == g);
+    let ts_lbl = ts_cur
+        .map(|i| time_sigs[i].0.to_string())
+        .unwrap_or_else(|| format!("{}/{}", mt.time_sig_num, mt.time_sig_den));
+    let ts_list: Vec<(i32, i32, &'static str)> = time_sigs.iter().map(|&(_, n, d, g)| (n, d, g)).collect();
+    let mut ts_dd = dropdown(
+        "metro/ts",
+        s,
+        theme,
+        &ts_lbl,
+        Some(166.0),
+        32.0,
+        time_sigs.iter().enumerate().map(|(i, &(l, ..))| DropdownItem::new(l, ts_cur == Some(i))).collect(),
+        move |s, i| {
+            let (num, den, grouping) = ts_list[i];
+            let m = &mut s.client.ext.metronome;
+            m.time_sig_num = num;
+            m.time_sig_den = den;
+            // The grouping goes with the meter; a stale one would no longer add up.
+            m.grouping = grouping.to_string();
+            m.beat_pattern = default_beat_pattern_for(num, den, grouping);
+            s.proto.send_metronome(m);
+        },
+    );
+    if !editable {
+        ts_dd = ts_dd.opacity(0.45).disabled(true);
     }
-    let ts_row = ts_col;
+    let snd_lbl = sounds
+        .iter()
+        .find(|(id, _)| mt.click_type.eq_ignore_ascii_case(id))
+        .map(|(_, l)| l.clone())
+        .unwrap_or_else(|| mt.click_type.clone());
+    let snd_items = sounds.iter().map(|(id, l)| DropdownItem::new(l.clone(), mt.click_type.eq_ignore_ascii_case(id))).collect();
+    let snd_ids: Vec<String> = sounds.iter().map(|(id, _)| id.clone()).collect();
+    let sound_dd = dropdown("metro/snd", s, theme, &snd_lbl, Some(166.0), 32.0, snd_items, move |s, i| {
+        s.client.ext.metronome.click_type = snd_ids[i].clone();
+        s.proto.send_metronome(&s.client.ext.metronome);
+    });
+    let sub_dd = dropdown(
+        "metro/sub",
+        s,
+        theme,
+        &mt.subdivision,
+        Some(130.0),
+        32.0,
+        subdivs.iter().map(|&d| DropdownItem::new(d, mt.subdivision == d)).collect(),
+        move |s, i| {
+            s.client.ext.metronome.subdivision = subdivs[i].to_string();
+            s.proto.send_metronome(&s.client.ext.metronome);
+        },
+    );
 
-    let mut sound_col = col().w_full().gap(4.0);
-    for chunk in sounds.chunks(6) {
-        let mut r = row().w_full().gap(5.0);
-        for (id, label) in chunk {
-            let active = mt.click_type.eq_ignore_ascii_case(id);
-            let id_c = id.clone();
-            r = r.child(skinned_button(
-                &format!("metro/snd/{id}"),
-                theme,
-                &s.assets,
-                if active { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(label.as_str()),
-                None,
-                24.0,
-                10.0,
-                false,
-                move |s| {
-                    s.client.ext.metronome.click_type = id_c.clone();
-                    s.proto.send_metronome(&s.client.ext.metronome);
-                },
-            ));
-        }
-        sound_col = sound_col.child(r);
-    }
-    let sound_row = sound_col;
-
-    let mut sub_row = row().w_full().gap(5.0).wrap();
-    for &sub in subdivs {
-        let active = mt.subdivision == sub;
-        sub_row = sub_row.child(skinned_button(
-            &format!("metro/sub/{sub}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(sub),
-            None,
-            24.0,
-            10.0,
-            false,
-            move |s| {
-                s.client.ext.metronome.subdivision = sub.to_string();
-                s.proto.send_metronome(&s.client.ext.metronome);
-            },
-        ));
-    }
-
-    // Clickable Beat Accent Grid (H -> M -> L -> S), chunked cleanly for 9/8, 12/8, 15/16
+    // Beat dots (the WebView's), sized by accent; a press cycles accent → medium → normal → off.
     let beat_count = mt.beat_pattern.len().max(mt.time_sig_num.max(1) as usize);
-    let cell_w = if beat_count > 8 { 38.0 } else { 42.0 };
-    let beat_indices: Vec<usize> = (0..beat_count).collect();
-    let mut beat_grid = col().w_full().gap(5.0).items_center();
-    // A gap between the meter's beat groups (2+2+3, or threes in 6/8), as the web UI draws them.
     let heads = group_heads(mt.time_sig_num, mt.time_sig_den, &mt.grouping);
-    for chunk in beat_indices.chunks(8) {
-        let mut brow = row().gap(5.0).justify_center();
-        for &i in chunk {
-            if i != chunk[0] && heads.contains(&i) {
-                brow = brow.child(el().w(7.0));
-            }
-            let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
-            let is_now = mt.enabled && mt.current_beat == i as i32;
-            let (code, bar_h, bar_col) = match lvl {
-                "accent" => ("H", 36.0, theme.accent()),
-                "medium" => ("M", 25.0, theme.warning()),
-                "silent" => ("S", 6.0, set_alpha(theme.modal_text_muted(), 0.25)),
-                _ => ("L", 17.0, theme.info_col()),
-            };
-            brow = brow.child(
-                col()
-                    .key(format!("metro/beat/{i}"))
-                    .w(cell_w)
-                    .h(62.0)
-                    .padding(4.0)
-                    .items_center()
-                    .justify_end()
-                    .gap(4.0)
-                    .radius(6.0)
-                    .fill(if is_now { set_alpha(bar_col, 0.22) } else { theme.input() })
-                    .border(1.0, if is_now { bar_col } else { theme.modal_border() })
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        let m = &mut s.client.ext.metronome;
-                        if m.beat_pattern.len() <= i {
-                            m.beat_pattern.resize(i + 1, "normal".to_string());
-                        }
-                        m.beat_pattern[i] = match m.beat_pattern[i].as_str() {
-                            "accent" => "medium",
-                            "medium" => "normal",
-                            "normal" => "silent",
-                            _ => "accent",
-                        }
-                        .to_string();
-                        s.proto.send_metronome(m);
-                    })
-                    .child(el().w(cell_w - 14.0).h(bar_h).radius(4.0).fill(bar_col))
-                    .child(
-                        text(format!("{} {code}", i + 1))
-                            .font(theme.ui_font(8.5, 700.0))
-                            .color(theme.modal_text_secondary()),
-                    ),
-            );
+    let mut beat_dots = row().gap(10.0).center_y().justify_center().wrap();
+    for i in 0..beat_count {
+        if i != 0 && heads.contains(&i) {
+            beat_dots = beat_dots.child(el().w(8.0));
         }
-        beat_grid = beat_grid.child(brow);
+        let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
+        let is_now = mt.enabled && mt.current_beat == i as i32;
+        let (d, fill) = match lvl {
+            "accent" => (22.0, theme.modal_text()),
+            "medium" => (18.0, set_alpha(theme.modal_text(), 0.7)),
+            "silent" => (16.0, Color::TRANSPARENT),
+            _ => (16.0, set_alpha(theme.modal_text(), 0.45)),
+        };
+        beat_dots = beat_dots.child(
+            el().key(format!("metro/beat/{i}"))
+                .size(24.0, 24.0)
+                .center()
+                .cursor(Cursor::Pointer)
+                .help(format!("Beat {}: {lvl}", i + 1))
+                .on_press(move |s: &mut AppState| {
+                    let m = &mut s.client.ext.metronome;
+                    if m.beat_pattern.len() <= i {
+                        m.beat_pattern.resize(i + 1, "normal".to_string());
+                    }
+                    m.beat_pattern[i] = match m.beat_pattern[i].as_str() {
+                        "accent" => "medium",
+                        "medium" => "normal",
+                        "normal" => "silent",
+                        _ => "accent",
+                    }
+                    .to_string();
+                    s.proto.send_metronome(m);
+                })
+                .child(
+                    el().size(d, d)
+                        .radius(d * 0.5)
+                        .fill(if is_now { theme.accent() } else { fill })
+                        .border(1.5, if is_now { theme.accent() } else if lvl == "silent" { theme.modal_text_muted() } else { Color::TRANSPARENT }),
+                ),
+        );
     }
 
     let vol_knob = rotary_knob(
@@ -919,15 +881,15 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
     let bpm_display = if s.metronome_bpm_editing {
         row()
-            .w(88.0)
-            .h(30.0)
+            .w(140.0)
+            .h(56.0)
             .px(8.0)
             .center_y()
             .radius(6.0)
             .fill(theme.input())
             .border(1.0, theme.accent())
             .child(
-                text_input(&s.metronome_bpm_edit, theme.title_font(18.0))
+                text_input(&s.metronome_bpm_edit, theme.ui_font(40.0, 700.0))
                     .label("BPM")
                     .color(theme.accent())
                     .grow(1.0)
@@ -965,18 +927,54 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }
             })
             .child(
-                text(format!("{:.1} BPM", mt.bpm))
-                    .font(theme.title_font(20.0))
-                    .color(theme.accent()),
+                text(format!("{:.1}", mt.bpm))
+                    .font(theme.ui_font(46.0, 700.0))
+                    .color(theme.modal_text()),
             )
     };
 
+    let round = |key: &str, d: f32| {
+        el().key(key)
+            .role("button")
+            .size(d, d)
+            .radius(d * 0.5)
+            .center()
+            .fill(theme.modal_bg_raised())
+            .border(1.5, theme.modal_border())
+            .hover_border(theme.accent())
+    };
+    let mut tap_btn = round("metro/tap", 64.0)
+        .help("Tap the tempo")
+        .child(text("TAP").font(theme.ui_font(13.0, 700.0).tracking(0.8)).color(theme.modal_text()));
+    if editable {
+        tap_btn = tap_btn.focusable(true).cursor(Cursor::Pointer).on_press(|s: &mut AppState| {
+            if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                s.proto.set_metronome_bpm(&mut s.client, bpm);
+            }
+        });
+    } else {
+        tap_btn = tap_btn.opacity(0.45);
+    }
+    let play_btn = round("metro/play", 64.0)
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .fill(if mt.enabled { theme.accent() } else { theme.modal_bg_raised() })
+        .help(if mt.enabled { "Stop" } else { "Start" })
+        .on_press(|s: &mut AppState| s.proto.toggle_metronome(&mut s.client))
+        .child(icon_el(&s.assets, if mt.enabled { "ui-stop" } else { "ui-play" }, 18.0, if mt.enabled { theme.on_accent() } else { theme.modal_text() }));
+    let step = |key: &'static str, icon: &'static str, delta: f64| {
+        skinned_button(key, theme, &s.assets, ButtonLook::Edged, Some(icon), None, Some(26.0), 24.0, 10.0, !editable, move |s| {
+            let b = s.client.ext.metronome.bpm + delta;
+            s.proto.set_metronome_bpm(&mut s.client, b);
+        })
+    };
+    let field = |lbl: &str, ctl: El| col().gap(6.0).child(label(lbl)).child(ctl);
+    let source_lbl = if !editable { "HOST SYNC".to_string() } else if !mt.source.is_empty() { mt.source.to_uppercase() } else { "STANDALONE".to_string() };
+
     let card = col()
         .key("metro/card")
-        .w(590.0)
+        .w(760.0_f32.min((s.viewport[0] - 32.0).max(480.0)))
         .max_h((s.viewport[1] - 40.0).max(400.0))
-        .padding(16.0)
-        .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -985,137 +983,65 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
+                .px(22.0)
+                .py(16.0)
                 .center_y()
                 .gap(8.0)
-                .child(icon_el(&s.assets, "ui-metronome", 16.0, theme.accent()))
-                .child(text("Metronome").font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(text("Metronome").font(theme.title_font(16.0)).color(theme.modal_text()))
+                .child(spacer())
+                .child(text(source_lbl).font(theme.ui_font(11.0, 600.0).tracking(0.8)).color(theme.modal_text_secondary()))
+                .child(skinned_button("metro/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| s.metronome_modal_open = false)),
+        )
+        .child(el().w_full().h(1.0).fill(theme.modal_border()))
+        .child(
+            col()
+                .w_full()
+                .px(22.0)
+                .py(18.0)
+                .gap(16.0)
                 .child(
-                    el().px(6.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.modal_text(), 0.08))
-                        .child(text(if !editable { "HOST SYNC" } else if !mt.source.is_empty() { mt.source.as_str() } else { "STANDALONE" }).font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted())),
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(24.0)
+                        .child(el().w(30.0))
+                        .child(vol_knob)
+                        .child(el().w(30.0))
+                        .child(field("TIME SIGNATURE", ts_dd))
+                        .child(field("SOUND", sound_dd))
+                        .child(spacer())
+                        .child(pan_knob)
+                        .child(el().w(30.0)),
                 )
-                .child(spacer())
-                .child(skinned_button(
-                    "metro/play",
-                    theme,
-                    &s.assets,
-                    if mt.enabled { ButtonLook::Primary } else { ButtonLook::Edged },
-                    Some(if mt.enabled { "ui-stop" } else { "ui-play" }),
-                    Some(if mt.enabled { "Stop" } else { "Start" }),
-                    None,
-                    26.0,
-                    11.5,
-                    false,
-                    |s| s.proto.toggle_metronome(&mut s.client),
-                ))
-                .child(skinned_button(
-                    "metro/close",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Tool,
-                    Some("ui-close"),
-                    None,
-                    Some(26.0),
-                    26.0,
-                    13.0,
-                    false,
-                    |s| s.metronome_modal_open = false,
-                )),
-        )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(12.0)
-                .padding(12.0)
-                .radius(8.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
-                .child(vol_knob)
-                .child(pan_knob)
-                .child(spacer())
+                .child(el().w_full().h(1.0).fill(theme.modal_border()))
                 .child(
-                    col()
-                        .items_center()
-                        .gap(6.0)
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(24.0)
                         .child(
-                            row()
-                                .center_y()
-                                .gap(4.0)
-                                .child(skinned_button("metro/bpm-5", theme, &s.assets, ButtonLook::Tool, None, Some("-5"), Some(26.0), 24.0, 10.0, !editable, |s| {
-                                    let b = s.client.ext.metronome.bpm - 5.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                }))
-                                .child(skinned_button("metro/bpm-1", theme, &s.assets, ButtonLook::Tool, None, Some("-1"), Some(24.0), 24.0, 10.0, !editable, |s| {
-                                    let b = s.client.ext.metronome.bpm - 1.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                }))
-                                .child(skinned_button("metro/bpm-01", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.5, !editable, |s| {
-                                    let b = ((s.client.ext.metronome.bpm - 0.1) * 10.0).round() / 10.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                }))
-                                .child(bpm_display)
-                                .child(skinned_button("metro/bpm+01", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.5, !editable, |s| {
-                                    let b = ((s.client.ext.metronome.bpm + 0.1) * 10.0).round() / 10.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                }))
-                                .child(skinned_button("metro/bpm+1", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, !editable, |s| {
-                                    let b = s.client.ext.metronome.bpm + 1.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                }))
-                                .child(skinned_button("metro/bpm+5", theme, &s.assets, ButtonLook::Tool, None, Some("+5"), Some(26.0), 24.0, 10.0, !editable, |s| {
-                                    let b = s.client.ext.metronome.bpm + 5.0;
-                                    s.proto.set_metronome_bpm(&mut s.client, b);
-                                })),
+                            col().gap(6.0).child(label("BPM")).child(
+                                row()
+                                    .center_y()
+                                    .gap(10.0)
+                                    .child(col().gap(4.0).child(step("metro/bpm+1", "ui-caret-up", 1.0)).child(step("metro/bpm-1", "ui-caret", -1.0)))
+                                    .child(bpm_display),
+                            ),
                         )
-                        .child(skinned_button(
-                            "metro/tap",
-                            theme,
-                            &s.assets,
-                            ButtonLook::Primary,
-                            None,
-                            Some("TAP TEMPO"),
-                            Some(112.0),
-                            26.0,
-                            11.0,
-                            !editable,
-                            |s| {
-                                if let Some(bpm) = s.client.ext.metronome.record_tap() {
-                                    s.proto.set_metronome_bpm(&mut s.client, bpm);
-                                }
-                            },
-                        )),
+                        .child(tap_btn)
+                        .child(field("RHYTHM", sub_dd))
+                        .child(spacer())
+                        .child(play_btn),
+                )
+                .child(beat_dots)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .child(text(if mt.enabled { "Playing" } else { "Stopped" }).font(theme.ui_font(12.0, 500.0)).color(theme.modal_text()))
+                        .child(spacer())
+                        .child(text("Click a beat to cycle accent → medium → normal → off").font(theme.ui_font(11.0, 400.0)).color(theme.modal_text_secondary())),
                 ),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(text("TIME SIGNATURE").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(ts_row),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(text("SOUND").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(sound_row),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(text("SUBDIVISION").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(sub_row),
-        )
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(text("BEAT ACCENT GRID (CLICK TO CYCLE H / M / L / S)").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                .child(beat_grid),
         );
 
     el().key("metro/backdrop")

@@ -108,6 +108,32 @@ pub struct EqDragState {
     pub tooltip: String,
 }
 
+/// One entry of a [`DropdownMenu`]: a pickable row, or a group heading when `header` is set.
+#[derive(Clone, Debug, Default)]
+pub struct DropdownItem {
+    pub label: String,
+    pub header: bool,
+    pub selected: bool,
+}
+
+impl DropdownItem {
+    pub fn new(label: impl Into<String>, selected: bool) -> Self {
+        Self { label: label.into(), header: false, selected }
+    }
+    pub fn header(label: impl Into<String>) -> Self {
+        Self { label: label.into(), header: true, selected: false }
+    }
+}
+
+/// The open list of a `widgets::dropdown` (the WebView's `<select>`), drawn above everything,
+/// under its trigger. `on_pick` gets the index into `items`.
+pub struct DropdownMenu {
+    pub key: String,
+    pub anchor: [f32; 4],
+    pub items: Vec<DropdownItem>,
+    pub on_pick: std::rc::Rc<dyn Fn(&mut AppState, usize)>,
+}
+
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
 pub struct AppState {
     pub client: ClientState,
@@ -197,6 +223,12 @@ pub struct AppState {
     pub resource_search: TextEdit,
     pub context_menu: Option<ContextMenuState>,
     pub enum_menu: Option<EnumMenuState>,
+    pub dropdown: Option<DropdownMenu>,
+    /// Laid-out `[x, y, w, h]` of popup triggers (dropdowns, the Scale Guide setup), by key.
+    pub anchor_rects: std::collections::HashMap<String, [f32; 4]>,
+    pub sg_setup_open: bool,
+    /// The Community feed was asked for once on opening its tab (the WebView loads it then).
+    pub community_autoloaded: bool,
     pub midi_learn_menu: Option<(String, String, f32, f32)>, // (slot_id, label, x, y)
     pub chain_mixer_view: bool,
 
@@ -550,6 +582,10 @@ impl AppState {
             resource_search: TextEdit::new(""),
             context_menu: None,
             enum_menu: None,
+            dropdown: None,
+            anchor_rects: std::collections::HashMap::new(),
+            sg_setup_open: false,
+            community_autoloaded: false,
             midi_learn_menu: None,
             chain_mixer_view: false,
             tones_tab: 1, // Default to Your Presets (always populated locally)
@@ -1006,6 +1042,8 @@ impl AppState {
         self.confirm_modal = None;
         self.command_palette_open = false;
         self.audio_dropdown_open = None;
+        self.dropdown = None;
+        self.sg_setup_open = false;
         self.tuner_ref_editing = false;
         self.metronome_bpm_editing = false;
         self.preset_details_id = None;
@@ -1469,6 +1507,7 @@ impl AppState {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;
         self.sync_scale_guide_listen();
+        self.autoload_community_feed();
         self.maybe_check_for_updates();
         if self.check_missing_resources() {
             should_repaint = true;
@@ -1727,6 +1766,18 @@ impl AppState {
 
     /// Listens only while the Scale Guide is on screen and its Listen is on, with chroma in Chords
     /// mode, as the WebView's syncListening; leaving the page stops the engine listening.
+    /// Opening Tones > Community loads its feed once, as the WebView does; Refresh loads again.
+    fn autoload_community_feed(&mut self) {
+        if self.community_autoloaded || self.page != Page::Tones || self.tones_tab != 0 {
+            return;
+        }
+        self.community_autoloaded = true;
+        let ext = &self.client.ext;
+        if ext.community_items.is_empty() && !ext.community_loading {
+            self.proto.fetch_community(&mut self.client, "items", "");
+        }
+    }
+
     pub fn sync_scale_guide_listen(&mut self) {
         let sg = &self.client.ext.scale_guide;
         let enabled = sg.listen_enabled && self.page == Page::Jam && self.jam_section == 2;

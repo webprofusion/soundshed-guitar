@@ -15,7 +15,7 @@ use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch, with_midi_learn,
 };
-use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
+use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
 use std::collections::BTreeMap;
 
 /// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
@@ -629,7 +629,12 @@ fn build_effect_header(
                 s.close_all_popovers();
                 s.effect_presets_menu_open = open;
             },
-        ))
+        )
+        // The popover opens under this button, as the WebView's.
+        .on_layout_tx(|s: &mut AppState, r, tx: &mut Tx| {
+            s.anchor_rects.insert("eff/presets".to_string(), r);
+            tx.live_only();
+        }))
         .child(toggle_switch(
             &format!("eff/on/{}", node.id),
             theme,
@@ -1705,14 +1710,20 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(save_row);
 
+    let (x, y) = match s.anchor_rects.get("eff/presets") {
+        // Right-aligned under the Presets button.
+        Some(&[ax, ay, aw, ah]) => (
+            (ax + aw - 310.0).clamp(8.0, (s.viewport[0] - 318.0).max(8.0)),
+            (ay + ah + 6.0).min(s.viewport[1] - 200.0).max(8.0),
+        ),
+        None => (((s.viewport[0] - 310.0) * 0.5).max(8.0), 160.0),
+    };
     el().key("ep-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .center()
-        .fill(argb(0x44000000))
         .on_press(|s: &mut AppState| s.effect_presets_menu_open = false)
-        .child(card)
+        .child(card.absolute(x, y))
 }
 
 /// Searchable, grouped Enum picker dropdown modal (for `control == "picker"` parameters, e.g. Pickup Match 257 pickups).

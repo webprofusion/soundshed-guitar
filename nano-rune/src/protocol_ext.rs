@@ -1488,6 +1488,28 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         }
                     }
                 }
+                {
+                    let s_of = |v: Option<&serde_json::Value>, k: &str| {
+                        v.and_then(|o| o.get(k)).and_then(|x| x.as_str()).unwrap_or("").to_string()
+                    };
+                    let scale_o = view.get("scale").filter(|v| v.is_object());
+                    let chord_o = view.get("chord").filter(|v| v.is_object());
+                    sg.steps = s_of(scale_o, "steps");
+                    let vmode = view.get("mode").and_then(|v| v.as_str()).unwrap_or(sg.mode.as_str()).to_string();
+                    sg.summary_name = if vmode == "scale" {
+                        s_of(scale_o, "name")
+                    } else {
+                        let (n, q) = (s_of(chord_o, "name"), s_of(chord_o, "quality"));
+                        if q.is_empty() { n } else { format!("{n} · {q}") }
+                    };
+                    sg.progression_next = s_of(view.get("progression").filter(|v| v.is_object()), "next");
+                    sg.arpeggio_advice = s_of(view.get("arpeggio").filter(|v| v.is_object()), "advice");
+                    sg.tone_intervals = view
+                        .get("tones")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().map(|x| s_of(Some(x), "interval")).collect())
+                        .unwrap_or_default();
+                }
                 if let Some(sum) = view
                     .get("summary")
                     .or_else(|| view.get("scale").and_then(|s| s.get("formula")))

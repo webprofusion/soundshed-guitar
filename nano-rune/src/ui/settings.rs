@@ -1792,16 +1792,19 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
             .child(text("Open ↗").font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
     };
     let guide_card = |title: &str, body: &str| {
+        // Zero basis + grow: two equal columns whose body text wraps at the card width
+        // (sized by its one-line width, the text spilled past the card).
         col()
+            .w(0.0)
             .grow(1.0)
-            .min_w(220.0)
+            .min_w(0.0)
             .padding(10.0)
             .gap(4.0)
             .radius(8.0)
             .fill(theme.surface())
             .border(1.0, theme.border())
             .child(text(title).font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
-            .child(text(body).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()))
+            .child(text(body).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
     };
 
     col()
@@ -1833,14 +1836,15 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
         .child(section_card(
             "QUICK GUIDE",
             theme,
-            row()
+            col()
                 .w_full()
                 .gap(8.0)
-                .wrap()
+                .child(row().w_full().gap(8.0)
                 .child(guide_card("Signal Chain", "Drag effects to reorder, click + edge dots to insert, or right-click an edge dot to split into parallel stereo/wet-dry branches. Drop .nam, .wav, .zip, or .ssg files directly onto the window."))
-                .child(guide_card("Multi-Rig & Scenes", "Layer multiple complete presets simultaneously in the Multi-Rig Mixer, or store up to 8 instant A–H Scene snapshots per preset for gapless verse/chorus/lead switching."))
+                .child(guide_card("Multi-Rig & Scenes", "Layer multiple complete presets simultaneously in the Multi-Rig Mixer, or store up to 8 instant A–H Scene snapshots per preset for gapless verse/chorus/lead switching.")))
+                .child(row().w_full().gap(8.0)
                 .child(guide_card("Live Performance", "Use Performance Pads for footswitch-ready Setlist banks and Effect stomp pads, plus the docked multi-layer Looper with non-destructive Re-amping."))
-                .child(guide_card("MIDI & Command Palette", "Right-click any knob or fader to MIDI Learn (Global, Preset, or Toggle). Press Ctrl+K anytime to jump straight to any preset, effect, page, or tool.")),
+                .child(guide_card("MIDI & Command Palette", "Right-click any knob or fader to MIDI Learn (Global, Preset, or Toggle). Press Ctrl+K anytime to jump straight to any preset, effect, page, or tool."))),
         ))
         .child(section_card(
             "HELP & RESOURCES",

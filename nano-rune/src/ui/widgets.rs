@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::app_state::{AppState, KnobValueEdit};
+use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
 use crate::assets::Assets;
 use crate::model::{EffectParamInfo, format_param_value, norm_from_value, value_from_norm};
 use crate::theme::{
@@ -8,9 +8,10 @@ use crate::theme::{
 };
 use rune::tok::motion;
 use rune::{
-    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, Shape, SurfaceFit, TextEdit, Tx, canvas,
-    col, el, row, text, text_input,
+    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, TextEdit, Tx,
+    canvas, col, el, row, text, text_input,
 };
+use std::rc::Rc;
 use std::f32::consts::PI;
 
 /// Draws an SVG icon tinted to `color`.
@@ -1018,4 +1019,207 @@ pub fn level_meter(
         .fill(bg)
         .border(1.0, theme.border())
         .child(canvas(shape).size(w, h))
+}
+
+// ── Dropdown (the WebView's `<select>`) and segmented control ─────────────────────
+
+/// Dropdown trigger: the current choice and a chevron. A press opens its list
+/// ([`build_dropdown_overlay`]) under the trigger; picking a row calls `on_pick` with its index
+/// in `items` (headings never pick). `w` None sizes it to its label.
+pub fn dropdown<F>(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    label: &str,
+    w: Option<f32>,
+    h: f32,
+    items: Vec<DropdownItem>,
+    on_pick: F,
+) -> El
+where
+    F: Fn(&mut AppState, usize) + 'static,
+{
+    let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
+    let k_layout = key.to_string();
+    let k_press = key.to_string();
+    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    let disabled = items.iter().all(|it| it.header);
+    let mut trig = row()
+        .key(key)
+        .role("combobox")
+        .h(h)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, if open { theme.accent() } else { theme.border() })
+        .hover_border(theme.accent())
+        // Where the list opens: kept without re-running the view (nothing it draws reads it).
+        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+            s.anchor_rects.insert(k_layout.clone(), r);
+            tx.live_only();
+        })
+        .child(
+            text(label)
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted()));
+    if let Some(width) = w {
+        trig = trig.w(width);
+    }
+    if disabled {
+        return trig.opacity(0.45).disabled(true);
+    }
+    trig.focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
+                s.dropdown = None;
+                return;
+            }
+            let anchor = s
+                .anchor_rects
+                .get(&k_press)
+                .copied()
+                .unwrap_or([s.viewport[0] * 0.5 - 100.0, s.viewport[1] * 0.4, 200.0, 28.0]);
+            s.dropdown = Some(DropdownMenu {
+                key: k_press.clone(),
+                anchor,
+                items: items.clone(),
+                on_pick: pick.clone(),
+            });
+        })
+}
+
+/// The open dropdown's list, under its trigger (above it when there is more room there).
+pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(dd) = &s.dropdown else {
+        return el();
+    };
+    let [ax, ay, aw, ah] = dd.anchor;
+    let width = aw.max(160.0).min((s.viewport[0] - 16.0).max(160.0));
+    let content_h: f32 = dd.items.iter().map(|it| if it.header { 24.0 } else { 28.0 }).sum::<f32>() + 10.0;
+    let below = s.viewport[1] - (ay + ah) - 10.0;
+    let above = ay - 10.0;
+    let cap = 380.0_f32;
+    let (y, max_h) = if below >= content_h.min(cap) || below >= above {
+        (ay + ah + 4.0, below.min(cap).max(80.0))
+    } else {
+        let hh = content_h.min(above).min(cap);
+        ((ay - 4.0 - hh).max(8.0), hh)
+    };
+    let x = ax.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0));
+
+    let mut list = col().w_full().gap(1.0);
+    for (idx, it) in dd.items.iter().enumerate() {
+        if it.header {
+            list = list.child(
+                el().w_full().h(24.0).px(10.0).pt(8.0).child(
+                    text(it.label.to_uppercase())
+                        .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                ),
+            );
+            continue;
+        }
+        let f = dd.on_pick.clone();
+        list = list.child(
+            row()
+                .key(format!("dd/{}/{idx}", dd.key))
+                .role("option")
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(if it.selected { theme.accent_tint() } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.dropdown = None;
+                    f(s, idx);
+                })
+                .child(
+                    text(it.label.as_str())
+                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 400.0 }))
+                        .color(if it.selected { theme.accent() } else { theme.modal_text() })
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(if it.selected {
+                    icon_el(&s.assets, "ui-check", 11.0, theme.accent())
+                } else {
+                    el().size(11.0, 11.0)
+                }),
+        );
+    }
+
+    let card = col()
+        .key("dd/card")
+        .w(width)
+        .padding(4.0)
+        .radius(8.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(8.0, 22.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(col().w_full().max_h(max_h - 8.0).scroll(ScrollSpec::default()).child(list));
+
+    el().key("dd/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(|s: &mut AppState| s.dropdown = None)
+        .child(card.absolute(x, y))
+}
+
+/// Segmented control (the WebView's `.sg-segmented`): joined cells, the active one tinted.
+pub fn segmented<F>(key: &str, theme: &Theme, labels: &[String], active: Option<usize>, h: f32, on_pick: F) -> El
+where
+    F: Fn(&mut AppState, usize) + 'static,
+{
+    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    let mut seg = row()
+        .key(key)
+        .role("group")
+        .h(h)
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(7.0)
+        .fill(theme.input())
+        .border(1.0, theme.border());
+    for (idx, lbl) in labels.iter().enumerate() {
+        let on = active == Some(idx);
+        let f = pick.clone();
+        seg = seg.child(
+            row()
+                .key(format!("{key}/{idx}"))
+                .role("button")
+                .focusable(true)
+                .h(h - 6.0)
+                .px(10.0)
+                .center()
+                .radius(5.0)
+                .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+                .border(1.0, if on { theme.accent() } else { Color::TRANSPARENT })
+                .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.07) })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| f(s, idx))
+                .child(
+                    text(lbl.as_str())
+                        .font(theme.ui_font(11.5, if on { 600.0 } else { 500.0 }))
+                        .color(if on { theme.text() } else { theme.text_secondary() }),
+                ),
+        );
+    }
+    seg
 }

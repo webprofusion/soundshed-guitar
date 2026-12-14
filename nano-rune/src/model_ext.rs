@@ -1082,6 +1082,14 @@ pub struct ScaleGuideState {
     pub heard_chord: String,
     pub heard_key: String,
     pub summary_text: String,
+    /// The summary card's fields, as the WebView's renderSummary reads the view: the scale's
+    /// steps ("3 2 2 3 2"), the scale or chord name with its quality, each tone's interval
+    /// (parallel to `scale_notes`), the progression's next chord and the arpeggio's advice.
+    pub steps: String,
+    pub summary_name: String,
+    pub tone_intervals: Vec<String>,
+    pub progression_next: String,
+    pub arpeggio_advice: String,
     pub active_step: usize,
     /// The neck length the engine drew the view for (`view.frets`).
     pub neck_frets: i32,
@@ -1205,6 +1213,11 @@ impl Default for ScaleGuideState {
             heard_chord: String::new(),
             heard_key: String::new(),
             summary_text: String::new(),
+            steps: String::new(),
+            summary_name: String::new(),
+            tone_intervals: Vec::new(),
+            progression_next: String::new(),
+            arpeggio_advice: String::new(),
             active_step: 0,
             neck_frets: 24,
         }

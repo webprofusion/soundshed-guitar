@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
-use crate::app_state::{AppState, PendingPresetAction};
+use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
+    ButtonLook, dressed, dropdown, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
     rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
@@ -1167,15 +1167,8 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             format!("{:.0}Hz", band.freq_hz)
         };
-        let mut band_col = col()
-            .items_center()
-            .gap(8.0)
-            .padding(10.0)
-            .radius(8.0)
-            .fill(theme.surface())
-            .border(1.0, theme.border())
-            .opacity(if gc.eq_enabled { 1.0 } else { 0.55 })
-            .child(text(lbl).font(theme.ui_font(10.5, 700.0)).color(theme.text_secondary()))
+        let knobs = row()
+            .gap(14.0)
             .child(rotary_knob_editable(
                 s,
                 &format!("geq/gain/{idx}"),
@@ -1242,26 +1235,29 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_global_chain_param(qk, json!(q));
                 },
             ));
+        let mut head = row()
+            .w_full()
+            .h(28.0)
+            .center_y()
+            .justify_center()
+            .gap(8.0)
+            .child(text(lbl.to_uppercase()).font(theme.ui_font(10.5, 700.0).tracking(0.8)).color(theme.text_secondary()));
         if idx == 0 || idx == 3 {
             let is_low = idx == 0;
             let shape_val = if is_low { gc.eq_low_shape } else { gc.eq_high_shape };
             let shape_key = if is_low { "eq.lowShape" } else { "eq.highShape" };
             // The engine has two shapes, 0 Shelf and 1 Bell (GlobalChainEditor::SetEQBandShape
-            // rounds anything else), so the button toggles between them.
-            let shape_lbl = if shape_val >= 1 { "Bell" } else { "Shelf" };
-            band_col = band_col.child(skinned_button(
+            // rounds anything else); a dropdown as the WebView's.
+            head = head.child(dropdown(
                 &format!("geq/shape/{idx}"),
+                s,
                 theme,
-                &s.assets,
-                if shape_val != 0 { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(shape_lbl),
-                None,
-                20.0,
-                9.5,
-                false,
-                move |s| {
-                    let next = if shape_val >= 1 { 0 } else { 1 };
+                if shape_val >= 1 { "Bell" } else { "Shelf" },
+                Some(90.0),
+                26.0,
+                vec![DropdownItem::new("Shelf", shape_val < 1), DropdownItem::new("Bell", shape_val >= 1)],
+                move |s, i| {
+                    let next = if i == 1 { 1 } else { 0 };
                     if is_low {
                         s.client.global_chain.eq_low_shape = next;
                     } else {
@@ -1271,12 +1267,23 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
+        let band_col = col()
+            .items_center()
+            .gap(10.0)
+            .padding(12.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, theme.border())
+            .opacity(if gc.eq_enabled { 1.0 } else { 0.55 })
+            .child(head)
+            .child(el().w_full().h(1.0).fill(theme.border()))
+            .child(knobs);
         bands_row = bands_row.child(band_col);
     }
 
     let card = col()
         .key("geq/card")
-        .w(600.0_f32.min((s.viewport[0] - 24.0).max(320.0)))
+        .w(900.0_f32.min((s.viewport[0] - 24.0).max(320.0)))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -1289,7 +1296,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(10.0)
-                .child(text("Global 4-Band EQ").font(theme.title_font(14.0)).color(theme.modal_text()))
+                .child(text("Global EQ").font(theme.title_font(15.0)).color(theme.modal_text()))
                 .child(spacer())
                 .child(skinned_button("geq/reset", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Flat"), None, 24.0, 10.5, false, |s| {
                     let defaults = [
@@ -1972,7 +1979,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let card = col()
         .key("save-preset/card")
         .w(540.0)
-        .max_h((s.viewport[1] - 48.0).max(360.0))
+        // A fixed height: its scroll body grows into it (with only max_h it collapses to 0).
+        .h((s.viewport[1] - 48.0).clamp(360.0, 720.0))
         .padding(18.0)
         .gap(12.0)
         .radius(12.0)
@@ -2210,7 +2218,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut card = col()
         .key("pdet/card")
         .w(560.0)
-        .max_h((s.viewport[1] - 48.0).max(360.0))
+        .h((s.viewport[1] - 48.0).clamp(360.0, 720.0))
         .padding(18.0)
         .gap(10.0)
         .radius(12.0)
@@ -2570,7 +2578,8 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
-        (r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)), (r[3] + 6.0).min(s.viewport[1] - 260.0))
+        // on_layout reports [x, y, width, height]: open under the trigger's bottom edge.
+        (r[0].clamp(12.0, (s.viewport[0] - 328.0).max(12.0)), (r[1] + r[3] + 6.0).min(s.viewport[1] - 260.0))
     } else {
         (56.0, 152.0)
     };
@@ -2671,8 +2680,8 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
         ));
 
     let (ax, ay) = if let Some(r) = s.last_input_mode_rect {
-        let cx = (r[0] + r[2]) * 0.5 - 129.0;
-        (cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)), (r[3] + 6.0).min(s.viewport[1] - 110.0))
+        let cx = r[0] + r[2] * 0.5 - 129.0;
+        (cx.clamp(10.0, (s.viewport[0] - 268.0).max(10.0)), (r[1] + r[3] + 6.0).min(s.viewport[1] - 110.0))
     } else {
         (50.0, 152.0)
     };

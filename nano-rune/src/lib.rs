@@ -101,6 +101,15 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
 
     match &ev.key {
         Key::Escape => {
+            // An open dropdown list or the Scale Guide setup closes first, leaving the modal under it.
+            if s.dropdown.is_some() {
+                s.dropdown = None;
+                return true;
+            }
+            if s.sg_setup_open {
+                s.sg_setup_open = false;
+                return true;
+            }
             if s.editing_knob.is_some() {
                 s.editing_knob = None;
                 return true;
@@ -156,7 +165,9 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                 || s.context_menu.is_some()
                 || s.enum_menu.is_some()
                 || s.midi_learn_menu.is_some()
-                || s.audio_dropdown_open.is_some();
+                || s.audio_dropdown_open.is_some()
+                || s.dropdown.is_some()
+                || s.sg_setup_open;
             if any_open {
                 s.close_all_popovers();
                 return true;
