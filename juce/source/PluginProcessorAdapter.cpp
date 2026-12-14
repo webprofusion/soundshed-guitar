@@ -1767,9 +1767,12 @@ void PluginProcessorAdapter::handleWebMessage(const juce::String& message)
         // Stored by the controller like any setting (below); the window, if it is ours, then
         // swaps the editor.
         const auto settingKey = obj->getProperty("key").toString();
-        editorChoiceChanged =
-            obj->getProperty("type").toString() == "setSetting" &&
-            (settingKey == guitarfx::kNativeEditorSettingKey || settingKey == guitarfx::kRuneNativeEditorSettingKey);
+        editorChoiceChanged = obj->getProperty("type").toString() == "setSetting" &&
+                              (settingKey == guitarfx::kNativeEditorSettingKey
+#if SOUNDSHED_RUNE_UI
+                               || settingKey == guitarfx::kRuneNativeEditorSettingKey
+#endif
+                              );
 
         const auto typeId = juce::Identifier{"type"};
         const auto urlId = juce::Identifier{"url"};

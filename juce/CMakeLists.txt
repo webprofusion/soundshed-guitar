@@ -637,23 +637,23 @@ if(SOUNDSHED_NANOQ_UI)
     include(NanoQUi)
 endif()
 
-# Experimental Rust + Rune native editor host (loads soundshed_nano_rune_ui.dll dynamically at runtime;
-# audio remains 100% inside JUCE). Enabled on desktop Windows with zero Cargo dependency in CMake.
-if(WIN32 AND NOT SSG_MOBILE)
-    option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" ON)
-else()
-    option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" OFF)
-endif()
-if(SOUNDSHED_RUNE_UI)
-    target_sources(SharedCode INTERFACE
-        "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.cpp"
-    )
-    target_compile_definitions(SharedCode INTERFACE
-        SOUNDSHED_RUNE_UI=1
-        "SOUNDSHED_RUNE_UI_DEV_DLL_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../nano-rune/target/release\""
-    )
-endif()
+# Experimental Rust + Rune native editor host (temporarily disabled in the main app until Rune UI
+# is more mature; uncomment to re-enable dynamic loading of soundshed_nano_rune_ui.dll inside JUCE).
+# if(WIN32 AND NOT SSG_MOBILE)
+#     option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" ON)
+# else()
+#     option(SOUNDSHED_RUNE_UI "Enable dynamic host for experimental Rust + Rune native UI" OFF)
+# endif()
+# if(SOUNDSHED_RUNE_UI)
+#     target_sources(SharedCode INTERFACE
+#         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.h"
+#         "${CMAKE_CURRENT_SOURCE_DIR}/source/RuneUiEditor.cpp"
+#     )
+#     target_compile_definitions(SharedCode INTERFACE
+#         SOUNDSHED_RUNE_UI=1
+#         "SOUNDSHED_RUNE_UI_DEV_DLL_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../nano-rune/target/release\""
+#     )
+# endif()
 
 # ── Copy core UI resources next to built artefacts ──────────────────────
 # The WebView editor resolves resources from a "resources/ui/" directory

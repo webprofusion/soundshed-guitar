@@ -15,7 +15,8 @@ import { uiState } from "../state.js";
 import { getSettingValue } from "./values.js";
 
 export const NATIVE_EDITOR_SETTING = "ui.nativeEditor";
-export const RUNE_NATIVE_EDITOR_SETTING = "ui.runeNativeEditor";
+// Temporarily disabled until Rune UI is more mature:
+// export const RUNE_NATIVE_EDITOR_SETTING = "ui.runeNativeEditor";
 
 const STANDALONE_HINT = "Native (Nano) draws the app with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet.";
 const PLUGIN_HINT = "Native (Nano) draws the plugin window with the native UI from Soundshed Nano Q: it starts faster and uses less memory, but it is a beta and not everything is there yet. A change takes effect when the plugin window is next opened, for every instance.";
@@ -50,13 +51,14 @@ export function initNativeEditorToggle(): void {
     all[(current + (event.key === "ArrowRight" ? 1 : all.length - 1)) % all.length].focus();
   });
 
-  const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
-  if (runeToggle && runeToggle.dataset.bound !== "true") {
-    runeToggle.dataset.bound = "true";
-    runeToggle.addEventListener("change", () => {
-      updateAppSetting(RUNE_NATIVE_EDITOR_SETTING, runeToggle.checked);
-    });
-  }
+  // Temporarily disabled until Rune UI is more mature:
+  // const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
+  // if (runeToggle && runeToggle.dataset.bound !== "true") {
+  //   runeToggle.dataset.bound = "true";
+  //   runeToggle.addEventListener("change", () => {
+  //     updateAppSetting(RUNE_NATIVE_EDITOR_SETTING, runeToggle.checked);
+  //   });
+  // }
 
   refreshNativeEditorToggle();
 }
@@ -81,11 +83,12 @@ export function refreshNativeEditorToggle(): void {
 
   markChoice(getSettingValue(NATIVE_EDITOR_SETTING) === true);
 
-  const runeSection = document.getElementById("rune-native-editor-section");
-  const runeSupported = Boolean(uiState.environment?.runeNativeEditor);
-  runeSection?.toggleAttribute("hidden", !runeSupported);
-  const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
-  if (runeToggle) {
-    runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) === true;
-  }
+  // Temporarily disabled until Rune UI is more mature:
+  // const runeSection = document.getElementById("rune-native-editor-section");
+  // const runeSupported = Boolean(uiState.environment?.runeNativeEditor);
+  // runeSection?.toggleAttribute("hidden", !runeSupported);
+  // const runeToggle = document.getElementById("rune-native-editor-toggle") as HTMLInputElement | null;
+  // if (runeToggle) {
+  //   runeToggle.checked = getSettingValue(RUNE_NATIVE_EDITOR_SETTING) === true;
+  // }
 }
