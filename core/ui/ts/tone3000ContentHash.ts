@@ -11,7 +11,7 @@
 import { postMessage } from "./bridge.js";
 import { showNotification } from "./notifications.js";
 import type { ResourceType } from "./resourceBrowser/types.js";
-import { normalizeNamGearCategory } from "./signalPath/chainRules.js";
+import { normalizeNamGearCategory } from "./namGearCategory.js";
 import { uiState } from "./state.js";
 import type { Tone3000Model, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { chooseContentHashMatch, fetchTone3000Tone, isContentHash, lookupTone3000ModelsByContentHash } from "./tone3000.js";

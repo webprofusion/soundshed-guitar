@@ -760,9 +760,51 @@ impl Default for LooperState {
 // ── Practice Tool ──────────────────────────────────────────────────────────────
 #[derive(Clone, Debug, Default)]
 pub struct PracticeLoopItem {
+    /// Kept across saves, as the web UI keys loops (and projects) by it.
+    pub id: String,
     pub name: String,
     pub start_sec: f64,
     pub end_sec: f64,
+    /// Applied when the loop is picked and kept up to date while it plays (web UI
+    /// PracticeToolLoopRegion.settings); none on loops saved before loops had their own.
+    pub settings: Option<PracticeLoopSettings>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PracticeLoopSettings {
+    pub gain: f64,
+    pub balance: f64,
+    pub speed: f64,
+    pub pitch_semitones: f64,
+}
+
+impl PracticeLoopSettings {
+    pub fn of(p: &PracticeToolState) -> Self {
+        Self { gain: p.gain, balance: p.balance, speed: p.speed, pitch_semitones: p.pitch_st as f64 }
+    }
+
+    /// The four values, when all are real numbers: a partial set would apply a mix.
+    pub fn from_json(v: &serde_json::Value) -> Option<Self> {
+        let n = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite());
+        Some(Self { gain: n("gain")?, balance: n("balance")?, speed: n("speed")?, pitch_semitones: n("pitchSemitones")? })
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "gain": self.gain, "balance": self.balance, "speed": self.speed, "pitchSemitones": self.pitch_semitones })
+    }
+}
+
+/// A loop id unlike any other in the list ("loop-<time>-<n>").
+pub fn new_practice_loop_id(existing: &[PracticeLoopItem]) -> String {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let mut n = existing.len();
+    loop {
+        let id = format!("loop-{stamp:x}-{n}");
+        if !existing.iter().any(|l| l.id == id) {
+            return id;
+        }
+        n += 1;
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -839,7 +881,6 @@ pub struct PracticeToolState {
     pub tab_staves: String, // "tab" | "scoretab" | "score"
     pub tab_data_len: usize,
     pub tab_error: String,
-    pub tab_sync_points: Vec<(i32, i32, f64, f64)>, // (barIndex, barOccurence, barPosition, msOffset)
     pub links: Vec<(String, String)>, // (title, url)
 }
 
@@ -892,7 +933,6 @@ impl Default for PracticeToolState {
             tab_staves: "tab".to_string(),
             tab_data_len: 0,
             tab_error: String::new(),
-            tab_sync_points: Vec::new(),
             links: Vec::new(),
         }
     }
@@ -999,6 +1039,8 @@ pub struct ScaleGuideDot {
     pub is_chord_tone: bool,
     pub finger: i32,
     pub order: i32,
+    /// Inside the chosen position (the engine's `inPosition`); notes outside it are dimmed.
+    pub in_position: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1012,6 +1054,9 @@ pub struct ScaleGuideState {
     pub tuning: String,
     pub capo: i32,
     pub position: i32,
+    /// What each position the engine found is (scale positions, chord shapes or arpeggio runs),
+    /// as the web UI's positionsView titles them; POS steps through All and these.
+    pub position_titles: Vec<String>,
     pub dots_mode: String, // "notes" | "intervals" | "degrees"
     pub left_handed: bool,
     pub listen_enabled: bool,
@@ -1038,6 +1083,44 @@ pub struct ScaleGuideState {
     pub heard_key: String,
     pub summary_text: String,
     pub active_step: usize,
+    /// The neck length the engine drew the view for (`view.frets`).
+    pub neck_frets: i32,
+    /// Play is sounding (previewStarted for the guide's id until it completes or stops).
+    pub playing: bool,
+    /// When Play was last asked for: until the engine reports the start, a second press stops it.
+    pub play_requested_at: Option<std::time::Instant>,
+    /// The engine's timing for what Play sounds (scaleGuidePlayback): (string, fret, start ms, length ms).
+    pub play_notes: Vec<(i32, i32, f64, f64)>,
+    /// When those timings arrived, and how long Play waits for the bar line first.
+    pub play_notes_at: Option<std::time::Instant>,
+    pub play_delay_ms: f64,
+}
+
+impl ScaleGuideState {
+    /// Play is sounding, or was just asked for and has not been reported yet (600 ms grace).
+    pub fn play_busy(&self) -> bool {
+        self.playing || self.play_requested_at.is_some_and(|t| t.elapsed().as_millis() < 600)
+    }
+
+    /// Whether the note at (string, fret) is sounding now in Play's run.
+    pub fn note_sounding(&self, string: i32, fret: i32) -> bool {
+        let Some(at) = self.play_notes_at else { return false };
+        if !self.playing {
+            return false;
+        }
+        let t = at.elapsed().as_secs_f64() * 1000.0 - self.play_delay_ms;
+        self.play_notes
+            .iter()
+            .any(|&(s, f, start, len)| s == string && f == fret && t >= start && t < start + len)
+    }
+
+    pub fn clear_playback(&mut self) {
+        self.playing = false;
+        self.play_requested_at = None;
+        self.play_notes.clear();
+        self.play_notes_at = None;
+        self.play_delay_ms = 0.0;
+    }
 }
 
 impl Default for ScaleGuideState {
@@ -1046,20 +1129,27 @@ impl Default for ScaleGuideState {
             loaded: false,
             mode: "scale".to_string(),
             key: "E".to_string(),
-            scale: "minor_pentatonic".to_string(),
-            chord: "minor".to_string(),
+            // The engine catalog's ids (MusicCatalog.cpp), as the WebView's defaults use them.
+            scale: "minpent".to_string(),
+            chord: "maj".to_string(),
             progression: String::new(),
-            tuning: "standard".to_string(),
+            tuning: "std".to_string(),
             capo: 0,
             position: 0,
+            position_titles: Vec::new(),
             dots_mode: "notes".to_string(),
             left_handed: false,
             listen_enabled: false,
-            play_volume: 0.75,
-            arpeggio_style: "box".to_string(),
+            play_volume: 1.0,
+            arpeggio_style: "sweep".to_string(),
             arpeggio_strings: 0,
             arpeggio_slides: false,
             arpeggio_string_choices: Vec::new(),
+            playing: false,
+            play_requested_at: None,
+            play_notes: Vec::new(),
+            play_notes_at: None,
+            play_delay_ms: 0.0,
             keys: vec![
                 "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
             ]
@@ -1116,7 +1206,77 @@ impl Default for ScaleGuideState {
             heard_key: String::new(),
             summary_text: String::new(),
             active_step: 0,
+            neck_frets: 24,
         }
+    }
+}
+
+/// The pitch class (0 = C … 11 = B) of a key label: "E", "F#", "Bb" or the catalog's "C#/Db".
+pub fn key_label_pitch_class(label: &str) -> Option<i32> {
+    let first = label.split('/').next()?.trim();
+    let mut chars = first.chars();
+    let base = match chars.next()?.to_ascii_uppercase() {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
+    let shift: i32 = chars
+        .map(|c| match c {
+            '#' | '♯' => 1,
+            'b' | '♭' => -1,
+            _ => 0,
+        })
+        .sum();
+    Some((base + shift).rem_euclid(12))
+}
+
+impl ScaleGuideState {
+    /// The key as the engine and the shared `scaleGuide.view` setting carry it: a pitch class
+    /// 0-11 (ScaleGuideRequest.cpp reads `key` as a number and falls back to E otherwise).
+    pub fn key_pitch_class(&self) -> i32 {
+        key_label_pitch_class(&self.key).unwrap_or(4)
+    }
+
+    /// Selects a key by pitch class, labelled as the catalog spells it so its button lights.
+    pub fn set_key_pitch_class(&mut self, pc: i32) {
+        let pc = pc.rem_euclid(12);
+        self.key = self
+            .keys
+            .iter()
+            .find(|k| key_label_pitch_class(k) == Some(pc))
+            .cloned()
+            .unwrap_or_else(|| ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"][pc as usize].to_string());
+    }
+
+    /// The label choice as the WebView stores it (`name`, `interval`, `degree`, `order`,
+    /// `finger`, `none`), from Rune's dots mode.
+    pub fn labels_setting(&self) -> &'static str {
+        match self.dots_mode.as_str() {
+            "intervals" => "interval",
+            "degrees" => "degree",
+            "order" => "order",
+            "fingers" => "finger",
+            "none" => "none",
+            _ => "name",
+        }
+    }
+
+    /// Rune's dots mode from the stored `labels` choice.
+    pub fn set_labels_setting(&mut self, labels: &str) {
+        self.dots_mode = match labels {
+            "interval" => "intervals",
+            "degree" => "degrees",
+            "order" => "order",
+            "finger" => "fingers",
+            "none" => "none",
+            _ => "notes",
+        }
+        .to_string();
     }
 }
 
@@ -1395,6 +1555,8 @@ pub struct AutomationSlot {
     pub midi_controller: i32,
     pub midi_mode: i32,
     pub key_desc: String,
+    /// Every key the slot's keyMap holds, to decide which presses go to the engine.
+    pub key_map_keys: Vec<String>,
     pub value: f64,
 }
 
@@ -1493,6 +1655,11 @@ pub struct CustomEffectEntry {
     pub description: String,
     pub origin: String,
     pub wasm_resource_id: String,
+    /// The module's library type (moduleResourceType, normally "wasm").
+    pub module_resource_type: String,
+    pub base_effect_type: String,
+    /// The entry's saved knob values (defaultParams), sent as the new node's params.
+    pub default_params: serde_json::Map<String, serde_json::Value>,
     pub tags: Vec<String>,
     pub descriptor_summary: String,
 }
@@ -1699,6 +1866,8 @@ pub struct ExtendedState {
     pub folder_browser_dirs: Vec<(String, String)>,
     pub folder_browser_files: Vec<LocalIndexEntry>,
     pub resource_usage_text: String,
+    /// The library id `resource_usage_text` describes, so a row only shows its own usage.
+    pub resource_usage_id: String,
     pub resource_cleanup_summary: String,
     pub visualizer_bg_image: String,
     pub visualizer_bg_fade: f64,
@@ -1750,12 +1919,24 @@ pub struct ExtendedState {
     pub t3k_loading: bool,
     pub t3k_error: String,
     pub t3k_selected_tone: Option<Tone3000Tone>,
+    /// Missing models already reported this session, as "type:id", so each is raised once.
+    pub missing_reported: HashSet<String>,
+    /// Missing TONE3000 models the user chose to download, awaiting their tone's model list.
+    pub missing_downloads: Vec<MissingResource>,
+    /// Model-list replies seen per tone id (each tone is asked twice: A1 and A2 lists).
+    pub missing_replies: HashMap<String, u8>,
+    /// (model, url) pairs found and waiting for the app to send importRemoteResource.
+    pub missing_imports_ready: Vec<(MissingResource, String)>,
+    /// Ids sent for import; when one lands the preset's slots are reloaded.
+    pub missing_importing: HashSet<String>,
+    pub missing_reload_pending: bool,
     pub backing_tracks: Vec<BackingTrackVideo>,
     pub backing_favorites: Vec<BackingTrackVideo>,
     pub backing_loading: bool,
     pub backing_error: String,
     pub active_backing_track: Option<BackingTrackVideo>,
     pub signal_test_result: String,
+    pub signal_test_passed: bool,
     pub audio_device_available: bool,
     pub audio_device_error: String,
 }
@@ -1796,9 +1977,10 @@ impl Default for ExtendedState {
             folder_browser_dirs: Vec::new(),
             folder_browser_files: Vec::new(),
             resource_usage_text: String::new(),
+            resource_usage_id: String::new(),
             resource_cleanup_summary: String::new(),
             visualizer_bg_image: String::new(),
-            visualizer_bg_fade: 0.35,
+            visualizer_bg_fade: 0.30,
             inspected_preset: None,
             tuner_cent_history: Vec::new(),
             mixer: MultiRigMixerState::default(),
@@ -1846,12 +2028,19 @@ impl Default for ExtendedState {
             t3k_loading: false,
             t3k_error: String::new(),
             t3k_selected_tone: None,
+            missing_reported: HashSet::new(),
+            missing_downloads: Vec::new(),
+            missing_replies: HashMap::new(),
+            missing_imports_ready: Vec::new(),
+            missing_importing: HashSet::new(),
+            missing_reload_pending: false,
             backing_tracks: Vec::new(),
             backing_favorites: Vec::new(),
             backing_loading: false,
             backing_error: String::new(),
             active_backing_track: None,
             signal_test_result: String::new(),
+            signal_test_passed: false,
             audio_device_available: false,
             audio_device_error: String::new(),
         }
@@ -1936,5 +2125,613 @@ impl ExtendedState {
         self.feature_enabled("jam")
             || self.feature_enabled("riffLibrary")
             || self.feature_enabled("practiceTool")
+    }
+}
+
+/// The one thing most worth saying about the audio setup, and the request that fixes it
+/// (button label, audioDevice action), as the WebView's audioDeviceAlert decides it.
+pub fn audio_device_alert(ad: &AudioDeviceState, error: &str) -> Option<(String, Option<(&'static str, &'static str)>)> {
+    if ad.input_permission == "denied" {
+        return Some((
+            "Microphone access is off, so the amp can't hear your instrument.".into(),
+            Some(("Allow Access", "requestInputPermission")),
+        ));
+    }
+    if !error.is_empty() {
+        return Some((error.to_string(), Some(("Reset Device", "resetDevice"))));
+    }
+    if ad.input_device.is_empty() && ad.output_device.is_empty() {
+        return Some(("No audio device is selected.".into(), None));
+    }
+    if !ad.device_open {
+        return Some((
+            "The audio device couldn't be opened. Plug it back in and retry, or choose another device.".into(),
+            Some(("Retry", "resetDevice")),
+        ));
+    }
+    if ad.output_device.is_empty() || !ad.output_channels.iter().any(|c| c.active) {
+        return Some(("No output is selected, so nothing will be heard.".into(), None));
+    }
+    if ad.input_device.is_empty() || !ad.input_channels.iter().any(|c| c.active) {
+        return Some(("No input is selected, so the amp hears nothing.".into(), None));
+    }
+    None
+}
+
+// ── Missing models (WebView presets/missingResources.ts) ──
+
+/// A model or IR a preset names that the library has lost, with what its provider needs to find it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MissingResource {
+    pub resource_type: String,
+    pub id: String,
+    pub name: String,
+    pub provider: String,
+    pub provider_key: String,
+    pub tone_id: String,
+    pub model_id: String,
+    pub category: String,
+    pub creator: String,
+}
+
+impl MissingResource {
+    /// Whether it can be downloaded again: a TONE3000 model with its tone and model ids.
+    pub fn fetchable(&self) -> bool {
+        self.provider == "tone3000" && !self.tone_id.is_empty() && !self.model_id.is_empty()
+    }
+}
+
+fn json_text(v: Option<&serde_json::Value>, key: &str) -> String {
+    v.and_then(|o| o.get(key))
+        .and_then(|x| x.as_str().map(|s| s.trim().to_string()).or_else(|| x.as_i64().map(|n| n.to_string())))
+        .unwrap_or_default()
+}
+
+/// A file name as the web UI's `sanitizeFilename` makes it: runs of anything but letters,
+/// digits, `-`, `_` and `.` become one `-`.
+pub fn sanitize_resource_file_name(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    let src = if trimmed.is_empty() { fallback } else { trimmed };
+    let mut out = String::with_capacity(src.len());
+    let mut in_run = false;
+    for c in src.chars() {
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+            out.push(c);
+            in_run = false;
+        } else if !in_run {
+            out.push('-');
+            in_run = true;
+        }
+    }
+    out
+}
+
+/// A licence id in its usual spelling ("CC BY" → "cc-by", "cco" → "cc0"), or "".
+pub fn normalise_licence_id(raw: &str) -> String {
+    let mut value = String::new();
+    let mut in_run = false;
+    for c in raw.trim().to_lowercase().chars() {
+        if c.is_whitespace() || c == '_' {
+            if !in_run {
+                value.push('-');
+            }
+            in_run = true;
+        } else {
+            value.push(c);
+            in_run = false;
+        }
+    }
+    if value == "cco" || value == "cc-0" {
+        "cc0".into()
+    } else {
+        value
+    }
+}
+
+fn creative_commons_url(licence: &str) -> Option<&'static str> {
+    Some(match licence {
+        "cc0" => "https://creativecommons.org/publicdomain/zero/1.0/",
+        "cc-by" => "https://creativecommons.org/licenses/by/4.0/",
+        "cc-by-sa" => "https://creativecommons.org/licenses/by-sa/4.0/",
+        "cc-by-nd" => "https://creativecommons.org/licenses/by-nd/4.0/",
+        "cc-by-nc" => "https://creativecommons.org/licenses/by-nc/4.0/",
+        "cc-by-nc-sa" => "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+        "cc-by-nc-nd" => "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+        _ => return None,
+    })
+}
+
+/// The `importRemoteResource` request for one TONE3000 model, shaped as the web UI's import
+/// (`tone3000SingleFileEntry` + `tone3000ResourceMetadata`): named "Tone - Model", filed under
+/// `gear/tone` in the library folder, with the tone's licence, creator, source page, image and
+/// group recorded, so the library groups it with the tone's other models and can fetch it again.
+/// The engine downloads `url` itself.
+pub fn tone3000_import_request(tone: &Tone3000Tone, model: &Tone3000Model, resource_type: &str, request_id: &str) -> serde_json::Value {
+    let model_name = if model.name.trim().is_empty() { model.id.as_str() } else { model.name.as_str() };
+    let extension = if resource_type == "ir" { ".wav" } else { ".nam" };
+    let file_name = {
+        let base = sanitize_resource_file_name(model_name, "resource");
+        if base.to_lowercase().ends_with(extension) { base } else { format!("{base}{extension}") }
+    };
+    let gear = tone.gear.trim();
+    let category = if gear.is_empty() { tone.category.as_str() } else { gear };
+    let subfolder = format!(
+        "{}/{}",
+        sanitize_resource_file_name(if gear.is_empty() { "other" } else { gear }, "resource"),
+        sanitize_resource_file_name(&tone.title, "tone"),
+    );
+    let source_url = format!("https://www.tone3000.com/tones/{}", tone.id);
+    let licence = normalise_licence_id(&tone.license);
+    let capture_scope = match gear {
+        "amp" => "amp",
+        "amp-cab" | "full-rig" => "amp+cab",
+        "pedal" => "pedal",
+        "outboard" => "outboard",
+        "cab" => "cab",
+        "space" => "room",
+        _ => "",
+    };
+    let mut metadata = serde_json::Map::new();
+    let mut put = |k: &str, v: &str| {
+        metadata.insert(k.to_string(), serde_json::Value::String(v.to_string()));
+    };
+    put("provider", "tone3000");
+    put("providerKey", &model.id);
+    if !licence.is_empty() {
+        put("licence", &licence);
+        if let Some(url) = creative_commons_url(&licence) {
+            put("licenceUrl", url);
+        }
+    }
+    if !tone.creator.trim().is_empty() {
+        put("creatorName", &tone.creator);
+    }
+    put("sourceUrl", &source_url);
+    if !capture_scope.is_empty() {
+        put("captureScope", capture_scope);
+    }
+    put("tone3000Category", gear);
+    put("toneId", &tone.id);
+    put("toneTitle", &tone.title);
+    put("groupId", &tone.id);
+    put("groupName", &tone.title);
+    put("gear", gear);
+    put("modelId", &model.id);
+    put("modelName", &model.name);
+    if !model.download_url.is_empty() {
+        put("modelUrl", &model.download_url);
+    }
+    put("imageUrl", &tone.thumbnail_url);
+    put("architectureVersion", &model.architecture);
+    let title = tone.title.trim();
+    serde_json::json!({
+        "requestId": request_id,
+        "provider": "tone3000",
+        "resourceType": resource_type,
+        "resourceId": format!("tone3000:{}", model.id),
+        "url": model.download_url,
+        "name": if title.is_empty() { model_name.to_string() } else { format!("{title} - {model_name}") },
+        "description": tone.description,
+        "category": category,
+        "subfolder": subfolder,
+        "fileName": file_name,
+        "source": "tone3000",
+        "sourceId": model.id,
+        "metadata": serde_json::Value::Object(metadata),
+    })
+}
+
+/// The model and IR references anywhere in a preset's raw JSON (its graph and every scene's) whose
+/// library entry, or its file, is gone and that no other library copy matches by source. Once each
+/// by type and id. References by file path alone are left out: the UI cannot tell if the file is there.
+pub fn find_missing_resources(
+    raw: &serde_json::Value,
+    resources: &HashMap<String, Vec<crate::model::LibraryResource>>,
+) -> Vec<MissingResource> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<serde_json::Value>) {
+        match v {
+            serde_json::Value::Object(o) => {
+                if o.contains_key("resourceId") && (o.contains_key("resourceType") || o.contains_key("type")) {
+                    out.push(v.clone());
+                }
+                for c in o.values() {
+                    walk(c, out);
+                }
+            }
+            serde_json::Value::Array(a) => a.iter().for_each(|c| walk(c, out)),
+            _ => {}
+        }
+    }
+    let mut refs = Vec::new();
+    walk(raw, &mut refs);
+    let mut out: Vec<MissingResource> = Vec::new();
+    for r in &refs {
+        let rtype = {
+            let t = json_text(Some(r), "resourceType");
+            if t.is_empty() { json_text(Some(r), "type") } else { t }
+        };
+        let id = json_text(Some(r), "resourceId");
+        if (rtype != "nam" && rtype != "ir") || id.is_empty() || !json_text(Some(r), "filePath").is_empty() {
+            continue;
+        }
+        let list = resources.get(&rtype).map(|v| v.as_slice()).unwrap_or(&[]);
+        // As ClientState::find_library_resource: an exact id, else its "__" suffix alias.
+        let existing = list.iter().find(|x| x.id == id).or_else(|| {
+            id.rfind("__").and_then(|i| {
+                let suffix = &id[i + 2..];
+                let tail = format!("__{suffix}");
+                list.iter().find(|x| x.id == suffix || x.id.ends_with(&tail))
+            })
+        });
+        if existing.is_some_and(|x| !x.file_missing) {
+            continue;
+        }
+        let source = r.get("source");
+        let provider = json_text(source, "provider");
+        let provider_key = json_text(source, "providerKey");
+        let hash = {
+            let h = json_text(source, "contentHash");
+            if h.is_empty() { json_text(source, "hash") } else { h }
+        };
+        let matched = list.iter().filter(|x| !x.file_missing).any(|x| {
+            (!provider.is_empty() && !provider_key.is_empty() && x.provider == provider && x.provider_key == provider_key)
+                || (!hash.is_empty() && x.content_hash == hash)
+        });
+        if matched {
+            continue;
+        }
+        let name = {
+            let n = json_text(source, "name");
+            if !n.is_empty() { n } else { existing.map(|x| x.name.clone()).unwrap_or_else(|| id.clone()) }
+        };
+        let found = MissingResource {
+            resource_type: rtype,
+            name,
+            provider,
+            model_id: {
+                let m = json_text(source, "modelId");
+                if m.is_empty() { provider_key.clone() } else { m }
+            },
+            provider_key,
+            tone_id: json_text(source, "toneId"),
+            category: json_text(source, "category"),
+            creator: json_text(source, "creatorName"),
+            id,
+        };
+        // A scene may name the model without its source: take each detail from whichever copy has it.
+        if let Some(prev) = out.iter_mut().find(|m| m.resource_type == found.resource_type && m.id == found.id) {
+            if prev.name == prev.id {
+                prev.name = found.name;
+            }
+            for (dst, src) in [
+                (&mut prev.provider, found.provider),
+                (&mut prev.provider_key, found.provider_key),
+                (&mut prev.tone_id, found.tone_id),
+                (&mut prev.model_id, found.model_id),
+                (&mut prev.category, found.category),
+                (&mut prev.creator, found.creator),
+            ] {
+                if dst.is_empty() {
+                    *dst = src;
+                }
+            }
+        } else {
+            out.push(found);
+        }
+    }
+    out
+}
+
+// ── Resource slot categories (WebView resourceContext.ts + resourceBrowser/helpers.ts) ──
+
+/// Whether an IR Cabinet sits up- or downstream of `node_id`: a NAM Amp then plays as an amp, not a full rig.
+pub fn has_cab_ir_in_same_path(graph: &crate::model::SignalGraph, node_id: &str) -> bool {
+    if graph.find_node(node_id).is_none() {
+        return false;
+    }
+    let is_cab = |id: &str| graph.find_node(id).is_some_and(|n| n.node_type.eq_ignore_ascii_case(crate::model::GUID_IR_CAB));
+    for downstream in [true, false] {
+        let mut seen: HashSet<&str> = HashSet::from([node_id]);
+        let mut queue: Vec<&str> = vec![node_id];
+        while let Some(cur) = queue.pop() {
+            for e in &graph.edges {
+                let (from, to) = if downstream { (&e.from, &e.to) } else { (&e.to, &e.from) };
+                if from == cur && seen.insert(to.as_str()) {
+                    if is_cab(to) {
+                        return true;
+                    }
+                    queue.push(to.as_str());
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The library category a resource slot browses and steps through: "pedal", "amp" or "full-rig"
+/// for NAM nodes, "cab" or "reverb" for IR slots; None where any resource fits.
+pub fn resource_slot_category_hint(
+    graph: &crate::model::SignalGraph,
+    node: &crate::model::GraphNode,
+    node_category: &str,
+    resource_type: &str,
+) -> Option<&'static str> {
+    if resource_type == "nam" {
+        if node.node_type.eq_ignore_ascii_case(crate::model::GUID_NAM_PEDAL) {
+            return Some("pedal");
+        }
+        if node.node_type.eq_ignore_ascii_case(crate::model::GUID_NAM_AMP) {
+            return Some(if has_cab_ir_in_same_path(graph, &node.id) { "amp" } else { "full-rig" });
+        }
+        return None;
+    }
+    if resource_type == "ir" {
+        return match node_category.to_ascii_lowercase().as_str() {
+            "reverb" => Some("reverb"),
+            "cab" => Some("cab"),
+            _ => None,
+        };
+    }
+    None
+}
+
+/// Whether a resource's category answers a slot's hint, by the WebView's fuzzy rules.
+pub fn category_matches_hint(category: &str, hint: &str) -> bool {
+    let c = category.trim().to_ascii_lowercase();
+    let h = if hint.eq_ignore_ascii_case("ir") { "cab".to_string() } else { hint.trim().to_ascii_lowercase() };
+    if c.is_empty() || h.is_empty() {
+        return false;
+    }
+    c == h
+        || match h.as_str() {
+            "pedal" => c.contains("pedal"),
+            "full-rig" => c.contains("full-rig") || c.contains("full rig") || c.contains("fullrig"),
+            "amp" => c.contains("amp") && !c.contains("full"),
+            "cab" => c.contains("cab"),
+            "reverb" => c.contains("reverb"),
+            _ => false,
+        }
+}
+
+/// The category a slot opens on: its hint, unless the loaded resource sits in another category,
+/// which then wins so the loaded item stays in view. "all" when nothing matches.
+pub fn resource_slot_category(
+    list: &[crate::model::LibraryResource],
+    hint: Option<&str>,
+    current_id: &str,
+) -> String {
+    let Some(hint) = hint else { return "all".to_string() };
+    let current_cat = list.iter().find(|r| r.id == current_id).map(|r| r.category.trim()).unwrap_or("");
+    if !current_cat.is_empty() && !category_matches_hint(current_cat, hint) {
+        return current_cat.to_string();
+    }
+    if list.iter().any(|r| category_matches_hint(&r.category, hint)) {
+        hint.to_string()
+    } else {
+        "all".to_string()
+    }
+}
+
+/// Whether `r` is in the picker category `cat` ("all", a hint, or an exact category name).
+pub fn in_resource_category(r: &crate::model::LibraryResource, cat: &str) -> bool {
+    cat.is_empty()
+        || cat == "all"
+        || r.category.trim().eq_ignore_ascii_case(cat)
+        || category_matches_hint(&r.category, cat)
+}
+
+/// The resources prev/next step through on a slot: its category's, or every one if that is empty.
+pub fn resource_slot_nav_list(
+    list: &[crate::model::LibraryResource],
+    hint: Option<&str>,
+    current_id: &str,
+) -> Vec<crate::model::LibraryResource> {
+    let cat = resource_slot_category(list, hint, current_id);
+    let filtered: Vec<_> = list.iter().filter(|r| in_resource_category(r, &cat)).cloned().collect();
+    if filtered.is_empty() { list.to_vec() } else { filtered }
+}
+
+#[cfg(test)]
+mod scale_guide_playback_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_press_just_after_play_counts_as_busy_until_the_engine_answers() {
+        let mut sg = ScaleGuideState::default();
+        assert!(!sg.play_busy());
+        sg.play_requested_at = Some(Instant::now());
+        assert!(sg.play_busy());
+        sg.play_requested_at = Instant::now().checked_sub(Duration::from_millis(700));
+        assert!(!sg.play_busy());
+    }
+
+    #[test]
+    fn only_the_note_in_its_window_sounds() {
+        let mut sg = ScaleGuideState::default();
+        sg.playing = true;
+        sg.play_notes = vec![(0, 3, 0.0, 600_000.0), (1, 5, 600_000.0, 1000.0)];
+        sg.play_notes_at = Some(Instant::now());
+        assert!(sg.note_sounding(0, 3));
+        assert!(!sg.note_sounding(1, 5));
+        assert!(!sg.note_sounding(0, 4));
+        sg.clear_playback();
+        assert!(!sg.note_sounding(0, 3));
+        assert!(!sg.play_busy());
+    }
+}
+
+#[cfg(test)]
+mod resource_category_tests {
+    use super::*;
+    use crate::model::{GraphEdge, GraphNode, LibraryResource, SignalGraph, GUID_IR_CAB, GUID_NAM_AMP, GUID_NAM_PEDAL};
+
+    fn res(id: &str, cat: &str) -> LibraryResource {
+        LibraryResource { id: id.into(), category: cat.into(), ..Default::default() }
+    }
+    fn node(id: &str, ty: &str) -> GraphNode {
+        GraphNode { id: id.into(), node_type: ty.into(), ..Default::default() }
+    }
+    fn edge(a: &str, b: &str) -> GraphEdge {
+        GraphEdge { from: a.into(), to: b.into(), from_port: 0, to_port: 0 }
+    }
+
+    #[test]
+    fn a_nam_amp_is_a_full_rig_without_a_cab_in_its_path() {
+        let mut g = SignalGraph { nodes: vec![node("amp", GUID_NAM_AMP), node("cab", GUID_IR_CAB), node("fx", GUID_NAM_PEDAL)], edges: vec![] };
+        assert_eq!(resource_slot_category_hint(&g, &g.nodes[0].clone(), "amp", "nam"), Some("full-rig"));
+        g.edges.push(edge("amp", "cab"));
+        assert_eq!(resource_slot_category_hint(&g, &g.nodes[0].clone(), "amp", "nam"), Some("amp"));
+        assert_eq!(resource_slot_category_hint(&g, &g.nodes[2].clone(), "drive", "nam"), Some("pedal"));
+        assert_eq!(resource_slot_category_hint(&g, &g.nodes[1].clone(), "cab", "ir"), Some("cab"));
+    }
+
+    #[test]
+    fn prev_next_steps_through_the_slots_category() {
+        let list = vec![res("a", "amp"), res("p", "pedal"), res("f", "full-rig"), res("b", "Amp")];
+        let ids = |v: Vec<LibraryResource>| v.into_iter().map(|r| r.id).collect::<Vec<_>>();
+        assert_eq!(ids(resource_slot_nav_list(&list, Some("amp"), "a")), ["a", "b"]);
+        // A loaded resource from another category keeps its own category in view.
+        assert_eq!(ids(resource_slot_nav_list(&list, Some("amp"), "p")), ["p"]);
+        assert_eq!(ids(resource_slot_nav_list(&list, None, "a")).len(), 4);
+        // Nothing in the hinted category: every resource.
+        assert_eq!(ids(resource_slot_nav_list(&list, Some("reverb"), "")).len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod missing_resource_tests {
+    use super::*;
+    use crate::model::LibraryResource;
+    use serde_json::json;
+
+    #[test]
+    fn names_lost_models_once_and_skips_ones_found_by_source() {
+        let raw = json!({
+            "signalGraph": { "nodes": [
+                { "id": "amp", "resources": [{ "resourceType": "nam", "resourceId": "tone3000:9",
+                    "source": { "provider": "tone3000", "providerKey": "9", "toneId": "4", "modelId": "9", "name": "Plexi" } }] },
+                { "id": "cab", "resources": [{ "resourceType": "ir", "resourceId": "ir-1", "source": { "contentHash": "abc" } }] },
+                { "id": "file", "resources": [{ "resourceType": "nam", "resourceId": "x", "filePath": "C:/x.nam" }] },
+            ]},
+            "scenes": [{ "signalGraph": { "nodes": [
+                { "id": "amp", "resources": [{ "resourceType": "nam", "resourceId": "tone3000:9" }] },
+            ]}}],
+        });
+        let mut lib: HashMap<String, Vec<LibraryResource>> = HashMap::new();
+        lib.insert("ir".into(), vec![LibraryResource { id: "other".into(), content_hash: "abc".into(), ..Default::default() }]);
+        let missing = find_missing_resources(&raw, &lib);
+        assert_eq!(missing.len(), 1);
+        assert_eq!(missing[0].name, "Plexi");
+        assert!(missing[0].fetchable());
+
+        // In the library again: nothing missing.
+        lib.insert("nam".into(), vec![LibraryResource { id: "tone3000:9".into(), ..Default::default() }]);
+        assert!(find_missing_resources(&raw, &lib).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tone3000_import_tests {
+    use super::*;
+
+    #[test]
+    fn import_request_matches_the_web_ui_shape() {
+        let tone = Tone3000Tone {
+            id: "42".into(),
+            title: "Plexi Crunch".into(),
+            creator: "someone".into(),
+            gear: "amp".into(),
+            license: "CC BY".into(),
+            thumbnail_url: "https://img/x.png".into(),
+            ..Default::default()
+        };
+        let model = Tone3000Model { id: "7".into(), name: "Gain 5 / bright".into(), download_url: "https://dl/7".into(), architecture: "standard".into(), ..Default::default() };
+        let req = tone3000_import_request(&tone, &model, "nam", "r1");
+        assert_eq!(req["name"], "Plexi Crunch - Gain 5 / bright");
+        assert_eq!(req["fileName"], "Gain-5-bright.nam");
+        assert_eq!(req["subfolder"], "amp/Plexi-Crunch");
+        assert_eq!(req["resourceId"], "tone3000:7");
+        assert_eq!(req["metadata"]["licence"], "cc-by");
+        assert_eq!(req["metadata"]["captureScope"], "amp");
+        assert_eq!(req["metadata"]["groupId"], "42");
+        assert_eq!(req["metadata"]["sourceUrl"], "https://www.tone3000.com/tones/42");
+    }
+}
+
+/// Which community items and packs are installed, by the web UI's rules
+/// (toneSharingPanel/presetLinks.ts `buildInstalledToneSharingLookup`): an install record's
+/// `packId` names a pack and a `tone-sharing-api:item:<id>` record an item; a preset's
+/// `toneSharingOrigin` names its item and the pack it came in.
+#[derive(Clone, Debug, Default)]
+pub struct InstalledToneSharing {
+    pub item_ids: HashSet<String>,
+    pub pack_ids: HashSet<String>,
+}
+
+const INSTALLED_ITEM_PREFIX: &str = "tone-sharing-api:item:";
+
+impl InstalledToneSharing {
+    pub fn build(installed_packs: Option<&serde_json::Value>, presets: &[crate::model::PresetSummary]) -> Self {
+        let mut out = Self::default();
+        for record in installed_packs.and_then(|v| v.as_array()).into_iter().flatten() {
+            let pack_id = record.get("packId").and_then(|x| x.as_str()).map(str::trim).unwrap_or("");
+            if !pack_id.is_empty() {
+                out.pack_ids.insert(pack_id.to_string());
+            }
+            let id = record.get("id").and_then(|x| x.as_str()).unwrap_or("");
+            if record.get("source").and_then(|x| x.as_str()) == Some("toneSharingApi") {
+                if let Some(item_id) = id.strip_prefix(INSTALLED_ITEM_PREFIX).map(str::trim).filter(|x| !x.is_empty()) {
+                    out.item_ids.insert(item_id.to_string());
+                }
+            }
+        }
+        for preset in presets {
+            if !preset.tone_sharing_item_id.is_empty() {
+                out.item_ids.insert(preset.tone_sharing_item_id.clone());
+            }
+            if !preset.tone_sharing_pack_id.is_empty() {
+                out.pack_ids.insert(preset.tone_sharing_pack_id.clone());
+            }
+        }
+        out
+    }
+
+    /// Whether a feed entry (kind "pack", else an item) is installed.
+    pub fn contains(&self, kind: &str, id: &str) -> bool {
+        if kind.eq_ignore_ascii_case("pack") {
+            self.pack_ids.contains(id)
+        } else {
+            self.item_ids.contains(id)
+        }
+    }
+}
+
+#[cfg(test)]
+mod installed_tone_sharing_tests {
+    use super::*;
+    use crate::model::PresetSummary;
+
+    #[test]
+    fn matches_records_and_preset_origins_like_the_web_ui() {
+        let records = serde_json::json!([
+            { "id": "tone-sharing-api:item:abc", "source": "toneSharingApi" },
+            { "id": "tone-sharing-api:pack:p1", "packId": "p1", "source": "toneSharingApi" },
+            { "id": "tone-sharing-api:item:old", "source": "legacy" }
+        ]);
+        let presets = vec![PresetSummary {
+            id: "u1".into(),
+            tone_sharing_item_id: "fromPreset".into(),
+            tone_sharing_pack_id: "p2".into(),
+            ..Default::default()
+        }];
+        let lookup = InstalledToneSharing::build(Some(&records), &presets);
+        assert!(lookup.contains("preset", "abc"));
+        assert!(lookup.contains("item", "fromPreset"));
+        assert!(lookup.contains("pack", "p1"));
+        assert!(lookup.contains("Pack", "p2"));
+        assert!(!lookup.contains("preset", "old"), "only a Tone Sharing API record names an item");
+        assert!(!lookup.contains("preset", "tone-sharing-api:item:abc"), "the record id is not the item id");
+        assert!(!lookup.contains("preset", "p1"), "a pack id is not an item id");
     }
 }

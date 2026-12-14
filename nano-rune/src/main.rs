@@ -104,6 +104,27 @@ fn main() {
                 s.page = model::Page::Jam;
                 s.jam_section = 2;
             }),
+            ("jam-scales-playing", |s| {
+                // Play's note following: every dot on frets 0-24 lit, as if the run were sounding.
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 2;
+                let sg = &mut s.client.ext.scale_guide;
+                sg.playing = true;
+                sg.play_notes = (0..8).flat_map(|st| (0..25).map(move |f| (st, f, 0.0, 600_000.0))).collect();
+                sg.play_notes_at = Some(std::time::Instant::now());
+            }),
+            ("tones-library-bulk", |s| {
+                // The bulk bar with its tag box: the first three library entries selected.
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 3;
+                let ids: Vec<String> = s.client.resources.values().flatten().take(3).map(|r| format!("lib:{}", r.id)).collect();
+                s.tones_lib_selected.extend(ids);
+                s.tones_lib_bulk_tag = rune::TextEdit::new("live");
+            }),
             ("jam-practice", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Full;
@@ -136,6 +157,16 @@ fn main() {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Full;
                 s.metronome_modal_open = true;
+            }),
+            ("metronome-7-8", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.metronome_modal_open = true;
+                let m = &mut s.client.ext.metronome;
+                m.time_sig_num = 7;
+                m.time_sig_den = 8;
+                m.grouping = "2+2+3".into();
+                m.beat_pattern = soundshed_nano_rune_ui::ui::tools_modals::default_beat_pattern_for(7, 8, "2+2+3");
             }),
             ("looper", |s| {
                 s.client.theme = "dark".to_string();

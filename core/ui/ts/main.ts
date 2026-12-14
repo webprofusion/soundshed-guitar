@@ -23,7 +23,7 @@ import { initCompactMode, isCompact } from "./compactMode.js";
 import { initializeFooterFit } from "./footerFit.js";
 import { initCompactStage } from "./compactStage.js";
 import { installFetchLogger, renderLogEntries } from "./logging.js";
-import { scheduleDSPPerformancePlotUpdate } from "./views.js";
+import { scheduleDSPPerformancePlotUpdate } from "./dspPerformancePlot.js";
 import { handleIncomingMessage } from "./messages.js";
 import { initializeTuner } from "./tuner.js";
 import { initFxSelector, refreshFxSelector } from "./fxSelector.js";

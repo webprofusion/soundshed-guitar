@@ -1,6 +1,4 @@
-import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
-import { postMessage } from "./bridge.js";
 import {
   ensureTone3000Session,
   isTone3000AuthReady,
@@ -12,24 +10,18 @@ import {
 } from "./tone3000.js";
 import {
   ensureTone3000FavoritesLoaded,
-  isTone3000ToneFavoritePending,
-  isTone3000ToneFavorited,
   recordTone3000FavoritePage,
   subscribeTone3000Favorites,
   toggleTone3000ToneFavorite,
 } from "./tone3000Favorites.js";
 import { escapeHtml } from "./utils.js";
-import { dispatchResourceItemDragStart, inferTone3000ResourceType } from "./signalPath/resourceItemDragEvents.js";
-import { openBlendEditorWithDefinition } from "./signalPathBlend.js";
+import { dispatchResourceItemDragStart } from "./signalPath/resourceItemDragEvents.js";
 import {
-  createTone3000BlendDefinition,
   backfillTone3000ResourceImages,
   fetchTone3000Models,
-  getTone3000ImageUrl,
   importTone3000Models,
 } from "./tone3000Shared.js";
-import type { Tone3000Gear, Tone3000Model, Tone3000Platform, Tone3000SimilarModel, Tone3000Tone } from "./tone3000ApiTypes.js";
-import { formatSimilarityPercent } from "./tone3000AudioSearch.js";
+import type { Tone3000Model, Tone3000SimilarModel, Tone3000Tone } from "./tone3000ApiTypes.js";
 import { Tone3000AudioSearchPanel } from "./tone3000AudioSearchPanel.js";
 import {
   buildTone3000FavoritesUrl,
@@ -54,8 +46,9 @@ import {
   refreshTone3000DiscoverOnShow,
   refreshTone3000DiscoverStatus,
 } from "./tone3000Discover.js";
-import { formatTone3000CompactCount, getTone3000Initials } from "./tone3000DiscoverModel.js";
 import { getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
+import { createTone3000BlendFromImport, importTone3000ToneFromButton, tone3000DragPayload } from "./tone3000BrowserActions.js";
+import { TONE3000_CATEGORIES, buildTone3000SearchParams, filterTone3000TonesByPlatform, renderTone3000ResultCard } from "./tone3000ResultCards.js";
 import {
   closeTone3000TonePage,
   initTone3000TonePage,
@@ -88,21 +81,7 @@ const pageLabelEl = document.getElementById("tone3000-page-label");
 const resultsAgeEl = document.getElementById("tone3000-results-age");
 const refreshButtonEl = document.getElementById("tone3000-refresh-btn") as HTMLButtonElement | null;
 
-interface CategoryConfig {
-  id: string;
-  label: string;
-  gear?: Tone3000Gear;
-  platform?: Tone3000Platform;
-}
-
-const CATEGORIES: CategoryConfig[] = [
-  { id: "pedal", label: "Pedals (FX)", gear: "pedal", platform: "nam" },
-  { id: "preamp", label: "Preamps", gear: "outboard", platform: "nam" },
-  { id: "amp", label: "Amps", gear: "amp", platform: "nam" },
-  { id: "full-rig", label: "Full Rigs", gear: "full-rig", platform: "nam" },
-  { id: "cab", label: "Cab IRs", gear: "cab", platform: "ir" },
-  { id: "space", label: "Room & Reverb IRs", gear: "space", platform: "ir" },
-];
+const CATEGORIES = TONE3000_CATEGORIES;
 
 let activeCategory = CATEGORIES[0];
 let activeQuery = "";
@@ -375,17 +354,7 @@ export function initTone3000Browser(): void {
         refreshTone3000DiscoverStatus();
         renderResults(currentTones);
         if (createBlend) {
-          const blendIds = imported.importedNamIds.length ? Array.from(new Set(imported.importedNamIds)) : [];
-          if (!blendIds.length) {
-            showNotification("Blend creation failed", "No NAM models were imported.");
-            return;
-          }
-          const blend = createTone3000BlendDefinition(tone, blendIds, imported.importedNamNames);
-          postMessage({
-            type: "saveBlendDefinition",
-            blend,
-          });
-          openBlendEditorWithDefinition(blend);
+          createTone3000BlendFromImport(tone, imported);
         }
       },
       browseCreator,
@@ -563,24 +532,7 @@ export function initTone3000Browser(): void {
       return;
     }
     const matched = mode === "audio" ? audioMatchByToneId.get(toneId) : undefined;
-    dispatchResourceItemDragStart({
-      source: card,
-      pointerEvent: event,
-      payload: matched
-        ? {
-            kind: "tone3000-model",
-            resourceType: inferTone3000ResourceType(tone),
-            tone,
-            model: matched.model,
-            name: matched.model.name || tone.title || toneId,
-          }
-        : {
-            kind: "tone3000-tone",
-            resourceType: inferTone3000ResourceType(tone),
-            tone,
-            name: tone.title || tone.name || toneId,
-          },
-    });
+    dispatchResourceItemDragStart({ source: card, pointerEvent: event, payload: tone3000DragPayload(tone, matched) });
   });
 
   subscribeTone3000OAuthStatus((payload) => {
@@ -750,31 +702,7 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
   renderResultsAge();
 
   try {
-    const params = new URLSearchParams({
-      page: String(page),
-      page_size: PAGE_SIZE.toString(),
-    });
-    if (!useFavoritesMode) {
-      if (activeQuery) {
-        params.set("query", activeQuery);
-      }
-      if (request.creator) {
-        // Every one of the creator's tones, whatever the category.
-        params.set("creators", request.creator);
-      } else if (category.gear) {
-        params.set("gear", category.gear);
-      }
-      const sortValue = request.sort;
-      if (sortValue === "popular") {
-        params.set("sort", "downloads-all-time");
-      } else if (sortValue === "recent") {
-        params.set("sort", "newest");
-      } else if (sortValue === "trending") {
-        params.set("sort", "trending");
-      } else if (sortValue === "name") {
-        params.set("sort", "best-match");
-      }
-    }
+    const params = buildTone3000SearchParams(request, PAGE_SIZE, useFavoritesMode, category.gear);
 
     const endpoint = useFavoritesMode ? buildTone3000FavoritesUrl(params) : buildTone3000SearchUrl(params);
     const response = await tone3000AuthenticatedFetch(endpoint);
@@ -795,23 +723,7 @@ async function runSearch(page = 1, options: { refresh?: boolean } = {}): Promise
     const tones = extractTone3000Tones(data);
     backfillTone3000ResourceImages(tones);
 
-    const filtered = useFavoritesMode || request.creator
-      ? tones
-      : category.platform
-      ? tones.filter((tone) => {
-          const platform = (tone.platform ?? "").toLowerCase();
-          const platforms = (tone as { platforms?: string[] }).platforms;
-          if (!platform && !Array.isArray(platforms)) {
-            return true;
-          }
-          if (platform === category.platform) {
-            return true;
-          }
-          return Array.isArray(platforms)
-            ? platforms.some((value) => value.toLowerCase() === category.platform)
-            : false;
-        })
-      : tones;
+    const filtered = useFavoritesMode || request.creator ? tones : filterTone3000TonesByPlatform(tones, category.platform);
 
     updatePagination(false, data);
     if (useFavoritesMode) {
@@ -865,121 +777,17 @@ function renderResults(tones: Tone3000Tone[]): void {
     return;
   }
 
+  const audioMatches = mode === "audio" ? audioMatchByToneId : null;
   resultsEl.innerHTML = tones
-    .map((tone) => {
-      const toneId = String(tone.id);
-      const matched = mode === "audio" ? audioMatchByToneId.get(toneId) : undefined;
-      const modelCount = tone.models_count ?? 0;
-      const equipmentImageUrl = getTone3000ImageUrl(tone);
-      const importStatus = getTone3000ImportStatus(tone);
-      const statusLabel =
-        importStatus.status === "imported"
-          ? "Imported"
-          : importStatus.status === "partial"
-            ? "Partial"
-            : "";
-      const statusBadge = statusLabel ? `<span class="tone3000-status">${escapeHtml(statusLabel)}</span>` : "";
-      const similarityBadge = matched
-        ? `<span class="tone3000-similarity-badge">${escapeHtml(formatSimilarityPercent(matched.similarity))}</span>`
-        : "";
-      const matchedModelLine = matched
-        ? `<div class="tone3000-matched-model">Matched capture: <strong>${escapeHtml(matched.model.name || String(matched.model.id))}</strong></div>`
-        : "";
-      const buttonLabel = matched
-        ? "Import Match"
-        : importStatus.status === "none" ? "Import" : "Re-import";
-      const safeTitle = escapeHtml(tone.title?.trim() || "Untitled Tone");
-      const safeGear = escapeHtml(tone.gear ?? "tone");
-      const safePlatform = escapeHtml((tone.platform ?? "unknown").toUpperCase());
-      const creatorRaw = (tone.user?.username ?? "community").replace(/^@+/, "");
-      const safeCreator = escapeHtml(creatorRaw || "community");
-      const imageMarkup = equipmentImageUrl
-        ? `
-          <div class="tone3000-item-hero tone3000-item-hero--image">
-            <img src="${escapeHtml(equipmentImageUrl)}" alt="${escapeHtml(tone.gear ?? "Equipment")}" loading="lazy" />
-          </div>
-        `
-        : `
-          <div class="tone3000-item-hero tone3000-item-hero--placeholder">
-            <span class="tone3000-item-hero-initials">${escapeHtml(getTone3000Initials(tone.title ?? "Tone"))}</span>
-          </div>
-        `;
-
-      const signedIn = isTone3000SignedIn();
-      const favorited = signedIn && isTone3000ToneFavorited(toneId);
-      const favPending = signedIn && isTone3000ToneFavoritePending(toneId);
-      const favTitle = favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
-      const favButton = signedIn
-        ? `<button class="tone3000-favorite-btn${favorited ? " is-active" : ""}"`
-          + ` data-tone-id="${escapeHtml(toneId)}" type="button"`
-          + ` title="${escapeHtml(favTitle)}" aria-label="${escapeHtml(favTitle)}"`
-          + ` aria-pressed="${favorited ? "true" : "false"}"${favPending ? " disabled" : ""}>`
-          + `${favorited ? "♥" : "♡"}</button>`
-        : "";
-
-      return `
-        <div class="results-item tone3000-item" data-resource-drag-item="true" data-tone-id="${escapeHtml(toneId)}">
-          ${imageMarkup}
-          <div class="results-item-main tone3000-item-main">
-            <div class="tone3000-item-header">
-              <div class="results-item-title tone3000-item-title">${safeTitle}</div>
-              ${similarityBadge}
-              ${statusBadge}
-            </div>
-            ${matchedModelLine}
-            <div class="results-item-meta tone3000-item-meta">
-              <span class="tone3000-meta-chip">${safeGear}</span>
-              <span class="tone3000-meta-chip">${safePlatform}</span>
-              <span class="tone3000-meta-chip">@${safeCreator}</span>
-            </div>
-            <div class="tone3000-item-stats">
-              <span><strong>${formatTone3000CompactCount(modelCount)}</strong> models</span>
-              <span><strong>${formatTone3000CompactCount(tone.downloads_count ?? 0)}</strong> downloads</span>
-            </div>
-          </div>
-          <div class="results-item-actions tone3000-item-actions">
-            ${favButton}
-            <button class="tone3000-details-btn" data-tone-id="${escapeHtml(toneId)}" type="button">Details</button>
-            <button class="tone3000-import-btn" data-tone-id="${escapeHtml(toneId)}" type="button">${buttonLabel}</button>
-          </div>
-        </div>
-      `;
-    })
+    .map((tone) => renderTone3000ResultCard(tone, audioMatches?.get(String(tone.id))))
     .join("");
 
 }
 
-async function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone, specificModels?: Tone3000Model[]): Promise<void> {
-  // Results shown from the cache have not started a session yet.
-  await ensureTone3000Session();
-  if (!isTone3000AuthReady()) {
-    showNotification("Tone3000 session missing");
-    return;
-  }
-
-  button.disabled = true;
-  button.textContent = "Importing...";
-
-  try {
-    const models = specificModels?.length ? specificModels : await fetchTone3000Models(tone);
-    if (!models.length) {
-      throw new Error("No models found for tone");
-    }
-
-    await importTone3000Models(tone, models, (completed, total) => {
-      button.textContent = `Importing ${completed}/${total}...`;
-    });
-
-    appendLog(`tone3000 import complete (${tone.title})`);
-    showNotification("Import complete", specificModels?.length === 1 ? `${tone.title} - ${specificModels[0].name}` : (tone.title ?? "Tone3000"));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    appendLog(`tone3000 import failed: ${message}`);
-    showNotification("Import failed", message);
-  } finally {
-    button.disabled = false;
+function importToneModels(button: HTMLButtonElement, tone: Tone3000Tone, specificModels?: Tone3000Model[]): Promise<void> {
+  return importTone3000ToneFromButton(button, tone, specificModels, () => {
     renderResults(currentTones);
     refreshTone3000DiscoverStatus();
     refreshTone3000TonePageStatus();
-  }
+  });
 }

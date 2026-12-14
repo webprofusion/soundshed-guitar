@@ -33,6 +33,9 @@ vi.mock("../ts/toneSharingPanel/install.js", () => ({
     remoteRefs: [],
   }),
 }));
+// Clear also resets the Preset Details modal's Preview button, looked up on the page; there is no
+// page here, so the lookup finds nothing.
+(globalThis as { document?: unknown }).document ??= { querySelector: () => null };
 const { uiState } = await import("../ts/state.js");
 const { previewState } = await import("../ts/toneSharingPanel/state.js");
 const { clearPreviewPreset, previewPreset } = await import("../ts/toneSharingPanel/preview.js");
@@ -70,6 +73,9 @@ function harness(apiFetch: (path: string) => Promise<unknown>) {
     buildSingleRow: (title: string) => ({ title }),
     renderFeedRows: vi.fn(async (rows: Array<{ title: string }>) => { rendered.push({ titles: rows.map((row) => row.title) }); }),
     loadStandardBrowsePage: vi.fn(async () => { rendered.push({ titles: ["items page"] }); }),
+    // The feed's page cache: nothing cached, so every load fetches.
+    hasFreshStandardBrowsePage: () => false,
+    clearCommunityBrowseCache: vi.fn(),
     renderInstalledPacks: vi.fn(),
     viewPack: vi.fn(),
     setUploadStatus: vi.fn(),
@@ -151,6 +157,20 @@ describe("Tone Sharing preview", () => {
 
     expect(sent("previewPresetArchive").map((message) => message.presetId)).toEqual(["preview-a"]);
     expect(previewState.itemId).toBeNull();
+    expect(previewState.priorPresetId).toBeNull();
+  });
+
+  it("puts back a preset it has not cached, by its id", async () => {
+    // Only presets opened this session are cached; Clear used to leave the preview playing then.
+    previewStubs.postMessage.mockClear();
+    uiState.activePresetId = "uncached";
+    uiState.presetCache = new Map();
+    previewStubs.toneSharingFetch.mockImplementation(() => Promise.resolve(download("c")));
+
+    await previewPreset("c", "C");
+    await clearPreviewPreset();
+
+    expect(sent("loadPreset")).toEqual([{ type: "loadPreset", presetId: "uncached" }]);
     expect(previewState.priorPresetId).toBeNull();
   });
 });

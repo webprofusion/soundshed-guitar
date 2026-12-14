@@ -685,11 +685,16 @@ export function initializeMetronome(): void {
     if (event.key === "Escape" && metronomeState.isOpen) {
       closeMetronome();
     }
-    if (event.code === "Space" && !event.repeat) {
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName?.toLowerCase();
-      const isTextInput = tagName === "input" || tagName === "textarea" || target?.isContentEditable;
-      if (!isTextInput) {
+    // Space taps the tempo only while the metronome is open. Elsewhere it belongs to the page
+    // (a focused button, the Practice Tool's play, the signal path's bypass) and, hosted, to
+    // the DAW's transport, so it is neither taken nor held back.
+    if (event.code === "Space" && !event.repeat && metronomeState.isOpen && isEditable()
+      && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const onControl = target?.isContentEditable || target?.closest(
+        "input, textarea, select, button, a[href], [role='button'], [role='checkbox'], [role='switch'], [role='slider'], [role='menuitem'], [role='option'], [role='tab'], [role='radio'], [role='textbox']",
+      );
+      if (!onControl) {
         event.preventDefault();
         handleTapTempo();
       }

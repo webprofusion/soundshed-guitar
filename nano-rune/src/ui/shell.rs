@@ -148,6 +148,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.effect_picker.is_some() {
         root = root.child(chain::build_effect_picker_overlay(s, &theme));
     }
+    if s.dragging_library.is_some() {
+        root = root.child(tones::build_library_drop_strip(s, &theme));
+    }
     if s.resource_picker.is_some() {
         root = root.child(effect_panel::build_resource_picker_overlay(s, &theme));
     }

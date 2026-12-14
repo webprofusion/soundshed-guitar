@@ -1330,7 +1330,13 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
             s.select_node(nid_click.clone());
         })
         .on_double_press(move |s: &mut AppState| {
-            if !is_boundary {
+            let protected = s
+                .client
+                .active_preset
+                .as_ref()
+                .and_then(|p| p.graph.find_node(&nid_dbl))
+                .is_some_and(|n| crate::model::is_splitter_type(&n.node_type) || crate::model::is_mixer_type(&n.node_type));
+            if !is_boundary && !protected {
                 s.close_all_popovers();
                 s.effect_picker = Some(PickerTarget::ReplaceNode(nid_dbl.clone()));
             }
@@ -1937,6 +1943,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             }
             let bid = blend.id.clone();
             let bname = blend.name.clone();
+            let bcat = "amp".to_string();
             let col_acc = s.assets.presentation.category_colour("amp");
             let target_b = target.clone();
             cards.push(
@@ -1957,12 +1964,19 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         let et = crate::model_ext::GUID_AMP_NAM_BLEND;
+                        // As the WebView's FX library: the blend id goes in the node's config so the
+                        // engine loads the blend's models into it.
+                        let opts = serde_json::json!({
+                            "config": { "blendId": bid },
+                            "label": bname,
+                            "category": bcat,
+                        });
                         match &target_b {
-                            PickerTarget::AppendEnd => s.proto.add_node_end(&mut s.client, et),
-                            PickerTarget::InsertOnEdge(edge) => s.proto.add_node_on_edge(&mut s.client, et, edge),
-                            PickerTarget::ReplaceNode(nid) => s.proto.replace_node(&mut s.client, nid, et),
+                            PickerTarget::AppendEnd => s.proto.add_node_end_with(&mut s.client, et, &opts),
+                            PickerTarget::InsertOnEdge(edge) => s.proto.add_node_on_edge_with(&mut s.client, et, edge, &opts),
+                            PickerTarget::ReplaceNode(nid) => s.proto.replace_node_with(&mut s.client, nid, et, &opts),
                         }
-                        s.client.set_toast(format!("Added NAM Blend '{bname}' (select blend '{bid}' in node)"));
+                        s.client.set_toast(format!("Added NAM Blend '{bname}'"));
                         s.effect_picker = None;
                     })
                     .child(
@@ -1992,6 +2006,11 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 continue;
             }
             let cname = ce.name.clone();
+            let ce_id = ce.id.clone();
+            let ccat = if ce.category.is_empty() { "utility".to_string() } else { ce.category.clone() };
+            let cmod_type = if ce.module_resource_type.is_empty() { "wasm".to_string() } else { ce.module_resource_type.clone() };
+            let cmod_id = ce.wasm_resource_id.clone();
+            let cparams = ce.default_params.clone();
             let col_acc = s.assets.presentation.category_colour(&ce.category);
             let target_c = target.clone();
             cards.push(
@@ -2011,12 +2030,23 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .hover_border(col_acc)
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
-                        match &target_c {
-                            PickerTarget::AppendEnd => s.proto.add_node_end(&mut s.client, GUID_WASM_HOST),
-                            PickerTarget::InsertOnEdge(edge) => s.proto.add_node_on_edge(&mut s.client, GUID_WASM_HOST, edge),
-                            PickerTarget::ReplaceNode(nid) => s.proto.replace_node(&mut s.client, nid, GUID_WASM_HOST),
+                        // As the WebView's buildCustomEffectNodeOptions: link the entry, load its
+                        // module and start from its saved knob values.
+                        let mut opts = serde_json::json!({
+                            "config": { "customEffectId": ce_id },
+                            "label": cname,
+                            "category": ccat,
+                            "resources": [{ "resourceType": cmod_type, "resourceId": cmod_id }],
+                        });
+                        if !cparams.is_empty() {
+                            opts["params"] = serde_json::Value::Object(cparams.clone());
                         }
-                        s.client.set_toast(format!("Added Custom WASM node for '{cname}'"));
+                        match &target_c {
+                            PickerTarget::AppendEnd => s.proto.add_node_end_with(&mut s.client, GUID_WASM_HOST, &opts),
+                            PickerTarget::InsertOnEdge(edge) => s.proto.add_node_on_edge_with(&mut s.client, GUID_WASM_HOST, edge, &opts),
+                            PickerTarget::ReplaceNode(nid) => s.proto.replace_node_with(&mut s.client, nid, GUID_WASM_HOST, &opts),
+                        }
+                        s.client.set_toast(format!("Added custom effect '{cname}'"));
                         s.effect_picker = None;
                     })
                     .child(

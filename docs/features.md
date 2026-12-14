@@ -419,7 +419,7 @@ hosted, the DAW owns the tempo and the click.
 - BPM control with freeform entry, ±1 nudge buttons (Shift for 0.1) and wheel
   over the readout.
 - **Tap tempo**: Calculates BPM from successive tap intervals; also the Space
-  bar and the footer's TAP button.
+  bar while the metronome is open, and the footer's TAP button.
 - **Time signature**: 2/4–13/4, 3/8, 6/8, 9/8, 12/8, and the grouped odd meters
   5/8 (3+2 · 2+3) and 7/8 (3+2+2 · 2+3+2 · 2+2+3). The grouping drives both the
   default accents and where the beat strip breaks into clusters.

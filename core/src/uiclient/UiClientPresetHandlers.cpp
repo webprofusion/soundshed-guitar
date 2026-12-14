@@ -1124,16 +1124,6 @@ void UiClient::RegisterPresetHandlers()
         }
     });
 
-    On("compositeDeleted", [this](const nlohmann::json& m) {
-        const std::string id = m.value("id", std::string());
-
-        if (!id.empty())
-        {
-            std::erase_if(mState.composites, [&id](const CompositeSummary& c) { return c.id == id; });
-            Notify(Topic::Session);
-        }
-    });
-
     // Another instance, or the other product, changed something shared: fetch it again.
     On("sharedSyncState", [this](const nlohmann::json& m) {
         if (m.contains("appSettings") && m["appSettings"].is_object())

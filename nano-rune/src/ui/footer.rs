@@ -233,7 +233,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 false,
                 |s| {
                     s.proto.send("captureDebugSnapshot", json!({ "source": "footer-button" }));
-                    s.client.toast = Some("Capturing debug snapshot…".to_string());
+                    s.client.set_toast("Capturing debug snapshot…".to_string());
                 },
             )
         } else {
@@ -393,7 +393,10 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
                 .on_press(|s: &mut AppState| {
                     if s.client.demo_clips.len() > 1 {
                         let cur = s.client.demo_clips.iter().position(|c| c.id == s.client.active_demo_clip_id).unwrap_or(0);
-                        s.client.active_demo_clip_id = s.client.demo_clips[(cur + 1) % s.client.demo_clips.len()].id.clone();
+                        let next = s.client.demo_clips[(cur + 1) % s.client.demo_clips.len()].id.clone();
+                        s.client.active_demo_clip_id = next.clone();
+                        // Saved as the full footer's menu saves it, so the choice survives a restart.
+                        s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(next));
                     }
                 })
                 .child(text(clip_name).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().max_w(104.0))
@@ -413,22 +416,27 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             |s| s.proto.toggle_demo_play(&mut s.client),
         ))
         .child(skinned_button("cft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 11.5, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain()))
-        .child(skinned_button(
-            "cft/rec",
-            theme,
-            &s.assets,
-            if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Tool },
-            None,
-            Some("●"),
-            Some(24.0),
-            24.0,
-            11.0,
-            false,
-            |s| {
-                s.close_all_popovers();
-                s.jam_riff_capture_open = true;
-            },
-        ))
+        // Riff capture is part of the Riff Library, so it goes when that feature is off (as the full footer).
+        .child(if s.client.ext.feature_enabled("riffLibrary") {
+            skinned_button(
+                "cft/rec",
+                theme,
+                &s.assets,
+                if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Tool },
+                None,
+                Some("●"),
+                Some(24.0),
+                24.0,
+                11.0,
+                false,
+                |s| {
+                    s.close_all_popovers();
+                    s.jam_riff_capture_open = true;
+                },
+            )
+        } else {
+            el()
+        })
         .child(spacer())
         .child(skinned_button(
             "cft/bpm",
@@ -892,14 +900,19 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     s.options_sheet_open = false;
                     s.midi_modal_open = true;
                 }))
-                .child(skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Looper"), None, 28.0, 11.0, false, |s| {
-                    s.options_sheet_open = false;
-                    s.looper_strip_open = !s.looper_strip_open;
-                    if s.looper_strip_open {
-                        s.proto.send("setLooper", json!({ "enabled": true }));
-                        s.proto.send("getLooperState", json!({}));
-                    }
-                })),
+                // Gated as the full footer's Loop button: the feature on and the host able to loop.
+                .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+                    skinned_button("opt/looper", theme, &s.assets, if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Looper"), None, 28.0, 11.0, false, |s| {
+                        s.options_sheet_open = false;
+                        s.looper_strip_open = !s.looper_strip_open;
+                        if s.looper_strip_open {
+                            s.proto.send("setLooper", json!({ "enabled": true }));
+                            s.proto.send("getLooperState", json!({}));
+                        }
+                    })
+                } else {
+                    el()
+                }),
         )
         .child(
             row()
@@ -993,17 +1006,22 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         None
     };
 
+    // The source filter is the shared presets.sourceFilter setting (WebView, Your Presets, Nano Q);
+    // Favourites is this chooser's own. Factory presets are hidden when the packs feature is off.
+    let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
+    let effective = s.effective_preset_filter(s.preset_filter);
     let filtered: Vec<_> = s
         .client
         .preset_list
         .iter()
+        .filter(|p| s.client.preset_passes_source(p) || effective == PresetFilter::Favorites && (factory_on || p.source != "factory"))
         .filter(|p| {
             if let Some(set) = &folder_preset_set {
                 if !set.contains(p.id.as_str()) {
                     return false;
                 }
             }
-            match s.preset_filter {
+            match effective {
                 PresetFilter::All => true,
                 PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
                 PresetFilter::Factory => p.source == "factory",
@@ -1020,7 +1038,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .collect();
 
     let chip = |label: &'static str, f: PresetFilter| {
-        let active = s.preset_filter == f;
+        let active = effective == f;
         skinned_button(
             &format!("pc/f/{label}"),
             theme,
@@ -1033,7 +1051,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             10.5,
             false,
             move |s| {
-                s.preset_filter = f;
+                s.preset_filter = s.choose_preset_filter(f);
                 s.preset_chooser_page = 0;
             },
         )
@@ -1406,7 +1424,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(search_box.grow(1.0).min_w(0.0))
                 .child(chip("All", PresetFilter::All))
                 .child(chip("User", PresetFilter::User))
-                .child(chip("Factory", PresetFilter::Factory)),
+                .child(if factory_on { chip("Factory", PresetFilter::Factory) } else { el() }),
         )
         .child(body);
 

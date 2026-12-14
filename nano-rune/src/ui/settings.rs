@@ -181,7 +181,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                         .child(skinned_button("set/check-upd", theme, &s.assets, ButtonLook::Edged, None, Some(if info.update_checking { "Checking…" } else { "Check for Updates" }), None, 26.0, 10.5, info.update_checking, |s| {
                             s.client.ext.app_info.update_checking = true;
                             s.proto.send("checkForUpdates", json!({ "force": true }));
-                            s.client.toast = Some("Checking for updates…".to_string());
+                            s.client.set_toast("Checking for updates…".to_string());
                         })),
                 )
                 .child(setting_toggle_row(
@@ -190,7 +190,14 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                     "Automatically check for new Soundshed Guitar releases when launching.",
                     auto_upd,
                     theme,
-                    move |s| s.proto.set_app_setting(&mut s.client, "app.updateCheckEnabled", json!(!auto_upd)),
+                    move |s| {
+                        s.proto.set_app_setting(&mut s.client, "app.updateCheckEnabled", json!(!auto_upd));
+                        // Turning it on checks now, as the web UI does.
+                        if !auto_upd && !s.client.ext.app_info.update_checking && !s.client.ext.app_info.update_checked {
+                            s.client.ext.app_info.update_checking = true;
+                            s.proto.send("checkForUpdates", json!({ "force": false }));
+                        }
+                    },
                 )),
         ))
         .child(if s.client.ext.feature_enabled("tone3000") {
@@ -320,14 +327,14 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                                 .on_submit(|s: &mut AppState, _tx| {
                                                     let p = s.riff_library_path_edit.text.trim().to_string();
                                                     s.proto.set_riff_library_path(&p);
-                                                    s.client.toast = Some("Updated Riff Library folder".to_string());
+                                                    s.client.set_toast("Updated Riff Library folder".to_string());
                                                 }),
                                         ),
                                 )
                                 .child(skinned_button("set/riff-path-save", theme, &s.assets, ButtonLook::Primary, None, Some("Save Path"), None, 28.0, 10.5, false, |s| {
                                     let p = s.riff_library_path_edit.text.trim().to_string();
                                     s.proto.set_riff_library_path(&p);
-                                    s.client.toast = Some("Updated Riff Library folder".to_string());
+                                    s.client.set_toast("Updated Riff Library folder".to_string());
                                 }))
                                 .child(skinned_button("set/riff-path-ref", theme, &s.assets, ButtonLook::Edged, None, Some("Refresh"), None, 28.0, 10.5, false, |s| {
                                     s.proto.send("getRiffLibrary", json!({}));
@@ -349,21 +356,27 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
     if standalone_audio {
         let mut dev_card = col().w_full().gap(10.0);
 
-        if !s.client.ext.audio_device_error.is_empty() {
-            dev_card = dev_card.child(
-                row()
+        // One alert at a time, the most important first (WebView settings/audioDevice.ts audioDeviceAlert).
+        if ad.known || !s.client.ext.audio_device_error.is_empty() {
+            if let Some((msg, action)) = crate::model_ext::audio_device_alert(ad, &s.client.ext.audio_device_error) {
+                let is_error = action.is_some();
+                let tint = if is_error { theme.error() } else { theme.warning() };
+                let mut alert = row()
                     .w_full()
                     .padding(10.0)
                     .gap(8.0)
                     .center_y()
                     .radius(6.0)
-                    .fill(set_alpha(theme.error(), 0.14))
-                    .border(1.0, set_alpha(theme.error(), 0.5))
-                    .child(text(s.client.ext.audio_device_error.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.error()).grow(1.0))
-                    .child(skinned_button("set/ad-reset-err", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Device"), None, 24.0, 10.0, false, |s| {
-                        s.proto.audio_device_action("resetDevice", json!({}));
-                    })),
-            );
+                    .fill(set_alpha(tint, 0.14))
+                    .border(1.0, set_alpha(tint, 0.5))
+                    .child(text(msg).font(theme.ui_font(11.0, 600.0)).color(tint).grow(1.0).min_w(0.0));
+                if let Some((label, request)) = action {
+                    alert = alert.child(skinned_button("set/ad-alert", theme, &s.assets, ButtonLook::Edged, None, Some(label), None, 24.0, 10.0, false, move |s| {
+                        s.proto.audio_device_action(request, json!({}));
+                    }));
+                }
+                dev_card = dev_card.child(alert);
+            }
         }
 
         if !ad.known {
@@ -379,23 +392,6 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                     })),
             );
         } else {
-            if !ad.device_open {
-                dev_card = dev_card.child(
-                    row()
-                        .w_full()
-                        .padding(10.0)
-                        .gap(8.0)
-                        .center_y()
-                        .radius(6.0)
-                        .fill(set_alpha(theme.warning(), 0.14))
-                        .border(1.0, set_alpha(theme.warning(), 0.5))
-                        .child(text("Audio device is currently closed. Select an audio device below or click Reset Device.").font(theme.ui_font(11.0, 600.0)).color(theme.warning()).grow(1.0))
-                        .child(skinned_button("set/ad-reopen", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Device"), None, 24.0, 10.0, false, |s| {
-                            s.proto.audio_device_action("resetDevice", json!({}));
-                        })),
-                );
-            }
-
             // Audio Driver Type chips
             if ad.device_types.len() > 1 {
                 let mut drv_row = row().w_full().gap(6.0).center_y().wrap();
@@ -879,7 +875,7 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button("set/sig-test", theme, &s.assets, ButtonLook::Primary, None, Some("Run Signal Path Test"), None, 28.0, 11.0, false, |s| {
                         s.proto.send("runSignalPathTest", json!({}));
                     }))
-                    .child(text(s.client.ext.signal_test_result.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.success())),
+                    .child(text(s.client.ext.signal_test_result.as_str()).font(theme.ui_font(11.0, 600.0)).color(if s.client.ext.signal_test_passed { theme.success() } else { theme.error() })),
             )
             .child(setting_toggle_row(
                 "set/show-ch",
@@ -1214,7 +1210,8 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
     let body = if s.settings_ui_subtab == 0 {
         let wheel_adj = s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true);
         let native_ui = s.client.ext.setting_bool("ui.nativeEditor", false);
-        let rune_ui = s.client.ext.setting_bool("ui.runeNativeEditor", true);
+        // Unset means off, as the host reads it (PluginProcessorAdapter::wantsRuneNativeEditor).
+        let rune_ui = s.client.ext.setting_bool("ui.runeNativeEditor", false);
         let show_native_opt = s.client.ext.environment.native_editor;
         let show_rune_opt = s.client.ext.environment.rune_native_editor;
         let bg_img = if !s.client.ext.visualizer_bg_image.is_empty() {
@@ -1319,10 +1316,11 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                             .gap(10.0)
                             .child(text("Background Fade").font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()))
                             .child(spacer())
-                            .child(h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.35 / 0.9, |s, n| {
-                                let v = ((n as f64 * 0.9) * 100.0).round() / 100.0;
-                                s.client.ext.visualizer_bg_fade = v;
-                                s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(v));
+                            .child(h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.30 / 0.9, |s, n| {
+                                // Whole percent 0-90, the scale the WebView and Nano Q share.
+                                let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
+                                s.client.ext.visualizer_bg_fade = pct / 100.0;
+                                s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(pct as i64));
                             }))
                             .child(text(format!("{:.0}%", bg_fade * 100.0)).font(theme.ui_font(10.5, 600.0)).color(theme.text()).w(36.0)),
                     ),
@@ -1390,14 +1388,16 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
 
         let mut core_col = col().w_full().gap(10.0);
         for (k, lbl, hint) in core_flags {
-            let on = s.client.ext.setting_bool(k, true);
+            // What the app actually does with the flag, including the Advanced Options fallback.
+            let on = s.client.ext.feature_enabled(k.trim_start_matches("features.").trim_end_matches(".enabled"));
             core_col = core_col.child(setting_toggle_row(&format!("set/flag/{k}"), lbl, hint, on, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, k, json!(!on));
             }));
         }
         let mut power_col = col().w_full().gap(10.0);
         for (k, lbl, hint) in power_flags {
-            let on = s.client.ext.setting_bool(k, false);
+            // What the app actually does with the flag, including the Advanced Options fallback.
+            let on = s.client.ext.feature_enabled(k.trim_start_matches("features.").trim_end_matches(".enabled"));
             power_col = power_col.child(setting_toggle_row(&format!("set/flag/{k}"), lbl, hint, on, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, k, json!(!on));
             }));
@@ -1409,7 +1409,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             .child(section_card("CORE FEATURES", theme, core_col))
             .child(section_card("POWER FEATURES", theme, power_col));
 
-        if s.client.ext.setting_bool("features.factoryPresetArchives.enabled", false) {
+        if s.client.ext.feature_enabled("factoryPresetArchives") {
             let arch_load = s.client.ext.setting_bool("factoryPresets.archiveLoadingEnabled", true);
             let exp_fx = s.client.ext.setting_bool("factoryPresets.exportIncludesEffectPresets", false);
             wrap = wrap.child(section_card(
@@ -1522,10 +1522,13 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
         .child(skinned_button("set/col-namz", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import .namz / Archive…"), None, 26.0, 10.5, false, |s| {
             s.proto.import_preset_archive();
         }))
-        .child(skinned_button("set/col-cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-trash"), Some("Clean Unused Resources"), None, 26.0, 10.5, false, |s| {
-            s.proto.cleanup_resource_library();
-            s.client.toast = Some("Scanning resource library for unused files…".to_string());
-        }));
+        .child(if s.client.ext.feature_enabled("resourceCleanup") {
+            skinned_button("set/col-cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-trash"), Some("Remove Unused Resources…"), None, 26.0, 10.5, false, |s| {
+                s.ask_cleanup_unused_resources();
+            })
+        } else {
+            el()
+        });
 
     let eff_sub = match s.settings_col_subtab {
         0 if show_comp => 0,
@@ -1824,7 +1827,7 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("help/upd", theme, &s.assets, ButtonLook::Edged, None, Some("Check for Updates"), None, 26.0, 10.5, info.update_checking, |s| {
                     s.client.ext.app_info.update_checking = true;
                     s.proto.send("checkForUpdates", json!({ "force": true }));
-                    s.client.toast = Some("Checking for updates…".to_string());
+                    s.client.set_toast("Checking for updates…".to_string());
                 })),
         ))
         .child(section_card(

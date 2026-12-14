@@ -10,6 +10,21 @@ pub const TONE3000_API: &str = "https://api-guitar.soundshed.com/v1/resourcesear
 pub const TONE3000_OFFICIAL_API: &str = "https://www.tone3000.com/api/v1";
 pub const SCALE_GUIDE_PREVIEW_ID: &str = "scale-guide";
 
+/// Standard base64 (with padding), for file bytes the engine takes as a message's `data`.
+pub fn encode_base64(bytes: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
 fn decode_base64_bytes(s: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity((s.len() * 3) / 4);
     let mut buf: u32 = 0;
@@ -95,7 +110,7 @@ pub fn start_extended(proto: &ProtocolClient) {
     proto.send("requestCustomEffectLibrary", json!({}));
     proto.send("requestLayoutImages", json!({}));
     proto.send("scaleGuide", json!({ "action": "catalog" }));
-    proto.send("checkForUpdates", json!({ "force": false }));
+    // The startup update check waits for the settings (AppState::maybe_check_for_updates).
 }
 
 /// Parses extended fields embedded in the main `"state"` message.
@@ -362,6 +377,38 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         // ── Demo preview status ──────────────────────────────────────────
+        "scaleGuidePlayback" => {
+            let sg = &mut state.ext.scale_guide;
+            sg.play_notes = m
+                .get("notes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|n| {
+                            Some((
+                                n.get("string")?.as_i64()? as i32,
+                                n.get("fret")?.as_i64()? as i32,
+                                n.get("startMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                                n.get("lengthMs").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            sg.play_delay_ms = m.get("delayMs").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0);
+            sg.play_notes_at = Some(std::time::Instant::now());
+            true
+        }
+        "previewStarted" if m.get("id").and_then(|v| v.as_str()) == Some(SCALE_GUIDE_PREVIEW_ID) => {
+            let sg = &mut state.ext.scale_guide;
+            sg.playing = true;
+            sg.play_requested_at = None;
+            true
+        }
+        "previewComplete" | "previewStopped" if m.get("id").and_then(|v| v.as_str()) == Some(SCALE_GUIDE_PREVIEW_ID) => {
+            state.ext.scale_guide.clear_playback();
+            true
+        }
         "previewStarted" => {
             let pid = m.get("id").and_then(|v| v.as_str()).unwrap_or("");
             if pid != SCALE_GUIDE_PREVIEW_ID {
@@ -387,12 +434,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "demoAudioRenderSaved" => {
             let path = m.get("path").and_then(|v| v.as_str()).unwrap_or("WAV");
-            state.toast = Some(format!("Demo WAV saved: {path}"));
+            state.set_toast(format!("Demo WAV saved: {path}"));
             true
         }
         "demoAudioRenderFailed" => {
             let msg = m.get("message").and_then(|v| v.as_str()).unwrap_or("Render failed");
-            state.toast = Some(format!("Demo render failed: {msg}"));
+            state.set_toast(format!("Demo render failed: {msg}"));
             true
         }
         // ── Telemetry: Spectrum (`sldS`), Loudness (`sldL`), Analyzer (`sldA`), Spatial, DSP Perf ──
@@ -666,9 +713,9 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 }
             }
             if !err.is_empty() {
-                state.toast = Some(format!("IR match failed: {err}"));
+                state.set_toast(format!("IR match failed: {err}"));
             } else {
-                state.toast = Some(format!("Matched Simple Cab to IR (RMS error {rms:.1} dB)"));
+                state.set_toast(format!("Matched Simple Cab to IR (RMS error {rms:.1} dB)"));
             }
             state.ext.simple_cab_match = Some(SimpleCabMatchResult {
                 resource_id: res_id,
@@ -821,7 +868,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "inputLevellingSaved" => {
             let ok = m.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
             if ok {
-                state.toast = Some("Input levelling profile saved".to_string());
+                state.set_toast("Input levelling profile saved".to_string());
                 state.ext.input_levelling.training_active = false;
             } else {
                 let msg = m
@@ -829,7 +876,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     .or_else(|| m.get("error"))
                     .and_then(|v| v.as_str())
                     .unwrap_or("Could not save input profile");
-                state.toast = Some(msg.to_string());
+                state.set_toast(msg.to_string());
             }
             true
         }
@@ -1092,7 +1139,9 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     let start = lv.get("startSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
                     let end = lv.get("endSec").and_then(|x| x.as_f64()).unwrap_or(0.0);
                     if end > start {
-                        p.saved_loops.push(PracticeLoopItem { name, start_sec: start, end_sec: end });
+                        let id = lv.get("id").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string).unwrap_or_else(|| new_practice_loop_id(&p.saved_loops));
+                        let settings = lv.get("settings").and_then(PracticeLoopSettings::from_json);
+                        p.saved_loops.push(PracticeLoopItem { id, name, start_sec: start, end_sec: end, settings });
                     }
                 }
             }
@@ -1161,13 +1210,14 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             p.tab_file_name = m.get("fileName").and_then(|v| v.as_str()).unwrap_or("Tab").to_string();
             p.tab_data_len = m.get("data").and_then(|v| v.as_str()).map(|s| (s.len() * 3) / 4).unwrap_or(0);
             p.tab_error.clear();
-            state.toast = Some(format!("Loaded tablature: {}", p.tab_file_name));
+            let msg = format!("Loaded tablature: {}", p.tab_file_name);
+            state.set_toast(msg);
             true
         }
         "practiceToolTabFailed" => {
             let err = m.get("error").and_then(|v| v.as_str()).unwrap_or("Failed to load tablature");
             state.ext.practice.tab_error = err.to_string();
-            state.toast = Some(format!("Tab error: {err}"));
+            state.set_toast(format!("Tab error: {err}"));
             true
         }
         // ── Riff Library & Capture ───────────────────────────────────────
@@ -1289,6 +1339,9 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     state.ext.scale_open_midis.clone()
                 };
                 let sg = &mut state.ext.scale_guide;
+                if let Some(fr) = view.get("frets").and_then(|v| v.as_i64()) {
+                    sg.neck_frets = fr.clamp(12, 30) as i32;
+                }
                 if let Some(dots) = view.get("dots").or_else(|| view.get("notes")).and_then(|v| v.as_array()) {
                     sg.dots = dots
                         .iter()
@@ -1321,6 +1374,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 is_chord_tone: d.get("chordTone").or_else(|| d.get("isChordTone")).and_then(|x| x.as_bool()).unwrap_or(false),
                                 finger: d.get("finger").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
                                 order: d.get("order").and_then(|x| x.as_i64()).unwrap_or(0) as i32,
+                                in_position: d.get("inPosition").and_then(|x| x.as_bool()).unwrap_or(true),
                             }
                         })
                         .collect();
@@ -1380,6 +1434,50 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     }
                     if let Some(st) = prog.get("step").and_then(|v| v.as_i64()) {
                         sg.progression_step = st as i32;
+                    }
+                }
+                // The positions on offer, as the web UI's Position row (positionsView.ts) lists them.
+                {
+                    let mode = view.get("mode").and_then(|v| v.as_str()).unwrap_or(sg.mode.as_str()).to_string();
+                    let list = |k: &str| view.get(k).and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                    sg.position_titles = if mode == "chord" {
+                        list("shapes")
+                            .iter()
+                            .enumerate()
+                            .map(|(i, sh)| match sh.get("caged").and_then(|v| v.as_str()).filter(|c| !c.is_empty()) {
+                                Some(c) => format!("{c} shape"),
+                                None => format!("Shape {}", i + 1),
+                            })
+                            .collect()
+                    } else if mode == "arpeggio" {
+                        view.get("arpeggio")
+                            .and_then(|a| a.get("runs"))
+                            .and_then(|v| v.as_array())
+                            .map(|runs| {
+                                runs.iter()
+                                    .enumerate()
+                                    .map(|(i, r)| {
+                                        let name = r.get("name").and_then(|v| v.as_str()).unwrap_or("Run");
+                                        match r.get("fretFrom").and_then(|v| v.as_i64()) {
+                                            Some(f) => format!("{name}, fret {f}"),
+                                            None => format!("Run {}", i + 1),
+                                        }
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default()
+                    } else {
+                        list("positions")
+                            .iter()
+                            .enumerate()
+                            .map(|(i, p)| match (p.get("fretFrom").and_then(|v| v.as_i64()), p.get("fretTo").and_then(|v| v.as_i64())) {
+                                (Some(a), Some(b)) => format!("Position {}, frets {a}-{b}", i + 1),
+                                _ => format!("Position {}", i + 1),
+                            })
+                            .collect()
+                    };
+                    if let Some(pos) = view.get("position").and_then(|v| v.as_i64()) {
+                        sg.position = (pos.max(0) as i32).min(sg.position_titles.len() as i32);
                     }
                 }
                 if let Some(shapes) = view.get("shapes").and_then(|v| v.as_array()) {
@@ -1465,7 +1563,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.ext.automation.midi_learn_slot_id.clear();
             let ch = m.get("channel").and_then(|v| v.as_i64()).unwrap_or(1);
             let cc = m.get("controller").and_then(|v| v.as_i64()).unwrap_or(0);
-            state.toast = Some(format!("MIDI Learned: Ch {ch} CC {cc}"));
+            state.set_toast(format!("MIDI Learned: Ch {ch} CC {cc}"));
             true
         }
         "midiLog" => {
@@ -1525,12 +1623,14 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 ai.update_available_version = m.get("latestVersion").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 ai.update_url = m.get("downloadUrl").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 ai.update_notes = m.get("releaseNotes").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                state.toast = Some(format!("Update available: v{}", ai.update_available_version));
+                let msg = format!("Update available: v{}", ai.update_available_version);
+                state.set_toast(msg);
             } else if force {
                 if !ai.update_error.is_empty() {
-                    state.toast = Some(format!("Update check failed: {}", ai.update_error));
+                    let msg = format!("Update check failed: {}", ai.update_error);
+                    state.set_toast(msg);
                 } else {
-                    state.toast = Some("You are running the latest version.".to_string());
+                    state.set_toast("You are running the latest version.".to_string());
                 }
             }
             true
@@ -1550,7 +1650,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                     } else {
                         state.ext.composites.push(def);
                     }
-                    state.toast = Some("Composite effect saved".to_string());
+                    state.set_toast("Composite effect saved".to_string());
                 }
             }
             true
@@ -1558,7 +1658,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "compositeDefinitionRemoved" => {
             if let Some(id) = m.get("id").and_then(|v| v.as_str()) {
                 state.ext.composites.retain(|c| c.id != id);
-                state.toast = Some("Composite effect deleted".to_string());
+                state.set_toast("Composite effect deleted".to_string());
             }
             true
         }
@@ -1570,7 +1670,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "customEffectSaved" => {
             let name = m.get("name").and_then(|v| v.as_str()).unwrap_or("Custom Effect");
-            state.toast = Some(format!("Saved custom effect: {name}"));
+            state.set_toast(format!("Saved custom effect: {name}"));
             true
         }
         "layoutImagesLoaded" => {
@@ -1607,12 +1707,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 if !state.ext.layout_images.iter().any(|x| x.id == img.id) {
                     state.ext.layout_images.push(img);
                 }
-                state.toast = Some(format!("Added layout image: {id}"));
+                state.set_toast(format!("Added layout image: {id}"));
             }
             true
         }
         "layoutSaved" => {
-            state.toast = Some("Custom layout saved".to_string());
+            state.set_toast("Custom layout saved".to_string());
             true
         }
         "layoutSaveFailed" | "layoutImportFailed" | "layoutExportFailed" | "blendExportFailed" | "resourceImportFailed" | "toneSharingPackDeleteFailed" | "riffExportFailed" | "resourceDeleteFailed" => {
@@ -1651,12 +1751,24 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.ext.composite_edit = CompositeEditState::default();
             true
         }
-        "sharedSyncState" | "sharedSyncUpdated" => {
-            if let Some(settings) = m.get("settings").and_then(|v| v.as_object()) {
+        // The engine's catch-up after a shared change: `appSettings`, `uiSettings`, `blendLibrary`
+        // and `customEffectLibrary` (PluginControllerSharedSync.cpp). `sharedSyncUpdated` (a list
+        // of changed domains) is answered in protocol.rs, which can send the re-requests.
+        "sharedSyncState" => {
+            if let Some(settings) = m.get("appSettings").and_then(|v| v.as_object()) {
                 for (k, v) in settings {
                     state.ext.app_settings.insert(k.clone(), v.clone());
                 }
                 sync_settings_to_ext(settings, state);
+            }
+            if let Some(ui) = m.get("uiSettings").and_then(|v| v.as_object()) {
+                apply_ui_settings_obj(ui, state);
+            }
+            if let Some(blends) = m.get("blendLibrary").and_then(|v| v.as_array()) {
+                state.ext.blends = parse_blend_library(blends);
+            }
+            if let Some(ce) = m.get("customEffectLibrary").and_then(|v| v.as_array()) {
+                state.ext.custom_effects = parse_custom_effect_library(ce);
             }
             true
         }
@@ -1670,25 +1782,52 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "resourceCleanupResult" => {
-            let removed = m.get("removedCount").and_then(|v| v.as_u64()).unwrap_or(0);
-            let bytes = m.get("freedBytes").and_then(|v| v.as_u64()).unwrap_or(0);
-            let mb = bytes as f64 / (1024.0 * 1024.0);
-            let msg = format!("Cleaned up {removed} unused resources ({mb:.1} MB freed)");
+            // Engine reply: `removed`, `skipped` (not the app's, or not found) and `skippedUsed`
+            // (PluginControllerResources.cpp, HandleCleanupResourceLibraryRequest).
+            let removed = m.get("removed").and_then(|v| v.as_u64()).unwrap_or(0);
+            let used = m.get("skippedUsed").and_then(|v| v.as_u64()).unwrap_or(0);
+            let mut msg = if removed == 0 {
+                "Nothing was removed".to_string()
+            } else {
+                format!("Removed {removed} unused model(s) and IR(s)")
+            };
+            if used > 0 {
+                msg.push_str(&format!("; kept {used} in use"));
+            }
             state.ext.resource_cleanup_summary = msg.clone();
             state.set_toast(msg);
             true
         }
         "resourceUsageInfo" => {
-            let count = m.get("presets").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
-            let names: Vec<String> = m
-                .get("presets")
+            // Engine sends the uses as `uses: [{kind, id, name, effectType?}]`, keyed by `id`.
+            let uses: Vec<(String, String)> = m
+                .get("uses")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|p| p.get("name").and_then(|s| s.as_str()).map(String::from)).take(6).collect())
+                .map(|a| {
+                    a.iter()
+                        .map(|u| {
+                            (
+                                u.get("kind").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                                u.get("name").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                            )
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
-            state.ext.resource_usage_text = if count == 0 {
-                "Not used by any saved preset".to_string()
+            state.ext.resource_usage_id = m.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            state.ext.resource_usage_text = if uses.is_empty() {
+                "Not used by any saved preset or blend".to_string()
             } else {
-                format!("Used by {count} preset(s): {}", names.join(", "))
+                let names: Vec<String> = uses
+                    .iter()
+                    .take(6)
+                    .map(|(kind, name)| {
+                        let n = if name.is_empty() { "(unnamed)" } else { name.as_str() };
+                        if kind.is_empty() || kind == "preset" { n.to_string() } else { format!("{n} ({kind})") }
+                    })
+                    .collect();
+                let more = if uses.len() > 6 { format!(" and {} more", uses.len() - 6) } else { String::new() };
+                format!("Used by {}: {}{more}", uses.len(), names.join(", "))
             };
             true
         }
@@ -1857,7 +1996,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if !nid.is_empty() {
                 state.ext.hosted_plugin_errors.insert(nid.to_string(), msg.to_string());
             }
-            state.toast = Some(msg.to_string());
+            state.set_toast(msg.to_string());
             true
         }
         "resourceFolderPicked" => {
@@ -1871,12 +2010,24 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                             .unwrap_or(path)
                             .to_string();
                         state.ext.folder_roots.push(FolderRoot {
-                            id: format!("root-{}", state.ext.folder_roots.len() + 1),
+                            // Unique even after a folder is removed ("root-<count+1>" repeated one),
+                            // in the web UI's form (folderRoots.ts addFolderRoot).
+                            id: {
+                                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                                let mut n = state.ext.folder_roots.len();
+                                loop {
+                                    let id = format!("folder-{stamp}-{n}");
+                                    if !state.ext.folder_roots.iter().any(|r| r.id == id) {
+                                        break id;
+                                    }
+                                    n += 1;
+                                }
+                            },
                             label: lbl,
                             path: path.to_string(),
                         });
                         state.ext.local_index.last_query_sig.clear();
-                        state.toast = Some(format!("Added folder: {path}"));
+                        state.set_toast(format!("Added folder: {path}"));
                     }
                 }
             }
@@ -2007,12 +2158,12 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "presetExportSaved" | "libraryExportSaved" => {
             let path = m.get("path").and_then(|v| v.as_str()).unwrap_or("Archive");
-            state.toast = Some(format!("Exported: {path}"));
+            state.set_toast(format!("Exported: {path}"));
             true
         }
         "presetExportFailed" | "libraryExportFailed" | "presetArchivesInstallFailed" => {
             let msg = m.get("message").and_then(|v| v.as_str()).unwrap_or("Operation failed");
-            state.toast = Some(msg.to_string());
+            state.set_toast(msg.to_string());
             true
         }
         "uiSettings" | "uiSettingsChanged" => {
@@ -2026,9 +2177,23 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             false
         }
         "signalPathTestResult" => {
-            let elapsed = m.get("elapsed").and_then(|v| v.as_f64()).unwrap_or(0.0);
-            state.ext.signal_test_result = format!("Signal path test passed ({elapsed:.1} ms)");
-            state.toast = Some(state.ext.signal_test_result.clone());
+            // SignalTestService sends `passed` and `elapsed` in seconds, plus the output RMS per side.
+            let elapsed_s = m.get("elapsed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let passed = m.get("passed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let out_rms = m
+                .get("outputRMS")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_f64()).fold(0.0_f64, f64::max))
+                .unwrap_or(0.0);
+            let out_db = if out_rms > 0.0 { 20.0 * out_rms.log10() } else { -120.0 };
+            state.ext.signal_test_passed = passed;
+            state.ext.signal_test_result = if passed {
+                format!("Signal path test passed: output {out_db:.1} dBFS RMS ({elapsed_s:.1} s)")
+            } else {
+                format!("Signal path test failed: no signal reached the output ({out_db:.1} dBFS RMS)")
+            };
+            let msg = state.ext.signal_test_result.clone();
+            state.set_toast(msg);
             true
         }
         "tone3000OAuthStatus" => {
@@ -2042,24 +2207,31 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "presetArchivePreviewed" => {
             let title = m.get("title").and_then(|v| v.as_str()).unwrap_or("Community Preset");
             state.ext.previewing_community_title = title.to_string();
-            state.toast = Some(format!("Previewing: {title}"));
+            state.set_toast(format!("Previewing: {title}"));
             true
         }
         "presetArchivesInstalled" => {
             let n = m.get("presetIds").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(1);
-            state.toast = Some(format!("Installed {n} preset(s)"));
+            state.set_toast(format!("Installed {n} preset(s)"));
             true
         }
         "resourceImported" => {
             let name = m.get("name").and_then(|v| v.as_str()).unwrap_or("Resource");
-            state.toast = Some(format!("Imported {name}"));
+            state.set_toast(format!("Imported {name}"));
+            // A missing model back in the library: rebuild the preset's slots so they pick it up.
+            let rid = m.get("resourceId").or_else(|| m.get("id")).and_then(|v| v.as_str()).unwrap_or("");
+            if state.ext.missing_importing.remove(rid) {
+                state.ext.missing_reload_pending = true;
+            }
             true
         }
         "error" => {
-            state.demo_playing = false;
-            if let Some(msg) = m.get("message").and_then(|v| v.as_str()) {
-                state.toast = Some(msg.to_string());
-            }
+            // Shown as "message: detail", as the WebView's onError does. Any error used to stop
+            // the demo display too, though the engine reports the demo's own state separately
+            // (previewStopped / previewComplete), so that is left to those.
+            let msg = m.get("message").and_then(|v| v.as_str()).unwrap_or("An error occurred");
+            let detail = m.get("detail").and_then(|v| v.as_str()).unwrap_or("");
+            state.set_toast(if detail.is_empty() { msg.to_string() } else { format!("{msg}: {detail}") });
             true
         }
         // ── Async Bridge HTTP Responses (Tone Sharing, Tone3000, Backing Tracks) ──
@@ -2319,6 +2491,17 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
                         format!("Ch {ch_disp} {ev} {midi_cc}")
                     })
                     .unwrap_or_default();
+                let key_map_keys: Vec<String> = sv
+                    .get("keyMap")
+                    .and_then(|k| k.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|k| k.get("key").and_then(|x| x.as_str()))
+                            .filter(|k| !k.is_empty())
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let key_desc = sv
                     .get("keyMap")
                     .and_then(|k| k.as_array())
@@ -2339,6 +2522,7 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
                     midi_controller: midi_cc,
                     midi_mode,
                     key_desc,
+                    key_map_keys,
                     value: sv.get("value").and_then(|x| x.as_f64()).unwrap_or(0.0),
                 })
             })
@@ -2424,12 +2608,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                                 .unwrap_or_default(),
                             thumbnail_url: it.get("thumbnailUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            installed: state
-                                .ext
-                                .app_settings
-                                .get("toneSharing.installedPacks")
-                                .and_then(|v| v.as_array())
-                                .is_some_and(|arr| arr.iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some(id.as_str()))),
+                            // A feed entry is not an install record; whether it is installed is
+                            // worked out as the card is drawn (InstalledToneSharing).
+                            installed: false,
                             preset_count: it.get("itemCount").and_then(|x| x.as_u64()).unwrap_or(1) as usize,
                         })
                     })
@@ -2441,6 +2622,8 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     }
 
     if let Some(tone_id) = req_id.strip_prefix("t3k-models:") {
+        let tone_id_s = tone_id.to_string();
+        let mut found_models: Vec<Tone3000Model> = Vec::new();
         if status >= 200 && status < 300 {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
                 let arr = val
@@ -2467,6 +2650,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                             })
                         })
                         .collect();
+                    found_models = parsed.clone();
                     if let Some(sel) = &mut state.ext.t3k_selected_tone {
                         if sel.id == tone_id {
                             for m in parsed {
@@ -2476,6 +2660,26 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                             }
                         }
                     }
+                }
+            }
+        }
+        // Missing models being downloaded again: each is found in its tone's A1 or A2 list.
+        if state.ext.missing_downloads.iter().any(|m| m.tone_id == tone_id_s) {
+            let mut still = Vec::new();
+            for m in std::mem::take(&mut state.ext.missing_downloads) {
+                match found_models.iter().find(|fm| m.tone_id == tone_id_s && fm.id == m.model_id && !fm.download_url.is_empty()) {
+                    Some(fm) => state.ext.missing_imports_ready.push((m, fm.download_url.clone())),
+                    None => still.push(m),
+                }
+            }
+            state.ext.missing_downloads = still;
+            let replies = state.ext.missing_replies.entry(tone_id_s.clone()).or_insert(0);
+            *replies += 1;
+            if *replies >= 2 {
+                let lost: Vec<String> = state.ext.missing_downloads.iter().filter(|m| m.tone_id == tone_id_s).map(|m| m.name.clone()).collect();
+                state.ext.missing_downloads.retain(|m| m.tone_id != tone_id_s);
+                if !lost.is_empty() {
+                    state.set_toast(format!("Could not download: {}", lost.join(", ")));
                 }
             }
         }
@@ -2681,7 +2885,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         if status >= 200 && status < 300 {
             state.ext.community_auth_step = "code".to_string();
             state.ext.community_auth_error.clear();
-            state.toast = Some("Verification code sent to your email".to_string());
+            state.set_toast("Verification code sent to your email".to_string());
         } else {
             let api_err = serde_json::from_str::<Value>(body_text)
                 .ok()
@@ -2711,7 +2915,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             }
             state.ext.community_auth_step = "done".to_string();
             state.ext.community_auth_error.clear();
-            state.toast = Some("Signed in to Tone Sharing".to_string());
+            state.set_toast("Signed in to Tone Sharing".to_string());
         } else {
             let api_err = serde_json::from_str::<Value>(body_text)
                 .ok()
@@ -2773,7 +2977,7 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         } else {
             state.ext.t3k_health_status = format!("Proxy error: {}", if !err.is_empty() { err.to_string() } else { format!("HTTP {status}") });
         }
-        state.toast = Some(state.ext.t3k_health_status.clone());
+        state.set_toast(state.ext.t3k_health_status.clone());
         return true;
     }
 
@@ -2782,9 +2986,9 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
             if let Some(id) = req_id.strip_prefix("ts-del-item:") {
                 state.ext.community_items.retain(|i| i.id != id);
             }
-            state.toast = Some("Deleted shared preset".to_string());
+            state.set_toast("Deleted shared preset".to_string());
         } else {
-            state.toast = Some(format!("Delete failed (HTTP {status})"));
+            state.set_toast(format!("Delete failed (HTTP {status})"));
         }
         return true;
     }
@@ -2954,7 +3158,8 @@ impl ProtocolClient {
     pub fn set_ui_zoom(&self, state: &mut ClientState, zoom: f32) {
         let z = zoom.clamp(0.5, 2.0);
         state.zoom = z;
-        self.patch_ui_settings(json!({ "native": { "zoom": z }, "zoom": z }));
+        // Nano Q keeps its zoom in native.zoom; the top-level zoom is the WebView's own page zoom.
+        self.patch_ui_settings(json!({ "native": { "zoom": z } }));
     }
 
     pub fn toggle_fx_favorite(&self, state: &mut ClientState, item_key: &str) {
@@ -2989,6 +3194,7 @@ impl ProtocolClient {
         library_filter: &str,
         favorites: bool,
         sort: &str,
+        tags: &[String],
         offset: usize,
         limit: usize,
     ) {
@@ -3010,6 +3216,8 @@ impl ProtocolClient {
             "library": library_filter,
             "favorites": favorites,
             "sort": engine_sort,
+            // Filtered by the engine across the whole index, not page by page here.
+            "tags": tags,
             "offset": offset,
             "limit": limit,
         });
@@ -3063,14 +3271,16 @@ impl ProtocolClient {
     pub fn update_library_resource(&self, resource_type: &str, id: &str, name: &str, tags: &[String]) {
         self.send(
             "updateLibraryResource",
-            json!({ "resourceType": resource_type, "id": id, "name": name, "tags": tags }),
+            // The engine reads `resourceId` (PluginControllerResources.cpp, HandleUpdateLibraryResourceRequest).
+            json!({ "resourceType": resource_type, "resourceId": id, "name": name, "tags": tags }),
         );
     }
 
     pub fn update_local_index_entry(&self, entry_id: &str, display_name: &str, tags: &[String]) {
+        // The engine reads the new display name from `name` (PluginControllerLocalIndex.cpp).
         self.send(
             "updateLocalIndexEntry",
-            json!({ "entryId": entry_id, "displayName": display_name, "tags": tags }),
+            json!({ "entryId": entry_id, "name": display_name, "tags": tags }),
         );
     }
 
@@ -3078,8 +3288,15 @@ impl ProtocolClient {
         self.send("removeMissingLocalIndexEntries", json!({}));
     }
 
-    pub fn cleanup_resource_library(&self) {
-        self.send("cleanupResourceLibrary", json!({}));
+    /// Asks the engine to remove the listed library entries and the app's own copies of their
+    /// files. The engine keeps anything a preset or blend uses, built-in entries and files in the
+    /// user's own folders, so passing every model and IR removes exactly the unused app-stored ones.
+    pub fn cleanup_resource_library(&self, resources: &[(String, String)]) {
+        let list: Vec<Value> = resources.iter().map(|(t, id)| json!({ "type": t, "id": id })).collect();
+        self.send(
+            "cleanupResourceLibrary",
+            json!({ "scope": "all", "removeFiles": true, "resources": list }),
+        );
     }
 
     pub fn query_resource_usage(&self, resource_type: &str, resource_id: &str) {
@@ -3139,8 +3356,57 @@ impl ProtocolClient {
         self.set_app_setting(state, "plugins.hostFavorites", json!(arr));
     }
 
-    pub fn delete_imported_tone_sharing_pack(&self, pack_id: &str) {
-        self.send("deleteImportedToneSharingPack", json!({ "packId": pack_id }));
+    /// Adds or removes tags on many rows at once, as the WebView's editRowsTags: library entries by
+    /// (type, id), folder files by (index entry id, path, type).
+    pub fn batch_update_row_tags(
+        &self,
+        library: &[(String, String)],
+        files: &[(String, String, String)],
+        add: &[String],
+        remove: &[String],
+    ) {
+        let mut change = serde_json::Map::new();
+        if !add.is_empty() {
+            change.insert("addTags".into(), json!(add));
+        }
+        if !remove.is_empty() {
+            change.insert("removeTags".into(), json!(remove));
+        }
+        if change.is_empty() {
+            return;
+        }
+        if !library.is_empty() {
+            let updates: Vec<Value> = library
+                .iter()
+                .map(|(rt, id)| {
+                    let mut u = change.clone();
+                    u.insert("resourceType".into(), json!(rt));
+                    u.insert("resourceId".into(), json!(id));
+                    Value::Object(u)
+                })
+                .collect();
+            self.send("batchUpdateLibraryResources", json!({ "updates": updates }));
+        }
+        if !files.is_empty() {
+            let updates: Vec<Value> = files
+                .iter()
+                .map(|(entry_id, path, rt)| {
+                    let mut u = change.clone();
+                    u.insert("entryId".into(), json!(entry_id));
+                    u.insert("filePath".into(), json!(path));
+                    u.insert("resourceType".into(), json!(rt));
+                    Value::Object(u)
+                })
+                .collect();
+            self.send("batchUpdateLocalIndexEntries", json!({ "updates": updates }));
+        }
+    }
+
+    /// Deletes an archive an older install kept on disk; the engine takes its `path`.
+    pub fn delete_imported_tone_sharing_pack(&self, archive_path: &str) {
+        if !archive_path.is_empty() {
+            self.send("deleteImportedToneSharingPack", json!({ "path": archive_path }));
+        }
     }
 
     pub fn stop_loudness_watch(&self, slot: i32) {
@@ -3310,7 +3576,7 @@ impl ProtocolClient {
     pub fn scale_guide_view(&self, sg: &ScaleGuideState) {
         let mut req = json!({
             "mode": sg.mode,
-            "key": sg.key,
+            "key": sg.key_pitch_class(),
             "scale": sg.scale,
             "chord": sg.chord,
             "progression": sg.progression,
@@ -3332,7 +3598,7 @@ impl ProtocolClient {
     pub fn scale_guide_play(&self, sg: &ScaleGuideState) {
         let mut req = json!({
             "mode": sg.mode,
-            "key": sg.key,
+            "key": sg.key_pitch_class(),
             "scale": sg.scale,
             "chord": sg.chord,
             "progression": sg.progression,
@@ -3372,12 +3638,13 @@ impl ProtocolClient {
         let sg = &state.ext.scale_guide;
         let payload = json!({
             "mode": sg.mode,
-            "key": sg.key,
+            "key": sg.key_pitch_class(),
             "scale": sg.scale,
             "chord": sg.chord,
-            "progression": sg.progression,
+            // The WebView keeps a built-in progression as `b:<id>` (scaleGuide/state.ts).
+            "progression": if sg.progression.is_empty() { String::new() } else { format!("b:{}", sg.progression) },
             "tuning": sg.tuning,
-            "labels": sg.dots_mode,
+            "labels": sg.labels_setting(),
             "position": sg.position,
             "capo": sg.capo,
             "leftHanded": sg.left_handed,
@@ -3431,14 +3698,17 @@ impl ProtocolClient {
         let arr: Vec<Value> = p
             .saved_loops
             .iter()
-            .enumerate()
-            .map(|(i, l)| {
-                json!({
-                    "id": format!("loop-{i}"),
+            .map(|l| {
+                let mut v = json!({
+                    "id": l.id,
                     "name": l.name,
                     "startSec": l.start_sec,
                     "endSec": l.end_sec,
-                })
+                });
+                if let Some(st) = &l.settings {
+                    v["settings"] = st.to_json();
+                }
+                v
             })
             .collect();
         map.insert(loop_key, Value::Array(arr));
@@ -3564,7 +3834,7 @@ impl ProtocolClient {
         self.set_app_setting(state, "toneSharing.sessionId", Value::Null);
         state.ext.community_user = None;
         state.ext.community_account_name.clear();
-        state.toast = Some("Signed out of Tone Sharing".to_string());
+        state.set_toast("Signed out of Tone Sharing".to_string());
     }
 
     pub fn ts_fetch_pack_detail(&self, state: &mut ClientState, item: &CommunityItem) {
@@ -3732,7 +4002,7 @@ impl ProtocolClient {
             "ts-pub:publish" => {
                 state.ext.community_publish.step = "done".to_string();
                 state.ext.community_publish.error.clear();
-                state.toast = Some(format!("Published '{}' to Tone Sharing!", state.ext.community_publish.title));
+                state.set_toast(format!("Published '{}' to Tone Sharing!", state.ext.community_publish.title));
             }
             _ => {}
         }
@@ -4128,18 +4398,37 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
         state.ext.visualizer_bg_image.clear();
     }
     if let Some(fade) = settings.get("ui.visualizerBackground.fade").and_then(|v| v.as_f64()) {
-        state.ext.visualizer_bg_fade = fade.clamp(0.0, 0.9);
+        // Stored as a whole percent 0-90, as the WebView and Nano Q keep it (visualizerBackground.ts).
+        // Older Rune builds stored a fraction; one that is not whole still reads as that.
+        let pct = if fade > 0.9 || fade.fract() == 0.0 { fade } else { fade * 100.0 };
+        state.ext.visualizer_bg_fade = (pct.round().clamp(0.0, 90.0)) / 100.0;
     }
     if let Some(sgv) = settings.get("scaleGuide.view").and_then(|v| v.as_object()) {
         let sg = &mut state.ext.scale_guide;
         if let Some(m) = sgv.get("mode").and_then(|v| v.as_str()) { sg.mode = m.to_string(); }
-        if let Some(k) = sgv.get("key").and_then(|v| v.as_str()) { sg.key = k.to_string(); }
+        // A pitch class 0-11, as the WebView and the engine use it; older Rune builds stored a name.
+        if let Some(pc) = sgv.get("key").and_then(|v| v.as_i64()) {
+            sg.set_key_pitch_class(pc as i32);
+        } else if let Some(pc) = sgv.get("key").and_then(|v| v.as_str()).and_then(key_label_pitch_class) {
+            sg.set_key_pitch_class(pc);
+        }
         if let Some(sc) = sgv.get("scaleId").or_else(|| sgv.get("scale")).and_then(|v| v.as_str()) { sg.scale = sc.to_string(); }
         if let Some(ch) = sgv.get("chordId").or_else(|| sgv.get("chord")).and_then(|v| v.as_str()) { sg.chord = ch.to_string(); }
-        if let Some(pr) = sgv.get("progressionId").or_else(|| sgv.get("progression")).and_then(|v| v.as_str()) { sg.progression = pr.to_string(); }
+        if let Some(pr) = sgv.get("progressionId").or_else(|| sgv.get("progression")).and_then(|v| v.as_str()) {
+            // `b:<id>` is a built-in progression; `u:<id>` is a user progression Rune cannot show yet.
+            sg.progression = if let Some(id) = pr.strip_prefix("b:") {
+                id.to_string()
+            } else if pr.starts_with("u:") {
+                String::new()
+            } else {
+                pr.to_string()
+            };
+        }
         if let Some(tu) = sgv.get("tuningId").or_else(|| sgv.get("tuning")).and_then(|v| v.as_str()) { sg.tuning = tu.to_string(); }
         if let Some(cp) = sgv.get("capo").and_then(|v| v.as_i64()) { sg.capo = cp as i32; }
-        if let Some(dm) = sgv.get("dotsMode").and_then(|v| v.as_str()) { sg.dots_mode = dm.to_string(); }
+        if let Some(lb) = sgv.get("labels").and_then(|v| v.as_str()) { sg.set_labels_setting(lb); }
+        if let Some(pos) = sgv.get("position").and_then(|v| v.as_i64()) { sg.position = pos.clamp(0, 99) as i32; }
+        if let Some(vol) = sgv.get("playVolume").and_then(|v| v.as_f64()) { sg.play_volume = (vol / 100.0).clamp(0.0, 1.0); }
         if let Some(lh) = sgv.get("leftHanded").and_then(|v| v.as_bool()) { sg.left_handed = lh; }
         if let Some(as_) = sgv.get("arpeggioStyle").and_then(|v| v.as_str()) { sg.arpeggio_style = as_.to_string(); }
         if let Some(astr) = sgv.get("arpeggioStrings").and_then(|v| v.as_i64()) { sg.arpeggio_strings = astr as i32; }
@@ -4259,7 +4548,19 @@ fn parse_custom_effect_library(arr: &[Value]) -> Vec<CustomEffectEntry> {
                 category: ev.get("category").and_then(|x| x.as_str()).unwrap_or("utility").to_string(),
                 description: ev.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 origin: ev.get("origin").and_then(|x| x.as_str()).unwrap_or("local").to_string(),
-                wasm_resource_id: ev.get("wasmResourceId").or_else(|| ev.get("resourceId")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                wasm_resource_id: ev
+                    .get("moduleResourceId")
+                    .or_else(|| ev.get("wasmResourceId"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                module_resource_type: ev.get("moduleResourceType").and_then(|x| x.as_str()).unwrap_or("wasm").to_string(),
+                base_effect_type: ev.get("baseEffectType").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                default_params: ev
+                    .get("defaultParams")
+                    .and_then(|x| x.as_object())
+                    .map(|o| o.iter().filter(|(_, v)| v.is_number()).map(|(k, v)| (k.clone(), v.clone())).collect())
+                    .unwrap_or_default(),
                 tags: ev.get("tags").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect()).unwrap_or_default(),
                 descriptor_summary: ev.get("descriptorSummary").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             })

@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Exercise the feed's private request handlers without booting the native audio bridge.
 const source = ts.createSourceFile("panel.ts", readFileSync(new URL("../ts/toneSharingPanel/feed.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-const names = new Set(["featuredPackRows", "loadStandardBrowsePage", "resetBrowseCollections", "scheduleCommunitySearch"]);
+const names = new Set([
+  "featuredPackRows", "loadStandardBrowsePage", "resetBrowseCollections", "scheduleCommunitySearch",
+  // The page cache loadStandardBrowsePage reads and fills.
+  "communityBrowseCacheKey", "getFreshCommunityBrowseCache", "storeCommunityBrowseCache",
+]);
 // `export` is stripped because the extracted text is run as a plain script, not a module.
 const handlers = source.statements.filter(node => ts.isFunctionDeclaration(node) && names.has(node.name?.text ?? "")).map(node => node.getText(source).replace(/^export /, "")).join("\n");
 function harness(apiFetch = vi.fn().mockResolvedValue({ items: [] })) {
@@ -16,6 +20,8 @@ function harness(apiFetch = vi.fn().mockResolvedValue({ items: [] })) {
     browseCollections: { page: 1, pageSize: 36, items: [], packs: [], featuredRows: [] as unknown[], hasMore: false, loadingMore: false },
     renderStandardBrowseCollection: vi.fn(), updateBrowseFooter: vi.fn(),
     element: () => ({ innerHTML: "" }), requestBrowseReload: vi.fn(), setTimeout, clearTimeout,
+    // A fresh cache per harness, so no test is served another's page.
+    communityBrowseCache: new Map(), COMMUNITY_CACHE_TTL_MS: 5 * 60 * 1000, COMMUNITY_CACHE_MAX_ENTRIES: 20, Date, JSON,
   };
   const script = ts.transpileModule(handlers, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const actions = runInNewContext(script + '\n({loadStandardBrowsePage, scheduleCommunitySearch, resetBrowseCollections})', context);

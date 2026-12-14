@@ -463,6 +463,35 @@ impl ProtocolClient {
                 self.advance_tone_sharing_http_flow(m, state);
                 changed
             }
+            // Another instance (or the other product) changed something shared. The notice names
+            // the domains; fetch each again, as Nano Q's UiClient does (UiClientPresetHandlers.cpp).
+            "sharedSyncUpdated" => {
+                let domains: Vec<String> = m
+                    .get("domains")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|d| d.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let touches = |d: &str| domains.is_empty() || domains.iter().any(|x| x == d);
+                if touches("presetLibrary") {
+                    self.send("getPresetList", json!({}));
+                }
+                if touches("presetMetadata") {
+                    self.send("getPresetFolders", json!({}));
+                    self.send("getPresetFavorites", json!({}));
+                    self.send("getPresetRatings", json!({}));
+                    self.send("getPresetRecents", json!({}));
+                }
+                if touches("setlists") {
+                    self.send("getSetlists", json!({}));
+                }
+                if touches("resourceLibrary") || touches("appSettings") || touches("blends") || touches("customEffects") {
+                    self.send("requestState", json!({}));
+                }
+                if touches("composites") {
+                    self.send("getCompositePresetList", json!({}));
+                }
+                false
+            }
             "resourceFolderPicked" => {
                 let prev_len = state.ext.folder_roots.len();
                 let changed = protocol_ext::apply_extended_message(msg_type, m, state);
@@ -473,11 +502,30 @@ impl ProtocolClient {
                 }
                 changed
             }
+            "installedPresetArchiveDeleted" => {
+                // The engine goes on playing a removed preset until another loads, so move on to
+                // one (the WebView's removeInstalledPack does the same).
+                let removed: Vec<String> = m
+                    .get("presetIds")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                if !state.active_preset_id.is_empty() && removed.contains(&state.active_preset_id) {
+                    state.preset_list.retain(|p| !removed.contains(&p.id));
+                    if let Some(next) = state.preset_list.first().map(|p| p.id.clone()) {
+                        self.load_preset(&next);
+                    }
+                }
+                protocol_ext::apply_extended_message(msg_type, m, state)
+            }
             _ => protocol_ext::apply_extended_message(msg_type, m, state),
         }
     }
 
     fn apply_state(&mut self, m: &Value, state: &mut ClientState) {
+        if let Some(view) = m.get("uiViewState").filter(|v| v.is_object()) {
+            state.pending_ui_view_state = Some(view.clone());
+        }
         if let Some(preset_val) = m.get("preset").filter(|v| v.is_object()) {
             let mut preset = parse_preset(preset_val);
             if let Some(id) = m.get("activePresetId").and_then(|v| v.as_str()) {
@@ -650,18 +698,19 @@ impl ProtocolClient {
     }
 
     pub fn step_preset(&self, state: &ClientState, delta: isize) {
-        if state.preset_list.is_empty() {
+        // Steps through the presets the source filter shows (and no factory preset while the
+        // packs feature is off), as the WebView's arrows step its filtered list.
+        let list: Vec<&PresetSummary> = state.preset_list.iter().filter(|p| state.preset_passes_source(p)).collect();
+        let list = if list.is_empty() { state.preset_list.iter().collect() } else { list };
+        if list.is_empty() {
             return;
         }
-        let len = state.preset_list.len() as isize;
-        let cur = state
-            .preset_list
-            .iter()
-            .position(|p| p.id == state.active_preset_id)
-            .map(|i| i as isize)
-            .unwrap_or(0);
-        let next = (cur + delta).rem_euclid(len) as usize;
-        self.load_preset(&state.preset_list[next].id);
+        let len = list.len() as isize;
+        let next = match list.iter().position(|p| p.id == state.active_preset_id) {
+            Some(i) => (i as isize + delta).rem_euclid(len),
+            None => if delta < 0 { len - 1 } else { 0 },
+        } as usize;
+        self.load_preset(&list[next].id);
     }
 
     pub fn set_preset_favorite(&self, state: &mut ClientState, preset_id: &str, fav: bool) {
@@ -715,6 +764,13 @@ impl ProtocolClient {
 
     pub fn set_node_param(&self, state: &mut ClientState, node_id: &str, key: &str, value: f64) {
         if let Some(p) = &mut state.active_preset {
+            let changes = p
+                .graph
+                .find_node_mut(node_id)
+                .is_some_and(|n| n.params.get(key).is_none_or(|v| (*v - value).abs() > f64::EPSILON));
+            if changes {
+                state.chain_history.push_param_undo(&p.graph, node_id);
+            }
             if let Some(n) = p.graph.find_node_mut(node_id) {
                 n.params.insert(key.to_string(), value);
             }
@@ -727,6 +783,23 @@ impl ProtocolClient {
     }
 
     pub fn add_node_end(&self, state: &mut ClientState, effect_type: &str) {
+        self.add_node_end_with(state, effect_type, &Value::Null);
+    }
+
+    /// Merges node options (config, label, category, params, resources) into a chain message,
+    /// as the WebView's SignalPathNodeOptions do.
+    fn with_node_options(mut msg: Value, options: &Value) -> Value {
+        if let (Some(m), Some(o)) = (msg.as_object_mut(), options.as_object()) {
+            for (k, v) in o {
+                if !v.is_null() {
+                    m.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        msg
+    }
+
+    pub fn add_node_end_with(&self, state: &mut ClientState, effect_type: &str, options: &Value) {
         let after = state
             .active_preset
             .as_ref()
@@ -742,31 +815,56 @@ impl ProtocolClient {
             state.chain_history.push_undo(p.graph.clone());
             state.active_preset_dirty = true;
         }
-        self.send("addSignalPathNode", json!({ "effectType": effect_type, "insertAfter": after }));
+        self.send(
+            "addSignalPathNode",
+            Self::with_node_options(json!({ "effectType": effect_type, "insertAfter": after }), options),
+        );
     }
 
     pub fn add_node_on_edge(&self, state: &mut ClientState, effect_type: &str, edge: &GraphEdge) {
+        self.add_node_on_edge_with(state, effect_type, edge, &Value::Null);
+    }
+
+    pub fn add_node_on_edge_with(&self, state: &mut ClientState, effect_type: &str, edge: &GraphEdge, options: &Value) {
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
             state.active_preset_dirty = true;
         }
         self.send(
             "addSignalPathNode",
-            json!({
-                "effectType": effect_type,
-                "edge": { "from": edge.from, "to": edge.to, "fromPort": edge.from_port, "toPort": edge.to_port }
-            }),
+            Self::with_node_options(
+                json!({
+                    "effectType": effect_type,
+                    "edge": { "from": edge.from, "to": edge.to, "fromPort": edge.from_port, "toPort": edge.to_port }
+                }),
+                options,
+            ),
         );
     }
 
     pub fn replace_node(&self, state: &mut ClientState, node_id: &str, new_effect_type: &str) {
+        self.replace_node_with(state, node_id, new_effect_type, &Value::Null);
+    }
+
+    pub fn replace_node_with(&self, state: &mut ClientState, node_id: &str, new_effect_type: &str, options: &Value) {
+        // A splitter or mixer holds the parallel paths together, so it is never swapped for an
+        // effect (the WebView's isProtectedSignalPathNode); collapse the split instead.
+        let protected = state
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(node_id))
+            .is_some_and(|n| crate::model::is_splitter_type(&n.node_type) || crate::model::is_mixer_type(&n.node_type));
+        if protected {
+            state.set_toast("A splitter or mixer can't be replaced; remove the split instead.");
+            return;
+        }
         if let Some(p) = &state.active_preset {
             state.chain_history.push_undo(p.graph.clone());
             state.active_preset_dirty = true;
         }
         self.send(
             "replaceSignalPathNode",
-            json!({ "nodeId": node_id, "newEffectType": new_effect_type }),
+            Self::with_node_options(json!({ "nodeId": node_id, "newEffectType": new_effect_type }), options),
         );
     }
 
@@ -847,6 +945,25 @@ impl ProtocolClient {
         });
         if resource_index >= 0 {
             payload["resourceIndex"] = json!(resource_index);
+        }
+        // A composite's exposed slot is named by its exposed resource id, so the engine can apply
+        // the parameter the slot is linked to (PluginControllerSignalPath exposedResourceId).
+        let node_type = state
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(node_id))
+            .map(|n| n.node_type.clone())
+            .unwrap_or_default();
+        if node_type.starts_with("composite:") {
+            let slot_index = resource_index.max(0);
+            if let Some(er) = state
+                .find_effect_type(&node_type)
+                .and_then(|info| info.exposed_resources.iter().find(|er| er.resource_index == slot_index))
+            {
+                if !er.resource_id.is_empty() {
+                    payload["exposedResourceId"] = json!(er.resource_id);
+                }
+            }
         }
         self.send("updateNodeResource", payload);
     }
@@ -983,7 +1100,7 @@ impl ProtocolClient {
 
     pub fn sync_graph_to_engine(&self, state: &ClientState) {
         let Some(p) = &state.active_preset else { return };
-        fn serialize_node(n: &GraphNode) -> Value {
+        fn serialize_node(n: &GraphNode, raw: Option<&Value>) -> Value {
             let mut obj = json!({
                 "id": n.id,
                 "type": n.node_type,
@@ -1018,10 +1135,41 @@ impl ProtocolClient {
                         .collect(),
                 );
             }
-            obj
+            // Start from the engine's own copy of the node (same id and type) so fields the UI
+            // does not model are kept, then lay the modelled ones over it.
+            match raw.filter(|r| r.get("type").and_then(|t| t.as_str()) == Some(n.node_type.as_str())) {
+                Some(Value::Object(base)) => {
+                    let mut merged = base.clone();
+                    if let Value::Object(o) = obj {
+                        for (k, v) in o {
+                            merged.insert(k, v);
+                        }
+                    }
+                    if n.resource.is_none() {
+                        merged.remove("resource");
+                    }
+                    if n.resources.is_empty() {
+                        merged.remove("resources");
+                    }
+                    Value::Object(merged)
+                }
+                _ => obj,
+            }
         }
-        fn serialize_graph(g: &SignalGraph) -> Value {
-            let nodes: Vec<Value> = g.nodes.iter().map(serialize_node).collect();
+        fn raw_nodes(raw_graph: Option<&Value>) -> std::collections::HashMap<String, Value> {
+            raw_graph
+                .and_then(|g| g.get("nodes"))
+                .and_then(|n| n.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|n| Some((n.get("id")?.as_str()?.to_string(), n.clone())))
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        fn serialize_graph(g: &SignalGraph, raw_graph: Option<&Value>) -> Value {
+            let raw = raw_nodes(raw_graph);
+            let nodes: Vec<Value> = g.nodes.iter().map(|n| serialize_node(n, raw.get(&n.id))).collect();
             let edges: Vec<Value> = g
                 .edges
                 .iter()
@@ -1036,28 +1184,53 @@ impl ProtocolClient {
                 .collect();
             json!({ "nodes": nodes, "edges": edges })
         }
-        let graph_json = serialize_graph(&p.graph);
+        let raw = p.raw.as_ref().filter(|r| r.is_object());
+        let raw_graph = raw.and_then(|r| r.get("graph").or_else(|| r.get("signalGraph")));
+        let raw_scene = |id: &str| -> Option<&Value> {
+            raw.and_then(|r| r.get("scenes"))
+                .and_then(|a| a.as_array())
+                .and_then(|a| a.iter().find(|sv| sv.get("id").and_then(|x| x.as_str()) == Some(id)))
+        };
+        let active_raw_graph = raw_scene(&state.active_scene_id).and_then(|sv| sv.get("graph")).or(raw_graph);
+        let graph_json = serialize_graph(&p.graph, active_raw_graph);
         let scenes_json: Vec<Value> = p
             .scenes
             .iter()
             .map(|sc| {
+                let base = raw_scene(&sc.id);
+                let mut obj = match base {
+                    Some(Value::Object(o)) => Value::Object(o.clone()),
+                    _ => json!({}),
+                };
+                obj["id"] = json!(sc.id);
+                obj["title"] = json!(sc.title);
                 if sc.id == state.active_scene_id {
-                    json!({ "id": sc.id, "title": sc.title, "graph": graph_json })
-                } else {
-                    json!({ "id": sc.id, "title": sc.title, "graph": serialize_graph(&sc.graph) })
+                    obj["graph"] = graph_json.clone();
+                } else if base.and_then(|b| b.get("graph")).is_none() {
+                    obj["graph"] = serialize_graph(&sc.graph, None);
                 }
+                obj
             })
             .collect();
-        let mut preset_obj = json!({
-            "id": p.id,
-            "name": p.name,
-            "category": p.category,
-            "description": p.description,
-            "tags": p.tags,
-            "graph": graph_json,
-            "scenes": scenes_json,
-            "activeSceneId": state.active_scene_id,
-        });
+        let mut preset_obj = match raw {
+            Some(Value::Object(o)) => Value::Object(o.clone()),
+            _ => json!({}),
+        };
+        for (k, v) in [
+            ("id", json!(p.id)),
+            ("name", json!(p.name)),
+            ("category", json!(p.category)),
+            ("description", json!(p.description)),
+            ("tags", json!(p.tags)),
+            ("graph", graph_json),
+            ("scenes", json!(scenes_json)),
+            ("activeSceneId", json!(state.active_scene_id)),
+        ] {
+            preset_obj[k] = v;
+        }
+        if let Some(o) = preset_obj.as_object_mut() {
+            o.remove("signalGraph");
+        }
         if let Some(peak) = p.designed_peak_input_dbfs {
             preset_obj["designedPeakInputDbfs"] = json!(peak);
         }
@@ -1349,13 +1522,30 @@ pub(crate) fn parse_preset(v: &Value) -> Preset {
         graph,
         scenes,
         active_scene_id,
+        raw: Some(v.clone()),
     }
 }
 
 fn parse_preset_summary(v: &Value) -> Option<PresetSummary> {
     let obj = v.as_object()?;
     let id = obj.get("id")?.as_str()?.to_string();
+    // Only an origin the Tone Sharing API wrote names a community item (presetLinks.ts).
+    let origin = obj
+        .get("toneSharingOrigin")
+        .and_then(|o| o.as_object())
+        .filter(|o| o.get("source").and_then(|x| x.as_str()) == Some("toneSharingApi"));
+    let origin_str = |key: &str| {
+        origin
+            .and_then(|o| o.get(key))
+            .and_then(|x| x.as_str())
+            .map(|x| x.trim().to_string())
+            .unwrap_or_default()
+    };
+    let tone_sharing_item_id = origin_str("itemId");
+    let tone_sharing_pack_id = origin_str("importedFromPackId");
     Some(PresetSummary {
+        tone_sharing_item_id,
+        tone_sharing_pack_id,
         name: obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string(),
         id,
         category: obj.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -1382,11 +1572,17 @@ fn parse_effect_preset(v: &Value) -> Option<EffectPresetInfo> {
             }
         }
     }
+    let parameter_order = obj
+        .get("parameterOrder")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|k| k.as_str()).filter(|k| parameters.contains_key(*k)).map(String::from).collect())
+        .unwrap_or_default();
     Some(EffectPresetInfo {
         id,
         name,
         source,
         parameters,
+        parameter_order,
     })
 }
 
@@ -1536,8 +1732,10 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
             .and_then(|x| x.as_i64())
             .or_else(|| meta.and_then(|m| m.get("sampleRate")).and_then(|x| x.as_i64()))
             .unwrap_or(0) as i32,
+        // The engine's library broadcast sends `fileSizeBytes` (PluginControllerBroadcast.cpp).
         size_bytes: obj
-            .get("sizeBytes")
+            .get("fileSizeBytes")
+            .or_else(|| obj.get("sizeBytes"))
             .or_else(|| obj.get("fileSize"))
             .and_then(|x| x.as_u64())
             .unwrap_or(0),
@@ -1548,10 +1746,16 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
             .and_then(|x| x.as_u64())
             .unwrap_or(0),
         content_hash: str_field("contentHash"),
+        provider: meta.and_then(|m| m.get("provider")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        provider_key: meta
+            .and_then(|m| m.get("providerKey"))
+            .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))
+            .unwrap_or_default(),
         esr: obj
             .get("esr")
             .and_then(|x| x.as_f64())
             .or_else(|| meta.and_then(|m| m.get("esr")).and_then(|x| x.as_f64())),
+        in_app_data: obj.get("inAppData").and_then(|x| x.as_bool()),
     })
 }
 

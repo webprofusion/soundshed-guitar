@@ -1246,11 +1246,9 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
             let is_low = idx == 0;
             let shape_val = if is_low { gc.eq_low_shape } else { gc.eq_high_shape };
             let shape_key = if is_low { "eq.lowShape" } else { "eq.highShape" };
-            let shape_lbl = match shape_val {
-                1 => "Bell",
-                2 => "Cut",
-                _ => "Shelf",
-            };
+            // The engine has two shapes, 0 Shelf and 1 Bell (GlobalChainEditor::SetEQBandShape
+            // rounds anything else), so the button toggles between them.
+            let shape_lbl = if shape_val >= 1 { "Bell" } else { "Shelf" };
             band_col = band_col.child(skinned_button(
                 &format!("geq/shape/{idx}"),
                 theme,
@@ -1263,7 +1261,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 9.5,
                 false,
                 move |s| {
-                    let next = (shape_val + 1) % 3;
+                    let next = if shape_val >= 1 { 0 } else { 1 };
                     if is_low {
                         s.client.global_chain.eq_low_shape = next;
                     } else {
@@ -2188,7 +2186,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let pid_mv_all = pid.clone();
     folder_chips = folder_chips.child(skinned_button("pdet/mv/all", theme, &s.assets, ButtonLook::Edged, None, Some("No Folder"), None, 22.0, 9.5, false, move |s| {
         s.proto.move_preset_to_folder(&pid_mv_all, "__all__");
-        s.client.toast = Some("Moved preset out of folders".to_string());
+        s.client.set_toast("Moved preset out of folders".to_string());
     }));
     let mut flat_folders = Vec::new();
     flatten_folders(&s.client.ext.preset_folders, 0, &mut flat_folders);
@@ -2198,7 +2196,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         let fname_c = fname.clone();
         folder_chips = folder_chips.child(skinned_button(&format!("pdet/mv/{fid}"), theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(&fname), None, 22.0, 9.5, false, move |s| {
             s.proto.move_preset_to_folder(&pid_mv, &fid_c);
-            s.client.toast = Some(format!("Moved preset to '{fname_c}'"));
+            s.client.set_toast(format!("Moved preset to '{fname_c}'"));
         }));
     }
 
@@ -2709,6 +2707,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let active = il.active_id == prof.id;
         let pid1 = prof.id.clone();
         let pid2 = prof.id.clone();
+        let pname = prof.name.clone();
         rows = rows.child(
             row()
                 .key(format!("il/p/{}", prof.id))
@@ -2729,7 +2728,12 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text(prof.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).grow(1.0))
                 .child(text(format!("{:+.1} dB", prof.trim_db)).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
                 .child(skinned_button(&format!("il/del/{}", prof.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 11.0, false, move |s| {
-                    s.proto.send("deleteInputLevellingProfile", json!({ "id": pid2 }));
+                    s.ask_confirm(
+                        "Delete Input Levelling Profile",
+                        format!("Delete input levelling profile \"{pname}\"?"),
+                        "Delete",
+                        crate::app_state::ConfirmAction::DeleteInputLevellingProfile(pid2.clone()),
+                    );
                 })),
         );
     }

@@ -477,7 +477,7 @@ fn build_layout_control(
         .unwrap_or(9.0)
         * scale)
         .clamp(7.5, 20.0);
-    let midi_target = format!("param:{}:{}", node.id, param.key);
+    let midi_target = crate::ui::widgets::node_param_midi_target(s, &node.id, &param.key);
     let midi_label = if !label.is_empty() { label.clone() } else { param.name.clone() };
 
     match ctrl.control_type.as_str() {

@@ -194,7 +194,7 @@ fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) ->
                         if !key.is_empty() {
                             s.proto.set_app_setting(&mut s.client, "jam.youtubeApiKey", json!(key));
                             s.client.ext.backing_error.clear();
-                            s.client.toast = Some("Saved YouTube API key".to_string());
+                            s.client.set_toast("Saved YouTube API key".to_string());
                         }
                     })),
             );
@@ -410,16 +410,16 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             ));
         }
     }
-    let pos_lbl = match sg.position {
-        0 => "All".to_string(),
-        1 => "Pos 1 (C)".to_string(),
-        2 => "Pos 2 (A)".to_string(),
-        3 => "Pos 3 (G)".to_string(),
-        4 => "Pos 4 (E)".to_string(),
-        5 => "Pos 5 (D)".to_string(),
-        n => format!("Pos {n}"),
+    // All, then each position the engine found (scale positions, chord shapes or arpeggio runs).
+    let pos_count = sg.position_titles.len() as i32;
+    let pos_lbl = if sg.position <= 0 || pos_count == 0 {
+        "All".to_string()
+    } else {
+        sg.position_titles.get((sg.position - 1) as usize).cloned().unwrap_or_else(|| format!("Pos {}", sg.position))
     };
-    tun_items.push((
+    // Capo and position sit on the DOTS row: at the end of the scrolling tuning list they were
+    // hidden below the tunings.
+    let capo_pos = (
         row()
             .gap(5.0)
             .center_y()
@@ -445,15 +445,17 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 None,
                 22.0,
                 9.5,
-                false,
-                |s| {
-                    s.client.ext.scale_guide.position = (s.client.ext.scale_guide.position + 1) % 6;
+                pos_count == 0,
+                move |s| {
+                    let sg = &mut s.client.ext.scale_guide;
+                    sg.position = if sg.position >= pos_count { 0 } else { sg.position + 1 };
                     s.proto.scale_guide_view(&s.client.ext.scale_guide);
                     s.proto.save_scale_guide_settings(&mut s.client);
                 },
             )),
         196.0,
-    ));
+    )
+    .0;
     let tuning_row = col()
         .w_full()
         .max_h(52.0)
@@ -561,7 +563,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let pad_r = 16.0_f32;
     let pad_y = 24.0_f32;
     let pad_bottom = 40.0_f32;
-    let frets = 22usize;
+    // The engine's neck length (`view.frets`, 24 by default), as the WebView draws it.
+    let frets = sg.neck_frets.clamp(12, 30) as usize;
     let fret_w = (neck_w - pad_l - pad_r) / frets as f32;
     let str_gap = (neck_h - pad_y - pad_bottom) / (num_strings - 1).max(1) as f32;
     let strings_bottom = pad_y + (num_strings - 1) as f32 * str_gap;
@@ -579,9 +582,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let x = fx(raw_x);
         let mid_x = fx(raw_x - fret_w * 0.5);
         sh = sh.line([x, pad_y], [x, strings_bottom], 1.2, LineCap::Butt, set_alpha(theme.text(), 0.24));
-        if matches!(f, 3 | 5 | 7 | 9 | 15 | 17 | 19 | 21) {
+        if matches!(f % 12, 3 | 5 | 7 | 9) && f != 12 && f != 24 {
             sh = fill_circle(sh, [mid_x, strings_mid], 4.8, set_alpha(theme.text(), 0.14));
-        } else if f == 12 {
+        } else if f % 12 == 0 {
             sh = fill_circle(sh, [mid_x, pad_y + str_gap * 1.5], 4.6, set_alpha(theme.text(), 0.18));
             sh = fill_circle(sh, [mid_x, strings_bottom - str_gap * 1.5], 4.6, set_alpha(theme.text(), 0.18));
         }
@@ -626,7 +629,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     }
 
     // Fret numbers along bottom
-    for f in [0usize, 3, 5, 7, 9, 12, 15, 17, 19, 21] {
+    for f in [0usize, 3, 5, 7, 9, 12, 15, 17, 19, 21, 24].into_iter().filter(|f| *f <= frets) {
         let raw_x = if f == 0 { pad_l - 14.0 } else { pad_l + (f as f32 - 0.5) * fret_w };
         let x = fx(raw_x) - 5.0;
         fretboard = fretboard.child(
@@ -657,7 +660,16 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         let vis_row = (num_strings - 1).saturating_sub(d.string as usize);
         let y = pad_y + vis_row as f32 * str_gap;
         let is_heard_live = heard_note_pc.is_some_and(|hpc| (d.midi.rem_euclid(12) as usize) == hpc);
-        let fill = if is_heard_live {
+        // The note Play is sounding now (scaleGuidePlayback), as the WebView's sg-dot-playing.
+        let is_playing_note = sg.note_sounding(d.string, d.fret);
+        // White under the dark label in any theme, ringed in the accent.
+        // Outside the chosen position: dimmed, as the web UI's sg-dot-dim.
+        let dim = sg.position > 0 && !d.in_position && !is_playing_note && !is_heard_live;
+        let fill = if dim {
+            set_alpha(theme.text_muted(), 0.3)
+        } else if is_playing_note {
+            Color::WHITE
+        } else if is_heard_live {
             theme.success()
         } else if d.is_root {
             theme.accent()
@@ -684,12 +696,15 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                 .radius(dot_d * 0.5)
                 .center()
                 .fill(fill)
-                .border(if is_heard_live { 2.5 } else { 1.4 }, Color::WHITE)
+                .border(
+                    if dim { 0.0 } else if is_playing_note || is_heard_live { 2.5 } else { 1.4 },
+                    if is_playing_note { theme.accent() } else { Color::WHITE },
+                )
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.proto.scale_guide_play_note(midi, vol);
                 })
-                .child(text(label).font(theme.ui_font(if dot_d < 18.0 { 7.5 } else { 8.5 }, 800.0)).color(argb(0xFF12141A))),
+                .child(text(label).font(theme.ui_font(if dot_d < 18.0 { 7.5 } else { 8.5 }, 800.0)).color(if dim { set_alpha(theme.text_muted(), 0.8) } else { argb(0xFF12141A) })),
         );
     }
 
@@ -741,6 +756,11 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     // Live Heard / Chord Wheel summary card
     let pretty_shape = {
         let raw = if sg.mode == "chord" { &sg.chord } else { &sg.scale };
+        // The catalog's own name ("minpent" is "Minor Pentatonic"), else the id made readable.
+        let catalog = if sg.mode == "chord" { &sg.chords } else { &sg.scales };
+        if let Some((_, name)) = catalog.iter().find(|(id, _)| id == raw) {
+            name.clone()
+        } else {
         raw.split('_')
             .filter(|w| !w.is_empty())
             .map(|w| {
@@ -752,6 +772,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             })
             .collect::<Vec<_>>()
             .join(" ")
+        }
     };
     let pretty_mode = match sg.mode.as_str() {
         "chord" => "Chord",
@@ -769,14 +790,15 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         diatonic_row = diatonic_row.child(text("DIATONIC:").font(theme.ui_font(9.0, 700.0)).color(theme.text_muted()));
         for (idx, (cname, numeral, quality, root_pc)) in sg.diatonic_details.iter().enumerate() {
             let q_c = quality.clone();
-            let k_str = CHROMATIC[(*root_pc).rem_euclid(12) as usize].to_string();
+            let pc = *root_pc;
             let lbl = if numeral.is_empty() { cname.clone() } else { format!("{numeral} ({cname})") };
             diatonic_row = diatonic_row.child(skinned_button(&format!("sg/dia/{idx}"), theme, &s.assets, ButtonLook::Tool, None, Some(&lbl), None, 20.0, 9.5, false, move |s| {
                 s.client.ext.scale_guide.mode = "chord".to_string();
-                s.client.ext.scale_guide.key = k_str.clone();
+                s.client.ext.scale_guide.set_key_pitch_class(pc);
                 s.client.ext.scale_guide.chord = q_c.clone();
                 s.client.ext.scale_guide.progression.clear();
                 s.proto.scale_guide_view(&s.client.ext.scale_guide);
+                s.proto.save_scale_guide_settings(&mut s.client);
             }));
         }
     } else if !sg.diatonic_chords.is_empty() {
@@ -787,7 +809,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     let wheel_sz = 92.0_f32;
     let wcx = wheel_sz * 0.5;
     let wcy = wheel_sz * 0.5;
-    let root_pc = CHROMATIC.iter().position(|&n| n == sg.key).unwrap_or(0);
+    let root_pc = sg.key_pitch_class() as usize;
     let mut wsh = Shape::new().view_box(wheel_sz, wheel_sz);
     wsh = fill_circle(wsh, [wcx, wcy], 18.0, set_alpha(theme.text(), 0.06));
     let total_e: f32 = sg.live_chroma.iter().sum::<f32>().max(0.001);
@@ -883,16 +905,32 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.scale_guide.left_handed = !s.client.ext.scale_guide.left_handed;
                     s.proto.save_scale_guide_settings(&mut s.client);
                 }))
-                .child(skinned_button("sg/play", theme, &s.assets, ButtonLook::Primary, Some("ui-play"), Some("Play"), None, 26.0, 11.0, false, |s| {
-                    s.proto.scale_guide_play(&s.client.ext.scale_guide);
-                }))
-                .child(skinned_button("sg/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(26.0), 26.0, 11.0, false, |s| {
-                    s.proto.send("scaleGuide", json!({ "action": "stop" }));
-                }))
+                // One Play/Stop control, as the WebView's: a press while it sounds (or was just asked
+                // for) stops it, so two quick presses never start overlapping runs.
+                .child(skinned_button(
+                    "sg/play",
+                    theme,
+                    &s.assets,
+                    if sg.play_busy() { ButtonLook::Active } else { ButtonLook::Primary },
+                    Some(if sg.play_busy() { "ui-stop" } else { "ui-play" }),
+                    Some(if sg.play_busy() { "Stop" } else { "Play" }),
+                    None,
+                    26.0,
+                    11.0,
+                    false,
+                    |s| {
+                        if s.client.ext.scale_guide.play_busy() {
+                            s.client.ext.scale_guide.play_requested_at = None;
+                            s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                        } else {
+                            s.client.ext.scale_guide.play_requested_at = Some(std::time::Instant::now());
+                            s.proto.scale_guide_play(&s.client.ext.scale_guide);
+                        }
+                    },
+                ))
                 .child(skinned_button("sg/listen", theme, &s.assets, if sg.listen_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-tuner"), Some("Listen"), None, 26.0, 11.0, false, |s| {
-                    let en = !s.client.ext.scale_guide.listen_enabled;
-                    s.client.ext.scale_guide.listen_enabled = en;
-                    s.proto.tuner_action("listen", json!({ "enabled": en, "chroma": en }));
+                    // AppState::sync_scale_guide_listen sends it, only while the guide is on screen.
+                    s.client.ext.scale_guide.listen_enabled = !s.client.ext.scale_guide.listen_enabled;
                 })),
         )
         .child(keys_row)
@@ -916,6 +954,8 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.scale_guide.play_volume = n as f64;
                     s.proto.save_scale_guide_settings(&mut s.client);
                 }))
+                .child(el().w(10.0))
+                .child(capo_pos)
                 .child(spacer())
                 .child(text("Root").font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
                 .child(text("·").color(theme.text_muted()))
@@ -928,7 +968,7 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
 }
 
 fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord: &str) -> Vec<ScaleGuideDot> {
-    let root_pc = CHROMATIC.iter().position(|&n| n == key).unwrap_or(4) as i32;
+    let root_pc = crate::model_ext::key_label_pitch_class(key).unwrap_or(4);
     let intervals: &[i32] = if mode == "chord" {
         match chord {
             "major" => &[0, 4, 7],
@@ -957,7 +997,7 @@ fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord: &str) -> 
     let open_midi = [40, 45, 50, 55, 59, 64];
     let mut dots = Vec::new();
     for (st, &base) in open_midi.iter().enumerate() {
-        for fret in 0..=22 {
+        for fret in 0..=24 {
             let midi = base + fret;
             let pc = midi % 12;
             let rel = (pc - root_pc + 12) % 12;
@@ -973,6 +1013,7 @@ fn compute_local_scale_dots(key: &str, scale: &str, mode: &str, chord: &str) -> 
                     is_chord_tone: matches!(rel, 3 | 4 | 7 | 10 | 11),
                     finger: 0,
                     order: deg_idx as i32,
+                    in_position: true,
                 });
             }
         }
@@ -1370,9 +1411,12 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         let label = if name.is_empty() { format!("Loop {}", s.client.ext.practice.saved_loops.len() + 1) } else { name };
                         let a = s.client.ext.practice.loop_start_sec;
                         let b = s.client.ext.practice.loop_end_sec;
-                        s.client.ext.practice.saved_loops.push(PracticeLoopItem { name: label, start_sec: a, end_sec: b });
+                        let pr = &mut s.client.ext.practice;
+                        let id = crate::model_ext::new_practice_loop_id(&pr.saved_loops);
+                        let settings = Some(crate::model_ext::PracticeLoopSettings::of(pr));
+                        pr.saved_loops.push(PracticeLoopItem { id, name: label, start_sec: a, end_sec: b, settings });
                         s.proto.save_practice_loops(&mut s.client);
-                        s.client.toast = Some("Saved practice loop".to_string());
+                        s.client.set_toast("Saved practice loop".to_string());
                     })),
             );
             for (i, lp) in pt.saved_loops.iter().enumerate() {
@@ -1404,6 +1448,28 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 s.client.ext.practice.loop_start_sec = start;
                                 s.client.ext.practice.loop_end_sec = end;
                                 s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": start, "endSec": end, "restart": true }));
+                                // The loop's own gain, balance, speed and pitch, or (an older loop)
+                                // the current ones from now on, as the web UI does.
+                                let pr = &mut s.client.ext.practice;
+                                match pr.saved_loops.get(i).and_then(|l| l.settings) {
+                                    Some(st) => {
+                                        pr.gain = st.gain;
+                                        pr.balance = st.balance;
+                                        pr.speed = st.speed;
+                                        pr.pitch_st = st.pitch_semitones.round() as i32;
+                                        s.proto.set_practice_tool_gain(st.gain);
+                                        s.proto.set_practice_tool_balance(st.balance);
+                                        s.proto.practice_cmd("setPracticeToolSpeed", json!({ "ratio": st.speed }));
+                                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": st.pitch_semitones.round() as i32 }));
+                                    }
+                                    None => {
+                                        let st = crate::model_ext::PracticeLoopSettings::of(pr);
+                                        if let Some(l) = pr.saved_loops.get_mut(i) {
+                                            l.settings = Some(st);
+                                        }
+                                        s.proto.save_practice_loops(&mut s.client);
+                                    }
+                                }
                             }
                         }))
                         .child(skinned_button(&format!("pt/lp-del/{i}"), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
@@ -1422,16 +1488,6 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         }
         1 => {
             let staves = pt.tab_staves.as_str();
-            let mut sync_list = row().w_full().gap(5.0).wrap();
-            for (si, (bar, _occ, _pos, ms)) in pt.tab_sync_points.iter().enumerate() {
-                sync_list = sync_list.child(
-                    el().px(6.0).py(2.0).radius(4.0).fill(theme.input()).border(1.0, theme.border())
-                        .child(text(format!("Bar {} @ {:.2}s", bar + 1, ms / 1000.0)).font(theme.ui_font(9.5, 600.0)).color(theme.text_secondary())),
-                );
-                if si >= 15 {
-                    break;
-                }
-            }
             col()
                 .w_full()
                 .padding(12.0)
@@ -1469,29 +1525,13 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.practice.tab_staves = "score".to_string();
                             s.proto.set_app_setting(&mut s.client, "practiceTool.tabStaves", json!("score"));
                         }))
-                        .child(spacer())
-                        .child(skinned_button("pt/sync-add", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Mark Bar Sync"), None, 22.0, 9.5, pt.tab_file_name.is_empty(), |s| {
-                            let next_bar = s.client.ext.practice.tab_sync_points.len() as i32;
-                            let ms = s.client.ext.practice.position_sec * 1000.0;
-                            s.client.ext.practice.tab_sync_points.push((next_bar, 0, 0.0, ms));
-                        }))
-                        .child(skinned_button("pt/sync-m", theme, &s.assets, ButtonLook::Tool, None, Some("-10ms"), None, 22.0, 9.5, pt.tab_sync_points.is_empty(), |s| {
-                            for sp in &mut s.client.ext.practice.tab_sync_points {
-                                sp.3 = (sp.3 - 10.0).max(0.0);
-                            }
-                        }))
-                        .child(skinned_button("pt/sync-p", theme, &s.assets, ButtonLook::Tool, None, Some("+10ms"), None, 22.0, 9.5, pt.tab_sync_points.is_empty(), |s| {
-                            for sp in &mut s.client.ext.practice.tab_sync_points {
-                                sp.3 += 10.0;
-                            }
-                        })),
                 )
                 .child(if !pt.tab_error.is_empty() {
                     text(pt.tab_error.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.error())
-                } else if !pt.tab_sync_points.is_empty() {
-                    sync_list
                 } else {
-                    text("Load a Guitar Pro (.gp/.gpx), MusicXML, or alphaTex score and drop bar sync markers to follow playback.").font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())
+                    // This UI does not draw notation: the score, its cursor and bar sync are the web
+                    // UI's (practiceTool/tab). The file and view chosen here are what it opens with.
+                    text("The score, its playback cursor and bar sync markers show in the web UI. The file and view chosen here are the ones it opens.").font(theme.ui_font(10.5, 400.0)).color(theme.text_muted())
                 })
         }
         2 => {

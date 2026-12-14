@@ -25,9 +25,44 @@ pub fn poll_app(s: &mut AppState, _now: f64, _tx: &mut Tx) -> bool {
     s.poll_engine()
 }
 
+/// The key a Ctrl/Cmd chord was typed with, lowercased. The standalone window sends chords as
+/// `Key::Command(c)`; the JUCE-embedded host sends `Key::Text` with Ctrl held. Both are accepted.
+fn chord_char(ev: &KeyEvent) -> Option<char> {
+    match &ev.key {
+        Key::Command(c) => Some(c.to_ascii_lowercase()),
+        Key::Text(t) if ev.mods.ctrl || ev.mods.cmd => {
+            let mut it = t.chars();
+            match (it.next(), it.next()) {
+                (Some(c), None) if c != ' ' => Some(c.to_ascii_lowercase()),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Whether `ev` is function key `n` (the window sends `Function(n)`, the embedded host "F<n>").
+fn is_function_key(ev: &KeyEvent, n: u8) -> bool {
+    match &ev.key {
+        Key::Function(f) => *f == n,
+        Key::Text(t) => t.len() >= 2 && t.starts_with('F') && t[1..].parse::<u8>().ok() == Some(n),
+        _ => false,
+    }
+}
+
+/// Compares two key names as the engine does (NormalizeMappedKey): single characters ignore case.
+fn same_mapped_key(a: &str, b: &str) -> bool {
+    if a.chars().count() == 1 && b.chars().count() == 1 {
+        a.to_lowercase() == b.to_lowercase()
+    } else {
+        a == b
+    }
+}
+
 pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
     let key_name = match &ev.key {
         Key::Text(t) => t.clone(),
+        Key::Function(n) => format!("F{n}"),
         Key::Enter => "Enter".to_string(),
         Key::Backspace => "Backspace".to_string(),
         Key::Delete => "Delete".to_string(),
@@ -50,7 +85,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             s.client.ext.automation.key_learn_slot_id.clear();
             return true;
         }
-        if !key_name.is_empty() && key_name != " " {
+        if !key_name.is_empty() && key_name != " " && chord_char(ev).is_none() {
             s.proto.send_automation_key(
                 &key_name,
                 false,
@@ -132,7 +167,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             false
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("k") => {
+        _ if chord_char(ev) == Some('k') => {
             let opening = !s.command_palette_open;
             s.close_all_popovers();
             s.command_palette_open = opening;
@@ -141,13 +176,13 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("o") => {
+        _ if chord_char(ev) == Some('o') => {
             let opening = !s.preset_chooser_open;
             s.close_all_popovers();
             s.preset_chooser_open = opening;
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t == "," => {
+        _ if chord_char(ev) == Some(',') => {
             s.close_all_popovers();
             if s.page == model::Page::Settings {
                 s.page = s.page_before_settings;
@@ -157,7 +192,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("s") => {
+        _ if chord_char(ev) == Some('s') => {
             if ev.mods.shift {
                 ui::control_bar::open_save_modal(s, true);
             } else {
@@ -173,7 +208,7 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Text(t) if !in_text && (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("z") => {
+        _ if !in_text && chord_char(ev) == Some('z') && s.confirm_modal.is_none() && !s.is_heavy_modal_open() => {
             if ev.mods.shift {
                 s.redo_chain();
             } else {
@@ -181,22 +216,37 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             true
         }
-        Key::Text(t) if !in_text && (ev.mods.ctrl || ev.mods.cmd) && t.eq_ignore_ascii_case("y") => {
+        _ if !in_text && chord_char(ev) == Some('y') && s.confirm_modal.is_none() && !s.is_heavy_modal_open() => {
             s.redo_chain();
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && (t == "=" || t == "+") => {
+        _ if matches!(chord_char(ev), Some('=') | Some('+')) => {
             let next = (s.client.zoom + 0.1).min(2.0);
             s.proto.set_ui_zoom(&mut s.client, next);
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t == "-" => {
-            let next = (s.client.zoom - 0.1).max(0.75);
+        _ if chord_char(ev) == Some('-') => {
+            let next = (s.client.zoom - 0.1).max(0.5);
             s.proto.set_ui_zoom(&mut s.client, next);
             true
         }
-        Key::Text(t) if (ev.mods.ctrl || ev.mods.cmd) && t == "0" => {
+        _ if chord_char(ev) == Some('0') => {
             s.proto.set_ui_zoom(&mut s.client, 1.0);
+            true
+        }
+        // Space taps the tempo while the metronome is open (as the WebView), if it can be edited.
+        Key::Text(t)
+            if !in_text
+                && t == " "
+                && !ev.mods.ctrl
+                && !ev.mods.alt
+                && !ev.mods.cmd
+                && s.metronome_modal_open
+                && s.client.ext.metronome.editable =>
+        {
+            if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                s.proto.set_metronome_bpm(&mut s.client, bpm);
+            }
             true
         }
         // Play-page ergonomic shortcuts: Space = bypass selected node, Delete = remove node / collapse split, F2 = rename
@@ -255,9 +305,8 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             false
         }
-        Key::Text(t)
-            if !in_text
-                && t == "F2"
+        _ if !in_text
+                && is_function_key(ev, 2)
                 && matches!(s.page, model::Page::Chain | model::Page::Effect)
                 && !s.is_heavy_modal_open() =>
         {
@@ -278,26 +327,69 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
         }
         _ => {
             // Forward mapped global keyboard automation shortcuts when no text input is active
-            if !in_text && !key_name.is_empty() && key_name != " " {
-                let has_key_bindings = s
-                    .client
-                    .ext
-                    .automation
-                    .slots
-                    .iter()
-                    .any(|sl| !sl.key_desc.is_empty());
-                if has_key_bindings {
-                    s.proto.send_automation_key(
-                        &key_name,
-                        false,
-                        ev.mods.ctrl,
-                        ev.mods.alt,
-                        ev.mods.cmd && !ev.mods.ctrl,
-                    );
-                    return true;
-                }
+            // Like the WebView: a chord is a shortcut and Space is transport, so neither goes, and
+            // only a key some slot maps is passed on (and held back from the page).
+            if in_text || key_name.is_empty() || key_name == " " || ev.mods.ctrl || ev.mods.alt || ev.mods.cmd {
+                return false;
             }
-            false
+            if s.confirm_modal.is_some() {
+                return false;
+            }
+            let mapped = s
+                .client
+                .ext
+                .automation
+                .slots
+                .iter()
+                .any(|sl| sl.key_map_keys.iter().any(|k| same_mapped_key(k, &key_name)));
+            if !mapped {
+                return false;
+            }
+            // Rune reports no auto-repeat flag, so a press of the same key within 80 ms of the
+            // last one is taken as the OS repeating it (the engine ignores repeats for Trigger keys).
+            let now = std::time::Instant::now();
+            let repeat = s
+                .last_automation_key
+                .as_ref()
+                .is_some_and(|(k, at)| *k == key_name && now.duration_since(*at).as_millis() < 80);
+            s.last_automation_key = Some((key_name.clone(), now));
+            s.proto.send_automation_key(&key_name, repeat, false, false, false);
+            true
         }
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    use rune::Mods;
+
+    fn ev(key: Key, ctrl: bool) -> KeyEvent {
+        KeyEvent { key, mods: Mods { ctrl, cmd: ctrl, ..Mods::default() } }
+    }
+
+    #[test]
+    fn chords_come_from_the_window_and_the_embedded_host() {
+        // The window sends Command('k'); the JUCE editor sends Text("k") with Ctrl held.
+        assert_eq!(chord_char(&ev(Key::Command('K'), true)), Some('k'));
+        assert_eq!(chord_char(&ev(Key::Text("k".into()), true)), Some('k'));
+        assert_eq!(chord_char(&ev(Key::Text("k".into()), false)), None);
+        assert_eq!(chord_char(&ev(Key::Text(" ".into()), true)), None);
+        assert_eq!(chord_char(&ev(Key::Text("ab".into()), true)), None);
+    }
+
+    #[test]
+    fn function_keys_from_either_host() {
+        assert!(is_function_key(&ev(Key::Function(2), false), 2));
+        assert!(is_function_key(&ev(Key::Text("F2".into()), false), 2));
+        assert!(!is_function_key(&ev(Key::Text("F12".into()), false), 2));
+        assert!(!is_function_key(&ev(Key::Text("f".into()), false), 2));
+    }
+
+    #[test]
+    fn mapped_keys_ignore_case_for_single_characters_only() {
+        assert!(same_mapped_key("a", "A"));
+        assert!(!same_mapped_key("F2", "f2"));
+        assert!(same_mapped_key("ArrowUp", "ArrowUp"));
     }
 }

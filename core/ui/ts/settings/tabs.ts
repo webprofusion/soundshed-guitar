@@ -13,7 +13,8 @@ import { flushShownViews } from "../deferredView.js";
 import { initCompositeEditor, renderCompositeList } from "../compositeEditor.js";
 import { Features, areAdvancedLibraryFeaturesEnabled, isFeatureEnabled } from "../featureFlags.js";
 import { initLayoutManager, renderLayoutList } from "../layoutManager.js";
-import { scheduleDSPPerformancePlotUpdate, updateSignalDiagnosticsView } from "../views.js";
+import { scheduleDSPPerformancePlotUpdate } from "../dspPerformancePlot.js";
+import { updateSignalDiagnosticsView } from "../views.js";
 import { equipmentTabButtons, equipmentTabPanels, libraryTabButtons, libraryTabPanels } from "./dom.js";
 import { isSettingsViewStateSuppressed, updateSettingsViewState } from "./viewState.js";
 
@@ -195,11 +196,8 @@ export function initLibraryTabs(): void {
     });
   });
 
-  document.getElementById("settings-open-tones-resources-btn")?.addEventListener("click", () => {
-    void import("../navigation.js").then(({ switchMainPanel }) => {
-      switchMainPanel("tones-models");
-    });
-  });
+  // "Open Library →" is wired by navigation.ts (initSettingsClose), which owns panel switching:
+  // importing navigation here made a navigation ↔ settings cycle.
 
   activateLibraryTab("advanced");
 }

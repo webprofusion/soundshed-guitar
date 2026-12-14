@@ -103,6 +103,9 @@ pub struct Preset {
     pub graph: SignalGraph,
     pub scenes: Vec<PresetScene>,
     pub active_scene_id: String,
+    /// The preset as the engine last sent it. A full resend (undo, redo, A/B) starts from this so
+    /// fields the UI does not model (scene overrides, hosted plugin state, metadata) survive.
+    pub raw: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -113,6 +116,10 @@ pub struct PresetSummary {
     pub source: String,
     pub description: String,
     pub tags: Vec<String>,
+    /// The Tone Sharing item this preset was installed from (`toneSharingOrigin.itemId`), if any.
+    pub tone_sharing_item_id: String,
+    /// The Tone Sharing pack it came in (`toneSharingOrigin.importedFromPackId`), if any.
+    pub tone_sharing_pack_id: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -147,6 +154,8 @@ pub struct EffectPresetInfo {
     pub name: String,
     pub source: String,
     pub parameters: BTreeMap<String, f64>,
+    /// A factory preset's parameterOrder: these keys are set first, in this order.
+    pub parameter_order: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -197,7 +206,13 @@ pub struct LibraryResource {
     pub size_bytes: u64,
     pub modified_ms: u64,
     pub content_hash: String,
+    /// Where it was downloaded from (metadata provider/providerKey), to match a preset's saved source.
+    pub provider: String,
+    pub provider_key: String,
     pub esr: Option<f64>,
+    /// True when the app keeps its own copy of the file (imported or downloaded), as the
+    /// engine's `inAppData` says. Only these are candidates for "Remove unused".
+    pub in_app_data: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -554,7 +569,13 @@ pub struct ChainHistory {
     pub active_slot_b: bool,
     pub slot_a: Option<SignalGraph>,
     pub slot_b: Option<SignalGraph>,
+    /// The node a knob last moved on, and when: moves on it that follow within
+    /// PARAM_COALESCE_MS are one undo step, as the WebView's 320 ms commit debounce makes a drag.
+    pub last_param_edit: Option<(String, std::time::Instant)>,
 }
+
+/// How long a knob must rest before its next move is a new undo step.
+pub const PARAM_COALESCE_MS: u128 = 700;
 
 impl ChainHistory {
     pub fn reset_for(&mut self, scope_key: String) {
@@ -565,10 +586,24 @@ impl ChainHistory {
             self.slot_a = None;
             self.slot_b = None;
             self.active_slot_b = false;
+            self.last_param_edit = None;
         }
     }
 
+    /// Records `graph` before a parameter change on `node_id`, unless it continues the last one.
+    pub fn push_param_undo(&mut self, graph: &SignalGraph, node_id: &str) {
+        let continues = self
+            .last_param_edit
+            .as_ref()
+            .is_some_and(|(id, at)| id == node_id && at.elapsed().as_millis() < PARAM_COALESCE_MS);
+        if !continues {
+            self.push_undo(graph.clone());
+        }
+        self.last_param_edit = Some((node_id.to_string(), std::time::Instant::now()));
+    }
+
     pub fn push_undo(&mut self, graph: SignalGraph) {
+        self.last_param_edit = None;
         self.undo_stack.push(graph);
         if self.undo_stack.len() > 32 {
             self.undo_stack.remove(0);
@@ -617,6 +652,8 @@ pub struct ClientState {
     pub toast_at: Option<std::time::Instant>,
     pub simple_cab_match_node_id: String,
     pub pending_open_settings: bool,
+    /// The host's saved UI view (`uiViewState` in `state`), until the app has restored from it.
+    pub pending_ui_view_state: Option<serde_json::Value>,
     pub pending_dropped_files: Vec<String>,
     pub preset_saved_seq: u64,
     pub ext: ExtendedState,
@@ -666,6 +703,7 @@ impl Default for ClientState {
             toast_at: None,
             simple_cab_match_node_id: String::new(),
             pending_open_settings: false,
+            pending_ui_view_state: None,
             pending_dropped_files: Vec::new(),
             preset_saved_seq: 0,
             ext: ExtendedState::default(),
@@ -687,6 +725,29 @@ impl ClientState {
 
     pub fn find_preset_summary(&self, id: &str) -> Option<&PresetSummary> {
         self.preset_list.iter().find(|p| p.id == id)
+    }
+
+    /// The shared preset source filter (presets.sourceFilter: "all", "user" or "factory"), as the
+    /// WebView chooser, Your Presets and Nano Q keep it; "factory" only while factory packs are on.
+    pub fn preset_source_filter(&self) -> &'static str {
+        match self.ext.setting_str("presets.sourceFilter", "all").trim().to_lowercase().as_str() {
+            "user" => "user",
+            "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
+            _ => "all",
+        }
+    }
+
+    /// Whether a preset passes the source filter, and the factory packs feature.
+    pub fn preset_passes_source(&self, p: &PresetSummary) -> bool {
+        let factory = p.source == "factory";
+        if factory && !self.ext.feature_enabled("factoryPresetPacks") {
+            return false;
+        }
+        match self.preset_source_filter() {
+            "user" => !factory,
+            "factory" => factory,
+            _ => true,
+        }
     }
 
     pub fn find_library_resource(&self, res_type: &str, id: &str) -> Option<&LibraryResource> {
@@ -831,5 +892,29 @@ impl ClientState {
             }
         }
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod chain_history_tests {
+    use super::*;
+
+    #[test]
+    fn a_knob_drag_is_one_undo_step_and_another_node_starts_a_new_one() {
+        let mut h = ChainHistory::default();
+        let g = SignalGraph::default();
+        h.push_param_undo(&g, "amp");
+        h.push_param_undo(&g, "amp");
+        h.push_param_undo(&g, "amp");
+        assert_eq!(h.undo_stack.len(), 1);
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 2);
+        // A rest longer than the window, or any other edit in between, ends the step.
+        h.last_param_edit = Some(("delay".into(), std::time::Instant::now() - std::time::Duration::from_millis(PARAM_COALESCE_MS as u64 + 50)));
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 3);
+        h.push_undo(g.clone());
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 5);
     }
 }

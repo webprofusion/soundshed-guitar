@@ -229,14 +229,24 @@ bool MessageDispatcher::DispatchSettings(PluginController& c, const nlohmann::js
 
         if (msg.contains("viewState") && msg["viewState"].is_object())
         {
-            const auto native = c.mUiViewState.is_object() && c.mUiViewState.contains("native")
-                                    ? c.mUiViewState["native"]
-                                    : nlohmann::json();
+            // The web UI sends its whole view; the native UIs' own entries ("native" for Nano Q,
+            // "rune" for the Rust Rune UI) are kept, so switching editors does not lose them.
+            nlohmann::json kept = nlohmann::json::object();
+            for (const char* key : {"native", "rune"})
+            {
+                if (c.mUiViewState.is_object() && c.mUiViewState.contains(key))
+                {
+                    kept[key] = c.mUiViewState[key];
+                }
+            }
             c.mUiViewState = msg["viewState"];
 
-            if (!native.is_null() && !c.mUiViewState.contains("native"))
+            for (auto& [key, value] : kept.items())
             {
-                c.mUiViewState["native"] = native;
+                if (!c.mUiViewState.contains(key))
+                {
+                    c.mUiViewState[key] = value;
+                }
             }
 
             c.NotifyHostStateChanged();

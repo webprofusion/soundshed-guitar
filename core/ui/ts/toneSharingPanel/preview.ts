@@ -63,6 +63,9 @@ export async function clearPreviewPreset(): Promise<void> {
     const priorPreset = uiState.presetCache.get(previewState.priorPresetId);
     if (priorPreset) {
       postMessage({ type: "loadPreset", preset: priorPreset, presetId: priorPreset.id });
+    } else {
+      // Not cached (only presets opened this session are): the engine loads it by id.
+      postMessage({ type: "loadPreset", presetId: previewState.priorPresetId });
     }
     previewState.priorPresetId = null;
   }

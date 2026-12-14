@@ -605,7 +605,9 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             let bid_clr = bid_set.clone();
             let bid_ml = bid_set.clone();
             let bid_mr = bid_set.clone();
+            let bid_drop = bid_set.clone();
             let has_bank = active_bank.is_some();
+            let drop_ready = has_bank && s.dragging_preset.is_some();
             let has_assigned = !assigned_id.is_empty();
             let assigned_name_clr = assigned_name.clone();
 
@@ -621,13 +623,33 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .justify_between()
                     .radius(10.0)
                     .fill(if is_active { theme.accent_tint() } else { theme.card() })
-                    .border(if is_active { 2.0 } else { 1.0 }, if is_active { theme.accent() } else { theme.border() })
+                    .border(
+                        if is_active || drop_ready { 2.0 } else { 1.0 },
+                        if is_active || drop_ready { theme.accent() } else { theme.border() },
+                    )
                     .hover_border(theme.accent())
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         if has_assigned {
                             s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
                         }
+                    })
+                    // A preset card dropped here goes on this pad (WebView setlistPadDrop).
+                    .accepts_payload(move |_s: &AppState, payload| has_bank && payload.is::<crate::app_state::PresetDrag>())
+                    .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+                        s.dragging_preset = None;
+                        if bid_drop.is_empty() {
+                            return;
+                        }
+                        s.proto.send("setSetlistSlot", json!({ "setlistId": bid_drop, "index": idx, "presetId": drag.preset_id }));
+                        // Shown at once, as the web UI does; the engine's `setlists` reply confirms it.
+                        if let Some(bank) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_drop) {
+                            if bank.slots.len() <= idx {
+                                bank.slots.resize(idx + 1, String::new());
+                            }
+                            bank.slots[idx] = drag.preset_id.clone();
+                        }
+                        s.client.set_toast(format!("{} on Pad {}", drag.name, idx + 1));
                     })
                     .child(
                         row()

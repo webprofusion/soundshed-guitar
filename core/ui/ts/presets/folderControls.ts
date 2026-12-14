@@ -104,13 +104,17 @@ export function movePresetFolder(folderId: string, targetParentId: string): void
     return;
   }
 
-  if (targetParentId && targetParentId !== PRESET_FOLDER_ALL_ID) {
-    if (folderId === targetParentId) {
+  // The target is checked before the folder leaves its parent: an unknown target would otherwise
+  // drop the folder from the list with nothing sent to put it anywhere.
+  const toRoot = !targetParentId || targetParentId === PRESET_FOLDER_ALL_ID;
+  const targetParent = toRoot ? null : findFolderById(folders, targetParentId);
+  if (!toRoot) {
+    if (folderId === targetParentId || !targetParent || isDescendantFolder(result.folder, targetParentId)) {
       return;
     }
-    if (isDescendantFolder(result.folder, targetParentId)) {
-      return;
-    }
+  }
+  if ((result.parent?.id ?? null) === (targetParent?.id ?? null)) {
+    return;
   }
 
   if (result.parent) {
@@ -119,11 +123,7 @@ export function movePresetFolder(folderId: string, targetParentId: string): void
     uiState.presetFolders = (uiState.presetFolders ?? []).filter((folder) => folder.id !== folderId);
   }
 
-  if (targetParentId && targetParentId !== PRESET_FOLDER_ALL_ID) {
-    const targetParent = findFolderById(folders, targetParentId);
-    if (!targetParent) {
-      return;
-    }
+  if (targetParent) {
     targetParent.children = targetParent.children ?? [];
     targetParent.children.push(result.folder);
   } else {

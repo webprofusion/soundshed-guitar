@@ -133,6 +133,35 @@ $exe = 'c:\Work\GIT\soundshed-guitar\nano-rune\target\release\soundshed-nano-run
 & $exe --scene settings-dsp   --size 1280x820 --snap D:\t\settings-dsp.png
 ```
 
+Scenes that wait on the network (Community feed, TONE3000, Backing Tracks) need `--realtime`: without it a headless run advances simulated time, and `--at 8` passes long before the HTTP reply lands. Drive taps with `--script file.json` (a JSON array of `{"t": secs, "type": "tap", "key": "<element key>"}`) and dump element keys with `--tree out.json`:
+
+```powershell
+& $exe --scene tones-community --size 1280x820 --realtime --script D:\t\load.json --at 8 --snap D:\t\feed.png
+```
+
+## WebView Parity Review (2026-12-14)
+
+A screen-by-screen comparison of Rune against the WebView UI (`core/ui/`), each gap fixed in Rune and checked against the live engine through the bridge. Nano Q already had every behaviour Rune gained here.
+
+| Area | Gap in Rune | Now | Verified by |
+| --- | --- | --- | --- |
+| Protocol | Rune's sends and handlers were not checked against the engine | `tools/check-protocol.mjs` reads Rune as a third client | `node tools/check-protocol.mjs` |
+| Tones · Your Presets | Presets could be put on a setlist pad only as the active preset | Drag any preset card onto a pad (pads highlight while dragging) | Live: assignment persisted across a relaunch |
+| Tones · Library | Tag filter not sent on load-more; architecture missing from the query key | Tags and architecture in every page's query | Code + live library scene |
+| Tones · TONE3000 | Import request lacked the WebView's name, folder, file name and licence metadata | Same request shape as the WebView | `tone3000_import_tests` |
+| Tones · Community | Installed items never showed as installed (record id compared with item id) | Matches install records and preset origins as `presetLinks.ts` does; feed shows a disabled "Installed" | `installed_tone_sharing_tests` + live feed |
+| Metronome | Odd meters had no grouping; accents did not follow the engine | 22 meters with groupings, engine-exact default accents, gaps at group heads | `meter_tests` + live 7/8 (2+2+3) |
+| Jam · Scale Guide | POS fixed at "All" (engine view never requested from the top tab) | Requested when the page shows; POS steps through engine positions with labels and dims dots outside | Live jam-scales scene |
+| Jam · Practice Tool | Loops dropped their gain/balance/speed/pitch; fake bar-sync controls did nothing | Loops save and recall their settings; bar sync left to the web UI (score view) | Code + live |
+| Settings · General | Update check ran at every launch, ignoring "Check for updates on startup" | Runs once after settings arrive, only when on | Live: setting persists off across relaunch |
+| Session | Page and tabs were not saved with the project | Saved under `uiViewState.rune`, restored once on open | `saved_rune_view_tests` + `core/tests/UiViewStateTests.cpp` (save/restore round trip) |
+
+Engine fix found on the way: a web UI `viewState` replace kept only Nano Q's `native` entry and dropped `rune` (`MessageDispatchSettings.cpp`).
+
+Still different from the WebView:
+- Practice Tool score view, cursor and bar sync are web-only, by decision (deferred 2026-12-14), as in Nano Q: the web UI renders scores with a third-party score engine that a native UI would have to reimplement.
+- Restoring the saved view inside a DAW was not run; JUCE's state save/load calls the same `SerializeState` / `DeserializeState` the engine test covers.
+
 ## Evaluation Findings: Rust Rune vs Cycfi Elements (Nano Q)
 
 ### What Worked Exceptionally Well

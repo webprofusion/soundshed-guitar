@@ -354,7 +354,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 s.request_response_if_needed();
             },
         ),
-        format!("param:{}:irBlend", node.id),
+        crate::ui::widgets::node_param_midi_target(s, &node.id, "irBlend"),
         "IR Blend".to_string(),
     );
     if blend_dim {
@@ -780,7 +780,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
                         .fill(theme.elevated())
                         .border(1.5, if band_enabled { theme.accent() } else { theme.border() }),
                 ),
-            format!("param:{}:{}", node.id, p.key),
+            crate::ui::widgets::node_param_midi_target(s, &node.id, &p.key),
             format!("Graphic EQ {}", p.name),
         );
 
@@ -1657,7 +1657,7 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                     s.proto.set_node_param(&mut s.client, &nid1_t, &lk_t, typed.clamp(-60.0, 12.0));
                 },
             ),
-            format!("param:{}:{lvl_key}", node.id),
+            crate::ui::widgets::node_param_midi_target(s, &node.id, &lvl_key),
             format!("Mixer In {} Level", port + 1),
         );
         let pan_knob = with_midi_learn(
@@ -1680,7 +1680,7 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                     s.proto.set_node_param(&mut s.client, &nid2_t, &pk_t, p);
                 },
             ),
-            format!("param:{}:{pan_key}", node.id),
+            crate::ui::widgets::node_param_midi_target(s, &node.id, &pan_key),
             format!("Mixer In {} Pan", port + 1),
         );
         let dly_knob = with_midi_learn(
@@ -1702,7 +1702,7 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                     s.proto.set_node_param(&mut s.client, &nid4_t, &dk_t, typed.clamp(0.0, 60.0));
                 },
             ),
-            format!("param:{}:{dly_key}", node.id),
+            crate::ui::widgets::node_param_midi_target(s, &node.id, &dly_key),
             format!("Mixer In {} Delay", port + 1),
         );
 
@@ -2212,7 +2212,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                                     apply_t(s, &nid_kt, &pk_st, v, &mappings_snap_t);
                                 },
                             ),
-                            format!("param:{}:{pk}", node.id),
+                            crate::ui::widgets::node_param_midi_target(s, &node.id, &pk),
                             format!("NAM Blend {plbl}"),
                         ))
                         .child(text(tick_str).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
@@ -2455,7 +2455,7 @@ fn build_pitch_shift_range_panel(s: &AppState, node: &GraphNode, theme: &Theme) 
                     s.proto.set_node_param(&mut s.client, &nid_kt, "semitones", v.clamp(min_st, max_st));
                 },
             ),
-            format!("param:{}:semitones", node.id),
+            crate::ui::widgets::node_param_midi_target(s, &node.id, "semitones"),
             "Pitch Shift Semitones".to_string(),
         ))
         .child(
@@ -2591,7 +2591,7 @@ fn build_composite_effect_banner(s: &AppState, node: &GraphNode, theme: &Theme) 
         .child(if s.client.ext.feature_enabled("compositeEffects") {
             skinned_button("comp/edit-node", theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit Composite"), None, 24.0, 10.0, false, move |s| {
                 s.proto.open_composite_for_edit(&cid_edit);
-                s.client.toast = Some("Opened composite effect for live chain editing".to_string());
+                s.client.set_toast("Opened composite effect for live chain editing");
             })
         } else {
             el()

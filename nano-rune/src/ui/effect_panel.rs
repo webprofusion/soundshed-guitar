@@ -704,7 +704,13 @@ fn build_resource_slots(
             })
             .unwrap_or_else(|| format!("Select {}...", label.to_lowercase()));
 
-        let list = s.client.resources.get(&rtype).cloned().unwrap_or_default();
+        // Prev/next step through the slot's category (pedal, amp, full rig, cab, reverb), as the WebView does.
+        let all_list = s.client.resources.get(&rtype).cloned().unwrap_or_default();
+        let hint = s.client.active_preset.as_ref().and_then(|p| {
+            crate::model_ext::resource_slot_category_hint(&p.graph, node, &info.category, &rtype)
+        });
+        let slot_category = crate::model_ext::resource_slot_category(&all_list, hint, &cur_id);
+        let list = crate::model_ext::resource_slot_nav_list(&all_list, hint, &cur_id);
         let has_list = !list.is_empty();
 
         let nid_prev = node.id.clone();
@@ -720,6 +726,7 @@ fn build_resource_slots(
         let nid_open = node.id.clone();
         let rt_open = rtype.clone();
         let cid_open = cur_id.clone();
+        let cat_open = slot_category;
 
         let nid_clear = node.id.clone();
         let rt_clear = rtype.clone();
@@ -782,7 +789,7 @@ fn build_resource_slots(
                                     resource_type: rt_open.clone(),
                                     resource_index: idx,
                                     search: String::new(),
-                                    category: "all".to_string(),
+                                    category: cat_open.clone(),
                                     original_resource_id: cid_open.clone(),
                                 });
                             })
@@ -1322,6 +1329,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             .unwrap_or_default();
         let filtered: Vec<_> = all_list
             .iter()
+            .filter(|r| crate::model_ext::in_resource_category(r, &rp.category))
             .filter(|r| {
                 if query.is_empty() {
                     return true;
@@ -1373,7 +1381,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         if s.resource_picker_for_cab_match {
                             s.proto.match_simple_cab_to_ir(&rid);
                             s.resource_picker_for_cab_match = false;
-                            s.client.toast = Some("Matching Simple Cab to IR…".to_string());
+                            s.client.set_toast("Matching Simple Cab to IR…".to_string());
                         } else {
                             s.proto.set_node_resource(&mut s.client, &nid, &rtype, &rid, ridx);
                             s.request_response_if_needed();
@@ -1470,6 +1478,35 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             s.resource_picker_index_sig.clear();
         }));
 
+    // Category chips (Library tab): the slot opens on its own category; All shows every one.
+    let category_row = if s.resource_picker_tab == 0 && !s.resource_picker_for_cab_match {
+        let mut cats: Vec<String> = Vec::new();
+        for r in s.client.resources.get(&rp.resource_type).map(|v| v.as_slice()).unwrap_or(&[]) {
+            let c = r.category.trim();
+            if !c.is_empty() && !cats.iter().any(|x| x.eq_ignore_ascii_case(c)) {
+                cats.push(c.to_string());
+            }
+        }
+        cats.sort_by_key(|c| c.to_lowercase());
+        let mut r = row().w_full().gap(5.0).wrap();
+        let chip = |key: String, label: String, value: String, r: El| {
+            let on = rp.category.eq_ignore_ascii_case(&value)
+                || (value != "all" && crate::model_ext::category_matches_hint(&value, &rp.category) && !cats.iter().any(|c| c.eq_ignore_ascii_case(&rp.category)));
+            r.child(skinned_button(&key, theme, &s.assets, if on { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(&label), None, 22.0, 9.5, false, move |s| {
+                if let Some(p) = s.resource_picker.as_mut() {
+                    p.category = value.clone();
+                }
+            }))
+        };
+        r = chip("rp/cat/all".into(), "All".into(), "all".into(), r);
+        for c in &cats {
+            r = chip(format!("rp/cat/{c}"), c.clone(), c.clone(), r);
+        }
+        if cats.len() > 1 { r } else { el() }
+    } else {
+        el()
+    };
+
     let card = col()
         .key("res-picker/card")
         .w(560.0)
@@ -1499,17 +1536,16 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     13.0,
                     false,
                     |s| {
-                        if let Some(rp) = s.resource_picker.take() {
-                            if !s.resource_picker_for_cab_match && !rp.original_resource_id.is_empty() {
-                                s.proto.set_node_resource(&mut s.client, &rp.node_id, &rp.resource_type, &rp.original_resource_id, rp.resource_index);
-                            }
-                        }
+                        // Rows commit and close, so closing changes nothing: re-sending the
+                        // node's own model would only reload it and add an undo step.
+                        s.resource_picker = None;
                         s.resource_picker_for_cab_match = false;
                     },
                 )),
         )
         .child(tab_bar)
         .child(search_box)
+        .child(category_row)
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows));
 
     el().key("res-picker/backdrop")
@@ -1519,11 +1555,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .center()
         .fill(argb(0x66000000))
         .on_press(|s: &mut AppState| {
-            if let Some(rp) = s.resource_picker.take() {
-                if !s.resource_picker_for_cab_match && !rp.original_resource_id.is_empty() {
-                    s.proto.set_node_resource(&mut s.client, &rp.node_id, &rp.resource_type, &rp.original_resource_id, rp.resource_index);
-                }
-            }
+            s.resource_picker = None;
             s.resource_picker_for_cab_match = false;
         })
         .child(card)
@@ -1549,7 +1581,12 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         let et_apply = node.node_type.clone();
         let epid_apply = ep.id.clone();
         let params = ep.parameters.clone();
+        let order = ep.parameter_order.clone();
+        let known: Vec<String> = info.parameters.iter().map(|p| p.key.clone()).collect();
         let is_user = ep.source == "custom";
+        // User and factory-pack presets are applied by the engine, which holds what they restore
+        // (models, IRs, hosted plugin state), as the WebView's applyStoredEffectPreset.
+        let engine_applies = is_user || ep.source == "user" || ep.source == "factoryPack";
         let et_del = node.node_type.clone();
         let epid_del = ep.id.clone();
         let mut r = row()
@@ -1563,11 +1600,21 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
             .hover_fill(set_alpha(theme.modal_text(), 0.08))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
-                if !epid_apply.is_empty() && (is_user || params.is_empty()) {
+                if !epid_apply.is_empty() && (engine_applies || params.is_empty()) {
                     s.proto.apply_effect_preset(&nid, &et_apply, &epid_apply);
                 } else {
-                    for (k, &v) in &params {
-                        s.proto.set_node_param(&mut s.client, &nid, k, v);
+                    // parameterOrder's keys first, then the rest; keys the effect no longer
+                    // declares are skipped (applyEffectPresetParams in the WebView).
+                    let ordered = order
+                        .iter()
+                        .cloned()
+                        .chain(params.keys().filter(|k| !order.contains(k)).cloned());
+                    for k in ordered {
+                        if let Some(&v) = params.get(&k) {
+                            if v.is_finite() && known.contains(&k) {
+                                s.proto.set_node_param(&mut s.client, &nid, &k, v);
+                            }
+                        }
                     }
                 }
                 s.request_response_if_needed();

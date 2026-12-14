@@ -390,10 +390,8 @@ export interface CompositePreset {
   modifiedAt?: string;
   slots: CompositePresetSlot[];
   /**
-   * The mix's own level in dB, applied to the summed presets ahead of the global
-   * output stage. Files written before this field carried a linear `masterGain`
-   * (a copy of the global output gain) and a `limiterEnabled`; the engine ignores
-   * both when reading and no longer sends either.
+   * The mix's own level in dB, applied to the summed presets ahead of the global output stage.
+   * Older files carried a linear `masterGain` and a `limiterEnabled`; the engine ignores both.
    */
   mixGainDb: number;
 }

@@ -630,55 +630,103 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
 // ── Metronome Modal (metronome-modal.html + metronome.ts) ──────────────────────
 
-fn default_beat_pattern_for(num: i32, den: i32) -> Vec<String> {
-    let n = num.max(1) as usize;
-    let mut pat = vec!["normal".to_string(); n];
-    pat[0] = "accent".to_string();
-    if den == 8 && n % 3 == 0 && n >= 6 {
-        // Compound meters (6/8, 9/8, 12/8): medium accent on every 3rd beat head
-        for i in (3..n).step_by(3) {
-            pat[i] = "medium".to_string();
+/// A grouping such as "2+2+3" as beat counts, or empty when it is malformed or does not add
+/// up to the bar: the engine drops an unusable grouping (MetronomeSupport.h, metronomeMeters.ts).
+pub fn parse_grouping(grouping: &str, beats: usize) -> Vec<usize> {
+    let parts: Vec<&str> = grouping.split(|c: char| c == '+' || c == ',' || c == '-' || c.is_whitespace()).filter(|p| !p.is_empty()).collect();
+    let mut groups = Vec::new();
+    for part in parts {
+        match part.parse::<usize>() {
+            Ok(v) if v > 0 => groups.push(v),
+            _ => return Vec::new(),
         }
-    } else if n == 5 {
-        pat[3] = "medium".to_string(); // 3+2
-    } else if n == 7 {
-        pat[2] = "medium".to_string(); // 2+2+3
-        pat[4] = "medium".to_string();
-    } else if n == 11 {
-        pat[3] = "medium".to_string();
-        pat[6] = "medium".to_string();
-        pat[9] = "medium".to_string();
+    }
+    if groups.iter().sum::<usize>() == beats { groups } else { Vec::new() }
+}
+
+/// The groups a meter falls into: its grouping, else threes for a compound x/8 meter.
+fn meter_groups(beats: usize, den: i32, grouping: &str) -> Vec<usize> {
+    let parsed = parse_grouping(grouping, beats);
+    if !parsed.is_empty() {
+        return parsed;
+    }
+    if den == 8 && beats > 3 && beats % 3 == 0 {
+        return vec![3; beats / 3];
+    }
+    Vec::new()
+}
+
+/// Beat indexes that start a group after the first (where the grid leaves a gap).
+pub fn group_heads(num: i32, den: i32, grouping: &str) -> Vec<usize> {
+    let beats = (num.max(1) as usize).min(16);
+    let groups = meter_groups(beats, den, grouping);
+    let mut heads = Vec::new();
+    let mut cursor = 0;
+    for g in groups.iter().take(groups.len().saturating_sub(1)) {
+        cursor += g;
+        if cursor > 0 && cursor < beats {
+            heads.push(cursor);
+        }
+    }
+    heads
+}
+
+/// The engine's default accents for a meter: beat 1 accented, later group heads medium, the
+/// rest normal. Must match MetronomeSupport.h, or the grid shows one bar and the click plays another.
+pub fn default_beat_pattern_for(num: i32, den: i32, grouping: &str) -> Vec<String> {
+    let beats = (num.max(1) as usize).min(16);
+    let mut pat = vec!["normal".to_string(); beats];
+    pat[0] = "accent".to_string();
+    for head in group_heads(num, den, grouping) {
+        pat[head] = "medium".to_string();
     }
     pat
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::*;
+
+    #[test]
+    fn default_patterns_follow_the_engine() {
+        let p = |n, d, g| default_beat_pattern_for(n, d, g).iter().map(|l| l.chars().next().unwrap()).collect::<String>();
+        assert_eq!(p(4, 4, ""), "annn");
+        assert_eq!(p(5, 4, ""), "annnn");
+        assert_eq!(p(6, 8, ""), "annmnn");
+        assert_eq!(p(7, 8, "2+2+3"), "anmnmnn");
+        assert_eq!(p(5, 8, "3+2"), "annmn");
+        assert_eq!(p(7, 8, "3+3"), "annnnnn"); // does not add up: dropped
+    }
 }
 
 pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mt = &s.client.ext.metronome;
     let editable = mt.editable;
 
-    // Full 21 time signatures covering simple, compound, and odd meters
-    let time_sigs: &[(&str, i32, i32)] = &[
-        ("2/4", 2, 4),
-        ("3/4", 3, 4),
-        ("4/4", 4, 4),
-        ("5/4", 5, 4),
-        ("6/4", 6, 4),
-        ("7/4", 7, 4),
-        ("3/8", 3, 8),
-        ("5/8", 5, 8),
-        ("6/8", 6, 8),
-        ("7/8", 7, 8),
-        ("9/8", 9, 8),
-        ("10/8", 10, 8),
-        ("11/8", 11, 8),
-        ("12/8", 12, 8),
-        ("2/2", 2, 2),
-        ("3/2", 3, 2),
-        ("4/2", 4, 2),
-        ("7/16", 7, 16),
-        ("9/16", 9, 16),
-        ("11/16", 11, 16),
-        ("15/16", 15, 16),
+    // The web UI's meters (metronomeMeters.ts), grouped odd meters included, plus a few more.
+    let time_sigs: &[(&str, i32, i32, &str)] = &[
+        ("2/4", 2, 4, ""),
+        ("3/4", 3, 4, ""),
+        ("4/4", 4, 4, ""),
+        ("5/4", 5, 4, ""),
+        ("6/4", 6, 4, ""),
+        ("7/4", 7, 4, ""),
+        ("8/4", 8, 4, ""),
+        ("9/4", 9, 4, ""),
+        ("12/4", 12, 4, ""),
+        ("2/2", 2, 2, ""),
+        ("3/2", 3, 2, ""),
+        ("3/8", 3, 8, ""),
+        ("6/8", 6, 8, ""),
+        ("9/8", 9, 8, ""),
+        ("12/8", 12, 8, ""),
+        ("5/8 (3+2)", 5, 8, "3+2"),
+        ("5/8 (2+3)", 5, 8, "2+3"),
+        ("7/8 (3+2+2)", 7, 8, "3+2+2"),
+        ("7/8 (2+3+2)", 7, 8, "2+3+2"),
+        ("7/8 (2+2+3)", 7, 8, "2+2+3"),
+        ("11/8 (3+3+3+2)", 11, 8, "3+3+3+2"),
+        ("7/16 (2+2+3)", 7, 16, "2+2+3"),
     ];
     let sounds: Vec<(String, String)> = if !mt.click_types.is_empty() {
         mt.click_types.clone()
@@ -693,10 +741,11 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let subdivs: &[&str] = &["1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
 
     let mut ts_col = col().w_full().gap(4.0);
-    for chunk in time_sigs.chunks(11) {
+    // Simple meters on two rows, then the compound and grouped ones (longer labels) on two more.
+    for chunk in [&time_sigs[0..6], &time_sigs[6..11], &time_sigs[11..17], &time_sigs[17..]] {
         let mut r = row().w_full().gap(4.0);
-        for &(label, num, den) in chunk {
-            let active = mt.time_sig_num == num && mt.time_sig_den == den;
+        for &(label, num, den, grouping) in chunk {
+            let active = mt.time_sig_num == num && mt.time_sig_den == den && mt.grouping == grouping;
             r = r.child(skinned_button(
                 &format!("metro/ts/{label}"),
                 theme,
@@ -712,7 +761,9 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     let m = &mut s.client.ext.metronome;
                     m.time_sig_num = num;
                     m.time_sig_den = den;
-                    m.beat_pattern = default_beat_pattern_for(num, den);
+                    // The grouping goes with the meter; a stale one would no longer add up.
+                    m.grouping = grouping.to_string();
+                    m.beat_pattern = default_beat_pattern_for(num, den, grouping);
                     s.proto.send_metronome(m);
                 },
             ));
@@ -774,9 +825,14 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let cell_w = if beat_count > 8 { 38.0 } else { 42.0 };
     let beat_indices: Vec<usize> = (0..beat_count).collect();
     let mut beat_grid = col().w_full().gap(5.0).items_center();
+    // A gap between the meter's beat groups (2+2+3, or threes in 6/8), as the web UI draws them.
+    let heads = group_heads(mt.time_sig_num, mt.time_sig_den, &mt.grouping);
     for chunk in beat_indices.chunks(8) {
         let mut brow = row().gap(5.0).justify_center();
         for &i in chunk {
+            if i != chunk[0] && heads.contains(&i) {
+                brow = brow.child(el().w(7.0));
+            }
             let lvl = mt.beat_pattern.get(i).map(|s| s.as_str()).unwrap_or("normal");
             let is_now = mt.enabled && mt.current_beat == i as i32;
             let (code, bar_h, bar_col) = match lvl {
@@ -1574,7 +1630,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                 s.client.ext.automation.midi_learn_slot_id = sid.clone();
                                 s.proto.send("armMidiLearn", json!({ "slotId": sid }));
                                 s.midi_add_target_open = false;
-                                s.client.toast = Some(format!("Added '{lbl_c}' — move a MIDI controller to learn"));
+                                s.client.set_toast(format!("Added '{lbl_c}' — move a MIDI controller to learn"));
                             })
                             .child(
                                 el().px(5.0)
@@ -2029,9 +2085,13 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             10.0,
             false,
             |s| {
+                // The looper's `click` only mirrors the metronome; the looper's settings reader
+                // ignores it (LooperServiceMessages.cpp). Toggle the metronome itself, as the
+                // WebView's looper strip does.
                 let next = !s.client.ext.looper.click;
                 s.client.ext.looper.click = next;
-                s.proto.set_looper(json!({ "click": next }));
+                s.client.ext.metronome.enabled = next;
+                s.proto.send("setMetronome", json!({ "enabled": next }));
             },
         ))
         .child(spacer())
@@ -2405,7 +2465,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .child(text(format!("LOOPER LAYERS ({})", l.layers.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
                 .child(spacer())
                 .child(skinned_button("loop/reamp-all", theme, &s.assets, ButtonLook::Edged, None, Some("Re-amp all with current rig"), None, 22.0, 10.0, l.layers.is_empty(), |s| {
-                    s.proto.send("retoneLooperLayer", json!({ "layerIds": "all", "presetId": s.client.active_preset_id }));
+                    // No presetId: the engine then re-amps through the live rig and its active
+                    // scene (PluginControllerLooper.cpp), as the WebView asks.
+                    s.proto.send("retoneLooperLayer", json!({ "layerIds": "all" }));
                 })),
         );
         for (idx, layer) in l.layers.iter().enumerate() {
@@ -2523,7 +2585,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .child(title_el)
                 .child(el().w(mw).h(mh).radius(4.0).fill(theme.input()).child(canvas(msh).size(mw, mh)))
                 .child(skinned_button(&format!("loop/reamp/{}", layer.id), theme, &s.assets, ButtonLook::Soft, None, Some(if layer.preset_name.is_empty() { "Re-amp" } else { layer.preset_name.as_str() }), None, 22.0, 9.5, false, move |s| {
-                    s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid1], "presetId": s.client.active_preset_id }));
+                    s.proto.send("retoneLooperLayer", json!({ "layerIds": [lid1] }));
                 }));
             if layer.retone_progress > 0.0 && layer.retone_progress < 0.999 {
                 lrow = lrow.child(
@@ -2662,24 +2724,30 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .py(4.0)
                 .truncate(),
         )
+        // A global mapping drives the first node of its type in whichever preset plays, so (as in
+        // the WebView's midiLearnMenu.ts) only a per-preset mapping is tied to a node selector.
         .child(item("mlm/learn", "MIDI Learn (Global)…", false, Box::new(move |s| {
-            let sid = find_or_create_slot_for_target(s, &addr1, &sel1, "", &lbl1);
+            let _ = &sel1;
+            let sid = find_or_create_slot_for_target(s, &addr1, "", "", &lbl1);
             s.client.ext.automation.midi_learn_slot_id = sid.clone();
             s.proto.send("armMidiLearn", json!({ "slotId": sid }));
-            s.client.toast = Some("MIDI Learn armed (Global) — move a MIDI controller".to_string());
+            s.client.set_toast("MIDI Learn armed (Global) — move a MIDI controller".to_string());
         })))
         .child(item("mlm/learn-preset", "MIDI Learn (This Preset)…", false, Box::new(move |s| {
             let pid = s.client.active_preset_id.clone();
             let sid = find_or_create_slot_for_target(s, &addr_pr, &sel_pr, &pid, &lbl_pr);
             s.client.ext.automation.midi_learn_slot_id = sid.clone();
             s.proto.send("armMidiLearn", json!({ "slotId": sid }));
-            s.client.toast = Some("MIDI Learn armed (This Preset) — move a MIDI controller".to_string());
+            s.client.set_toast("MIDI Learn armed (This Preset) — move a MIDI controller".to_string());
         })))
         .child(item("mlm/learn-toggle", "MIDI Learn Toggle / Latch…", false, Box::new(move |s| {
-            let sid = find_or_create_slot_for_target(s, &addr_tog, &sel_tog, "", &lbl_tog);
+            let _ = &sel_tog;
+            let sid = find_or_create_slot_for_target(s, &addr_tog, "", "", &lbl_tog);
             s.client.ext.automation.midi_learn_slot_id = sid.clone();
-            s.proto.send("armMidiLearn", json!({ "slotId": sid, "mode": "toggle" }));
-            s.client.toast = Some("MIDI Learn armed (Toggle/Latch) — press a footswitch or pad".to_string());
+            // The engine reads `mode` as MidiControlMap::Mode (0 Absolute, 1 Relative, 2 Toggle,
+            // 3 Pickup); a string throws and learn is never armed.
+            s.proto.send("armMidiLearn", json!({ "slotId": sid, "mode": 2 }));
+            s.client.set_toast("MIDI Learn armed (Toggle/Latch) — press a footswitch or pad".to_string());
         })))
         .child(item("mlm/open", "Open MIDI Mappings…", false, Box::new(|s| {
             s.midi_modal_open = true;
@@ -2701,7 +2769,7 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                     payload["presetId"] = json!(ex.preset_id);
                 }
                 s.proto.send("setAutomationSlot", payload);
-                s.client.toast = Some("Cleared MIDI mapping".to_string());
+                s.client.set_toast("Cleared MIDI mapping".to_string());
             })));
         }
     }

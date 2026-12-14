@@ -210,7 +210,14 @@ export function addPresetToSetlistBank(presetId: string): void {
   if (!getActiveSetlist() && !addSetlistBank()) {
     return;
   }
-  void assignSetlistSlot(firstEmptySlot(getActiveSetlist()), presetId);
+  const index = firstEmptySlot(getActiveSetlist());
+  const padCount = getSetlistPadCount();
+  void assignSetlistSlot(index, presetId).then(() => {
+    // Every pad on show is taken, so the path lands past them, where no pad shows it.
+    if (index >= padCount && slotPresetId(getActiveSetlist(), index) === presetId) {
+      showNotification("All pads in use", `Added as path ${index + 1}. Show more pads, or open the setlist, to reach it.`);
+    }
+  });
 }
 
 /** Empties a pad. `confirm` asks first, as the Performance tab's Delete key does. */

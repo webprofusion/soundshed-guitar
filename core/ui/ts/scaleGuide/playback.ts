@@ -27,6 +27,11 @@ interface TimedNote {
 }
 
 let playing = false;
+/**
+ * Until when a Play just asked for counts as playing: the engine reports the start a moment after
+ * the request, and a second press in between must stop it, not start a second, overlapping one.
+ */
+let requestedUntil = 0;
 let timers: number[] = [];
 /**
  * Until when LISTEN treats what it hears as the guide's own sound: from a play's request (its
@@ -102,6 +107,7 @@ function expectSound(ms: number): void {
 }
 
 export function onScaleGuidePlaybackStarted(): void {
+  requestedUntil = 0;
   playing = true;
   showScaleGuidePlaying();
 }
@@ -112,6 +118,7 @@ export function onScaleGuidePlaybackEnded(): void {
   }
 
   playing = false;
+  requestedUntil = 0;
   clearFollowing();
   showScaleGuidePlaying();
 }
@@ -142,10 +149,11 @@ export function onScaleGuidePlayback(payload: IncomingPayload): void {
 
 /** One press of a play control: sounds what it asks for, or stops whatever is sounding. */
 export function toggleScaleGuidePlay(action: "play" | "playScale", request: unknown): void {
-  if (playing) {
+  if (playing || performance.now() < requestedUntil) {
     stopScaleGuidePlayback();
   } else {
     expectSound(REQUEST_GRACE_MS);
+    requestedUntil = performance.now() + REQUEST_GRACE_MS;
     postMessage({ type: "scaleGuide", action, request, volume });
   }
 }
@@ -178,7 +186,8 @@ export function markSummaryPlayable(playable: boolean): void {
 }
 
 export function stopScaleGuidePlayback(): void {
-  if (playing) {
+  if (playing || performance.now() < requestedUntil) {
+    requestedUntil = 0;
     postMessage({ type: "scaleGuide", action: "stop" });
   }
 }
@@ -192,6 +201,7 @@ export function playScaleGuideNote(midi: number): void {
 
 export function resetPlaybackForTests(): void {
   playing = false;
+  requestedUntil = 0;
   soundingUntil = 0;
   clearFollowing();
 }

@@ -704,7 +704,9 @@ where
             let step = if wheel.mods.shift { 0.005 } else { 0.03 };
             let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
+                s.knob_nudge = true;
                 on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));
+                s.knob_nudge = false;
                 true
             } else {
                 false
@@ -713,7 +715,9 @@ where
         .on_step(move |s: &mut AppState, steps, _tx| {
             let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };
             let next = (norm + (steps as f32) * step_sz).clamp(0.0, 1.0);
+            s.knob_nudge = true;
             on_step_cb(s, next);
+            s.knob_nudge = false;
         })
         .on_key(move |s: &mut AppState, ev, _tx| match ev.key {
             Key::Home => {
@@ -827,6 +831,28 @@ where
     column.child(dial).child(value_el)
 }
 
+/// The automation address of one node parameter, as the engine and the WebView spell it:
+/// `node.<effectType>.<param>` with a `|id:<nodeId>` node selector the MIDI learn menu uses for a
+/// per-preset mapping. Every learnable control (effect knobs, custom panels, custom layouts) must
+/// use this; an address in any other form binds to nothing.
+pub fn node_param_midi_target(s: &AppState, node_id: &str, param_key: &str) -> String {
+    if node_id == crate::model::INPUT_NODE_ID {
+        format!("node.input.{param_key}")
+    } else if node_id == crate::model::OUTPUT_NODE_ID {
+        format!("node.output.{param_key}")
+    } else if let Some(et) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| n.node_type.as_str())
+    {
+        format!("node.{et}.{param_key}|id:{node_id}")
+    } else {
+        format!("node.{node_id}.{param_key}")
+    }
+}
+
 /// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn,
 /// click value or press Enter on focused knob to enter an exact numeric value).
 pub fn param_knob(
@@ -862,21 +888,7 @@ pub fn param_knob_sized(
     let p_clone = param.clone();
     let p_clone2 = param.clone();
     let key = format!("knob/{}/{}", node_id, param.key);
-    let midi_target = if node_id == crate::model::INPUT_NODE_ID {
-        format!("node.input.{}", param.key)
-    } else if node_id == crate::model::OUTPUT_NODE_ID {
-        format!("node.output.{}", param.key)
-    } else if let Some(et) = s
-        .client
-        .active_preset
-        .as_ref()
-        .and_then(|p| p.graph.find_node(node_id))
-        .map(|n| n.node_type.as_str())
-    {
-        format!("node.{}.{}|id:{}", et, param.key, node_id)
-    } else {
-        format!("node.{}.{}", node_id, param.key)
-    };
+    let midi_target = node_param_midi_target(s, node_id, &param.key);
     let node_lbl = s
         .client
         .active_preset
@@ -902,7 +914,14 @@ pub fn param_knob_sized(
         raw_str,
         None,
         move |s, new_norm| {
-            let v = value_from_norm(&p_clone, new_norm as f64);
+            let mut v = value_from_norm(&p_clone, new_norm as f64);
+            // A wheel or arrow nudge smaller than one step of a stepped or enum parameter rounds
+            // back to the same value; move it one whole step in the nudge's direction instead.
+            if s.knob_nudge && (v - value).abs() < 1e-9 && (new_norm - norm).abs() > f32::EPSILON {
+                let step = if p_clone.step > 0.0 { p_clone.step } else { 1.0 };
+                let dir = if new_norm > norm { 1.0 } else { -1.0 };
+                v = (value + dir * step).clamp(p_clone.min_value, p_clone.max_value);
+            }
             s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
             s.request_response_if_needed();
         },

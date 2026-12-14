@@ -489,6 +489,10 @@ describe("arpeggios panel", () => {
     summary?.querySelector(".sg-summary-name")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(postMessage.mock.calls.at(-1)?.[0]).toMatchObject({ type: "scaleGuide", action: "playScale", request: { mode: "scale", position: 0 } });
 
+    // Pressed again before the engine reports the start, it stops what was asked for rather than
+    // starting a second, overlapping play; a press after that plays again.
+    summary?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(postMessage.mock.calls.at(-1)?.[0]).toMatchObject({ type: "scaleGuide", action: "stop" });
     summary?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(postMessage.mock.calls.filter(([message]) => message.action === "playScale")).toHaveLength(2);
 

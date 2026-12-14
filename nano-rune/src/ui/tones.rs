@@ -2,6 +2,7 @@
 
 use crate::app_state::{AppState, ConfirmAction, PendingPresetAction, PresetFilter};
 use crate::model::Page;
+use crate::model_ext::InstalledToneSharing;
 use crate::theme::{Theme, set_alpha};
 use crate::ui::setlist;
 use crate::ui::widgets::{ButtonLook, icon_el, skinned_button};
@@ -86,12 +87,12 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                 .child(text(format!("Previewing: {}", s.client.ext.previewing_community_title)).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
                 .child(skinned_button("tones/stop-prev", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, |s| {
                     s.client.ext.previewing_community_title.clear();
-                    let restore = if !s.client.ext.prior_preset_before_preview.is_empty() {
-                        std::mem::take(&mut s.client.ext.prior_preset_before_preview)
-                    } else {
-                        s.client.active_preset_id.clone()
-                    };
-                    s.proto.load_preset(&restore);
+                    // Put back the preset loaded before the preview. With none remembered there is
+                    // nothing to restore: reloading the active id would only reload the preview.
+                    let restore = std::mem::take(&mut s.client.ext.prior_preset_before_preview);
+                    if !restore.is_empty() {
+                        s.proto.load_preset(&restore);
+                    }
                 }))
         } else if s.client.ext.t3k_preview_active {
             row()
@@ -333,7 +334,11 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     } else {
         let cols = if s.tones_community_list_view { 1 } else { 3 };
         let mut cards: Vec<El> = Vec::new();
+        let installed_lookup = InstalledToneSharing::build(s.client.ext.app_settings.get("toneSharing.installedPacks"), &s.client.preset_list);
         for item in &s.client.ext.community_items {
+            // In the feed, an entry already in the library: its Install is replaced by a
+            // disabled "Installed" (the Installed section's own rows keep Uninstall).
+            let already_installed = !item.installed && installed_lookup.contains(&item.kind, &item.id);
             let iid = item.id.clone();
             let title = item.title.clone();
             let item_for_click = item.clone();
@@ -416,8 +421,33 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                             let title_un = title.clone();
                             skinned_button(&format!("com/uninst/{}", item.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Uninstall"), None, 24.0, 10.5, false, move |s| {
                                 s.proto.send("deleteInstalledPresetArchive", json!({ "id": id_un }));
+                                // An entry from before the engine installed packs may name an archive kept on disk.
+                                let archive = s
+                                    .client
+                                    .ext
+                                    .app_settings
+                                    .get("toneSharing.installedPacks")
+                                    .and_then(|v| v.as_array())
+                                    .and_then(|a| a.iter().find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id_un.as_str())))
+                                    .and_then(|e| e.get("archivePath").and_then(|x| x.as_str()))
+                                    .unwrap_or("")
+                                    .to_string();
+                                s.proto.delete_imported_tone_sharing_pack(&archive);
                                 s.client.set_toast(format!("Uninstalling {title_un}…"));
                             })
+                        } else if already_installed {
+                            let item_clone = item.clone();
+                            let is_pack = item.kind.eq_ignore_ascii_case("pack");
+                            row()
+                                .gap(6.0)
+                                .child(if is_pack {
+                                    skinned_button(&format!("com/pack-view/{}", item.id), theme, &s.assets, ButtonLook::Edged, None, Some("View Pack"), None, 24.0, 10.0, false, move |s| {
+                                        s.proto.ts_fetch_pack_detail(&mut s.client, &item_clone);
+                                    })
+                                } else {
+                                    el()
+                                })
+                                .child(skinned_button(&format!("com/installed/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-check"), Some(if is_pack { "Pack installed" } else { "Installed" }), None, 24.0, 10.0, true, |_s| {}))
                         } else if item.kind.eq_ignore_ascii_case("pack") {
                             let item_clone = item.clone();
                             let id_inst = iid.clone();
@@ -589,6 +619,8 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
+    let local_filter = s.effective_preset_filter(s.tones_local_filter);
     let mut filtered: Vec<_> = s
         .client
         .preset_list
@@ -602,7 +634,10 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             if !tag_filter.is_empty() && !p.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter)) {
                 return false;
             }
-            match s.tones_local_filter {
+            if !s.client.preset_passes_source(p) && !(local_filter == PresetFilter::Favorites && (factory_on || p.source != "factory")) {
+                return false;
+            }
+            match local_filter {
                 PresetFilter::All => true,
                 PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
                 PresetFilter::Factory => p.source == "factory",
@@ -803,8 +838,8 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         );
 
     let filter_btn = |lbl: &'static str, f: PresetFilter| {
-        skinned_button(&format!("tl/f/{lbl}"), theme, &s.assets, if s.tones_local_filter == f { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
-            s.tones_local_filter = f;
+        skinned_button(&format!("tl/f/{lbl}"), theme, &s.assets, if local_filter == f { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
+            s.tones_local_filter = s.choose_preset_filter(f);
             s.tones_presets_page = 0;
         })
     };
@@ -837,7 +872,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         )
         .child(filter_btn("All", PresetFilter::All))
         .child(filter_btn("User", PresetFilter::User))
-        .child(filter_btn("Factory", PresetFilter::Factory))
+        .child(if factory_on { filter_btn("Factory", PresetFilter::Factory) } else { el() })
         .child(skinned_button("tl/sort", theme, &s.assets, if s.tones_local_sort_rating { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(if s.tones_local_sort_rating { "Top Rated" } else { "Name A-Z" }), None, 26.0, 10.5, false, |s| s.tones_local_sort_rating = !s.tones_local_sort_rating))
         .child(spacer())
         .child(text(format!("{} presets", filtered.len())).font(theme.ui_font(10.5, 600.0)).color(theme.text_muted()))
@@ -917,6 +952,16 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                         s.page = Page::Chain;
                     }
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_card.clone()));
+                })
+                // Drag the card onto a pad of the setlist builder beside it.
+                .drag_payload(crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() })
+                .drag_preview_label(p.name.clone())
+                .on_payload_drag_start({
+                    let d = crate::app_state::PresetDrag { preset_id: p.id.clone(), name: p.name.clone() };
+                    move |s: &mut AppState, _p, _tx| s.dragging_preset = Some(d.clone())
+                })
+                .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
+                    s.dragging_preset = None;
                 })
                 .child(
                     row()
@@ -1117,8 +1162,8 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             let mname2 = mname.clone();
             let murl2 = murl.clone();
             let mid2 = mid.clone();
-            let creator2 = creator.clone();
-            let gear2 = gear.clone();
+            let tone_one = tone.clone();
+            let model_one = m.clone();
             let checked = s.tones_t3k_selected_models.contains(&m.id);
             let arch_txt = if !m.architecture.is_empty() {
                 m.architecture.clone()
@@ -1192,24 +1237,7 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                         s.client.set_toast(format!("Downloading & previewing {mname}…"));
                     }))
                     .child(skinned_button(&format!("t3k/imp/{}", m.id), theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Import"), None, 24.0, 10.0, murl2.is_empty(), move |s| {
-                        s.proto.send("importRemoteResource", json!({
-                            "requestId": format!("t3k-imp-{mid2}"),
-                            "provider": "tone3000",
-                            "resourceType": rtype,
-                            "resourceId": format!("tone3000:{mid2}"),
-                            "url": murl2,
-                            "name": mname2,
-                            "category": gear2,
-                            "source": "tone3000",
-                            "sourceId": mid2,
-                            "metadata": {
-                                "provider": "tone3000",
-                                "providerKey": mid2,
-                                "creatorName": creator2,
-                                "gear": gear2,
-                                "modelUrl": murl2,
-                            }
-                        }));
+                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_one, &model_one, rtype, &format!("t3k-imp-{mid2}")));
                         s.client.set_toast(format!("Downloading & importing {mname2}…"));
                     }))
                     .child(skinned_button(&format!("t3k/web/{}", m.id), theme, &s.assets, ButtonLook::Tool, Some("ui-share"), None, Some(24.0), 24.0, 10.5, false, move |s| {
@@ -1218,8 +1246,7 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
             );
         }
         let tone_models_batch = tone.models.clone();
-        let tone_creator_b = tone.creator.clone();
-        let tone_gear_b = tone.gear.clone();
+        let tone_b = tone.clone();
         return col()
             .w_full()
             .grow(1.0)
@@ -1242,24 +1269,7 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                             let mut imported = 0usize;
                             for m in &tone_models_batch {
                                 if s.tones_t3k_selected_models.contains(&m.id) && !m.download_url.is_empty() {
-                                    s.proto.send("importRemoteResource", json!({
-                                        "requestId": format!("t3k-imp-{}", m.id),
-                                        "provider": "tone3000",
-                                        "resourceType": rtype,
-                                        "resourceId": format!("tone3000:{}", m.id),
-                                        "url": m.download_url,
-                                        "name": m.name,
-                                        "category": tone_gear_b,
-                                        "source": "tone3000",
-                                        "sourceId": m.id,
-                                        "metadata": {
-                                            "provider": "tone3000",
-                                            "providerKey": m.id,
-                                            "creatorName": tone_creator_b,
-                                            "gear": tone_gear_b,
-                                            "modelUrl": m.download_url,
-                                        }
-                                    }));
+                                    s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_b, m, rtype, &format!("t3k-imp-{}", m.id)));
                                     imported += 1;
                                 }
                             }
@@ -1547,6 +1557,226 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
 }
 
 // ── Tab 3: Library — Models & IRs (`tones-models.html`) ────────────────────────
+
+/// The node a row loads on. A node whose slot category fits the file comes first (a pedal model
+/// on the NAM pedal, a reverb IR on the convolution reverb), the selected one before the rest;
+/// failing that, the selected node if it takes the type, else the first that does.
+fn library_load_target(s: &AppState, resource_type: &str, category: &str) -> Option<String> {
+    let p = s.client.active_preset.as_ref()?;
+    let info = |n: &crate::model::GraphNode| s.client.find_effect_type(&n.node_type);
+    let takes = |n: &crate::model::GraphNode| info(n).is_some_and(|e| e.resource_type.eq_ignore_ascii_case(resource_type));
+    let fits = |n: &crate::model::GraphNode| {
+        takes(n)
+            && !category.is_empty()
+            && crate::model_ext::resource_slot_category_hint(&p.graph, n, info(n).map(|e| e.category.as_str()).unwrap_or(""), resource_type)
+                .is_some_and(|h| crate::model_ext::category_matches_hint(category, h))
+    };
+    let selected = p.graph.find_node(&s.selected_node_id);
+    selected
+        .filter(|n| fits(n))
+        .or_else(|| p.graph.nodes.iter().find(|n| fits(n)))
+        .or_else(|| selected.filter(|n| takes(n)))
+        .or_else(|| p.graph.nodes.iter().find(|n| takes(n)))
+        .map(|n| n.id.clone())
+}
+
+/// The floating chain strip shown while a Models & IRs row is dragged: every node that takes the
+/// file is a drop target, the one ▶ and Load on Node would use marked first (as Nano Q's strip).
+pub fn build_library_drop_strip(s: &AppState, theme: &Theme) -> El {
+    let Some(d) = s.dragging_library.as_ref() else { return el() };
+    let Some(p) = s.client.active_preset.as_ref() else { return el() };
+    let best = library_load_target(s, &d.resource_type, &d.category);
+    let mut chips = row().gap(8.0).center_y().wrap();
+    let mut any = false;
+    for n in &p.graph.nodes {
+        let Some(info) = s.client.find_effect_type(&n.node_type) else { continue };
+        if !info.resource_type.eq_ignore_ascii_case(&d.resource_type) {
+            continue;
+        }
+        any = true;
+        let label = if n.title.is_empty() { info.name.clone() } else { n.title.clone() };
+        let current = n
+            .resource_at(0)
+            .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id).map(|l| l.name.clone()))
+            .unwrap_or_default();
+        let hover = s.library_drop_hover.as_deref() == Some(n.id.as_str());
+        let is_best = best.as_deref() == Some(n.id.as_str());
+        let (nid_h, nid_drop, rtype) = (n.id.clone(), n.id.clone(), d.resource_type.clone());
+        let label_drop = label.clone();
+        chips = chips.child(
+            col()
+                .key(format!("tlib/drop/{}", n.id))
+                .min_w(150.0)
+                .px(12.0)
+                .py(8.0)
+                .gap(2.0)
+                .radius(8.0)
+                .fill(if hover { theme.accent() } else { theme.card() })
+                .border(if is_best || hover { 2.0 } else { 1.0 }, if is_best || hover { theme.accent() } else { theme.border() })
+                .accepts_payload(move |_s: &AppState, payload| {
+                    payload.downcast_ref::<crate::app_state::LibraryResourceDrag>().is_some_and(|x| x.resource_type.eq_ignore_ascii_case(&rtype))
+                })
+                .on_payload_hover(move |s: &mut AppState, h, _tx| {
+                    if h.left() {
+                        if s.library_drop_hover.as_deref() == Some(nid_h.as_str()) {
+                            s.library_drop_hover = None;
+                        }
+                    } else {
+                        s.library_drop_hover = Some(nid_h.clone());
+                    }
+                })
+                .on_payload_drop_as::<AppState, crate::app_state::LibraryResourceDrag>(move |s, x, _pt, _tx| {
+                    s.dragging_library = None;
+                    s.library_drop_hover = None;
+                    if x.indexed_only {
+                        s.proto.set_node_resource_with_path(&mut s.client, &nid_drop, &x.resource_type, "", &x.file_path, 0);
+                    } else {
+                        s.proto.set_node_resource(&mut s.client, &nid_drop, &x.resource_type, &x.library_id, 0);
+                    }
+                    s.request_response_if_needed();
+                    s.client.set_toast(format!("Loaded {} on {}", x.name, label_drop));
+                })
+                .child(text(label).font(theme.ui_font(11.5, 700.0)).color(if hover { theme.on_accent() } else { theme.text() }).truncate())
+                .child(
+                    text(if current.is_empty() { "Empty".to_string() } else { current })
+                        .font(theme.ui_font(9.5, 500.0))
+                        .color(if hover { theme.on_accent() } else { theme.text_muted() })
+                        .truncate(),
+                ),
+        );
+    }
+    let body = if any {
+        chips
+    } else {
+        row().child(text("No effect in this chain takes this kind of file.").font(theme.ui_font(11.0, 500.0)).color(theme.text_muted()))
+    };
+    el().absolute(0.0, 0.0).w_full().h_full().child(
+        col()
+            .key("tlib/drop-strip")
+            .absolute(16.0, (s.viewport[1] - 150.0).max(80.0))
+            .w((s.viewport[0] - 32.0).max(200.0))
+            .padding(12.0)
+            .gap(8.0)
+            .radius(12.0)
+            .fill(theme.modal_bg())
+            .border(1.0, theme.accent())
+            .shadow(12.0, 28.0, crate::theme::argb(0x99000000))
+            .child(text(format!("Drop {} on an effect", d.name)).font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.text_muted()).truncate())
+            .child(body),
+    )
+}
+
+/// Loads a row for a listen, remembering what its node held the first time.
+fn audition_row(s: &mut AppState, row: &UnifiedLibRow) {
+    let Some(nid) = library_load_target(s, &row.resource_type, &row.category) else {
+        s.client.set_toast("No effect in the chain takes this kind of file");
+        return;
+    };
+    let same_session = s.audition.as_ref().is_some_and(|a| a.node_id == nid && a.preset_id == s.client.active_preset_id);
+    if !same_session {
+        let (orig_id, orig_path, label) = s
+            .client
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(&nid))
+            .map(|n| {
+                let r = n.resource_at(0);
+                (
+                    r.map(|r| r.resource_id.clone()).unwrap_or_default(),
+                    r.map(|r| r.file_path.clone()).unwrap_or_default(),
+                    if n.title.is_empty() { s.client.find_effect_type(&n.node_type).map(|e| e.name.clone()).unwrap_or_default() } else { n.title.clone() },
+                )
+            })
+            .unwrap_or_default();
+        s.audition = Some(crate::app_state::AuditionState {
+            preset_id: s.client.active_preset_id.clone(),
+            node_id: nid.clone(),
+            node_label: label,
+            resource_type: row.resource_type.clone(),
+            original_id: orig_id,
+            original_path: orig_path,
+            current_key: String::new(),
+            current_name: String::new(),
+        });
+    }
+    if row.is_indexed_only {
+        s.proto.set_node_resource_with_path(&mut s.client, &nid, &row.resource_type, "", &row.file_path, 0);
+    } else {
+        s.proto.set_node_resource(&mut s.client, &nid, &row.resource_type, &row.library_id, 0);
+    }
+    s.request_response_if_needed();
+    if let Some(a) = s.audition.as_mut() {
+        a.current_key = row.key.clone();
+        a.current_name = row.name.clone();
+    }
+}
+
+/// The audition bar: what is playing on which node, its neighbours in the list, Keep and Put back.
+fn build_audition_bar(s: &AppState, theme: &Theme, combined: &[UnifiedLibRow]) -> El {
+    let Some(a) = s.audition.as_ref() else { return el() };
+    let node_alive = a.preset_id == s.client.active_preset_id
+        && s.client.active_preset.as_ref().is_some_and(|p| p.graph.find_node(&a.node_id).is_some());
+    if !node_alive {
+        return el();
+    }
+    let same_kind: Vec<&UnifiedLibRow> = combined.iter().filter(|r| r.resource_type.eq_ignore_ascii_case(&a.resource_type)).collect();
+    let pos = same_kind.iter().position(|r| r.key == a.current_key);
+    let neighbour = |step: isize| -> Option<UnifiedLibRow> {
+        let n = same_kind.len() as isize;
+        if n == 0 {
+            return None;
+        }
+        let i = match pos {
+            Some(p) => (p as isize + step).rem_euclid(n),
+            None => 0,
+        };
+        same_kind.get(i as usize).map(|r| (*r).clone())
+    };
+    let (prev, next) = (neighbour(-1), neighbour(1));
+    let has_steps = same_kind.len() > 1;
+    row()
+        .key("tlib/audition")
+        .w_full()
+        .px(10.0)
+        .py(6.0)
+        .gap(6.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.accent_tint())
+        .border(1.0, theme.accent())
+        .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
+        .child(
+            text(format!("Listening to {} on {}", a.current_name, a.node_label))
+                .font(theme.ui_font(11.0, 600.0))
+                .color(theme.text())
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(skinned_button("tlib/aud/prev", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), None, Some(24.0), 24.0, 11.0, !has_steps, move |s| {
+            if let Some(r) = &prev {
+                audition_row(s, r);
+            }
+        }))
+        .child(skinned_button("tlib/aud/next", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), None, Some(24.0), 24.0, 11.0, !has_steps, move |s| {
+            if let Some(r) = &next {
+                audition_row(s, r);
+            }
+        }))
+        .child(skinned_button("tlib/aud/keep", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), Some("Keep"), None, 24.0, 10.0, false, |s| {
+            s.audition = None;
+        }))
+        .child(skinned_button("tlib/aud/back", theme, &s.assets, ButtonLook::Edged, Some("ui-undo"), Some("Put back"), None, 24.0, 10.0, false, |s| {
+            if let Some(a) = s.audition.take() {
+                if !a.original_id.is_empty() || a.original_path.is_empty() {
+                    s.proto.set_node_resource(&mut s.client, &a.node_id, &a.resource_type, &a.original_id, 0);
+                } else {
+                    s.proto.set_node_resource_with_path(&mut s.client, &a.node_id, &a.resource_type, "", &a.original_path, 0);
+                }
+                s.request_response_if_needed();
+            }
+        }))
+}
 
 #[derive(Clone)]
 struct UnifiedLibRow {
@@ -1913,10 +2143,15 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         } else {
             el()
         })
-        .child(skinned_button("tlib/cleanup", theme, &s.assets, ButtonLook::Tool, None, Some("Cleanup Unused…"), None, 24.0, 9.5, false, |s| {
-            s.proto.cleanup_resource_library();
-            s.client.set_toast("Scanning for unused resources…");
-        }));
+        .child(
+            if s.client.ext.feature_enabled("resourceCleanup") && s.client.ext.feature_enabled("resourceLibrary") {
+                skinned_button("tlib/cleanup", theme, &s.assets, ButtonLook::Tool, None, Some("Remove Unused…"), None, 24.0, 9.5, false, |s| {
+                    s.ask_cleanup_unused_resources();
+                })
+            } else {
+                el()
+            },
+        );
 
     let kind_chip = |id: &'static str, lbl: &'static str| {
         skinned_button(&format!("tlib/k/{id}"), theme, &s.assets, if s.tones_lib_kind == id { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
@@ -2029,6 +2264,61 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .filter(|r| s.tones_lib_selected.contains(&r.key) && r.is_indexed_only && !r.file_path.is_empty())
             .map(|r| (r.file_path.clone(), r.resource_type.clone(), r.name.clone()))
             .collect();
+        // Rows the bulk tag box edits: library entries by id, folder files by index entry.
+        let tag_lib: Vec<(String, String)> = combined
+            .iter()
+            .filter(|r| s.tones_lib_selected.contains(&r.key) && !r.library_id.is_empty())
+            .map(|r| (r.resource_type.clone(), r.library_id.clone()))
+            .collect();
+        let tag_files: Vec<(String, String, String)> = combined
+            .iter()
+            .filter(|r| s.tones_lib_selected.contains(&r.key) && r.library_id.is_empty() && !r.file_path.is_empty())
+            .map(|r| (r.index_entry_id.clone(), r.file_path.clone(), r.resource_type.clone()))
+            .collect();
+        let tag_text = s.tones_lib_bulk_tag.text.trim().to_string();
+        let (tl_add, tf_add) = (tag_lib.clone(), tag_files.clone());
+        let (tl_rm, tf_rm) = (tag_lib, tag_files);
+        let tag_box = row()
+            .gap(4.0)
+            .center_y()
+            .child(
+                el().w(120.0)
+                    .h(24.0)
+                    .px(6.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.border())
+                    .child(
+                        text_input(&s.tones_lib_bulk_tag, theme.ui_font(10.5, 400.0))
+                            .label("Tag for the selected rows")
+                            .placeholder("tag", theme.text_muted())
+                            .color(theme.text())
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .on_edit(|s: &mut AppState| &mut s.tones_lib_bulk_tag),
+                    ),
+            )
+            .child(skinned_button("tlib/bulk-tag-add", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Tag"), None, 24.0, 9.5, tag_text.is_empty(), move |s| {
+                let tag = s.tones_lib_bulk_tag.text.trim().to_string();
+                if tag.is_empty() {
+                    return;
+                }
+                s.proto.batch_update_row_tags(&tl_add, &tf_add, std::slice::from_ref(&tag), &[]);
+                s.client.ext.local_index.last_query_sig.clear();
+                s.tones_lib_bulk_tag = rune::TextEdit::new("");
+                s.client.set_toast(format!("Added \"{tag}\" to {} item(s)", tl_add.len() + tf_add.len()));
+            }))
+            .child(skinned_button("tlib/bulk-tag-rm", theme, &s.assets, ButtonLook::Edged, None, Some("Untag"), None, 24.0, 9.5, tag_text.is_empty(), move |s| {
+                let tag = s.tones_lib_bulk_tag.text.trim().to_string();
+                if tag.is_empty() {
+                    return;
+                }
+                s.proto.batch_update_row_tags(&tl_rm, &tf_rm, &[], std::slice::from_ref(&tag));
+                s.client.ext.local_index.last_query_sig.clear();
+                s.tones_lib_bulk_tag = rune::TextEdit::new("");
+                s.client.set_toast(format!("Removed \"{tag}\" from {} item(s)", tl_rm.len() + tf_rm.len()));
+            }));
         row()
             .w_full()
             .px(10.0)
@@ -2040,6 +2330,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .border(1.0, theme.accent())
             .child(text(format!("{sel_cnt} selected")).font(theme.ui_font(10.5, 700.0)).color(theme.accent()))
             .child(spacer())
+            .child(tag_box)
             .child(if !sel_rows_for_add.is_empty() {
                 skinned_button("tlib/bulk-add", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some(&format!("Add {} to Library", sel_rows_for_add.len())), None, 24.0, 9.5, false, move |s| {
                     for (fp, rt, nm) in &sel_rows_for_add {
@@ -2053,10 +2344,15 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             })
             .child(if !sel_rows_for_del.is_empty() {
                 skinned_button("tlib/bulk-del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some(&format!("Delete {} Library Items", sel_rows_for_del.len())), None, 24.0, 9.5, false, move |s| {
-                    for (rt, rid) in &sel_rows_for_del {
-                        s.proto.delete_library_resource(rt, rid);
-                    }
-                    s.tones_lib_selected.clear();
+                    // The engine deletes the app's own copies of these files, so confirm as the
+                    // single-row delete does.
+                    let n = sel_rows_for_del.len();
+                    s.ask_confirm(
+                        "Delete Library Items?",
+                        format!("Delete {n} item(s) from your library?\n\nFiles stored by the app are removed. Files in your own folders stay on disk."),
+                        format!("Delete {n}"),
+                        ConfirmAction::DeleteLibraryResources(sel_rows_for_del.clone()),
+                    );
                 })
             } else {
                 el()
@@ -2183,6 +2479,31 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                             }
                         }
                     })
+                    // Drag the name onto the floating chain strip to load it on an effect.
+                        .drag_payload(crate::app_state::LibraryResourceDrag {
+                            resource_type: r.resource_type.clone(),
+                            library_id: r.library_id.clone(),
+                            file_path: r.file_path.clone(),
+                            name: r.name.clone(),
+                            category: r.category.clone(),
+                            indexed_only: r.is_indexed_only,
+                        })
+                        .drag_preview_label(r.name.clone())
+                        .on_payload_drag_start({
+                            let d = crate::app_state::LibraryResourceDrag {
+                                resource_type: r.resource_type.clone(),
+                                library_id: r.library_id.clone(),
+                                file_path: r.file_path.clone(),
+                                name: r.name.clone(),
+                                category: r.category.clone(),
+                                indexed_only: r.is_indexed_only,
+                            };
+                            move |s: &mut AppState, _p, _tx| s.dragging_library = Some(d.clone())
+                        })
+                        .on_payload_drag_end(|s: &mut AppState, _o, _tx| {
+                            s.dragging_library = None;
+                            s.library_drop_hover = None;
+                        })
                     .child(text(r.name.as_str()).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate())
                     .child(text(meta).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).truncate()),
             );
@@ -2235,18 +2556,25 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             );
         }
 
-        // Load on compatible node (selected node if compatible, else first compatible node in chain)
-        let compat_nid: Option<String> = s.client.active_preset.as_ref().and_then(|p| {
-            p.graph
-                .find_node(&s.selected_node_id)
-                .filter(|n| s.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type.eq_ignore_ascii_case(&r.resource_type)))
-                .or_else(|| {
-                    p.graph.nodes.iter().find(|n| {
-                        s.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type.eq_ignore_ascii_case(&r.resource_type))
-                    })
-                })
-                .map(|n| n.id.clone())
-        });
+        // Load on the node that fits it (the same target the ▶ listen uses).
+        let compat_nid: Option<String> = library_load_target(s, &r.resource_type, &r.category);
+
+        let is_listening = s.audition.as_ref().is_some_and(|a| a.current_key == r.key);
+        let row_listen = r.clone();
+        let listen_target = library_load_target(s, &r.resource_type, &r.category).is_some();
+        row_el = row_el.child(skinned_button(
+            &format!("tlib/listen/{}", r.key),
+            theme,
+            &s.assets,
+            if is_listening { ButtonLook::Active } else { ButtonLook::Tool },
+            Some("ui-play"),
+            None,
+            Some(22.0),
+            22.0,
+            10.0,
+            !listen_target,
+            move |s| audition_row(s, &row_listen),
+        ));
 
         row_el = row_el
             .child(skinned_button(
@@ -2316,7 +2644,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             .w_full()
             .radius(6.0)
             .fill(if is_checked { theme.accent_tint() } else { theme.card() })
-            .border(1.0, if is_checked || is_expanded { theme.accent() } else { theme.border() })
+            .border(if is_listening { 1.5 } else { 1.0 }, if is_checked || is_expanded || is_listening { theme.accent() } else { theme.border() })
             .child(row_el);
 
         if is_expanded {
@@ -2337,7 +2665,10 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         .truncate(),
                 );
             }
-            if !s.client.ext.resource_usage_text.is_empty() && !r.library_id.is_empty() {
+            if !s.client.ext.resource_usage_text.is_empty()
+                && !r.library_id.is_empty()
+                && s.client.ext.resource_usage_id == r.library_id
+            {
                 details = details.child(
                     text(format!("Usage: {}", s.client.ext.resource_usage_text))
                         .font(theme.ui_font(10.0, 500.0))
@@ -2473,6 +2804,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     let q = s.tones_lib_search.text.trim().to_string();
                     let kind = s.tones_lib_kind.clone();
                     let sort = s.tones_lib_sort.clone();
+                    let tags = library_query_tags(s);
                     s.proto.query_local_index(
                         &mut s.client,
                         scope,
@@ -2482,6 +2814,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                         library_filter,
                         false,
                         &sort,
+                        &tags,
                         next_offset,
                         200,
                     );
@@ -2519,6 +2852,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     if sel_cnt > 0 {
         lib_center = lib_center.child(bulk_bar);
     }
+    lib_center = lib_center.child(build_audition_bar(s, theme, &combined));
     if !s.client.ext.resource_cleanup_summary.is_empty() {
         lib_center = lib_center.child(
             row()
@@ -2908,7 +3242,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }))
                 .child(skinned_button("tspd/inst-all", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Install Full Pack"), None, 28.0, 11.0, false, move |s| {
                     s.proto.send("installCommunityPack", json!({ "packId": pid, "title": title }));
-                    s.client.toast = Some(format!("Downloading & installing pack '{title}'…"));
+                    s.client.set_toast(format!("Downloading & installing pack '{title}'…"));
                     s.client.ext.community_pack_detail = None;
                 })),
         );
@@ -3029,4 +3363,10 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .fill(crate::theme::argb(0x66000000))
         .on_press(|s: &mut AppState| s.client.ext.community_item_detail = None)
         .child(card)
+}
+
+/// The Models & IRs tag filter as `queryLocalIndex` takes it.
+pub fn library_query_tags(s: &AppState) -> Vec<String> {
+    let t = s.tones_lib_tag_filter.trim();
+    if t.is_empty() { Vec::new() } else { vec![t.to_string()] }
 }

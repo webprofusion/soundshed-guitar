@@ -16,7 +16,8 @@ import { updateSelectedNodeAnalyzerPanel, updateSelectedNodeDspStatus, updateSel
 import { uiState } from "../state.js";
 import { SIGNAL_DIAGNOSTICS_NODE_TUPLE_LENGTH, SIGNAL_DIAGNOSTICS_TUPLE_LENGTH } from "../types.js";
 import type { DSPPerformanceStats, InputAnalyzerTelemetry, SignalDiagnosticsAnalyzerFrame, SignalDiagnosticsFrame, SignalDiagnosticsRoster, SignalLevelDiagnostics, SignalLevelMetrics, SignalLevelNodeMetrics } from "../types.js";
-import { updateDSPPerformancePlot, updateSignalDiagnosticsView } from "../views.js";
+import { updateDSPPerformancePlot } from "../dspPerformancePlot.js";
+import { updateSignalDiagnosticsView } from "../views.js";
 import type { IncomingPayload } from "./types.js";
 
 /* ── Signal diagnostics reassembly ─────────────────────────────────────────

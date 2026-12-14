@@ -65,6 +65,7 @@ set(TEST_SOURCES
     HostedPluginStateWorkflowTests.cpp
     HostRestoreThreadTests.cpp
     HostStateThreadTests.cpp
+    UiViewStateTests.cpp
     IdenticalInputFoldTests.cpp
     OtherInputDetectorTests.cpp
     IRBuildOnPrepareTests.cpp

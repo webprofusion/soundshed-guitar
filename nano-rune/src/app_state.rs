@@ -22,13 +22,52 @@ pub enum PendingPresetAction {
     SelectSetlistCursor(usize),
 }
 
+/// The payload a Models & IRs row carries while dragged onto the chain.
+#[derive(Clone, Debug)]
+pub struct LibraryResourceDrag {
+    pub resource_type: String,
+    pub library_id: String,
+    pub file_path: String,
+    pub name: String,
+    pub category: String,
+    pub indexed_only: bool,
+}
+
+/// The payload a Your Presets card carries while dragged onto a setlist pad.
+#[derive(Clone, Debug)]
+pub struct PresetDrag {
+    pub preset_id: String,
+    pub name: String,
+}
+
+/// Models & IRs audition (WebView signalPath/resourceAudition.ts): ▶ loads a row into its node,
+/// and a bar keeps it, puts back what was there, or steps to the list's neighbours.
+#[derive(Clone, Debug)]
+pub struct AuditionState {
+    pub preset_id: String,
+    pub node_id: String,
+    pub node_label: String,
+    pub resource_type: String,
+    /// What the slot held before the first listen; both empty is an empty slot.
+    pub original_id: String,
+    pub original_path: String,
+    pub current_key: String,
+    pub current_name: String,
+}
+
 #[derive(Clone, Debug)]
 pub enum ConfirmAction {
+    /// Download these missing TONE3000 models again, under their library ids.
+    DownloadMissingModels(Vec<crate::model_ext::MissingResource>),
     DeletePreset(String),
     DeleteScene(String),
     DeleteRiff(String),
     DeleteFolder(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
+    /// Several library entries at once (the bulk bar), as (resource_type, resource_id).
+    DeleteLibraryResources(Vec<(String, String)>),
+    /// "Remove unused": the app-stored models and IRs; the engine keeps any that are in use.
+    CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
     ClearSetlistPad(String, usize),
     ClearLooper,
@@ -36,6 +75,7 @@ pub enum ConfirmAction {
     DeleteLooperProject(String),
     DeleteCommunityItem(String),
     DeleteBlend(String),
+    DeleteInputLevellingProfile(String),
 }
 
 #[derive(Clone, Debug)]
@@ -73,6 +113,12 @@ pub struct AppState {
     pub client: ClientState,
     pub proto: ProtocolClient,
     pub assets: Assets,
+    /// The last automation key passed on and when, to tell an OS auto-repeat from a new press.
+    pub last_automation_key: Option<(String, std::time::Instant)>,
+    /// Set while a knob's wheel or arrow-key nudge runs, so a stepped parameter moves a whole step.
+    pub knob_nudge: bool,
+    /// What the engine was last asked about Scale Guide listening, as (enabled, chroma).
+    pub scale_guide_listen_sent: Option<(bool, bool)>,
 
     // Navigation & responsive layout state
     pub page: Page,
@@ -171,6 +217,8 @@ pub struct AppState {
     pub tones_lib_source: String, // "all"|"library"|"favorites"
     pub tones_lib_kind: String,   // "all"|"nam"|"ir"
     pub tones_lib_search: TextEdit,
+    /// The tag the Models & IRs bulk bar adds to or removes from the selected rows.
+    pub tones_lib_bulk_tag: TextEdit,
     pub tones_lib_arch: String,   // "any"|"A1"|"A2"
     pub tones_lib_sort: String,   // "name"|"modified"|"size"
     pub tones_lib_page: usize,
@@ -201,6 +249,17 @@ pub struct AppState {
     pub settings_ui_subtab: usize,   // 0=Interface, 1=Features
     pub settings_col_subtab: usize,  // 0=Composites, 1=Blends, 2=Layouts
     pub page_before_settings: Page,
+    /// Whether the host's saved view has been put back (once, at the first `state` carrying it).
+    pub view_restored: bool,
+    /// The startup update check has been sent (or skipped because Settings turns it off).
+    pub update_check_done: bool,
+    /// When the active practice loop's settings last changed, to save them once the faders rest.
+    pub practice_loop_save_at: Option<Instant>,
+    /// Whether the Scale Guide was on screen at the last poll, to ask the engine for its view
+    /// each time it comes into view (by the Jam tab, the sidebar or a restored view alike).
+    pub scale_guide_was_visible: bool,
+    /// The view last saved to the host, so a change is sent once.
+    pub last_view_saved: Option<serde_json::Value>,
 
     // Drag-to-reorder state on signal chain & scenes
     pub dragging_node_id: Option<String>,
@@ -279,6 +338,13 @@ pub struct AppState {
 
     // Confirmation dialog & Command Palette (Ctrl+K)
     pub confirm_modal: Option<ConfirmModalState>,
+    /// A model or IR loaded from Models & IRs for a listen, with what its node held before.
+    pub audition: Option<AuditionState>,
+    /// A Models & IRs row being dragged: the floating chain strip offers the nodes that take it.
+    pub dragging_library: Option<LibraryResourceDrag>,
+    /// A preset card being dragged: setlist pads light up as drop targets.
+    pub dragging_preset: Option<PresetDrag>,
+    pub library_drop_hover: Option<String>,
     pub command_palette_open: bool,
     pub command_palette_query: TextEdit,
     pub audio_dropdown_open: Option<String>,
@@ -403,10 +469,13 @@ impl AppState {
 
         let assets = Assets::new(asset_root, Arc::new(|| {}));
 
-        Self {
+        let mut app = Self {
             client,
             proto,
             assets,
+            last_automation_key: None,
+            knob_nudge: false,
+            scale_guide_listen_sent: None,
             page: Page::Chain,
             viewport: [1280.0, 820.0],
             selected_node_id,
@@ -499,6 +568,7 @@ impl AppState {
             tones_lib_source: "all".to_string(),
             tones_lib_kind: "all".to_string(),
             tones_lib_search: TextEdit::new(""),
+            tones_lib_bulk_tag: TextEdit::new(""),
             tones_lib_arch: "any".to_string(),
             tones_lib_sort: "name".to_string(),
             tones_lib_page: 0,
@@ -523,6 +593,11 @@ impl AppState {
             settings_ui_subtab: 0,
             settings_col_subtab: 0,
             page_before_settings: Page::Chain,
+            view_restored: false,
+            update_check_done: false,
+            practice_loop_save_at: None,
+            scale_guide_was_visible: false,
+            last_view_saved: None,
             dragging_node_id: None,
             drag_hover_target: None,
             scene_drag_hover: None,
@@ -589,6 +664,10 @@ impl AppState {
             setlist_assign_pad: 0,
             resource_picker_for_cab_match: false,
             confirm_modal: None,
+            audition: None,
+            dragging_library: None,
+            dragging_preset: None,
+            library_drop_hover: None,
             command_palette_open: false,
             command_palette_query: TextEdit::new(""),
             audio_dropdown_open: None,
@@ -633,7 +712,12 @@ impl AppState {
             layout_designer_undo: Vec::new(),
             layout_designer_redo: Vec::new(),
             layout_designer_snap_grid: true,
-        }
+        };
+        // Back where the user was, from the state the startup pump brought; done here, before a
+        // headless scene sets its own page, so a scene always shows what it names.
+        app.sync_ui_view_state();
+        app.maybe_check_for_updates();
+        app
     }
 
     pub fn theme(&self) -> Theme {
@@ -682,6 +766,108 @@ impl AppState {
             || self.midi_add_target_open
     }
 
+    /// Tells the user about models and IRs the active preset needs and the library lacks, once each,
+    /// and offers to download the TONE3000 ones again (WebView presets/missingResources.ts). Also
+    /// sends the imports whose download links have arrived, and reloads the slots once one lands.
+    fn check_missing_resources(&mut self) -> bool {
+        let mut changed = false;
+        for (m, url) in std::mem::take(&mut self.client.ext.missing_imports_ready) {
+            let ext = if m.resource_type == "ir" { ".wav" } else { ".nam" };
+            let safe: String = m.name.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
+            self.proto.send("importRemoteResource", serde_json::json!({
+                "requestId": format!("missing-{}", m.id),
+                "provider": "tone3000",
+                "resourceType": m.resource_type,
+                "resourceId": m.id,
+                "url": url,
+                "name": m.name,
+                "category": m.category,
+                "subfolder": "preset-imports",
+                "fileName": format!("{}{ext}", safe.trim()),
+                "source": "tone3000",
+                "sourceId": m.model_id,
+                "metadata": {
+                    "provider": "tone3000",
+                    "providerKey": if m.provider_key.is_empty() { m.model_id.clone() } else { m.provider_key.clone() },
+                    "creatorName": m.creator,
+                    "toneId": m.tone_id,
+                    "modelId": m.model_id,
+                },
+            }));
+            self.client.ext.missing_importing.insert(m.id.clone());
+        }
+        if self.client.ext.missing_reload_pending {
+            self.client.ext.missing_reload_pending = false;
+            self.proto.reload_preset_resources();
+            changed = true;
+        }
+        // Before the library arrives every reference looks missing.
+        if self.client.resources.values().all(|v| v.is_empty()) || self.confirm_modal.is_some() {
+            return changed;
+        }
+        let Some(raw) = self.client.active_preset.as_ref().and_then(|p| p.raw.as_ref()) else { return changed };
+        let missing: Vec<_> = crate::model_ext::find_missing_resources(raw, &self.client.resources)
+            .into_iter()
+            .filter(|m| !self.client.ext.missing_reported.contains(&format!("{}:{}", m.resource_type, m.id)))
+            .collect();
+        if missing.is_empty() {
+            return changed;
+        }
+        for m in &missing {
+            self.client.ext.missing_reported.insert(format!("{}:{}", m.resource_type, m.id));
+        }
+        let t3k_on = self.client.ext.feature_enabled("tone3000");
+        let (fetchable, unfetchable): (Vec<_>, Vec<_>) = missing.into_iter().partition(|m| t3k_on && m.fetchable());
+        if !unfetchable.is_empty() {
+            let names: Vec<_> = unfetchable.iter().map(|m| m.name.clone()).collect();
+            let title = if names.len() == 1 { "A model is missing".to_string() } else { format!("{} models are missing", names.len()) };
+            self.client.set_toast(format!("{title}: {}", names.join(", ")));
+        }
+        if !fetchable.is_empty() {
+            let n = fetchable.len();
+            let mut list: Vec<String> = fetchable.iter().take(6).map(|m| format!("• {}", m.name)).collect();
+            if n > 6 {
+                list.push(format!("• and {} more", n - 6));
+            }
+            let msg = format!(
+                "{} that {} no longer in your library:\n\n{}\n\nDownload {} again from TONE3000?",
+                if n == 1 { "This tone uses a TONE3000 model".to_string() } else { format!("This tone uses {n} TONE3000 models") },
+                if n == 1 { "is" } else { "are" },
+                list.join("\n"),
+                if n == 1 { "it" } else { "them" },
+            );
+            self.ask_confirm("Missing TONE3000 models", msg, "Download", ConfirmAction::DownloadMissingModels(fetchable));
+        }
+        true
+    }
+
+    /// A view's preset filter with the shared source filter applied: Favourites is the view's own,
+    /// All/User/Factory come from presets.sourceFilter.
+    pub fn effective_preset_filter(&self, view_filter: PresetFilter) -> PresetFilter {
+        if view_filter == PresetFilter::Favorites {
+            return PresetFilter::Favorites;
+        }
+        match self.client.preset_source_filter() {
+            "user" => PresetFilter::User,
+            "factory" => PresetFilter::Factory,
+            _ => PresetFilter::All,
+        }
+    }
+
+    /// Picks a filter chip: Favourites stays with the view, a source choice is saved for every view.
+    pub fn choose_preset_filter(&mut self, f: PresetFilter) -> PresetFilter {
+        if f == PresetFilter::Favorites {
+            return f;
+        }
+        let v = match f {
+            PresetFilter::User => "user",
+            PresetFilter::Factory => "factory",
+            _ => "all",
+        };
+        self.proto.set_app_setting(&mut self.client, "presets.sourceFilter", serde_json::json!(v));
+        PresetFilter::All
+    }
+
     pub fn ask_confirm(&mut self, title: impl Into<String>, message: impl Into<String>, confirm_label: impl Into<String>, action: ConfirmAction) {
         self.confirm_modal = Some(ConfirmModalState {
             title: title.into(),
@@ -689,6 +875,39 @@ impl AppState {
             confirm_label: confirm_label.into(),
             action,
         });
+    }
+
+    /// "Remove unused…": confirms, then asks the engine to remove the models and IRs the app
+    /// stores. Like the WebView, only entries the engine marks `inAppData` are offered; the engine
+    /// itself keeps anything a preset or blend uses and answers `resourceCleanupResult`.
+    pub fn ask_cleanup_unused_resources(&mut self) {
+        let mut items: Vec<(String, String)> = Vec::new();
+        let mut bytes: u64 = 0;
+        for rtype in ["nam", "ir"] {
+            if let Some(list) = self.client.resources.get(rtype) {
+                for r in list.iter().filter(|r| r.in_app_data == Some(true)) {
+                    items.push((rtype.to_string(), r.id.clone()));
+                    bytes += r.size_bytes;
+                }
+            }
+        }
+        if items.is_empty() {
+            self.client.set_toast("Nothing to remove: the app stores no models or IRs of its own.");
+            return;
+        }
+        let size = if bytes > 0 {
+            format!(" (up to {:.1} MB)", bytes as f64 / (1024.0 * 1024.0))
+        } else {
+            String::new()
+        };
+        self.ask_confirm(
+            "Remove unused models and IRs?",
+            format!(
+                "Remove the models and IRs stored by the app that no preset or blend uses{size}?\n\nAnything in use, the built-in ones and files in your own folders are never removed."
+            ),
+            "Remove",
+            ConfirmAction::CleanupUnusedResources(items),
+        );
     }
 
     pub fn execute_confirm_action(&mut self, action: ConfirmAction) {
@@ -713,7 +932,19 @@ impl AppState {
             }
             ConfirmAction::DeleteLibraryResource(rtype, id) => {
                 self.proto.delete_library_resource(&rtype, &id);
+                // Selection keys are `lib:<id>` for library rows (see the Models & IRs rows).
+                self.tones_lib_selected.remove(&format!("lib:{id}"));
                 self.tones_lib_selected.remove(&id);
+            }
+            ConfirmAction::DeleteLibraryResources(items) => {
+                for (rtype, id) in &items {
+                    self.proto.delete_library_resource(rtype, id);
+                }
+                self.tones_lib_selected.clear();
+            }
+            ConfirmAction::CleanupUnusedResources(items) => {
+                self.proto.cleanup_resource_library(&items);
+                self.client.set_toast("Removing unused models and IRs…");
             }
             ConfirmAction::DeleteSetlistBank(id) => {
                 self.proto.delete_setlist(&id);
@@ -737,6 +968,23 @@ impl AppState {
             ConfirmAction::DeleteBlend(id) => {
                 self.proto.send("deleteBlendDefinition", serde_json::json!({ "id": id }));
                 self.client.ext.blends.retain(|b| b.id != id);
+            }
+            ConfirmAction::DeleteInputLevellingProfile(id) => {
+                self.proto.send("deleteInputLevellingProfile", serde_json::json!({ "id": id }));
+            }
+            ConfirmAction::DownloadMissingModels(models) => {
+                let mut tones: Vec<String> = Vec::new();
+                for m in models {
+                    if !tones.contains(&m.tone_id) {
+                        tones.push(m.tone_id.clone());
+                    }
+                    self.client.ext.missing_downloads.push(m);
+                }
+                for t in &tones {
+                    self.client.ext.missing_replies.remove(t);
+                    self.proto.fetch_tone3000_models(t);
+                }
+                self.client.set_toast("Downloading missing models…");
             }
         }
     }
@@ -1034,11 +1282,26 @@ impl AppState {
             self.proto.send("importPresetArchiveFile", serde_json::json!({ "filePath": path }));
             self.client.set_toast("Importing preset archive...");
         } else if lower.ends_with(".gp") || lower.ends_with(".gp3") || lower.ends_with(".gp4") || lower.ends_with(".gp5") || lower.ends_with(".gpx") || lower.ends_with(".musicxml") {
-            self.page = Page::Jam;
-            self.jam_section = 4;
-            self.jam_practice_tab = 1;
-            self.proto.send("requestPracticeToolTab", serde_json::json!({ "path": path }));
-            self.client.set_toast("Loading tablature...");
+            // The engine stores a tab from its bytes (importPracticeToolTabData), as Nano Q and
+            // the WebView send a dropped score; requestPracticeToolTab only reopens a stored id.
+            match std::fs::read(path) {
+                Ok(bytes) if bytes.len() <= 16 * 1024 * 1024 => {
+                    self.page = Page::Jam;
+                    self.jam_section = 4;
+                    self.jam_practice_tab = 1;
+                    let file_name = std::path::Path::new(path)
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    self.proto.send(
+                        "importPracticeToolTabData",
+                        serde_json::json!({ "fileName": file_name, "data": crate::protocol_ext::encode_base64(&bytes) }),
+                    );
+                    self.client.set_toast("Loading tablature...");
+                }
+                Ok(_) => self.client.set_toast("The file is larger than 16 MB, which is more than any score needs."),
+                Err(e) => self.client.set_toast(format!("The file could not be read: {e}")),
+            }
         } else if lower.ends_with(".nam") {
             let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                 p.graph
@@ -1063,8 +1326,28 @@ impl AppState {
                 self.proto.send("loadPracticeToolFile", serde_json::json!({ "path": path }));
                 self.client.set_toast("Loading audio into Practice Tool...");
             } else if self.page == Page::Jam && self.jam_section == 3 {
-                self.proto.send("importRiffWav", serde_json::json!({ "filePath": path }));
-                self.client.set_toast("Importing riff audio...");
+                // importRiffWav takes the file's bytes, with the tempo and meter to file it under
+                // (UiCommands::ImportRiffWav).
+                match std::fs::read(path) {
+                    Ok(bytes) => {
+                        let met = &self.client.ext.metronome;
+                        let file_name = std::path::Path::new(path)
+                            .file_name()
+                            .map(|f| f.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        let payload = serde_json::json!({
+                            "data": crate::protocol_ext::encode_base64(&bytes),
+                            "fileName": file_name,
+                            "tempoBpm": met.bpm.clamp(30.0, 300.0),
+                            "timeSigNum": met.time_sig_num.max(1),
+                            "timeSigDen": met.time_sig_den.max(1),
+                            "patternType": "click",
+                        });
+                        self.proto.send("importRiffWav", payload);
+                        self.client.set_toast("Importing riff audio...");
+                    }
+                    Err(e) => self.client.set_toast(format!("The audio file could not be read: {e}")),
+                }
             } else if lower.ends_with(".wav") {
                 let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                     p.graph
@@ -1088,9 +1371,108 @@ impl AppState {
         }
     }
 
+    /// While a saved loop plays, the faders are its settings: a move updates the loop, and the
+    /// list is saved half a second after the last change (web UI practiceTool loop settings).
+    fn sync_active_practice_loop(&mut self) {
+        let pr = &mut self.client.ext.practice;
+        if pr.looping {
+            if let Some(i) = pr.active_loop_idx {
+                let now = crate::model_ext::PracticeLoopSettings::of(pr);
+                if let Some(l) = pr.saved_loops.get_mut(i) {
+                    if l.settings.is_some() && l.settings != Some(now) {
+                        l.settings = Some(now);
+                        self.practice_loop_save_at = Some(Instant::now());
+                    }
+                }
+            }
+        }
+        if self.practice_loop_save_at.is_some_and(|t| t.elapsed().as_millis() >= 500) {
+            self.practice_loop_save_at = None;
+            self.proto.save_practice_loops(&mut self.client);
+        }
+    }
+
+    /// This UI's view as the host keeps it (under `uiViewState.rune`): the page and the tabs
+    /// within it, so a restart or a reopened editor comes back where the user was. Settings is
+    /// not a page to come back to: the page under it is saved instead.
+    fn current_ui_view(&self) -> serde_json::Value {
+        let page = if self.page == Page::Settings { self.page_before_settings } else { self.page };
+        SavedRuneView {
+            page: Some(page),
+            tones_tab: Some(self.tones_tab),
+            jam_section: Some(self.jam_section),
+            jam_practice_tab: Some(self.jam_practice_tab),
+            settings_tab: Some(self.settings_tab),
+        }
+        .to_json()
+    }
+
+    /// The startup update check, as the web UI makes it: once, after the settings have arrived,
+    /// and only when "Check for updates on startup" (`app.updateCheckEnabled`) is on.
+    fn maybe_check_for_updates(&mut self) {
+        if self.update_check_done || !self.client.have_state {
+            return;
+        }
+        self.update_check_done = true;
+        let enabled = match self.client.ext.app_settings.get("app.updateCheckEnabled") {
+            None => true,
+            Some(v) => v.as_bool().unwrap_or_else(|| v.as_str() == Some("true")),
+        };
+        if enabled {
+            self.proto.send("checkForUpdates", serde_json::json!({ "force": false }));
+        }
+    }
+
+    /// Restores the saved view once, from the first `state` that carries one, then saves the view
+    /// back to the host whenever it changes. Returns whether the view changed.
+    fn sync_ui_view_state(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(view) = self.client.pending_ui_view_state.take() {
+            if !self.view_restored {
+                self.view_restored = true;
+                if let Some(saved) = SavedRuneView::from_view_state(&view) {
+                    if let Some(page) = saved.page {
+                        if self.page != Page::Settings {
+                            self.page = page;
+                        }
+                        self.page_before_settings = page;
+                    }
+                    if let Some(v) = saved.tones_tab {
+                        self.tones_tab = v;
+                    }
+                    if let Some(v) = saved.jam_section {
+                        self.jam_section = v;
+                    }
+                    if let Some(v) = saved.jam_practice_tab {
+                        self.jam_practice_tab = v;
+                    }
+                    if let Some(v) = saved.settings_tab {
+                        self.settings_tab = v;
+                    }
+                    self.last_view_saved = Some(self.current_ui_view());
+                    changed = true;
+                }
+            }
+        }
+        if !self.view_restored {
+            return changed;
+        }
+        let view = self.current_ui_view();
+        if self.last_view_saved.as_ref() != Some(&view) {
+            self.proto.send("uiViewStateChanged", serde_json::json!({ "patch": { "rune": view } }));
+            self.last_view_saved = Some(view);
+        }
+        changed
+    }
+
     pub fn poll_engine(&mut self) -> bool {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;
+        self.sync_scale_guide_listen();
+        self.maybe_check_for_updates();
+        if self.check_missing_resources() {
+            should_repaint = true;
+        }
 
         // Host-requested Settings open (`openSettings`)
         if self.client.pending_open_settings {
@@ -1101,6 +1483,16 @@ impl AppState {
             }
             should_repaint = true;
         }
+
+        if self.sync_ui_view_state() {
+            should_repaint = true;
+        }
+        self.sync_active_practice_loop();
+        let sg_visible = self.page == Page::Jam && self.jam_section == 2;
+        if sg_visible && !self.scale_guide_was_visible {
+            self.proto.scale_guide_view(&self.client.ext.scale_guide);
+        }
+        self.scale_guide_was_visible = sg_visible;
 
         // OS file drag-and-drop (`runeFilesDropped`)
         if !self.client.pending_dropped_files.is_empty() {
@@ -1150,12 +1542,9 @@ impl AppState {
             }
         }
 
-        // Stop Scale Guide live pitch listener when user navigates away from Scale Guide
-        if self.client.ext.scale_guide.listen_enabled && !(self.page == Page::Jam && self.jam_section == 2) {
-            self.client.ext.scale_guide.listen_enabled = false;
-            if !self.tuner_modal_open {
-                self.proto.tuner_action("stop", serde_json::json!({}));
-            }
+        // Scale Guide Play lights each note as it sounds, so keep drawing while it plays.
+        if self.client.ext.scale_guide.playing && !self.client.ext.scale_guide.play_notes.is_empty() {
+            should_repaint = true;
         }
 
         // Auto-dismiss detected other-input signal hint after 8 seconds (unless hovered)
@@ -1279,14 +1668,17 @@ impl AppState {
                 } else {
                     ("all", "", "notIn")
                 };
+                let tags = crate::ui::tones::library_query_tags(self);
                 let sig = format!(
-                    "tlib|{}|{}|{}|{}|{}|{}",
+                    "tlib|{}|{}|{}|{}|{}|{}|{}|{}",
                     scope,
                     folder_path,
                     library_filter,
                     self.tones_lib_kind,
                     self.tones_lib_sort,
-                    self.tones_lib_search.text.trim()
+                    self.tones_lib_search.text.trim(),
+                    tags.join(","),
+                    self.tones_lib_arch,
                 );
                 if sig != self.client.ext.local_index.last_query_sig {
                     self.client.ext.local_index.last_query_sig = sig;
@@ -1300,6 +1692,7 @@ impl AppState {
                         library_filter,
                         false,
                         &self.tones_lib_sort,
+                        &tags,
                         0,
                         200,
                     );
@@ -1323,6 +1716,7 @@ impl AppState {
                         "",
                         false,
                         "name",
+                        &[],
                         0,
                         200,
                     );
@@ -1331,7 +1725,23 @@ impl AppState {
         }
     }
 
+    /// Listens only while the Scale Guide is on screen and its Listen is on, with chroma in Chords
+    /// mode, as the WebView's syncListening; leaving the page stops the engine listening.
+    pub fn sync_scale_guide_listen(&mut self) {
+        let sg = &self.client.ext.scale_guide;
+        let enabled = sg.listen_enabled && self.page == Page::Jam && self.jam_section == 2;
+        let chroma = enabled && sg.mode == "chord";
+        let want = (enabled, chroma);
+        if (self.scale_guide_listen_sent.is_none() && !enabled) || self.scale_guide_listen_sent == Some(want) {
+            return;
+        }
+        self.scale_guide_listen_sent = Some(want);
+        self.proto.tuner_action("listen", serde_json::json!({ "enabled": enabled, "chroma": chroma }));
+    }
+
     pub fn undo_chain(&mut self) {
+        // A knob moved after this is a new step, however soon.
+        self.client.chain_history.last_param_edit = None;
         if let Some(prev) = self.client.chain_history.undo_stack.pop() {
             if let Some(p) = &mut self.client.active_preset {
                 let before = p.graph.clone();
@@ -1344,6 +1754,8 @@ impl AppState {
     }
 
     pub fn redo_chain(&mut self) {
+        // A knob moved after this is a new step, however soon.
+        self.client.chain_history.last_param_edit = None;
         if let Some(next) = self.client.chain_history.redo_stack.pop() {
             if let Some(p) = &mut self.client.active_preset {
                 let before = p.graph.clone();
@@ -1425,6 +1837,7 @@ fn seed_fallback_state(client: &mut ClientState) {
             source: "factory".to_string(),
             description: "High-gain scooped thrash tone".to_string(),
             tags: vec!["metal".to_string(), "high-gain".to_string()],
+            ..Default::default()
         },
         PresetSummary {
             id: "demo-clean".to_string(),
@@ -1433,6 +1846,7 @@ fn seed_fallback_state(client: &mut ClientState) {
             source: "factory".to_string(),
             description: "Sparkling clean with room ambience".to_string(),
             tags: vec!["clean".to_string()],
+            ..Default::default()
         },
     ];
     let graph = SignalGraph {
@@ -1500,6 +1914,7 @@ fn seed_fallback_state(client: &mut ClientState) {
             PresetScene { id: "solo".to_string(), title: "Solo".to_string(), graph },
         ],
         active_scene_id: "solo".to_string(),
+        raw: None,
     });
     client.catalog = vec![
         EffectTypeInfo {
@@ -1545,4 +1960,94 @@ fn seed_fallback_state(client: &mut ClientState) {
             ..Default::default()
         },
     ];
+}
+
+/// The Rune UI's entry in the editors' saved view state (`uiViewState.rune`): its page and the
+/// tab chosen on each page. Every field is optional on the way in, and tabs are clamped to the
+/// ones that exist, so a view saved by another version restores what it can.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SavedRuneView {
+    page: Option<Page>,
+    tones_tab: Option<usize>,
+    jam_section: Option<usize>,
+    jam_practice_tab: Option<usize>,
+    settings_tab: Option<usize>,
+}
+
+impl SavedRuneView {
+    fn to_json(self) -> serde_json::Value {
+        serde_json::json!({
+            "page": self.page.map(page_key),
+            "tonesTab": self.tones_tab,
+            "jamSection": self.jam_section,
+            "jamPracticeTab": self.jam_practice_tab,
+            "settingsTab": self.settings_tab,
+        })
+    }
+
+    /// The `rune` entry of a whole view state, if it has one.
+    fn from_view_state(view: &serde_json::Value) -> Option<Self> {
+        let rune = view.get("rune").filter(|v| v.is_object())?;
+        let tab = |k: &str, max: usize| rune.get(k).and_then(|v| v.as_u64()).map(|v| (v as usize).min(max));
+        Some(Self {
+            page: rune.get("page").and_then(|v| v.as_str()).and_then(page_from_key),
+            tones_tab: tab("tonesTab", 3),
+            jam_section: tab("jamSection", 4),
+            jam_practice_tab: tab("jamPracticeTab", 3),
+            settings_tab: tab("settingsTab", 5),
+        })
+    }
+}
+
+#[cfg(test)]
+mod saved_rune_view_tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_through_the_view_state() {
+        let view = SavedRuneView {
+            page: Some(Page::Jam),
+            tones_tab: Some(2),
+            jam_section: Some(2),
+            jam_practice_tab: Some(1),
+            settings_tab: Some(4),
+        };
+        // As the engine stores it: the web UI's own keys beside the Rune entry.
+        let state = serde_json::json!({ "mainPanel": "play", "rune": view.to_json() });
+        assert_eq!(SavedRuneView::from_view_state(&state), Some(view));
+    }
+
+    #[test]
+    fn restores_what_it_can_from_another_version() {
+        let state = serde_json::json!({ "rune": { "page": "nowhere", "tonesTab": 99, "jamSection": "x" } });
+        let saved = SavedRuneView::from_view_state(&state).unwrap();
+        assert_eq!(saved.page, None, "an unknown page is ignored");
+        assert_eq!(saved.tones_tab, Some(3), "a tab past the last is clamped");
+        assert_eq!(saved.jam_section, None);
+        assert_eq!(SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })), None);
+        // Settings is never restored as the page: the page behind it is saved instead.
+        assert_eq!(page_from_key("settings"), None);
+    }
+}
+
+fn page_key(page: Page) -> &'static str {
+    match page {
+        Page::Chain => "chain",
+        Page::Effect => "effect",
+        Page::Tones => "tones",
+        Page::Jam => "jam",
+        Page::Setlist => "setlist",
+        Page::Settings => "settings",
+    }
+}
+
+fn page_from_key(key: &str) -> Option<Page> {
+    Some(match key {
+        "chain" => Page::Chain,
+        "effect" => Page::Effect,
+        "tones" => Page::Tones,
+        "jam" => Page::Jam,
+        "setlist" => Page::Setlist,
+        _ => return None,
+    })
 }

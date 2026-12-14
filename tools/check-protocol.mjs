@@ -13,7 +13,8 @@
  * UiClient::Send("type", ...) (and raw requests such as R"({"type":"uiVisibility",...})";
  * the JUCE editor through sendUiMessage(processor, "type", ...)) and handles replies
  * registered with On("type", ...), in core/src/uiclient, nanoq/src and juce/source/editor.
- * "The UI" below means both clients together.
+ * The Rust Rune UI (nano-rune/src) is a third: `send("type", ...)` and match arms on the type.
+ * "The UI" below means all the clients together.
  *
  * core/protocol/ui-messages.json is the list. This check reads what each side
  * actually does and fails when either disagrees with it:
@@ -140,6 +141,37 @@ function nativeHandles() {
   return collect(walk(path.join(ROOT, 'core/src/uiclient'), /\.cpp$/), [/\bOn\(\s*"([A-Za-z0-9_]+)"/g]);
 }
 
+/**
+ * The Rust Rune UI (nano-rune), a third client of the same protocol: it sends through
+ * `send("type", json!(...))` on its ProtocolClient and handles replies as match arms on the
+ * message type in protocol.rs / protocol_ext.rs. Its arms are read as handlers only for types
+ * the engine sends, since the same files match other strings ("user", "discover", ...) too.
+ */
+function runeFiles() {
+  const dir = path.join(ROOT, 'nano-rune/src');
+  return fs.existsSync(dir) ? walk(dir, /\.rs$/) : [];
+}
+
+function runeSends() {
+  // Only send("type", ...): its json! bodies carry other "type" keys (layout elements, Tone
+  // Sharing item kinds) that are not messages.
+  return collect(runeFiles(), [/\bsend\(\s*"([A-Za-z0-9_]+)"/g]);
+}
+
+function runeHandles(engineSent) {
+  const found = new Map();
+  // The message routers only: the views match layout element kinds and the like.
+  for (const file of runeFiles().filter((f) => /[\\/]protocol(_ext)?\.rs$/.test(f))) {
+    const text = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const arm of text.matchAll(/^[ \t]*("[A-Za-z0-9_]+"(?:\s*\|\s*"[A-Za-z0-9_]+")*)\s*(?:if\b[^\n]*?)?=>/gm)) {
+      for (const name of arm[1].matchAll(/"([A-Za-z0-9_]+)"/g)) {
+        if (engineSent.has(name[1]) && !found.has(name[1])) found.set(name[1], `${rel(file)}:${text.slice(0, arm.index).split('\n').length}`);
+      }
+    }
+  }
+  return found;
+}
+
 /** Both clients' entries in one map, the web UI's location first. */
 function union(web, native) {
   const merged = new Map(web);
@@ -174,8 +206,8 @@ const sorted = (items) => [...items].sort((a, b) => a.localeCompare(b));
 function main() {
   const routes = engineRoutes();
   const sends = engineSends();
-  const uiSent = union(uiSends(), nativeSends());
-  const handled = union(uiHandles(), nativeHandles());
+  const uiSent = union(union(uiSends(), nativeSends()), runeSends());
+  const handled = union(union(uiHandles(), nativeHandles()), runeHandles(sends));
   const documented = documentedTypes();
 
   const code = {

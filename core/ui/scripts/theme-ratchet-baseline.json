@@ -59,10 +59,6 @@
     "literals": 0,
     "themeSelectors": 3
   },
-  "input-mode.css": {
-    "literals": 1,
-    "themeSelectors": 0
-  },
   "jam.css": {
     "literals": 54,
     "themeSelectors": 0
@@ -91,8 +87,12 @@
     "literals": 10,
     "themeSelectors": 0
   },
+  "modals/resource-browser-tone3000.css": {
+    "literals": 1,
+    "themeSelectors": 0
+  },
   "modals/resource-browser.css": {
-    "literals": 2,
+    "literals": 1,
     "themeSelectors": 0
   },
   "modals/save-preset.css": {
@@ -143,16 +143,16 @@
     "literals": 52,
     "themeSelectors": 1
   },
+  "settings-tone3000.css": {
+    "literals": 8,
+    "themeSelectors": 0
+  },
   "settings.css": {
-    "literals": 10,
+    "literals": 2,
     "themeSelectors": 0
   },
   "signal-path/add-menu.css": {
     "literals": 4,
-    "themeSelectors": 0
-  },
-  "signal-path/bar.css": {
-    "literals": 1,
     "themeSelectors": 0
   },
   "signal-path/blend.css": {
@@ -252,7 +252,7 @@
     "themeSelectors": 0
   },
   "tones.css": {
-    "literals": 7,
+    "literals": 3,
     "themeSelectors": 0
   },
   "variables.css": {

@@ -7,6 +7,7 @@ import { EffectGuids } from "../effectGuids.js";
 import { getLibraryResource } from "../resourceLibrary.js";
 import { getNodeResourceAtIndex } from "./nodeResources.js";
 import { buildGraphMaps } from "./graph.js";
+import { normalizeNamGearCategory } from "../namGearCategory.js";
 export function hasCabIrInSameSignalPath(nodeId: string, preset: Preset): boolean {
   const graph = preset.graph;
   if (!graph) {
@@ -150,16 +151,4 @@ function nodeUsesFullRigNamCategory(node: GraphNode): boolean {
   return false;
 }
 
-export function normalizeNamGearCategory(raw: string): "pedal" | "preamp" | "amp" | "full-rig" | "cab" | "" {
-  const value = raw.trim().toLowerCase();
-  if (!value) {
-    return "";
-  }
-  if (value === "outboard") {
-    return "preamp";
-  }
-  if (value === "pedal" || value === "preamp" || value === "amp" || value === "full-rig" || value === "cab") {
-    return value;
-  }
-  return "";
-}
+export { normalizeNamGearCategory };

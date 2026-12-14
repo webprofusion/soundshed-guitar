@@ -37,7 +37,7 @@
   /* Clear of the floated collapse chevron (navigation.css). */
   padding: 4px 12px 4px 28px;
   background: linear-gradient(90deg, var(--accent-primary, #4a90d9) 0%, var(--accent-secondary, #6a5acd) 100%);
-  color: #fff;
+  color: var(--text-on-accent, #fff);
   font-size: 0.8rem;
   font-weight: 500;
   flex-shrink: 0;
@@ -67,7 +67,7 @@
   margin-left: 8px;
   padding: 2px;
   border-radius: var(--radius-sm, 4px);
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--composite-banner-well, rgba(0, 0, 0, 0.22));
 }
 
 .composite-edit-banner-tab {
@@ -75,7 +75,7 @@
   border: none;
   border-radius: 3px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--composite-banner-tab-fg, rgba(255, 255, 255, 0.8));
   font-size: 0.72rem;
   font-weight: 500;
   cursor: pointer;
@@ -83,13 +83,13 @@
 }
 
 .composite-edit-banner-tab:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-on-accent, #fff);
+  background: var(--composite-banner-tab-hover, rgba(255, 255, 255, 0.12));
 }
 
 .composite-edit-banner-tab.active {
-  background: rgba(255, 255, 255, 0.94);
-  color: #111;
+  background: var(--composite-banner-chip-bg, rgba(255, 255, 255, 0.94));
+  color: var(--composite-banner-chip-fg, #111);
   font-weight: 600;
 }
 
@@ -103,9 +103,9 @@
 .composite-edit-banner-btn {
   padding: 2px 8px;
   border-radius: var(--radius-sm, 4px);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(0, 0, 0, 0.2);
-  color: #fff;
+  border: 1px solid var(--composite-banner-btn-border, rgba(255, 255, 255, 0.35));
+  background: var(--composite-banner-btn-bg, rgba(0, 0, 0, 0.2));
+  color: var(--text-on-accent, #fff);
   font-size: 0.72rem;
   font-weight: 500;
   cursor: pointer;
@@ -113,16 +113,16 @@
 }
 
 .composite-edit-banner-btn:hover {
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--composite-banner-btn-hover, rgba(0, 0, 0, 0.35));
 }
 
 .composite-edit-banner-btn.primary {
-  background: rgba(255, 255, 255, 0.92);
-  color: #111;
+  background: var(--composite-banner-chip-bg, rgba(255, 255, 255, 0.92));
+  color: var(--composite-banner-chip-fg, #111);
   border-color: transparent;
   font-weight: 600;
 }
 
 .composite-edit-banner-btn.primary:hover {
-  background: #fff;
+  background: var(--composite-banner-chip-hover, #fff);
 }
