@@ -62,6 +62,7 @@ pub enum ConfirmAction {
     DeletePreset(String),
     DeleteScene(String),
     DeleteRiff(String),
+    DeletePracticeProject(String),
     DeleteFolder(String),
     DeleteLibraryResource(String, String), // (resource_type, resource_id)
     /// Several library entries at once (the bulk bar), as (resource_type, resource_id).
@@ -257,6 +258,8 @@ pub struct AppState {
     pub tones_lib_selected: std::collections::HashSet<String>,
     pub tones_presets_page: usize,
     pub preset_chooser_page: usize,
+    /// The chooser's tag chip filter (empty = any tag).
+    pub preset_chooser_tag: String,
     pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index
     pub resource_picker_index_sig: String,
 
@@ -388,6 +391,8 @@ pub struct AppState {
     pub tones_local_rename_edit: TextEdit,
     pub tones_lib_tag_filter: String,
     pub tones_lib_expanded_id: Option<String>,
+    /// Library packs the user opened (or closed, when the pack starts open): pack key → open.
+    pub tones_lib_pack_open: std::collections::HashMap<String, bool>,
     pub tones_lib_editing_id: Option<String>,
     pub tones_lib_edit_name: TextEdit,
     pub tones_lib_edit_tags: TextEdit,
@@ -400,6 +405,13 @@ pub struct AppState {
     pub jam_riff_edit_song: TextEdit,
     pub jam_riff_edit_preset_id: String,
     pub jam_riff_export_rate: i32,
+    /// Practice Tool project bar: the picked project, the name field, "Preset", and a recall
+    /// waiting for its track to load (see practice_projects.rs).
+    pub pt_project_sel: String,
+    pub pt_project_name: rune::TextEdit,
+    pub pt_project_include_preset: bool,
+    pub pt_pending_project: Option<serde_json::Value>,
+    pub pt_last_file: String,
     pub jam_riff_repeat: bool,
     pub setlist_effects_edit_mode: bool,
     pub setlist_dragging_pad: Option<usize>,
@@ -448,6 +460,12 @@ impl AppState {
     /// Creates `AppState` hosted inside JUCE (`RuneUiEditor`) where audio stays 100% in JUCE.
     pub fn new_embedded(asset_root: PathBuf, link: EmbeddedHostLink) -> Self {
         Self::from_transport(asset_root, Some(EngineTransport::Embedded(link)), false)
+    }
+
+    /// An engine-less state for unit tests (the built-in demo state, nothing sent anywhere).
+    #[cfg(test)]
+    pub(crate) fn for_tests() -> Self {
+        Self::from_transport(PathBuf::new(), None, false)
     }
 
     fn from_transport(asset_root: PathBuf, bridge: Option<EngineTransport>, pump_sync: bool) -> Self {
@@ -516,7 +534,7 @@ impl AppState {
             chain_collapsed: false,
             chain_wrap: true,
             chain_icons_mode: false,
-            chain_area_height: 220.0,
+            chain_area_height: 150.0,
             preset_chooser_open: false,
             preset_chooser_tab: 0,
             preset_chooser_folder: String::new(),
@@ -611,6 +629,7 @@ impl AppState {
             tones_lib_selected: std::collections::HashSet::new(),
             tones_presets_page: 0,
             preset_chooser_page: 0,
+            preset_chooser_tag: String::new(),
             resource_picker_tab: 0,
             resource_picker_index_sig: String::new(),
             jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
@@ -715,6 +734,7 @@ impl AppState {
             tones_local_rename_edit: TextEdit::new(""),
             tones_lib_tag_filter: String::new(),
             tones_lib_expanded_id: None,
+            tones_lib_pack_open: std::collections::HashMap::new(),
             tones_lib_editing_id: None,
             tones_lib_edit_name: TextEdit::new(""),
             tones_lib_edit_tags: TextEdit::new(""),
@@ -727,6 +747,11 @@ impl AppState {
             jam_riff_edit_song: TextEdit::new(""),
             jam_riff_edit_preset_id: String::new(),
             jam_riff_export_rate: 0,
+            pt_project_sel: String::new(),
+            pt_project_name: rune::TextEdit::new(""),
+            pt_project_include_preset: false,
+            pt_pending_project: None,
+            pt_last_file: String::new(),
             jam_riff_repeat: true,
             setlist_effects_edit_mode: false,
             setlist_dragging_pad: None,
@@ -959,6 +984,9 @@ impl AppState {
             }
             ConfirmAction::DeleteRiff(id) => {
                 self.proto.delete_riff(&id);
+            }
+            ConfirmAction::DeletePracticeProject(id) => {
+                self.delete_practice_project(&id);
             }
             ConfirmAction::DeleteFolder(id) => {
                 self.proto.delete_preset_folder(&id);
@@ -1527,6 +1555,7 @@ impl AppState {
             should_repaint = true;
         }
         self.sync_active_practice_loop();
+        self.apply_pending_practice_project();
         let sg_visible = self.page == Page::Jam && self.jam_section == 2;
         if sg_visible && !self.scale_guide_was_visible {
             self.proto.scale_guide_view(&self.client.ext.scale_guide);

@@ -115,8 +115,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .center_y()
         .gap(8.0)
-        .child(icon_el(&s.assets, "ui-tuner", 16.0, theme.accent()))
-        .child(text("Chromatic Tuner").font(theme.title_font(14.5)).color(theme.modal_text()))
+        .child(text("Tuner").font(theme.title_font(15.5)).color(theme.modal_text()))
         .child(spacer())
         .child(skinned_button(
             "tuner/intonation",
@@ -504,7 +503,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .center_y()
                 .gap(6.0)
-                .child(text("Live").font(theme.ui_font(11.0, 600.0)).color(theme.modal_text_secondary()))
+                .child(text("Live Tuner").font(theme.ui_font(11.0, 600.0)).color(theme.modal_text_secondary()))
                 .child(toggle_switch("tuner/live", theme, t.live_mode, false, |s| {
                     let lm = !s.client.ext.tuner.live_mode;
                     s.client.ext.tuner.live_mode = lm;
@@ -618,7 +617,7 @@ pub fn build_tuner_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.tuner_modal_open = false;
             s.client.ext.tuner.intonation.reset_readings();
@@ -969,7 +968,8 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         })
     };
     let field = |lbl: &str, ctl: El| col().gap(6.0).child(label(lbl)).child(ctl);
-    let source_lbl = if !editable { "HOST SYNC".to_string() } else if !mt.source.is_empty() { mt.source.to_uppercase() } else { "STANDALONE".to_string() };
+    // metronome.ts: "Host tempo" when the host drives it, otherwise "Standalone" (shown upper-case).
+    let source_lbl = if mt.source == "host" || !editable { "HOST TEMPO".to_string() } else { "STANDALONE".to_string() };
 
     let card = col()
         .key("metro/card")
@@ -1049,7 +1049,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.metronome_modal_open = false)
         .child(card)
 }
@@ -1794,7 +1794,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.close_all_popovers())
         .child(card)
 }

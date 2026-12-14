@@ -25,18 +25,20 @@ const CHROMATIC: [&str; 12] = [
 /// Full 5-section WebView Jam Panel (`jam-panel.html`):
 /// 0 = Backing Tracks Search, 1 = Backing Favourites, 2 = Scale Guide, 3 = Riff Library, 4 = Practice Tool.
 pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
-    let nav = |idx: usize, icon: &str, label: &'static str| {
+    // The WebView's Jam rail (`.jam-section-btn`): a flat list, the open entry ringed, then a hint.
+    let nav = |idx: usize, label: &'static str| {
         let active = s.jam_section == idx;
         row()
             .key(format!("jam/nav/{idx}"))
+            .role("tab")
+            .focusable(true)
             .w_full()
-            .h(32.0)
-            .px(10.0)
-            .gap(8.0)
+            .h(34.0)
+            .px(12.0)
             .center_y()
             .radius(6.0)
             .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-            .border(1.0, if active { set_alpha(theme.accent(), 0.45) } else { Color::TRANSPARENT })
+            .border(1.0, if active { set_alpha(theme.accent(), 0.7) } else { Color::TRANSPARENT })
             .hover_fill(set_alpha(theme.text(), 0.06))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut AppState| {
@@ -47,36 +49,35 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
                     s.proto.send("getRiffLibrary", json!({}));
                 }
             })
-            .child(icon_el(&s.assets, icon, 14.0, if active { theme.accent() } else { theme.text_secondary() }))
-            .child(text(label).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() }))
+            .child(text(label).font(theme.ui_font(12.5, 500.0)).color(theme.text()))
     };
 
     let show_bt = s.client.ext.feature_enabled("jam");
     let show_riffs = s.client.ext.feature_enabled("riffLibrary");
     let show_pt = s.client.ext.feature_enabled("practiceTool");
 
-    let mut sidebar = col()
-        .w(196.0)
-        .h_full()
-        .padding(10.0)
-        .gap(4.0)
-        .fill(theme.surface());
+    let mut sidebar = col().w(244.0).h_full().px(24.0).pr(12.0).pt(24.0).gap(5.0);
     if show_bt {
-        sidebar = sidebar
-            .child(text("BACKING TRACKS").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0))
-            .child(nav(0, "ui-search", "Search Tracks"))
-            .child(nav(1, "ui-heart", "Favourites"))
-            .child(el().w_full().h(1.0).my(6.0).fill(theme.border()));
+        sidebar = sidebar.child(nav(0, "Search")).child(nav(1, "Favourites"));
     }
-    sidebar = sidebar
-        .child(text("PRACTICE & TOOLS").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0))
-        .child(nav(2, "guitar", "Scale Guide"));
+    sidebar = sidebar.child(nav(2, "Scales"));
     if show_riffs {
-        sidebar = sidebar.child(nav(3, "ui-tones", "Riff Library"));
+        sidebar = sidebar.child(nav(3, "Riff Library"));
     }
     if show_pt {
-        sidebar = sidebar.child(nav(4, "ui-jam", "Practice Tool"));
+        sidebar = sidebar.child(nav(4, "Practice Tool"));
     }
+    // One hint for the whole rail, as the WebView shows (`.jam-sidebar-hint`).
+    let hint = "Find a backing track, pin favourites, and keep a floating YouTube player open while using the rest of the app.";
+    sidebar = sidebar.child(
+        col().w_full()
+            .mt(12.0)
+            .padding(10.0)
+            .radius(8.0)
+            .fill(theme.card())
+            .border(1.0, theme.border())
+            .child(text(hint).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary()).w_full().wrap()),
+    );
 
     let eff_sec = match s.jam_section {
         0 if show_bt => 0,
@@ -1313,7 +1314,18 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         );
     }
     if filtered.is_empty() {
-        list = list.child(el().w_full().py(32.0).center().child(text("No riffs recorded yet. Click '● New Riff' or 'Import WAV' to start your Riff Library.").font(theme.ui_font(12.0, 500.0)).color(theme.text_muted())));
+        list = list.child(
+            col()
+                .w_full()
+                .py(22.0)
+                .gap(6.0)
+                .center()
+                .radius(8.0)
+                .fill(theme.card())
+                .border(1.0, theme.border())
+                .child(text(if s.client.ext.riffs.riffs.is_empty() { "No riffs yet" } else { "No matching riffs" }).font(theme.ui_font(12.5, 700.0)).color(theme.text()))
+                .child(text("Click New Riff to record, or Import a WAV, AIFF or MP3 file.").font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary())),
+        );
     }
 
     col()
@@ -1329,24 +1341,57 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(text("Riff Library").font(theme.title_font(15.5)).color(theme.text()))
                 .child(spacer())
-                .child(skinned_button("riff/use-p", theme, &s.assets, if use_riff_preset { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Use Riff Preset"), None, 26.0, 10.0, false, move |s| {
-                    let next = !use_riff_preset;
-                    s.client.ext.riffs.use_preset_on_playback = next;
-                    s.proto.set_app_setting(&mut s.client, "riffLibrary.usePresetOnPlayback", json!(next));
-                }))
-                .child(skinned_button("riff/new", theme, &s.assets, ButtonLook::Primary, None, Some("● New Riff"), None, 28.0, 11.0, false, |s| {
-                    s.client.ext.riffs.capture.editing_riff_id.clear();
-                    s.client.ext.riffs.capture.editing_take_id.clear();
-                    s.jam_riff_save_title = rune::TextEdit::new("New Riff");
-                    s.riff_save_tags = rune::TextEdit::new("");
-                    s.riff_save_notes = rune::TextEdit::new("");
-                    s.jam_riff_capture_open = true;
-                }))
-                .child(skinned_button("riff/import", theme, &s.assets, ButtonLook::Edged, Some("ui-new"), Some("Import WAV…"), None, 28.0, 11.0, false, |s| {
+                .child(
+                    row()
+                        .key("riff/new")
+                        .role("button")
+                        .focusable(true)
+                        .h(30.0)
+                        .px(12.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(8.0)
+                        .fill(theme.button_bg())
+                        .border(1.0, theme.border_medium())
+                        .hover_fill(set_alpha(theme.text(), 0.08))
+                        .cursor(Cursor::Pointer)
+                        .help("Record a new riff")
+                        .on_press(|s: &mut AppState| {
+                            s.client.ext.riffs.capture.editing_riff_id.clear();
+                            s.client.ext.riffs.capture.editing_take_id.clear();
+                            s.jam_riff_save_title = rune::TextEdit::new("New Riff");
+                            s.riff_save_tags = rune::TextEdit::new("");
+                            s.riff_save_notes = rune::TextEdit::new("");
+                            s.jam_riff_capture_open = true;
+                        })
+                        .child(icon_el(&s.assets, "ui-dot", 9.0, theme.error()))
+                        .child(text("New Riff").font(theme.ui_font(11.5, 600.0)).color(theme.text())),
+                )
+                .child(skinned_button("riff/import", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import"), None, 30.0, 11.5, false, |s| {
                     s.proto.send("browseRiffImportFile", json!({ "tempoBpm": s.client.ext.metronome.bpm, "timeSigNum": 4, "timeSigDen": 4 }));
-                })),
+                }).help("Import a WAV, AIFF or MP3 file as a riff"))
+                .child(skinned_button("riff/refresh", theme, &s.assets, ButtonLook::Edged, Some("ui-repeat"), None, Some(30.0), 30.0, 12.0, false, |s| {
+                    s.proto.send("getRiffLibrary", json!({}));
+                }).help("Refresh")),
         )
-        .child(
+        .child({
+            let tag_list: Vec<String> = all_riff_tags.iter().cloned().collect();
+            let tag_cur = tag_list.iter().position(|t| t.eq_ignore_ascii_case(&s.jam_riff_tag_filter));
+            let tags_for_pick = tag_list.clone();
+            let mut tag_items = vec![DropdownItem::new("All tags", tag_cur.is_none())];
+            tag_items.extend(tag_list.iter().enumerate().map(|(i, t)| DropdownItem::new(format!("#{t}"), tag_cur == Some(i))));
+            let tags_dd = dropdown(
+                "riff/tags",
+                s,
+                theme,
+                &tag_cur.map(|i| format!("#{}", tag_list[i])).unwrap_or_else(|| "Tags".to_string()),
+                None,
+                28.0,
+                tag_items,
+                move |s, i| {
+                    s.jam_riff_tag_filter = if i == 0 { String::new() } else { tags_for_pick[i - 1].clone() };
+                },
+            );
             row()
                 .w_full()
                 .gap(8.0)
@@ -1354,28 +1399,56 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 .child(
                     row()
                         .grow(1.0)
-                        .max_w(280.0)
+                        .max_w(400.0)
                         .h(28.0)
-                        .px(8.0)
+                        .px(10.0)
                         .gap(6.0)
                         .center_y()
                         .radius(6.0)
                         .fill(theme.input())
                         .border(1.0, theme.border())
-                        .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                         .child(
                             text_input(&s.jam_riff_search, theme.ui_font(11.5, 400.0))
                                 .label("Search riffs")
-                                .placeholder("Search riffs…", theme.text_muted())
+                                .placeholder("Search riffs, tags, notes...", theme.text_muted())
                                 .color(theme.text())
                                 .grow(1.0)
                                 .min_w(0.0)
                                 .on_edit(|s: &mut AppState| &mut s.jam_riff_search),
                         ),
                 )
+                .child(tags_dd)
                 .child(fbtn(0, "All"))
                 .child(fbtn(1, "Favourites"))
                 .child(fbtn(2, "Unused"))
+                .child(
+                    row()
+                        .key("riff/use-p")
+                        .role("checkbox")
+                        .focusable(true)
+                        .h(26.0)
+                        .px(8.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(6.0)
+                        .border(1.0, theme.border())
+                        .cursor(Cursor::Pointer)
+                        .help("Play riffs back through the preset they were recorded with")
+                        .on_press(move |s: &mut AppState| {
+                            let next = !use_riff_preset;
+                            s.client.ext.riffs.use_preset_on_playback = next;
+                            s.proto.set_app_setting(&mut s.client, "riffLibrary.usePresetOnPlayback", json!(next));
+                        })
+                        .child(
+                            el().size(13.0, 13.0)
+                                .radius(3.0)
+                                .center()
+                                .fill(if use_riff_preset { theme.accent() } else { Color::TRANSPARENT })
+                                .border(1.0, if use_riff_preset { theme.accent() } else { theme.border_medium() })
+                                .child(if use_riff_preset { icon_el(&s.assets, "ui-check", 10.0, theme.on_accent()) } else { el() }),
+                        )
+                        .child(text("Use Riff Preset").font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary())),
+                )
                 .child(spacer())
                 .child(skinned_button("riff/exp-sr", theme, &s.assets, ButtonLook::Tool, None, Some(match s.jam_riff_export_rate { 44100 => "Export: 44.1k", 48000 => "Export: 48k", 96000 => "Export: 96k", _ => "Export: Auto SR" }), None, 24.0, 9.5, false, |s| {
                     s.jam_riff_export_rate = match s.jam_riff_export_rate {
@@ -1384,23 +1457,108 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         48000 => 96000,
                         _ => 0,
                     };
+                }))
+        })
+        .child(text("Tip: Star (favourite) a riff to make it available in the Demo Audio selector when previewing presets.").font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).w_full().wrap())
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list))
+}
+
+/// The WebView Practice Tool's project bar (`practiceTool/projectsPanel.ts`): pick a saved
+/// project, delete it, or save the loaded track, its loops and settings under a name.
+fn practice_project_bar(s: &AppState, theme: &Theme) -> El {
+    let projects = crate::practice_projects::list(s);
+    let has_track = !s.client.ext.practice.file_path.is_empty();
+    let sel = projects.iter().position(|p| p.id == s.pt_project_sel);
+    let label = match sel {
+        Some(i) => projects[i].name.clone(),
+        None if projects.is_empty() => "No saved projects".to_string(),
+        None => "Choose a project".to_string(),
+    };
+    let ids: Vec<String> = projects.iter().map(|p| p.id.clone()).collect();
+    let items: Vec<DropdownItem> = projects
+        .iter()
+        .enumerate()
+        .map(|(i, p)| DropdownItem::new(if p.has_preset { format!("{} ♪", p.name) } else { p.name.clone() }, sel == Some(i)))
+        .collect();
+    let picker = dropdown("pt/proj", s, theme, &label, Some(170.0), 26.0, items, move |s, i| {
+        if let Some(id) = ids.get(i) {
+            let id = id.clone();
+            s.recall_practice_project(&id);
+        }
+    });
+    let sel_id = s.pt_project_sel.clone();
+    let sel_name = sel.map(|i| projects[i].name.clone()).unwrap_or_default();
+    let include = s.pt_project_include_preset;
+    let hint = if sel.is_some() {
+        "Recalls this track, its loops and its Volume/Balance/Speed/Pitch settings."
+    } else if has_track {
+        "Save the loaded track, its loops and the Volume/Balance/Speed/Pitch settings as a project you can recall later."
+    } else {
+        "Load a track to save it, its loops and its settings as a project."
+    };
+    col()
+        .w_full()
+        .padding(12.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(theme.card())
+        .border(1.0, theme.border())
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(8.0)
+                .child(text("PRACTICE TOOL").font(theme.ui_font(12.5, 800.0)).color(theme.text()))
+                .child(picker)
+                .child(skinned_button("pt/proj-del", theme, &s.assets, ButtonLook::Tool, None, Some("Delete"), None, 26.0, 10.5, sel.is_none(), move |s| {
+                    s.ask_confirm("Delete Project?", format!("Delete the practice project '{sel_name}'? The track file is not touched."), "Delete", ConfirmAction::DeletePracticeProject(sel_id.clone()));
+                }))
+                .child(spacer())
+                .child(
+                    row()
+                        .w(150.0)
+                        .h(26.0)
+                        .px(8.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.border())
+                        .child(
+                            text_input(&s.pt_project_name, theme.ui_font(11.0, 400.0))
+                                .label("Project name")
+                                .placeholder("Project name", theme.text_muted())
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.pt_project_name),
+                        ),
+                )
+                .child(
+                    row()
+                        .key("pt/proj-preset")
+                        .role("checkbox")
+                        .focusable(true)
+                        .h(26.0)
+                        .gap(5.0)
+                        .center_y()
+                        .cursor(Cursor::Pointer)
+                        .help("Also recall the selected preset with this project")
+                        .on_press(move |s: &mut AppState| s.pt_project_include_preset = !include)
+                        .child(
+                            el().size(13.0, 13.0)
+                                .radius(3.0)
+                                .center()
+                                .fill(if include { theme.accent() } else { Color::TRANSPARENT })
+                                .border(1.0, if include { theme.accent() } else { theme.border_medium() })
+                                .child(if include { icon_el(&s.assets, "ui-check", 10.0, theme.on_accent()) } else { el() }),
+                        )
+                        .child(text("Preset").font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary())),
+                )
+                .child(skinned_button("pt/proj-save", theme, &s.assets, ButtonLook::Tool, None, Some("Save"), None, 26.0, 10.5, !has_track, |s| {
+                    s.save_practice_project();
                 })),
         )
-        .child(if !all_riff_tags.is_empty() {
-            let mut tr = row().w_full().gap(4.0).wrap();
-            if !s.jam_riff_tag_filter.is_empty() {
-                tr = tr.child(skinned_button("riff/tag-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&format!("#{}", s.jam_riff_tag_filter)), None, 20.0, 9.0, false, |s| s.jam_riff_tag_filter.clear()));
-            }
-            for tg in all_riff_tags.iter().take(12) {
-                if tg.eq_ignore_ascii_case(&s.jam_riff_tag_filter) { continue; }
-                let tg_c = tg.clone();
-                tr = tr.child(skinned_button(&format!("riff/tag/{tg}"), theme, &s.assets, ButtonLook::Tool, None, Some(&format!("#{tg}")), None, 20.0, 9.0, false, move |s| s.jam_riff_tag_filter = tg_c.clone()));
-            }
-            tr
-        } else {
-            el()
-        })
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list))
+        .child(text(hint).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).w_full().wrap())
 }
 
 // ── Section 4: Practice Tool (Waveform, Speed/Pitch, Stems, Smart Metronome) ───
@@ -1411,7 +1569,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
 
     // Waveform canvas (responsive width + continuous seek + drag-to-select loop A/B)
     let ww = s.dynamic_widths.get("pt_wave").copied().unwrap_or(780.0).max(320.0);
-    let wh = 82.0_f32;
+    let wh = 120.0_f32;
     let mid = wh * 0.5;
     let mut sh = Shape::new().view_box(ww, wh);
     sh = sh.line([0.0, mid], [ww, mid], 1.0, LineCap::Butt, set_alpha(theme.text(), 0.14));
@@ -1447,7 +1605,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
     };
 
     let sub_tab = |idx: usize, lbl: &'static str| {
-        skinned_button(&format!("pt/sub/{idx}"), theme, &s.assets, if s.jam_practice_tab == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| s.jam_practice_tab = idx)
+        crate::ui::widgets::pill_tab(&format!("pt/sub/{idx}"), theme, lbl, s.jam_practice_tab == idx, move |s: &mut AppState| s.jam_practice_tab = idx)
     };
 
     let sub_body = match s.jam_practice_tab {
@@ -1887,192 +2045,216 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
         .padding(16.0)
         .gap(12.0)
         .scroll(ScrollSpec::default())
+        .child(practice_project_bar(s, theme))
         .child(
-            row()
+            col()
                 .w_full()
-                .center_y()
-                .gap(8.0)
-                .child(text("Practice Tool").font(theme.title_font(15.5)).color(theme.text()))
-                .child(text(if pt.title.is_empty() { "No track loaded" } else { pt.title.as_str() }).font(theme.ui_font(11.5, 500.0)).color(theme.text_muted()))
-                .child(spacer())
-                .child(skinned_button("pt/browse", theme, &s.assets, ButtonLook::Primary, Some("ui-new"), Some("Browse Audio…"), None, 28.0, 11.0, false, |s| {
-                    s.proto.practice_cmd("browsePracticeToolFile", json!({}));
-                })),
-        )
-        .child({
-            let dur = pt.duration_sec;
-            let mut wf = el()
-                .key("pt/waveform")
-                .w_full()
-                .h(wh)
-                .radius(8.0)
-                .fill(theme.input())
+                .padding(12.0)
+                .gap(10.0)
+                .radius(10.0)
+                .fill(theme.card())
                 .border(1.0, theme.border())
-                .cursor(if dur > 0.01 { Cursor::Pointer } else { Cursor::Default })
-                .help("Click to seek · Drag across waveform to create A/B loop region")
-                .on_layout(|s: &mut AppState, r| {
-                    let mw = r[2].max(320.0);
-                    if (s.dynamic_widths.get("pt_wave").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
-                        s.dynamic_widths.insert("pt_wave".to_string(), mw);
-                    }
-                })
-                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
-                    if dur <= 0.01 {
-                        return;
-                    }
-                    let w_now = d.w.max(1.0);
-                    match d.phase {
-                        Phase::Down => {
-                            let t = (d.x / w_now).clamp(0.0, 1.0) as f64;
-                            let sec = t * dur;
-                            d.data = d.x;
-                            s.client.ext.practice.position_sec = sec;
-                            s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": sec }));
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(8.0)
+                        .child(
+                            el().px(8.0)
+                                .py(3.0)
+                                .radius(6.0)
+                                .fill(set_alpha(theme.text(), 0.06))
+                                .child(text(if pt.title.is_empty() { "No file loaded" } else { pt.title.as_str() }).font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()).truncate()),
+                        )
+                        .child(spacer())
+                        .child(skinned_button("pt/browse", theme, &s.assets, ButtonLook::Edged, None, Some("Browse File..."), None, 28.0, 11.0, false, |s| {
+                            s.proto.practice_cmd("browsePracticeToolFile", json!({}));
+                        })),
+                )
+            .child({
+                let dur = pt.duration_sec;
+                let mut wf = el()
+                    .key("pt/waveform")
+                    .w_full()
+                    .h(wh)
+                    .radius(8.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.border())
+                    .cursor(if dur > 0.01 { Cursor::Pointer } else { Cursor::Default })
+                    .help("Click to seek · Drag across waveform to create A/B loop region")
+                    .on_layout(|s: &mut AppState, r| {
+                        let mw = r[2].max(320.0);
+                        if (s.dynamic_widths.get("pt_wave").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                            s.dynamic_widths.insert("pt_wave".to_string(), mw);
                         }
-                        Phase::Move => {
-                            if (d.x - d.data).abs() > 8.0 {
-                                let t0 = (d.data.min(d.x) / w_now).clamp(0.0, 1.0) as f64;
-                                let t1 = (d.data.max(d.x) / w_now).clamp(0.0, 1.0) as f64;
-                                s.client.ext.practice.loop_start_sec = t0 * dur;
-                                s.client.ext.practice.loop_end_sec = t1 * dur;
+                    })
+                    .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
+                        if dur <= 0.01 {
+                            return;
+                        }
+                        let w_now = d.w.max(1.0);
+                        match d.phase {
+                            Phase::Down => {
+                                let t = (d.x / w_now).clamp(0.0, 1.0) as f64;
+                                let sec = t * dur;
+                                d.data = d.x;
+                                s.client.ext.practice.position_sec = sec;
+                                s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": sec }));
                             }
-                        }
-                        Phase::Up => {
-                            if (d.x - d.data).abs() > 8.0 {
-                                let a = s.client.ext.practice.loop_start_sec;
-                                let b = s.client.ext.practice.loop_end_sec;
-                                if b > a + 0.25 {
-                                    s.client.ext.practice.looping = true;
-                                    s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
+                            Phase::Move => {
+                                if (d.x - d.data).abs() > 8.0 {
+                                    let t0 = (d.data.min(d.x) / w_now).clamp(0.0, 1.0) as f64;
+                                    let t1 = (d.data.max(d.x) / w_now).clamp(0.0, 1.0) as f64;
+                                    s.client.ext.practice.loop_start_sec = t0 * dur;
+                                    s.client.ext.practice.loop_end_sec = t1 * dur;
                                 }
                             }
-                        }
-                    }
-                })
-                .child(canvas(sh).w_full().h(wh));
-            if dur > 0.01 && pt.loop_end_sec > pt.loop_start_sec + 0.25 {
-                let ax = ((pt.loop_start_sec / dur).clamp(0.0, 1.0) as f32) * ww;
-                let bx = ((pt.loop_end_sec / dur).clamp(0.0, 1.0) as f32) * ww;
-                let a0 = pt.loop_start_sec;
-                let b0 = pt.loop_end_sec;
-                wf = wf
-                    .child(
-                        el().key("pt/loop-a-h")
-                            .absolute((ax - 6.0).clamp(0.0, ww - 12.0), 0.0)
-                            .size(12.0, wh)
-                            .cursor(Cursor::ResizeEw)
-                            .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                                Phase::Down => d.data = a0 as f32,
-                                Phase::Move => {
-                                    let na = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
-                                        .clamp(0.0, s.client.ext.practice.loop_end_sec - 0.25);
-                                    s.client.ext.practice.loop_start_sec = na;
-                                }
-                                Phase::Up => {
+                            Phase::Up => {
+                                if (d.x - d.data).abs() > 8.0 {
                                     let a = s.client.ext.practice.loop_start_sec;
                                     let b = s.client.ext.practice.loop_end_sec;
-                                    s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
+                                    if b > a + 0.25 {
+                                        s.client.ext.practice.looping = true;
+                                        s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
+                                    }
                                 }
-                            }),
-                    )
-                    .child(
-                        el().key("pt/loop-b-h")
-                            .absolute((bx - 6.0).clamp(0.0, ww - 12.0), 0.0)
-                            .size(12.0, wh)
-                            .cursor(Cursor::ResizeEw)
-                            .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
-                                Phase::Down => d.data = b0 as f32,
-                                Phase::Move => {
-                                    let nb = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
-                                        .clamp(s.client.ext.practice.loop_start_sec + 0.25, dur);
-                                    s.client.ext.practice.loop_end_sec = nb;
-                                }
-                                Phase::Up => {
-                                    let a = s.client.ext.practice.loop_start_sec;
-                                    let b = s.client.ext.practice.loop_end_sec;
-                                    s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
-                                }
-                            }),
+                            }
+                        }
+                    })
+                    .child(canvas(sh).w_full().h(wh));
+                if dur <= 0.01 {
+                    wf = wf.child(
+                        el().absolute(0.0, 0.0)
+                            .w_full()
+                            .h(wh)
+                            .center()
+                            .child(text("Drop a WAV, AIFF, or MP3 file here, or use Browse File...").font(theme.ui_font(11.5, 400.0)).color(theme.text_muted())),
                     );
-            }
-            wf
-        })
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
-                .wrap()
-                .child(skinned_button("pt/play", theme, &s.assets, if playing { ButtonLook::Active } else { ButtonLook::Primary }, Some(if playing { "ui-stop" } else { "ui-play" }), Some(if playing { "Pause" } else { "Play" }), None, 28.0, 11.0, pt.file_path.is_empty(), move |s| {
-                    s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": if playing { "pause" } else { "play" } }));
-                }))
-                .child(skinned_button("pt/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(28.0), 28.0, 11.0, pt.file_path.is_empty(), |s| {
-                    s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": "stop" }));
-                }))
-                .child(skinned_button("pt/back5", theme, &s.assets, ButtonLook::Tool, None, Some("↺ -5s"), None, 26.0, 10.0, pt.file_path.is_empty(), |s| {
-                    let jump = s.client.ext.practice.jump_back_sec.max(1.0);
-                    let target = (s.client.ext.practice.position_sec - jump).max(0.0);
-                    s.client.ext.practice.position_sec = target;
-                    s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": target }));
-                }))
-                .child(skinned_button("pt/loop", theme, &s.assets, if pt.looping { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Loop"), None, 26.0, 10.5, pt.file_path.is_empty(), |s| {
-                    let en = !s.client.ext.practice.looping;
-                    s.client.ext.practice.looping = en;
-                    s.proto.practice_cmd("setPracticeToolLooping", json!({ "enabled": en }));
-                }))
-                .child(text(format!("{} / {}", fmt_mm_ss(pt.position_sec), fmt_mm_ss(pt.duration_sec))).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
-                .child(spacer())
-                .child(text("VOL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                .child(h_slider("pt/vol", theme, 74.0, (pt.gain / 2.0).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
-                    let g = (n as f64) * 2.0;
-                    s.client.ext.practice.gain = g;
-                    s.proto.set_practice_tool_gain(g);
-                }))
-                .child(text("BAL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                .child(h_slider("pt/bal", theme, 64.0, ((pt.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
-                    let b = (n as f64) * 2.0 - 1.0;
-                    s.client.ext.practice.balance = b;
-                    s.proto.set_practice_tool_balance(b);
-                }))
-                .child(skinned_button("pt/eq-btn", theme, &s.assets, if pt.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-eq"), Some("EQ"), None, 26.0, 10.5, false, |s| {
-                    s.practice_eq_modal_open = true;
-                })),
-        )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(6.0)
-                .wrap()
-                .child(text(format!("SPEED {:.0}%", pt.speed * 100.0)).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
-                .child(h_slider("pt/spd-sl", theme, 120.0, ((pt.speed - 0.25) / 1.75).clamp(0.0, 1.0) as f32, (1.0 - 0.25) / 1.75, |s, n| {
-                    let r = ((0.25 + (n as f64) * 1.75) * 20.0).round() / 20.0;
-                    s.client.ext.practice.speed = r;
-                    s.proto.practice_cmd("setPracticeToolSpeed", json!({ "ratio": r }));
-                }))
-                .child(speed_chip(0.5, "50%"))
-                .child(speed_chip(0.75, "75%"))
-                .child(speed_chip(0.85, "85%"))
-                .child(speed_chip(1.0, "100%"))
-                .child(spacer())
-                .child(text(format!("PITCH {:+}st", pt.pitch_st)).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
-                .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(24.0), 24.0, 11.0, false, |s| {
-                    let p = (s.client.ext.practice.pitch_st - 1).clamp(-12, 12);
-                    s.client.ext.practice.pitch_st = p;
-                    s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
-                }))
-                .child(h_slider("pt/pitch-sl", theme, 86.0, ((pt.pitch_st as f32 + 12.0) / 24.0).clamp(0.0, 1.0), 0.5, |s, n| {
-                    let p = ((n * 24.0) - 12.0).round() as i32;
-                    if p != s.client.ext.practice.pitch_st {
+                }
+                if dur > 0.01 && pt.loop_end_sec > pt.loop_start_sec + 0.25 {
+                    let ax = ((pt.loop_start_sec / dur).clamp(0.0, 1.0) as f32) * ww;
+                    let bx = ((pt.loop_end_sec / dur).clamp(0.0, 1.0) as f32) * ww;
+                    let a0 = pt.loop_start_sec;
+                    let b0 = pt.loop_end_sec;
+                    wf = wf
+                        .child(
+                            el().key("pt/loop-a-h")
+                                .absolute((ax - 6.0).clamp(0.0, ww - 12.0), 0.0)
+                                .size(12.0, wh)
+                                .cursor(Cursor::ResizeEw)
+                                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                                    Phase::Down => d.data = a0 as f32,
+                                    Phase::Move => {
+                                        let na = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
+                                            .clamp(0.0, s.client.ext.practice.loop_end_sec - 0.25);
+                                        s.client.ext.practice.loop_start_sec = na;
+                                    }
+                                    Phase::Up => {
+                                        let a = s.client.ext.practice.loop_start_sec;
+                                        let b = s.client.ext.practice.loop_end_sec;
+                                        s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
+                                    }
+                                }),
+                        )
+                        .child(
+                            el().key("pt/loop-b-h")
+                                .absolute((bx - 6.0).clamp(0.0, ww - 12.0), 0.0)
+                                .size(12.0, wh)
+                                .cursor(Cursor::ResizeEw)
+                                .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| match d.phase {
+                                    Phase::Down => d.data = b0 as f32,
+                                    Phase::Move => {
+                                        let nb = ((d.data as f64) + (d.dx as f64 / ww as f64) * dur)
+                                            .clamp(s.client.ext.practice.loop_start_sec + 0.25, dur);
+                                        s.client.ext.practice.loop_end_sec = nb;
+                                    }
+                                    Phase::Up => {
+                                        let a = s.client.ext.practice.loop_start_sec;
+                                        let b = s.client.ext.practice.loop_end_sec;
+                                        s.proto.practice_cmd("setPracticeToolLoopRegion", json!({ "startSec": a, "endSec": b, "restart": false }));
+                                    }
+                                }),
+                        );
+                }
+                wf
+            })
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .wrap()
+                    .child(skinned_button("pt/play", theme, &s.assets, if playing { ButtonLook::Active } else { ButtonLook::Primary }, Some(if playing { "ui-stop" } else { "ui-play" }), Some(if playing { "Pause" } else { "Play" }), None, 28.0, 11.0, pt.file_path.is_empty(), move |s| {
+                        s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": if playing { "pause" } else { "play" } }));
+                    }))
+                    .child(skinned_button("pt/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(28.0), 28.0, 11.0, pt.file_path.is_empty(), |s| {
+                        s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": "stop" }));
+                    }))
+                    .child(skinned_button("pt/back5", theme, &s.assets, ButtonLook::Tool, None, Some("↺ -5s"), None, 26.0, 10.0, pt.file_path.is_empty(), |s| {
+                        let jump = s.client.ext.practice.jump_back_sec.max(1.0);
+                        let target = (s.client.ext.practice.position_sec - jump).max(0.0);
+                        s.client.ext.practice.position_sec = target;
+                        s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": target }));
+                    }))
+                    .child(skinned_button("pt/loop", theme, &s.assets, if pt.looping { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-loop"), Some("Loop"), None, 26.0, 10.5, pt.file_path.is_empty(), |s| {
+                        let en = !s.client.ext.practice.looping;
+                        s.client.ext.practice.looping = en;
+                        s.proto.practice_cmd("setPracticeToolLooping", json!({ "enabled": en }));
+                    }))
+                    .child(text(format!("{} / {}", fmt_mm_ss(pt.position_sec), fmt_mm_ss(pt.duration_sec))).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
+                    .child(spacer())
+                    .child(text("VOL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
+                    .child(h_slider("pt/vol", theme, 74.0, (pt.gain / 2.0).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
+                        let g = (n as f64) * 2.0;
+                        s.client.ext.practice.gain = g;
+                        s.proto.set_practice_tool_gain(g);
+                    }))
+                    .child(text("BAL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
+                    .child(h_slider("pt/bal", theme, 64.0, ((pt.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
+                        let b = (n as f64) * 2.0 - 1.0;
+                        s.client.ext.practice.balance = b;
+                        s.proto.set_practice_tool_balance(b);
+                    }))
+                    .child(skinned_button("pt/eq-btn", theme, &s.assets, if pt.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-eq"), Some("EQ"), None, 26.0, 10.5, false, |s| {
+                        s.practice_eq_modal_open = true;
+                    })),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(6.0)
+                    .wrap()
+                    .child(text(format!("SPEED {:.0}%", pt.speed * 100.0)).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
+                    .child(h_slider("pt/spd-sl", theme, 120.0, ((pt.speed - 0.25) / 1.75).clamp(0.0, 1.0) as f32, (1.0 - 0.25) / 1.75, |s, n| {
+                        let r = ((0.25 + (n as f64) * 1.75) * 20.0).round() / 20.0;
+                        s.client.ext.practice.speed = r;
+                        s.proto.practice_cmd("setPracticeToolSpeed", json!({ "ratio": r }));
+                    }))
+                    .child(speed_chip(0.5, "50%"))
+                    .child(speed_chip(0.75, "75%"))
+                    .child(speed_chip(0.85, "85%"))
+                    .child(speed_chip(1.0, "100%"))
+                    .child(spacer())
+                    .child(text(format!("PITCH {:+}st", pt.pitch_st)).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
+                    .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(24.0), 24.0, 11.0, false, |s| {
+                        let p = (s.client.ext.practice.pitch_st - 1).clamp(-12, 12);
                         s.client.ext.practice.pitch_st = p;
                         s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
-                    }
-                }))
-                .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(24.0), 24.0, 11.0, false, |s| {
-                    let p = (s.client.ext.practice.pitch_st + 1).clamp(-12, 12);
-                    s.client.ext.practice.pitch_st = p;
-                    s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
-                })),
+                    }))
+                    .child(h_slider("pt/pitch-sl", theme, 86.0, ((pt.pitch_st as f32 + 12.0) / 24.0).clamp(0.0, 1.0), 0.5, |s, n| {
+                        let p = ((n * 24.0) - 12.0).round() as i32;
+                        if p != s.client.ext.practice.pitch_st {
+                            s.client.ext.practice.pitch_st = p;
+                            s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
+                        }
+                    }))
+                    .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(24.0), 24.0, 11.0, false, |s| {
+                        let p = (s.client.ext.practice.pitch_st + 1).clamp(-12, 12);
+                        s.client.ext.practice.pitch_st = p;
+                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
+                    })),
+            )
         )
         .child({
             let mut sub_row = row().gap(6.0).child(sub_tab(0, "Loops")).child(sub_tab(1, "Tablature"));
@@ -2267,7 +2449,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.practice_eq_modal_open = false)
         .child(card)
 }
@@ -2616,7 +2798,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.jam_riff_capture_open = false)
         .child(card)
 }

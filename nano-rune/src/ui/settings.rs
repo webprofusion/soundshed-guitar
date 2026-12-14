@@ -3,7 +3,7 @@
 use crate::app_state::AppState;
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
+use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch, pill_tab};
 use rune::{
     Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
     text, text_input,
@@ -13,20 +13,24 @@ use serde_json::json;
 /// Complete 6-tab WebView Settings Panel (`settings-panel.html`):
 /// 0 = General, 1 = Audio & MIDI, 2 = DSP Performance, 3 = User Interface, 4 = Collections, 5 = Help.
 pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
+    // The WebView's left rail (`.equipment-tab-btn`): full-width rows, the open one ringed.
     let tab = |idx: usize, label: &'static str| {
         let active = s.settings_tab == idx;
-        skinned_button(
-            &format!("set/tab/{idx}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label),
-            None,
-            28.0,
-            11.0,
-            false,
-            move |s| {
+        row()
+            .key(format!("set/tab/{idx}"))
+            .role("tab")
+            .focusable(true)
+            .w_full()
+            .h(36.0)
+            .px(12.0)
+            .center_y()
+            .radius(8.0)
+            .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
+            .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { Color::TRANSPARENT })
+            .hover_fill(theme.button_bg())
+            .cursor(Cursor::Pointer)
+            .child(text(label).font(theme.ui_font(12.5, 600.0)).color(theme.text()))
+            .on_press(move |s: &mut AppState| {
                 let prev = s.settings_tab;
                 s.settings_tab = idx;
                 if idx == 1 && s.client.ext.environment.audio_device_settings {
@@ -35,8 +39,7 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                 } else if prev == 1 && idx != 1 && s.client.ext.environment.audio_device_settings {
                     s.proto.audio_device_action("watchLevels", json!({ "enabled": false }));
                 }
-            },
-        )
+            })
     };
 
     let show_col_tab = s.client.ext.are_advanced_library_features_enabled();
@@ -51,9 +54,9 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         _ => build_help_tab(s, theme),
     };
 
-    let mut tabs_row = row()
-        .w_full()
-        .gap(6.0)
+    let mut tabs_row = col()
+        .w(220.0)
+        .gap(4.0)
         .child(tab(0, "General"))
         .child(tab(1, "Audio & MIDI"))
         .child(tab(2, "DSP Performance"))
@@ -92,15 +95,16 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .padding(18.0)
+        .px(24.0)
+        .pt(18.0)
+        .pb(12.0)
         .gap(14.0)
         .child(
             row()
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(icon_el(&s.assets, "ui-gear", 18.0, theme.accent()))
-                .child(text("Settings").font(theme.title_font(17.0)).color(theme.text()))
+                .child(text("Settings").font(theme.title_font(19.0)).color(theme.text()))
                 .child(spacer())
                 .child(skinned_button("set/close", theme, &s.assets, ButtonLook::Edged, Some("ui-close"), Some("Close"), None, 28.0, 11.5, false, |s| {
                     if s.settings_tab == 1 && s.client.ext.environment.audio_device_settings {
@@ -109,10 +113,16 @@ pub fn build_settings_page(s: &AppState, theme: &Theme) -> El {
                     s.page = s.page_before_settings;
                 })),
         )
-        .child(tabs_row)
         .child(update_banner)
-        .child(el().w_full().h(1.0).fill(theme.border()))
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(body))
+        .child(
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .gap(14.0)
+                .child(col().h_full().pt(26.0).child(tabs_row))
+                .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).pt(20.0).scroll(ScrollSpec::default()).child(body)),
+        )
 }
 
 fn section_card(title: &str, theme: &Theme, inner: El) -> El {
@@ -909,7 +919,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let sub_btn = |idx: usize, lbl: &'static str| {
-        skinned_button(&format!("set/perf/{idx}"), theme, &s.assets, if s.settings_perf_subtab == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| s.settings_perf_subtab = idx)
+        pill_tab(&format!("set/perf/{idx}"), theme, lbl, s.settings_perf_subtab == idx, move |s: &mut AppState| s.settings_perf_subtab = idx)
     };
 
     let summary_tile = |lbl: &str, val: String, accent: Color| {
@@ -1204,7 +1214,7 @@ fn build_dsp_performance_tab(s: &AppState, theme: &Theme) -> El {
 
 fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
     let sub_btn = |idx: usize, lbl: &'static str| {
-        skinned_button(&format!("set/ui/{idx}"), theme, &s.assets, if s.settings_ui_subtab == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| s.settings_ui_subtab = idx)
+        pill_tab(&format!("set/ui/{idx}"), theme, lbl, s.settings_ui_subtab == idx, move |s: &mut AppState| s.settings_ui_subtab = idx)
     };
 
     let body = if s.settings_ui_subtab == 0 {

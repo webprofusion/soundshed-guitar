@@ -121,8 +121,8 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     };
     let multi_rig_on = s.client.ext.feature_enabled("multiRig") && !in_composite_edit;
     let multi_rig_tabs = if multi_rig_on { build_multi_rig_tabs(s, theme) } else { None };
-    let chain_body = if multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2 {
-        build_multi_rig_mixer_view(s, theme)
+    let (chain_body, chain_rows) = if multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2 {
+        (build_multi_rig_mixer_view(s, theme), 1)
     } else {
         build_chain_rows(s, theme)
     };
@@ -187,7 +187,9 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
         box_el = box_el.h(92.0);
     } else {
         let cap = (s.viewport[1] * 0.42).clamp(160.0, 320.0);
-        let h = s.chain_area_height.clamp(138.0, cap);
+        // A wrapped chain (a narrow window) needs room for each extra row of nodes.
+        let wanted = s.chain_area_height.max(150.0 + chain_rows.saturating_sub(1) as f32 * 96.0);
+        let h = wanted.clamp(138.0, cap);
         box_el = box_el.h(h);
     }
     box_el
@@ -224,13 +226,13 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
                 .key(format!("scene/{}", sc.id))
                 .role("tab")
                 .focusable(true)
-                .h(24.0)
-                .px(10.0)
-                .gap(6.0)
+                .h(20.0)
+                .px(8.0)
+                .gap(5.0)
                 .center_y()
-                .radius(12.0)
-                .fill(if active { theme.accent_tint() } else { set_alpha(theme.elevated(), 0.7) })
-                .border(1.0, if active { theme.accent() } else { theme.border() })
+                .radius(6.0)
+                .fill(if active { theme.accent_tint() } else { set_alpha(theme.elevated(), 0.85) })
+                .border(1.0, if active { set_alpha(theme.accent(), 0.7) } else { Color::TRANSPARENT })
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.proto.select_scene(&mut s.client, &sid_select);
@@ -308,7 +310,7 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
             } else {
                 chip = chip.child(
                     text(sc.title.as_str())
-                        .font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 }))
+                        .font(theme.ui_font(10.5, 700.0))
                         .color(if active { theme.accent() } else { theme.text_secondary() }),
                 );
             }
@@ -352,11 +354,11 @@ fn build_scene_bar(s: &AppState, theme: &Theme) -> El {
         .key("scene/add")
         .role("button")
         .focusable(true)
-        .size(22.0, 22.0)
-        .radius(11.0)
+        .size(18.0, 18.0)
+        .radius(9.0)
         .center()
-        .fill(set_alpha(theme.elevated(), 0.7))
-        .border(1.0, theme.border())
+        .fill(set_alpha(theme.elevated(), 0.85))
+        .border(1.0, Color::TRANSPARENT)
         .hover_border(theme.accent())
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
@@ -482,9 +484,10 @@ fn estimate_item_width(s: &AppState, item: &ChainItem, icons_mode: bool) -> f32 
     }
 }
 
-fn build_chain_rows(s: &AppState, theme: &Theme) -> El {
+/// The chain's rows of nodes, and how many rows the chain wrapped onto.
+fn build_chain_rows(s: &AppState, theme: &Theme) -> (El, usize) {
     let Some(preset) = &s.client.active_preset else {
-        return el().w_full().h_full();
+        return (el().w_full().h_full(), 1);
     };
     let layout = build_chain_layout(&preset.graph);
     let icons_mode = s.chain_icons_mode;
@@ -577,11 +580,12 @@ fn build_chain_rows(s: &AppState, theme: &Theme) -> El {
         }
     }
 
-    if s.chain_wrap {
+    let body = if s.chain_wrap {
         col().w_full().h_full().min_h(0.0).scroll(ScrollSpec::default()).child(stack)
     } else {
         row().w_full().h_full().min_w(0.0).scroll_x().center_y().child(stack)
-    }
+    };
+    (body, row_count)
 }
 
 fn build_wrap_right_out(cable_col: Color, icons_mode: bool) -> El {
@@ -1241,7 +1245,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
 
     // Hover / selected corner controls for non-boundary cards (top-left × remove/collapse, top-right power bypass)
     if !is_boundary {
-        let rest_op = if selected || !enabled { 0.9 } else { 0.0 };
+        let rest_op = if !enabled { 0.9 } else { 0.0 };
         let node_opt = s.client.active_preset.as_ref().and_then(|p| p.graph.find_node(node_id));
         let node_is_splitter = node_opt.is_some_and(|n| is_splitter_type(&n.node_type));
         let node_is_mixer = node_opt.is_some_and(|n| is_mixer_type(&n.node_type));
@@ -1270,7 +1274,7 @@ fn build_node_card(s: &AppState, theme: &Theme, node_id: &str, icons_mode: bool)
                 .fill(set_alpha(theme.bg(), 0.8))
                 .border(1.0, theme.border())
                 .hover_fill(theme.error())
-                .group_opacity(if selected { 0.85 } else { 0.0 }, 1.0)
+                .group_opacity(0.0, 1.0)
                 .cursor(Cursor::Pointer)
                 .help(rm_help)
                 .on_press(move |s: &mut AppState| {
@@ -2181,7 +2185,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.effect_picker = None)
         .child(modal)
 }

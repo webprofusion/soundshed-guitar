@@ -594,6 +594,14 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
         }
         Page::Tones => tones::build_tones_page(s, theme),
         Page::Jam => jam::build_jam_page(s, theme),
+        // The WebView keeps the signal chain above the pads.
+        Page::Setlist if split => col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(chain::build_chain_stage(s, theme, false))
+            .child(play_split_handle(theme))
+            .child(col().w_full().grow(1.0).min_h(0.0).child(setlist::build_setlist_page(s, theme))),
         Page::Setlist => setlist::build_setlist_page(s, theme),
         Page::Settings => settings::build_settings_page(s, theme),
     };
@@ -611,11 +619,9 @@ fn build_page_content(s: &AppState, theme: &Theme, wide: bool, split: bool) -> E
     .w_full()
 }
 
-fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
-    let chain_part = chain::build_chain_stage(s, theme, false);
-
-    // Draggable split handle between signal chain and effect editor (double-click toggles icon tiles)
-    let split_handle = el()
+/// Draggable split handle under the signal chain (double-click toggles icon tiles).
+fn play_split_handle(theme: &Theme) -> El {
+    el()
         .key("play/split-handle")
         .w_full()
         .h(10.0)
@@ -647,7 +653,13 @@ fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
                 .radius(2.0)
                 .fill(set_alpha(theme.text(), 0.28))
                 .hover_fill(theme.accent()),
-        );
+        )
+}
+
+fn build_play_split_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
+    let chain_part = chain::build_chain_stage(s, theme, false);
+
+    let split_handle = play_split_handle(theme);
 
     let editor_part = effect_panel::build_effect_stage(s, theme, wide);
 

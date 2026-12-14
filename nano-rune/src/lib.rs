@@ -6,6 +6,7 @@ pub mod embed_ffi;
 pub mod layouts;
 pub mod model;
 pub mod model_ext;
+pub mod practice_projects;
 pub mod protocol;
 pub mod protocol_ext;
 pub mod theme;

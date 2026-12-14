@@ -1697,7 +1697,26 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
             .unwrap_or("")
             .to_string()
     };
+    let meta_str = |k: &str| meta.and_then(|m| m.get(k)).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    let tone_id = {
+        let t = meta_str("toneId");
+        if t.is_empty() { meta_str("groupId") } else { t }
+    };
+    let (pack_key, pack_title) = if !tone_id.is_empty() {
+        let t = meta_str("toneTitle");
+        (format!("tone:{tone_id}"), if t.is_empty() { meta_str("groupName") } else { t })
+    } else {
+        let archive = meta_str("factoryArchiveKey");
+        if archive.is_empty() {
+            (String::new(), String::new())
+        } else {
+            let title = archive.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+            (format!("archive:{archive}"), title)
+        }
+    };
     Some(LibraryResource {
+        pack_key,
+        pack_title,
         name: obj.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string(),
         id,
         resource_type: obj
@@ -1834,7 +1853,7 @@ fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                     }
                     "global_doubler" | "global-doubler" | "doubler" => {
                         gc.doubler_enabled = en;
-                        if let Some(d) = pnum("delay") { gc.doubler_delay_ms = d; }
+                        if let Some(d) = pnum("time").or_else(|| pnum("delay")) { gc.doubler_delay_ms = d; }
                         if let Some(mx) = pnum("mix") { gc.doubler_mix = mx; }
                         if let Some(dt) = pnum("detune") { gc.doubler_detune = dt; }
                     }

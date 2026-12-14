@@ -1558,7 +1558,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.resource_picker = None;
             s.resource_picker_for_cab_match = false;
@@ -2206,7 +2206,7 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.layout_picker_open = false)
         .child(card)
 }

@@ -469,7 +469,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.blend_editor_open = false)
         .child(card)
 }
@@ -657,7 +657,7 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.composite_editor_open = false)
         .child(card)
 }
@@ -975,7 +975,7 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.layout_designer_open = false)
         .child(card)
 }
@@ -1056,7 +1056,7 @@ pub fn build_wasm_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.wasm_designer_open = false)
         .child(card)
 }

@@ -213,6 +213,11 @@ pub struct LibraryResource {
     /// True when the app keeps its own copy of the file (imported or downloaded), as the
     /// engine's `inAppData` says. Only these are candidates for "Remove unused".
     pub in_app_data: Option<bool>,
+    /// The pack it came with (`resourceBrowser/libraryPacks.ts` `libraryPackOf`): its TONE3000
+    /// tone (`tone:<id>`) or its factory archive (`archive:<key>`); empty for the user's own files.
+    pub pack_key: String,
+    /// The pack's title; empty when the pack carries none (named from its models when grouped).
+    pub pack_title: String,
 }
 
 #[derive(Clone, Debug)]
@@ -275,7 +280,7 @@ impl Default for GlobalChainConfig {
             eq_low_shape: 0,
             eq_high_shape: 0,
             doubler_enabled: false,
-            doubler_delay_ms: 15.0,
+            doubler_delay_ms: 6.0,
             doubler_mix: 0.5,
             doubler_detune: 0.0,
             output_gain_db: 0.0,

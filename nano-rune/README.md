@@ -2,6 +2,8 @@
 
 An experimental native UI for Soundshed Guitar built with [Rust Rune](https://github.com/anomalyco/rune), wired directly to the live C++ `guitarfx::PluginController` engine and sharing the exact same theme tokens, control skins, textures, artwork, icons, and fonts as the WebView UI and Cycfi Elements Nano Q UI.
 
+This is the only Rust UI. A declarative-template variant (`nano-ssui/`: `.ssui.xml` templates compiled to Rune and C++20 Nano Q) forked this crate with the same backend and was removed on 2026-12-14; its last state is commit `22325904`.
+
 ## Scope (Full WebView UI Parity)
 
 Implemented across `nano-rune/` and `nano-rune/bridge/` with WebView UI (`core/ui/`) as the primary design reference:
@@ -167,7 +169,9 @@ A second, screen-by-screen pass the same day (every view and modal side by side,
 
 Two traps it found, worth knowing before writing Rune UI code:
 - `on_layout` reports `[x, y, width, height]`, not `[left, top, right, bottom]`. Width is `r[2]`, the bottom edge is `r[1] + r[3]`.
-- Text wraps only with `.wrap()`; without it, a long `text(…)` runs past its box on one line.
+- Text wraps only with `.wrap()`; without it, a long `text(…)` runs past its box on one line. Inside an `el()` box it still won't narrow to the box: put it in a `col()` and give the text `.w_full()`.
+
+After the merge, a third pass compared every screen again and brought the footer, control bar, toolbar, Tones tabs, Your Presets, Library (pack groups), Settings rail, setlist pads, modal backdrops, preset chooser, Community, Jam rail, Riff Library and Practice Tool (with WebView-compatible projects) into line. The results and the items still open are in the same review document.
 
 ## Evaluation Findings: Rust Rune vs Cycfi Elements (Nano Q)
 

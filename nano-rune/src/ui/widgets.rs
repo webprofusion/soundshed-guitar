@@ -1223,3 +1223,34 @@ where
     }
     seg
 }
+
+/// The WebView's `.tab-btn` (`components.css`): a 12 px label, transparent until hover; the active
+/// tab gets the button fill and a 2 px accent ring.
+pub fn pill_tab<F>(key: &str, theme: &Theme, label: &str, active: bool, on_press: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    pill_tab_with(key, theme, text(label).font(theme.ui_font(12.5, 500.0)).color(if active { theme.text() } else { theme.text_secondary() }), active, on_press)
+}
+
+/// [`pill_tab`] around any content (the TONE3000 logo).
+pub fn pill_tab_with<F>(key: &str, theme: &Theme, content: El, active: bool, on_press: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    row()
+        .key(key)
+        .role("tab")
+        .focusable(true)
+        .h(28.0)
+        .px(11.0)
+        .gap(6.0)
+        .center()
+        .radius(8.0)
+        .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
+        .border(if active { 2.0 } else { 1.0 }, if active { theme.accent() } else { Color::TRANSPARENT })
+        .hover_fill(theme.button_bg())
+        .cursor(Cursor::Pointer)
+        .on_press(on_press)
+        .child(content)
+}

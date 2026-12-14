@@ -153,17 +153,13 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .center_y()
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| s.controls_collapsed = !s.controls_collapsed)
+        .help(if s.controls_collapsed { "Show controls" } else { "Hide controls" })
         .child(icon_el(
             &s.assets,
-            if s.controls_collapsed { "ui-chevron-right" } else { "ui-chevron-down" },
+            if s.controls_collapsed { "ui-caret" } else { "ui-caret-up" },
             10.0,
             theme.text_muted(),
-        ))
-        .child(
-            text("CONTROLS")
-                .font(theme.ui_font(9.0, 700.0).tracking(0.9))
-                .color(theme.text_muted()),
-        );
+        ));
 
     if s.controls_collapsed {
         let collapsed = row().w_full().h(24.0).px(8.0).center_y().child(fold_btn);
@@ -180,12 +176,12 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     }
 
     let gc = &s.client.global_chain;
-    let labelled = s.viewport[0] > 1280.0;
 
     // Left global group: Input meter + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
     let in_meter = col()
         .items_center()
-        .gap(2.0)
+        .gap(3.0)
+        .child(meter_readout(theme, s.client.telemetry.input.peak_db))
         .child(level_meter(
             "ctrl/in-meter",
             theme,
@@ -197,28 +193,24 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .key("ctrl/in-cal-btn")
-                .center_y()
-                .gap(2.0)
-                .px(4.0)
-                .py(1.0)
-                .radius(4.0)
-                .hover_fill(set_alpha(theme.text(), 0.08))
+                .size(18.0, 18.0)
+                .center()
+                .radius(9.0)
+                .fill(set_alpha(theme.text(), 0.07))
+                .hover_fill(set_alpha(theme.text(), 0.14))
                 .cursor(Cursor::Pointer)
                 .on_press(|s: &mut AppState| {
                     let open = !s.input_levelling_flyout_open;
                     s.close_all_popovers();
                     s.input_levelling_flyout_open = open;
                 })
-                .child(
-                    text("IN")
-                        .font(theme.ui_font(8.5, 700.0).tracking(0.6))
-                        .color(if !s.client.ext.input_levelling.active_id.is_empty() {
-                            theme.accent()
-                        } else {
-                            theme.text_muted()
-                        }),
-                )
-                .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
+                .help("Input levelling")
+                .child(icon_el(
+                    &s.assets,
+                    "ui-chevron-down",
+                    9.0,
+                    if !s.client.ext.input_levelling.active_id.is_empty() { theme.accent() } else { theme.text_secondary() },
+                )),
         );
 
     let im = &s.client.ext.input_mode;
@@ -227,7 +219,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     } else {
         im.mode.as_str()
     };
-    let (mode_icon, mode_label) = input_mode_icon_and_label(disp_mode, im.host_controlled, im.input_channels);
+    let (_mode_icon, mode_label) = input_mode_icon_and_label(disp_mode, im.host_controlled, im.input_channels);
     let intended_eff = match disp_mode {
         "dualMono" => "dualMono",
         "stereo" => if im.host_controlled && im.input_channels < 2 { "mono" } else { "stereo" },
@@ -249,11 +241,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     s,
                     "ctrl/in-gain",
                     theme,
-                    32.0,
+                    36.0,
                     ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "IN",
-                    &format!("{:.1}dB", gc.input_gain_db),
+                    &format!("{:+.1} dB", gc.input_gain_db),
                     format!("{:.1}", gc.input_gain_db),
                     None,
                     |s, norm| {
@@ -295,9 +287,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     }
                     s.input_mode_flyout_open = open;
                 })
-                .child(icon_rect_el(&s.assets, mode_icon, 16.0, 11.0, mode_ink))
-                .child(text(mode_label).font(theme.ui_font(8.5, 600.0)).color(mode_ink))
-                .child(icon_el(&s.assets, "ui-chevron-down", 7.0, theme.text_muted())),
+                .help(mode_label)
+                .child(text(mode_label).font(theme.ui_font(10.5, 500.0)).color(mode_ink))
+                .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
         );
 
     let gate_cell = col()
@@ -328,11 +320,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             s,
                             "ctrl/gate-thresh",
                             theme,
-                            32.0,
+                            36.0,
                             ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
                             0.25,
                             "",
-                            &format!("{:.0}dB", gc.gate_threshold_db),
+                            &format!("{:.0} dB", gc.gate_threshold_db),
                             format!("{:.0}", gc.gate_threshold_db),
                             None,
                             |s, norm| {
@@ -355,10 +347,13 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     el().key("ctrl/gate-more")
                         .role("button")
                         .focusable(true)
-                        .size(14.0, 14.0)
+                        .size(18.0, 18.0)
+                        .mb(2.0)
                         .center()
-                        .radius(4.0)
-                        .hover_fill(set_alpha(theme.text(), 0.1))
+                        .radius(9.0)
+                        .fill(set_alpha(theme.text(), 0.07))
+                        .hover_fill(set_alpha(theme.text(), 0.14))
+                        .help("Gate settings")
                         .cursor(Cursor::Pointer)
                         .on_press(|s: &mut AppState| {
                             let open = !s.gate_settings_flyout_open;
@@ -373,11 +368,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         s,
         "ctrl/transpose",
         theme,
-        32.0,
+        36.0,
         ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
         0.5,
-        "PITCH",
-        &format!("{:+.0}st", gc.transpose_semitones),
+        "TRANSPOSE",
+        &format!("{:+.0} st", gc.transpose_semitones),
         format!("{:.0}", gc.transpose_semitones),
         None,
         |s, norm| {
@@ -396,7 +391,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let left_group = row()
         .center_y()
-        .gap(8.0)
+        .gap(20.0)
         .child(in_meter)
         .child(in_knob)
         .child(gate_cell)
@@ -405,160 +400,92 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     // Centre: Preset Toolbar over Preset Selector
     let can_back = s.client.preset_trail_pos > 0;
     let can_fwd = s.client.preset_trail_pos + 1 < s.client.preset_trail.len();
-    let vdiv = || el().w(1.0).h(18.0).fill(set_alpha(theme.text(), 0.14));
+    let vdiv = || el().w(1.0).h(24.0).fill(set_alpha(theme.text(), 0.12));
 
     let is_factory = s
         .client
         .find_preset_summary(&s.client.active_preset_id)
         .is_some_and(|p| p.source == "factory");
 
+    let save_disabled = s.client.active_preset.is_none() || is_factory;
     let toolbar = row()
         .center_y()
-        .gap(4.0)
-        .child(skinned_button(
-            "tb/new",
-            theme,
-            &s.assets,
-            if s.new_preset_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
-            Some("ui-new"),
-            if labelled { Some("NEW") } else { None },
-            if labelled { None } else { Some(26.0) },
-            25.0,
-            11.5,
-            false,
-            |s| {
+        .gap(6.0)
+        .child(
+            tb_btn("tb/new", s, theme, Some("ui-new"), None, true, TbLook::Boxed(s.new_preset_menu_open), false, |s| {
                 let open = !s.new_preset_menu_open;
                 s.close_all_popovers();
                 s.new_preset_menu_open = open;
-            },
-        ))
-        .child(skinned_button(
-            "tb/edit",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-pencil"),
-            None,
-            Some(25.0),
-            25.0,
-            11.5,
-            s.client.active_preset.is_none() || is_factory,
-            |s| open_save_modal(s, false),
-        ))
-        .child(skinned_button(
-            "tb/save",
-            theme,
-            &s.assets,
-            if s.client.active_preset_dirty { ButtonLook::Unsaved } else { ButtonLook::Tool },
-            Some("ui-save"),
-            Some("SAVE"),
-            None,
-            25.0,
-            11.0,
-            s.client.active_preset.is_none() || is_factory,
-            |s| s.proto.save_preset(&s.client),
-        ))
-        .child(skinned_button(
-            "tb/save-as",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            None,
-            Some("SAVE AS"),
-            None,
-            25.0,
-            10.5,
-            s.client.active_preset.is_none(),
-            |s| open_save_modal(s, true),
-        ))
+            })
+            .help("New preset"),
+        )
+        .child(
+            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, TbLook::Boxed(false), save_disabled, |s| open_save_modal(s, false))
+                .help("Edit preset details"),
+        )
+        .child(
+            tb_btn(
+                "tb/save",
+                s,
+                theme,
+                Some("ui-save"),
+                Some("SAVE"),
+                false,
+                if s.client.active_preset_dirty && !save_disabled { TbLook::Unsaved } else { TbLook::Flat },
+                save_disabled,
+                |s| s.proto.save_preset(&s.client),
+            )
+            .help("Save preset"),
+        )
+        .child(
+            tb_btn("tb/save-as", s, theme, Some("ui-save-as"), Some("SAVE AS"), false, TbLook::Boxed(false), s.client.active_preset.is_none(), |s| open_save_modal(s, true))
+                .help("Save as a new preset"),
+        )
         .child(vdiv())
-        .child(skinned_button(
-            "tb/random",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-random"),
-            None,
-            Some(25.0),
-            25.0,
-            12.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::RandomPreset),
-        ))
-        .child(skinned_button(
-            "tb/back",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-undo"),
-            None,
-            Some(25.0),
-            25.0,
-            12.0,
-            !can_back,
-            |s| {
+        .child(
+            tb_btn("tb/random", s, theme, Some("ui-random"), None, false, TbLook::Boxed(false), false, |s| {
+                s.request_preset_action(PendingPresetAction::RandomPreset)
+            })
+            .help("Random preset"),
+        )
+        .child(vdiv())
+        .child(
+            tb_btn("tb/back", s, theme, Some("ui-undo"), None, false, TbLook::Flat, !can_back, |s| {
                 if s.client.preset_trail_pos > 0 {
                     let target = s.client.preset_trail_pos - 1;
                     s.request_preset_action(PendingPresetAction::TrailNav(target));
                 }
-            },
-        ))
-        .child(skinned_button(
-            "tb/fwd",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            Some("ui-redo"),
-            None,
-            Some(25.0),
-            25.0,
-            12.0,
-            !can_fwd,
-            |s| {
+            })
+            .help("Back to the previous preset"),
+        )
+        .child(
+            tb_btn("tb/fwd", s, theme, Some("ui-redo"), None, false, TbLook::Flat, !can_fwd, |s| {
                 if s.client.preset_trail_pos + 1 < s.client.preset_trail.len() {
                     let target = s.client.preset_trail_pos + 1;
                     s.request_preset_action(PendingPresetAction::TrailNav(target));
                 }
-            },
-        ))
+            })
+            .help("Forward to the next preset"),
+        )
         .child(vdiv())
         .child(if s.client.ext.feature_enabled("toneSharing") {
-            skinned_button(
-                "tb/publish",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-share"),
-                Some("PUBLISH"),
-                None,
-                25.0,
-                10.5,
-                false,
-                |s| {
-                    s.close_all_popovers();
-                    crate::ui::tones::open_publish_modal(s);
-                },
-            )
+            tb_btn("tb/publish", s, theme, Some("ui-share"), None, false, TbLook::Share, false, |s| {
+                s.close_all_popovers();
+                crate::ui::tones::open_publish_modal(s);
+            })
+            .help("Publish preset")
         } else {
             el()
         })
-        .child(skinned_button(
-            "tb/more",
-            theme,
-            &s.assets,
-            if s.preset_extra_menu_open { ButtonLook::Active } else { ButtonLook::Tool },
-            Some("ui-more"),
-            None,
-            Some(25.0),
-            25.0,
-            12.0,
-            false,
-            |s| {
+        .child(if s.client.ext.feature_enabled("toneSharing") { vdiv() } else { el() })
+        .child(
+            tb_btn("tb/more", s, theme, Some("ui-more"), None, true, TbLook::Boxed(s.preset_extra_menu_open), false, |s| {
                 let open = !s.preset_extra_menu_open;
                 s.close_all_popovers();
                 s.preset_extra_menu_open = open;
-            },
-        ));
+            })
+            .help("More preset actions"),
+        );
 
     let selector_row = row()
         .w_full()
@@ -627,9 +554,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             if s.global_eq_open { ButtonLook::Active } else { ButtonLook::Edged },
             Some("ui-eq-bars"),
             None,
-            Some(32.0),
-            32.0,
-            15.0,
+            Some(44.0),
+            44.0,
+            17.0,
             false,
             |s| {
                 let open = !s.global_eq_open;
@@ -662,11 +589,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     s,
                     "ctrl/doubler-delay",
                     theme,
-                    32.0,
+                    36.0,
                     ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
                     ((6.0 - 0.5) / 49.5) as f32,
                     "",
-                    &format!("{:.1}ms", gc.doubler_delay_ms),
+                    &format!("{:.2} ms", gc.doubler_delay_ms),
                     format!("{:.2}", gc.doubler_delay_ms),
                     None,
                     |s, norm| {
@@ -691,11 +618,11 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             s,
             "ctrl/out-gain",
             theme,
-            32.0,
+            36.0,
             ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
             0.5,
             "OUT",
-            &format!("{:.1}dB", gc.output_gain_db),
+            &format!("{:+.1} dB", gc.output_gain_db),
             format!("{:.1}", gc.output_gain_db),
             None,
             |s, norm| {
@@ -715,7 +642,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let out_meter = col()
         .items_center()
-        .gap(2.0)
+        .gap(3.0)
+        .child(meter_readout(theme, s.client.telemetry.output.peak_db))
         .child(level_meter(
             "ctrl/out-meter",
             theme,
@@ -725,8 +653,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             66.0,
         ))
         .child(
-            row()
-                .center_y()
+            col()
+                .items_center()
                 .gap(2.0)
                 .child(skinned_button(
                     "ctrl/mute",
@@ -748,10 +676,12 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     el().key("ctrl/out-status")
                         .role("button")
                         .focusable(true)
-                        .size(16.0, 14.0)
+                        .size(16.0, 16.0)
                         .center()
-                        .radius(4.0)
-                        .hover_fill(set_alpha(theme.text(), 0.1))
+                        .radius(8.0)
+                        .fill(set_alpha(theme.text(), 0.07))
+                        .hover_fill(set_alpha(theme.text(), 0.14))
+                        .help("Output status")
                         .cursor(Cursor::Pointer)
                         .on_press(|s: &mut AppState| {
                             let open = !s.output_status_flyout_open;
@@ -767,7 +697,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let right_group = row()
         .center_y()
-        .gap(8.0)
+        .gap(20.0)
         .child(eq_cell)
         .child(doubler_cell)
         .child(out_knob)
@@ -775,7 +705,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let bar_body = col()
         .w_full()
-        .h(120.0)
+        .h(134.0)
         .px(14.0)
         .pt(3.0)
         .pb(6.0)
@@ -801,7 +731,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         bar_body,
     )
     .w_full()
-    .h(120.0)
+    .h(134.0)
 }
 
 /// Skinned preset selector pill (using `presetDisplay` DisplaySkin — e.g., LCD screen in Studio 2003, warm amber glow in Studio 1973, sleek dark pill in Dark).
@@ -929,6 +859,65 @@ pub fn build_preset_pill(s: &AppState, theme: &Theme, h: f32) -> El {
     pill.help("Open Preset Library").help_keys(["Ctrl", "O"])
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum TbLook {
+    /// `.preset-toolbar-btn`: a faint box (tinted while its menu is open).
+    Boxed(bool),
+    /// No box until hover (Save, Back, Forward).
+    Flat,
+    /// The unsaved Save.
+    Unsaved,
+    /// Publish: the accent-tinted share button.
+    Share,
+}
+
+/// A WebView preset-toolbar button (`preset-toolbar.css`): 30 px, an icon, an optional label and
+/// an optional menu chevron.
+fn tb_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: Option<&str>, chevron: bool, look: TbLook, disabled: bool, on_click: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let (fill, border, ink) = match look {
+        TbLook::Boxed(true) => (theme.accent_tint(), set_alpha(theme.accent(), 0.6), theme.text()),
+        TbLook::Boxed(false) => (set_alpha(theme.text(), 0.035), set_alpha(theme.text(), 0.08), theme.text()),
+        TbLook::Flat => (Color::TRANSPARENT, Color::TRANSPARENT, theme.text_secondary()),
+        TbLook::Unsaved => (set_alpha(theme.preset_unsaved_border(), 0.16), theme.preset_unsaved_border(), theme.preset_unsaved_ink()),
+        TbLook::Share => (set_alpha(theme.accent(), 0.22), set_alpha(theme.accent(), 0.10), theme.text()),
+    };
+    let mut b = row()
+        .key(key)
+        .role("button")
+        .h(30.0)
+        .min_w(30.0)
+        .px(if label.is_some() || chevron { 9.0 } else { 0.0 })
+        .gap(6.0)
+        .center()
+        .radius(8.0)
+        .fill(fill)
+        .border(1.0, border)
+        .hover_fill(set_alpha(theme.text(), 0.09));
+    if let Some(ic) = icon {
+        b = b.child(icon_el(&s.assets, ic, 14.0, ink));
+    }
+    if let Some(l) = label {
+        b = b.child(text(l).font(theme.ui_font(11.0, 700.0).tracking(0.6)).color(ink));
+    }
+    if chevron {
+        b = b.child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted()));
+    }
+    if disabled {
+        b.opacity(0.4).disabled(true).focusable(false)
+    } else {
+        b.focusable(true).cursor(Cursor::Pointer).on_press(on_click)
+    }
+}
+
+/// The peak readout over a control-bar meter (`-∞ dB` in silence).
+fn meter_readout(theme: &Theme, peak_db: f64) -> El {
+    let label = if !peak_db.is_finite() || peak_db <= -90.0 { "-∞ dB".to_string() } else { format!("{peak_db:.1} dB") };
+    text(label).font(theme.ui_font(9.5, 500.0)).color(theme.text_secondary())
+}
+
 /// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
 pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
@@ -977,7 +966,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     ((gc.input_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "IN",
-                    &format!("{:.1}dB", gc.input_gain_db),
+                    &format!("{:+.1} dB", gc.input_gain_db),
                     format!("{:.1}", gc.input_gain_db),
                     None,
                     |s, norm| {
@@ -1004,7 +993,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                                 ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
                                 0.25,
                                 "GATE",
-                                &format!("{:.0}dB", gc.gate_threshold_db),
+                                &format!("{:.0} dB", gc.gate_threshold_db),
                                 format!("{:.0}", gc.gate_threshold_db),
                                 None,
                                 |s, norm| {
@@ -1033,8 +1022,8 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     36.0,
                     ((gc.transpose_semitones + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
-                    "PITCH",
-                    &format!("{:+.0}st", gc.transpose_semitones),
+                    "TRANSPOSE",
+                    &format!("{:+.0} st", gc.transpose_semitones),
                     format!("{:.0}", gc.transpose_semitones),
                     None,
                     |s, norm| {
@@ -1063,7 +1052,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                                 ((gc.doubler_delay_ms - 0.5) / 49.5).clamp(0.0, 1.0) as f32,
                                 ((6.0 - 0.5) / 49.5) as f32,
                                 "DOUBLER",
-                                &format!("{:.1}ms", gc.doubler_delay_ms),
+                                &format!("{:.2} ms", gc.doubler_delay_ms),
                                 format!("{:.2}", gc.doubler_delay_ms),
                                 None,
                                 |s, norm| {
@@ -1093,7 +1082,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     ((gc.output_gain_db + 12.0) / 24.0).clamp(0.0, 1.0) as f32,
                     0.5,
                     "OUT",
-                    &format!("{:.1}dB", gc.output_gain_db),
+                    &format!("{:+.1} dB", gc.output_gain_db),
                     format!("{:.1}", gc.output_gain_db),
                     None,
                     |s, norm| {
@@ -1142,7 +1131,7 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.controls_sheet_open = false)
         .child(card)
 }
@@ -1345,7 +1334,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.global_eq_open = false)
         .child(card)
 }
@@ -2020,7 +2009,7 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.save_preset_modal_open = false;
             s.after_save_action = None;
@@ -2098,7 +2087,7 @@ pub fn build_unsaved_changes_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.pending_preset_action = None)
         .child(card)
 }
@@ -2329,7 +2318,7 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.preset_details_id = None)
         .child(card)
 }
@@ -2396,7 +2385,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| s.update_modal_open = false)
         .child(card)
 }
@@ -2953,7 +2942,7 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .center()
-        .fill(argb(0x66000000))
+        .fill(argb(0xB3000000))
         .on_press(|s: &mut AppState| {
             s.input_levelling_modal_open = false;
             s.proto.send("stopInputLevellingTraining", json!({}));
@@ -3079,7 +3068,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
                     0.25,
                     "THRESHOLD",
-                    &format!("{:.0}dB", gc.gate_threshold_db),
+                    &format!("{:.0} dB", gc.gate_threshold_db),
                     format!("{:.0}", gc.gate_threshold_db),
                     None,
                     |s, norm| {

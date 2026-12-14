@@ -7,10 +7,66 @@ use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, segmented, skin
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
-/// Full WebView footer bar (`footer-bar.html`):
-/// Chain History | Demo Audio | Tools (Setlists, Tuner, MIDI, Rec, Loop) | Tempo (BPM, TAP, Metronome, Click) | Theme
-pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
-    let clip_name: String = if let Some(tid) = s.client.active_demo_clip_id.strip_prefix("riff:") {
+/// Full WebView footer bar (`index.html` `#footer-bar`, `footer.css`): chain history and the A/B
+/// pair, then four equal groups split by hairlines: demo audio (clip ▾, play, repeat, ⋯), the
+/// centred tool icons (Setlists, Tuner, MIDI, Rec, Loop), the centred tempo (BPM, TAP, metronome,
+/// click) and the Theme button on the right.
+pub const FOOTER_H: f32 = 42.0;
+const FT_BTN: f32 = 28.0;
+const FT_ICON: f32 = 16.0;
+
+/// `.footer-btn.footer-icon-btn`: 28 px, flat, the footer ink; tinted while on (`--footer-on-*`).
+fn ft_icon_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: &str, on: bool, disabled: bool, ink: Option<Color>, on_click: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let fg = ink.unwrap_or(if on { theme.text() } else { theme.text_secondary() });
+    let mut b = row()
+        .key(key)
+        .role("button")
+        .size(FT_BTN, FT_BTN)
+        .center()
+        .radius(6.0)
+        .border(1.0, if on { set_alpha(theme.accent(), 0.62) } else { Color::TRANSPARENT })
+        .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+        .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.10) })
+        .child(icon_el(&s.assets, icon, FT_ICON, fg));
+    if disabled {
+        b = b.opacity(0.4).disabled(true).focusable(false);
+    } else {
+        b = b.focusable(true).cursor(Cursor::Pointer).on_press(on_click);
+    }
+    b
+}
+
+/// `.footer-btn` with a text label (BPM, TAP, Theme).
+fn ft_text_btn<F>(key: &str, s: &AppState, theme: &Theme, icon: Option<&str>, label: &str, on: bool, on_click: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let mut b = row()
+        .key(key)
+        .role("button")
+        .h(FT_BTN)
+        .px(8.0)
+        .gap(6.0)
+        .center()
+        .radius(6.0)
+        .border(1.0, if on { set_alpha(theme.accent(), 0.62) } else { Color::TRANSPARENT })
+        .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+        .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.10) })
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(on_click);
+    if let Some(ic) = icon {
+        b = b.child(icon_el(&s.assets, ic, FT_ICON, theme.text_secondary()));
+    }
+    b.child(text(label).font(theme.ui_font(12.0, 600.0)).color(if on { theme.text() } else { theme.text_secondary() }))
+}
+
+/// The demo clip the footer select shows (a favourite riff reads "★ title").
+fn demo_clip_label(s: &AppState) -> String {
+    if let Some(tid) = s.client.active_demo_clip_id.strip_prefix("riff:") {
         s.client
             .ext
             .riffs
@@ -26,331 +82,259 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .find(|c| c.id == s.client.active_demo_clip_id)
             .map(|c| c.name.clone())
             .unwrap_or_else(|| "Guitar Riff 01".to_string())
+    }
+}
+
+/// Demo clips then favourite riffs, as the footer `<select>` lists them: (id, label).
+fn demo_clip_choices(s: &AppState) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = s.client.demo_clips.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
+    for r in s.client.ext.riffs.riffs.iter().filter(|r| r.favorite && !r.take_id.is_empty()) {
+        out.push((format!("riff:{}", r.take_id), format!("★ {}", r.title)));
+    }
+    out
+}
+
+fn select_demo_clip(s: &mut AppState, id: String) {
+    s.client.active_demo_clip_id = id.clone();
+    s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(id));
+    if s.client.demo_playing {
+        s.proto.send("stopDemoAudio", json!({}));
+        s.proto.play_demo_source(&mut s.client);
+    }
+}
+
+/// `.footer-ab-switch`: A and B joined in one box, the live slot tinted.
+fn ab_switch(s: &AppState, theme: &Theme) -> El {
+    let b_live = s.client.chain_history.active_slot_b;
+    let cell = |key: &str, label: &str, on: bool, to_b: bool| {
+        row()
+            .key(key)
+            .role("button")
+            .h(FT_BTN - 6.0)
+            .min_w(24.0)
+            .px(7.0)
+            .center()
+            .radius(4.0)
+            .border(1.0, if on { set_alpha(theme.accent(), 0.62) } else { Color::TRANSPARENT })
+            .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+            .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.10) })
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| {
+                if s.client.chain_history.active_slot_b != to_b {
+                    s.toggle_ab();
+                }
+            })
+            .child(text(label).font(theme.ui_font(12.0, 700.0)).color(if on { theme.text() } else { theme.text_secondary() }))
     };
+    row()
+        .key("ft/ab")
+        .role("group")
+        .h(FT_BTN)
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(6.0)
+        .border(1.0, theme.border())
+        .child(cell("ft/ab-a", "A", !b_live, false))
+        .child(cell("ft/ab-b", "B", b_live, true))
+        .help("Compare A/B chain slots")
+}
 
-    let vdiv = || el().w(1.0).h(16.0).fill(set_alpha(theme.text(), 0.14));
+pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
+    let divider = || el().w(1.0).h(24.0).fill(set_alpha(theme.text_secondary(), 0.24));
 
+    let b_live = s.client.chain_history.active_slot_b;
     let history_group = row()
         .center_y()
         .gap(4.0)
         .child(
-            skinned_button("ft/undo", theme, &s.assets, ButtonLook::Tool, Some("ui-undo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.undo_stack.is_empty(), |s| s.undo_chain())
+            ft_icon_btn("ft/undo", s, theme, "ui-undo", false, s.client.chain_history.undo_stack.is_empty(), None, |s| s.undo_chain())
                 .help("Undo signal chain change")
                 .help_keys(["Ctrl", "Z"]),
         )
         .child(
-            skinned_button("ft/redo", theme, &s.assets, ButtonLook::Tool, Some("ui-redo"), None, Some(24.0), 24.0, 12.0, s.client.chain_history.redo_stack.is_empty(), |s| s.redo_chain())
+            ft_icon_btn("ft/redo", s, theme, "ui-redo", false, s.client.chain_history.redo_stack.is_empty(), None, |s| s.redo_chain())
                 .help("Redo signal chain change")
                 .help_keys(["Ctrl", "Y"]),
         )
+        .child(ab_switch(s, theme))
         .child(
-            skinned_button(
-                "ft/ab",
-                theme,
-                &s.assets,
-                if s.client.chain_history.active_slot_b { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(if s.client.chain_history.active_slot_b { "B" } else { "A" }),
-                Some(26.0),
-                24.0,
-                11.0,
-                false,
-                |s| s.toggle_ab(),
-            )
-            .help("Compare A/B chain slots"),
-        )
-        .child(
-            skinned_button("ft/ab-copy", theme, &s.assets, ButtonLook::Tool, Some("ui-swap"), None, Some(24.0), 24.0, 11.5, false, |s| {
+            ft_icon_btn("ft/ab-copy", s, theme, "ui-swap", false, false, None, |s| {
                 s.copy_a_to_b();
                 s.client.set_toast(if s.client.chain_history.active_slot_b { "Copied B → A" } else { "Copied A → B" });
             })
-            .help(if s.client.chain_history.active_slot_b { "Copy B → A" } else { "Copy A → B" }),
+            .help(if b_live { "Copy chain B to A" } else { "Copy chain A to B" }),
         );
 
+    // Demo audio: the clip select, play, repeat and the actions ⋯ (render).
+    let choices = demo_clip_choices(s);
+    let cur_id = s.client.active_demo_clip_id.clone();
+    let ids: Vec<String> = choices.iter().map(|(id, _)| id.clone()).collect();
+    let clip_dd = dropdown(
+        "ft/demo-clip",
+        s,
+        theme,
+        &demo_clip_label(s),
+        Some(146.0),
+        FT_BTN,
+        choices.iter().map(|(id, l)| DropdownItem::new(l.as_str(), *id == cur_id)).collect(),
+        move |s, i| {
+            if let Some(id) = ids.get(i) {
+                select_demo_clip(s, id.clone());
+            }
+        },
+    );
     let demo_group = row()
         .center_y()
-        .gap(5.0)
+        .gap(6.0)
+        .child(clip_dd)
         .child(
-            row()
-                .key("ft/demo-clip")
-                .h(24.0)
-                .px(8.0)
-                .gap(5.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.border())
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    let open = !s.demo_clip_menu_open;
-                    s.close_all_popovers();
-                    s.demo_clip_menu_open = open;
-                })
-                .child(text(clip_name).font(theme.ui_font(10.5, 500.0)).color(theme.text()).truncate().max_w(120.0))
-                .child(icon_el(&s.assets, "ui-chevron-down", 9.0, theme.text_muted())),
+            ft_icon_btn("ft/demo-play", s, theme, if s.client.demo_playing { "ui-stop" } else { "ui-play" }, s.client.demo_playing, false, None, |s| {
+                s.proto.toggle_demo_play(&mut s.client)
+            })
+            .help(if s.client.demo_playing { "Stop demo audio" } else { "Play demo audio" }),
         )
-        .child(skinned_button(
-            "ft/demo-play",
-            theme,
-            &s.assets,
-            if s.client.demo_playing { ButtonLook::Active } else { ButtonLook::Tool },
-            Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }),
-            None,
-            Some(24.0),
-            24.0,
-            11.5,
-            false,
-            |s| s.proto.toggle_demo_play(&mut s.client),
-        ))
-        .child(skinned_button(
-            "ft/demo-loop",
-            theme,
-            &s.assets,
-            if s.client.demo_repeat { ButtonLook::Active } else { ButtonLook::Tool },
-            Some("ui-loop"),
-            None,
-            Some(24.0),
-            24.0,
-            11.5,
-            false,
-            |s| {
+        .child(
+            ft_icon_btn("ft/demo-loop", s, theme, "ui-repeat", s.client.demo_repeat, false, None, |s| {
                 s.client.demo_repeat = !s.client.demo_repeat;
-            },
+            })
+            .help("Repeat demo audio"),
         )
-        .help("Loop demo audio playback"));
+        .child(
+            ft_icon_btn("ft/demo-more", s, theme, "ui-more", s.demo_clip_menu_open, false, None, |s| {
+                let open = !s.demo_clip_menu_open;
+                s.close_all_popovers();
+                s.demo_clip_menu_open = open;
+            })
+            .help("Demo audio actions"),
+        );
 
-    // Tools group: Setlists, Tuner, MIDI, Rec, Loop (WebView footer-bar.html)
-    let tools_group = row()
+    // Tools: icon buttons, centred (labels hide below the group's 330 px, as at 1280 wide).
+    let mut tools_group = row()
         .center_y()
-        .gap(4.0)
-        .child(skinned_button(
-            "ft/setlists",
-            theme,
-            &s.assets,
-            if s.page == Page::Setlist { ButtonLook::Active } else { ButtonLook::Edged },
-            Some("ui-pads"),
-            Some("Setlists"),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
+        .gap(6.0)
+        .child(
+            ft_icon_btn("ft/setlists", s, theme, "ui-pads", s.page == Page::Setlist, false, None, |s| {
                 s.close_all_popovers();
                 s.page = if s.page == Page::Setlist { Page::Chain } else { Page::Setlist };
-            },
-        ))
-        .child(skinned_button(
-            "ft/tuner",
-            theme,
-            &s.assets,
-            if s.tuner_modal_open { ButtonLook::Active } else { ButtonLook::Edged },
-            Some("ui-tuner"),
-            Some("Tuner"),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
+            })
+            .help("Setlists"),
+        )
+        .child(
+            ft_icon_btn("ft/tuner", s, theme, "ui-tuner", s.tuner_modal_open, false, None, |s| {
                 let open = !s.tuner_modal_open;
                 s.close_all_popovers();
                 s.tuner_modal_open = open;
                 s.proto.tuner_action(if open { "start" } else { "stop" }, json!({}));
-            },
-        ))
-        .child(skinned_button(
-            "ft/midi",
-            theme,
-            &s.assets,
-            if s.midi_modal_open { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some("MIDI"),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
+            })
+            .help("Tuner"),
+        )
+        .child(
+            ft_icon_btn("ft/midi", s, theme, "ui-midi", s.midi_modal_open, false, None, |s| {
                 let open = !s.midi_modal_open;
                 s.close_all_popovers();
                 s.midi_modal_open = open;
-            },
-        ))
-        .child(if s.client.ext.feature_enabled("riffLibrary") {
-            skinned_button(
-                "ft/rec",
-                theme,
-                &s.assets,
-                if s.jam_riff_capture_open { ButtonLook::Unsaved } else { ButtonLook::Edged },
-                None,
-                Some("● Rec"),
-                None,
-                24.0,
-                10.5,
-                false,
-                |s| {
-                    let open = !s.jam_riff_capture_open;
-                    s.close_all_popovers();
-                    s.jam_riff_capture_open = open;
-                },
-            )
-        } else {
-            el()
-        })
-        .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
-            skinned_button(
-                "ft/loop",
-                theme,
-                &s.assets,
-                if s.looper_strip_open { ButtonLook::Active } else { ButtonLook::Edged },
-                Some("ui-loop"),
-                Some("Loop"),
-                None,
-                24.0,
-                10.5,
-                false,
-                |s| {
-                    s.looper_strip_open = !s.looper_strip_open;
-                    if s.looper_strip_open {
-                        s.proto.set_looper(json!({ "enabled": true }));
-                        s.proto.send("getLooperState", json!({}));
-                    }
-                },
-            )
-        } else {
-            el()
-        })
-        .child(if s.client.ext.feature_enabled("debugStateCapture") {
-            skinned_button(
-                "ft/debug-snap",
-                theme,
-                &s.assets,
-                ButtonLook::Tool,
-                None,
-                Some("Snap"),
-                None,
-                24.0,
-                9.5,
-                false,
-                |s| {
-                    s.proto.send("captureDebugSnapshot", json!({ "source": "footer-button" }));
-                    s.client.set_toast("Capturing debug snapshot…".to_string());
-                },
-            )
-        } else {
-            el()
-        });
-
-    // Tempo & View group
-    let right_group = row()
-        .center_y()
-        .gap(5.0)
-        .child(skinned_button(
-            "ft/bpm",
-            theme,
-            &s.assets,
-            if s.bpm_popover_open { ButtonLook::Active } else { ButtonLook::Tool },
-            None,
-            Some(&format!("{:.1} BPM", s.client.ext.metronome.bpm)),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                let open = !s.bpm_popover_open;
+            })
+            .help("MIDI & automation"),
+        );
+    if s.client.ext.feature_enabled("riffLibrary") {
+        tools_group = tools_group.child(
+            ft_icon_btn("ft/rec", s, theme, "ui-dot", s.jam_riff_capture_open, false, Some(theme.error()), |s| {
+                let open = !s.jam_riff_capture_open;
                 s.close_all_popovers();
-                s.bpm_popover_open = open;
-            },
-        ))
-        .child(skinned_button(
-            "ft/tap",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            None,
-            Some("TAP"),
-            None,
-            24.0,
-            10.0,
-            false,
-            |s| {
-                if let Some(bpm) = s.client.ext.metronome.record_tap() {
-                    s.proto.set_metronome_bpm(&mut s.client, bpm);
+                s.jam_riff_capture_open = open;
+            })
+            .help("Record riff"),
+        );
+    }
+    if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
+        tools_group = tools_group.child(
+            ft_icon_btn("ft/loop", s, theme, "ui-loop", s.looper_strip_open, false, None, |s| {
+                s.looper_strip_open = !s.looper_strip_open;
+                if s.looper_strip_open {
+                    s.proto.set_looper(json!({ "enabled": true }));
+                    s.proto.send("getLooperState", json!({}));
                 }
-            },
-        ))
-        .child(skinned_button(
-            "ft/metro-modal",
-            theme,
-            &s.assets,
-            if s.metronome_modal_open { ButtonLook::Active } else { ButtonLook::Tool },
-            Some("ui-metronome"),
-            None,
-            Some(24.0),
-            24.0,
-            12.0,
-            false,
-            |s| {
+            })
+            .help("Looper"),
+        );
+    }
+    if s.client.ext.feature_enabled("debugStateCapture") {
+        tools_group = tools_group.child(
+            ft_icon_btn("ft/debug-snap", s, theme, "ui-camera", false, false, None, |s| {
+                s.proto.send("captureDebugSnapshot", json!({ "source": "footer-button" }));
+                s.client.set_toast("Capturing debug snapshot…".to_string());
+            })
+            .help("Capture debug state"),
+        );
+    }
+
+    let tempo_group = row()
+        .center_y()
+        .gap(6.0)
+        .child(ft_text_btn("ft/bpm", s, theme, None, &format!("{:.1} BPM", s.client.ext.metronome.bpm), s.bpm_popover_open, |s| {
+            let open = !s.bpm_popover_open;
+            s.close_all_popovers();
+            s.bpm_popover_open = open;
+        }).help("Set BPM"))
+        .child(ft_text_btn("ft/tap", s, theme, None, "TAP", false, |s| {
+            if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                s.proto.set_metronome_bpm(&mut s.client, bpm);
+            }
+        }).help("Tap tempo"))
+        .child(
+            ft_icon_btn("ft/metro-modal", s, theme, "ui-metronome", s.metronome_modal_open, false, None, |s| {
                 let open = !s.metronome_modal_open;
                 s.close_all_popovers();
                 s.metronome_modal_open = open;
-            },
-        ))
-        .child(skinned_button(
-            "ft/metro-click",
-            theme,
-            &s.assets,
-            if s.client.metronome_enabled { ButtonLook::Active } else { ButtonLook::Tool },
-            Some(if s.client.metronome_enabled { "ui-stop" } else { "ui-play" }),
-            None,
-            Some(24.0),
-            24.0,
-            11.0,
-            false,
-            |s| s.proto.toggle_metronome(&mut s.client),
-        ))
-        .child(vdiv())
-        .child(skinned_button(
-            "ft/theme",
-            theme,
-            &s.assets,
-            if s.theme_flyout_open { ButtonLook::Active } else { ButtonLook::Edged },
-            Some("ui-theme"),
-            Some(theme.label()),
-            None,
-            24.0,
-            11.5,
-            false,
-            |s| {
-                let open = !s.theme_flyout_open;
-                s.close_all_popovers();
-                s.theme_flyout_open = open;
-            },
-        ));
+            })
+            .help("Metronome"),
+        )
+        .child(
+            ft_icon_btn("ft/metro-click", s, theme, if s.client.metronome_enabled { "ui-stop" } else { "ui-play" }, s.client.metronome_enabled, false, None, |s| {
+                s.proto.toggle_metronome(&mut s.client)
+            })
+            .help(if s.client.metronome_enabled { "Stop metronome" } else { "Start metronome" }),
+        );
+
+    let view_group = ft_text_btn("ft/theme", s, theme, Some("ui-theme"), "Theme", s.theme_flyout_open, |s| {
+        let open = !s.theme_flyout_open;
+        s.close_all_popovers();
+        s.theme_flyout_open = open;
+    })
+    .help("Theme and zoom");
+
+    // `.footer-group { flex: 1 1 0 }` with a hairline and 16 px before each group.
+    let group = |content: El, align: u8| {
+        let r = row().grow(1.0).min_w(0.0).h_full().center_y();
+        let r = match align {
+            1 => r.justify_center(),
+            2 => r.justify_end(),
+            _ => r,
+        };
+        r.child(content)
+    };
 
     let bar = row()
         .w_full()
-        .h(36.0)
-        .px(10.0)
-        .gap(8.0)
+        .h(FOOTER_H)
+        .px(12.0)
+        .gap(16.0)
         .center_y()
         .child(history_group)
-        .child(vdiv())
-        .child(demo_group)
-        .child(vdiv())
-        .child(tools_group)
-        .child(spacer())
-        .child(right_group);
+        .child(divider())
+        .child(group(demo_group, 0))
+        .child(divider())
+        .child(group(tools_group, 1))
+        .child(divider())
+        .child(group(tempo_group, 1))
+        .child(divider())
+        .child(group(view_group, 2));
 
-    dressed(
-        theme,
-        &s.assets,
-        theme.footer(),
-        &theme.skin.backdrops.footer,
-        0.0,
-        bar,
-    )
-    .w_full()
-    .h(36.0)
+    dressed(theme, &s.assets, theme.footer(), &theme.skin.backdrops.footer, 0.0, bar)
+        .w_full()
+        .h(FOOTER_H)
 }
 
 /// Compact 36 px footer.
@@ -708,66 +692,9 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(x, y))
 }
 
-/// Demo Audio Clip + Favourite Riffs + Render WAV popover (`demoAudio.ts`).
+/// Demo audio actions popover (`demoAudio.ts` `footer-demo-audio-actions-menu`): the render
+/// sample rate and Render WAV. The clip itself is picked in the footer select.
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let mut list = col().w_full().gap(2.0);
-    for clip in &s.client.demo_clips {
-        let active = s.client.active_demo_clip_id == clip.id;
-        let cid = clip.id.clone();
-        list = list.child(
-            row()
-                .key(format!("demo-menu/clip/{}", clip.id))
-                .w_full()
-                .h(28.0)
-                .px(8.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .hover_fill(set_alpha(theme.text(), 0.07))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.client.active_demo_clip_id = cid.clone();
-                    s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(cid));
-                    s.demo_clip_menu_open = false;
-                    if s.client.demo_playing {
-                        s.proto.send("stopDemoAudio", json!({}));
-                        s.proto.play_demo_source(&mut s.client);
-                    }
-                })
-                .child(text(clip.name.as_str()).font(theme.ui_font(11.0, if active { 700.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.modal_text() })),
-        );
-    }
-    let fav_riffs: Vec<_> = s.client.ext.riffs.riffs.iter().filter(|r| r.favorite && !r.take_id.is_empty()).collect();
-    if !fav_riffs.is_empty() {
-        list = list.child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()));
-        for r in fav_riffs {
-            let sel_id = format!("riff:{}", r.take_id);
-            let active = s.client.active_demo_clip_id == sel_id;
-            list = list.child(
-                row()
-                    .key(format!("demo-menu/riff/{}", r.id))
-                    .w_full()
-                    .h(28.0)
-                    .px(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                    .hover_fill(set_alpha(theme.text(), 0.07))
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.client.active_demo_clip_id = sel_id.clone();
-                        s.proto.set_app_setting(&mut s.client, "demoAudio.selectedId", json!(sel_id));
-                        s.demo_clip_menu_open = false;
-                        if s.client.demo_playing {
-                            s.proto.send("stopDemoAudio", json!({}));
-                            s.proto.play_demo_source(&mut s.client);
-                        }
-                    })
-                    .child(text(format!("★ {}", r.title)).font(theme.ui_font(11.0, if active { 700.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.modal_text() })),
-            );
-        }
-    }
-
     let rates: [(u32, &str); 7] = [(0, "Auto"), (44100, "44.1 kHz"), (48000, "48 kHz"), (88200, "88.2 kHz"), (96000, "96 kHz"), (176400, "176.4 kHz"), (192000, "192 kHz")];
     let sr_cur = rates.iter().position(|(r, _)| s.client.demo_render_sample_rate as u32 == *r);
     let sr_row = dropdown(
@@ -795,9 +722,6 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.modal_border())
         .shadow(10.0, 28.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(text("DEMO AUDIO CLIPS").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-        .child(col().w_full().max_h(220.0).scroll(ScrollSpec::default()).child(list))
-        .child(el().w_full().h(1.0).fill(theme.modal_border()))
         .child(text("RENDER SAMPLE RATE").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()))
         .child(sr_row)
         .child(skinned_button(
@@ -822,7 +746,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.demo_clip_menu_open = false)
-        .child(card.absolute(110.0, (s.viewport[1] - 340.0).max(40.0)))
+        .child(card.absolute(300.0, (s.viewport[1] - FOOTER_H - 150.0).max(40.0)))
 }
 
 /// Compact Options sheet.
@@ -939,6 +863,22 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
 /// WebView Preset Library Popover (`preset-library-popover.html`):
 /// Presets / Multi-Rig tabs, left Folder Tree (`Recents`, `Favourites`, `All Presets`, nested folders),
 /// Search + All/User/Factory, 5-star ratings, `+ Mixer`, Details modal trigger.
+/// The chooser's Presets / Multi-Rig switch: full-round pills, the open one filled with the accent.
+fn pc_pill(key: &str, theme: &Theme, label: &'static str, active: bool, on_press: impl Fn(&mut AppState) + 'static) -> El {
+    row()
+        .key(key.to_string())
+        .role("tab")
+        .focusable(true)
+        .h(28.0)
+        .px(14.0)
+        .center()
+        .radius(14.0)
+        .fill(if active { theme.accent() } else { set_alpha(theme.modal_text(), 0.08) })
+        .cursor(Cursor::Pointer)
+        .on_press(on_press)
+        .child(text(label).font(theme.ui_font(11.5, 700.0)).color(if active { theme.on_accent() } else { theme.modal_text() }))
+}
+
 pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     let query = s.preset_search.text.to_lowercase();
     let folder = s.preset_chooser_folder.as_str();
@@ -994,6 +934,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 PresetFilter::User => p.source != "factory",
             }
         })
+        .filter(|p| s.preset_chooser_tag.is_empty() || p.tags.iter().any(|t| t.eq_ignore_ascii_case(&s.preset_chooser_tag)))
         .filter(|p| {
             query.is_empty()
                 || p.name.to_lowercase().contains(&query)
@@ -1059,9 +1000,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     folder_tree = folder_tree
-        .child(make_folder_row("".into(), "All Presets".into(), s.client.preset_list.len(), 0))
         .child(make_folder_row("__recents__".into(), "Recents".into(), s.client.ext.preset_recents.len(), 0))
-        .child(make_folder_row("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len(), 0));
+        .child(make_folder_row("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len(), 0))
+        .child(make_folder_row("".into(), "All Presets".into(), s.client.preset_list.len(), 0));
 
     fn append_folder_tree_rows(
         folders: &[crate::model_ext::PresetFolder],
@@ -1202,7 +1143,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let page = if total_pages == 0 { 0 } else { s.preset_chooser_page.min(total_pages - 1) };
         let start_i = page * PC_PAGE_SIZE;
 
-        let mut list = col().w_full().gap(2.0);
+        let mut list = col().w_full().gap(8.0).pr(6.0);
         for p in filtered.iter().skip(start_i).take(PC_PAGE_SIZE) {
             let active = p.id == s.client.active_preset_id;
             let fav = s.client.favorite_preset_ids.contains(&p.id);
@@ -1233,70 +1174,89 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 );
             }
 
-            let row_el = row()
+            let path = crate::ui::tones::folder_path_for(&s.client.ext.preset_folders, &p.id).unwrap_or_default();
+            let in_mixer = s.client.ext.mixer.active_preset_ids.iter().any(|x| x == &p.id);
+            let row_el = col()
                 .key(format!("pc/row/{}", p.id))
                 .role("button")
                 .focusable(true)
                 .w_full()
-                .h(34.0)
-                .px(8.0)
+                .px(12.0)
+                .py(9.0)
                 .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .border(1.0, if active { set_alpha(theme.accent(), 0.5) } else { Color::TRANSPARENT })
-                .hover_fill(if active { theme.accent_tint() } else { set_alpha(theme.modal_text(), 0.06) })
+                .radius(8.0)
+                .fill(if active { set_alpha(theme.modal_text(), 0.08) } else { theme.modal_bg_raised() })
+                .border(1.0, if active { theme.border_medium() } else { theme.modal_border() })
+                .hover_fill(set_alpha(theme.modal_text(), 0.07))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.preset_chooser_open = false;
                     s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
                 })
                 .child(
-                    el().size(18.0, 18.0)
-                        .center()
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav);
-                        })
-                        .child(icon_el(
-                            &s.assets,
-                            if fav { "ui-heart-filled" } else { "ui-heart" },
-                            11.5,
-                            if fav { theme.preset_favorite() } else { theme.modal_text_muted() },
-                        )),
-                )
-                .child(
-                    text(p.name.as_str())
-                        .font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 }))
-                        .color(if active { theme.accent() } else { theme.modal_text() })
-                        .truncate()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(stars)
-                .child(
-                    el().px(5.0)
-                        .py(2.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.modal_text(), 0.07))
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
                         .child(
-                            text(if p.source == "factory" { "Factory" } else { "User" })
-                                .font(theme.ui_font(8.5, 600.0))
-                                .color(theme.modal_text_secondary()),
-                        ),
+                            text(p.name.as_str())
+                                .font(theme.ui_font(12.5, 700.0))
+                                .color(theme.modal_text())
+                                .truncate()
+                                .grow(1.0)
+                                .min_w(0.0),
+                        )
+                        .child(
+                            el().size(18.0, 18.0)
+                                .center()
+                                .cursor(Cursor::Pointer)
+                                .help(if fav { "Remove from favourites" } else { "Add to favourites" })
+                                .on_press(move |s: &mut AppState| {
+                                    s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav);
+                                })
+                                .child(icon_el(
+                                    &s.assets,
+                                    if fav { "ui-heart-filled" } else { "ui-heart" },
+                                    11.5,
+                                    if fav { theme.preset_favorite() } else { theme.modal_text_muted() },
+                                )),
+                        )
+                        .child(skinned_button(&format!("pc/det/{}", p.id), theme, &s.assets, ButtonLook::Plain, None, Some("Details"), None, 22.0, 10.5, false, move |s| {
+                            s.preset_chooser_open = false;
+                            s.open_preset_details(&pid_det);
+                        }))
+                        .child(if s.client.ext.feature_enabled("multiRig") {
+                            skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, if in_mixer { ButtonLook::Active } else { ButtonLook::Edged }, if in_mixer { Some("ui-check") } else { None }, Some(if in_mixer { "In Mixer" } else { "+ Mixer" }), None, 22.0, 10.0, false, move |s| {
+                                if in_mixer {
+                                    return;
+                                }
+                                s.proto.add_active_preset_to_mixer(&pid_mix);
+                                s.preset_chooser_open = false;
+                            })
+                        } else {
+                            el()
+                        }),
                 )
-                .child(if s.client.ext.feature_enabled("multiRig") {
-                    skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("+Mix"), None, 20.0, 9.0, false, move |s| {
-                        s.proto.add_active_preset_to_mixer(&pid_mix);
-                        s.preset_chooser_open = false;
-                    })
-                } else {
-                    el()
-                })
-                .child(skinned_button(&format!("pc/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, Some("ui-more"), None, Some(20.0), 20.0, 10.0, false, move |s| {
-                    s.preset_chooser_open = false;
-                    s.open_preset_details(&pid_det);
-                }));
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            el().px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(set_alpha(theme.modal_text(), 0.09))
+                                .child(
+                                    text(if p.source == "factory" { "Factory" } else { "User" })
+                                        .font(theme.ui_font(9.0, 600.0))
+                                        .color(theme.modal_text_secondary()),
+                                ),
+                        )
+                        .child(text(path).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_muted()).truncate().grow(1.0).min_w(0.0))
+                        .child(text(if rating == 0 { "Not Rated" } else { "Your rating" }).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_muted()))
+                        .child(stars),
+                );
             list = list.child(row_el);
         }
         if total_pages > 1 {
@@ -1335,11 +1295,18 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     .h_full()
                     .min_h(0.0)
                     .gap(6.0)
-                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(folder_tree))
-                    .child(new_folder_bar),
+                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(folder_tree)),
             )
-            .child(el().w(1.0).h_full().fill(theme.modal_border()))
-            .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).scroll(ScrollSpec::default()).child(list))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .min_h(0.0)
+                    .gap(8.0)
+                    .child(new_folder_bar)
+                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list)),
+            )
     };
 
     let search_box = row()
@@ -1351,22 +1318,23 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .radius(6.0)
         .fill(theme.input())
         .border(1.0, theme.modal_border())
-        .child(icon_el(&s.assets, "ui-search", 12.5, theme.modal_text_muted()))
         .child(
             text_input(&s.preset_search, theme.ui_font(11.5, 400.0))
                 .label("Search presets")
-                .placeholder("Search presets…", theme.modal_text_muted())
+                .placeholder("Search presets...", theme.modal_text_muted())
                 .color(theme.modal_text())
                 .grow(1.0)
                 .min_w(0.0)
                 .on_edit(|s: &mut AppState| &mut s.preset_search),
         );
 
-    let card_w = (s.viewport[0] - 80.0).clamp(560.0, 720.0);
+    let card_w = (s.viewport[0] - 80.0).clamp(560.0, 760.0);
+    // Below the preset bar, as the WebView's chooser drops from it.
+    let top = if s.viewport[1] >= 700.0 { 176.0 } else { 56.0 };
     let card = col()
         .key("preset-chooser/card")
         .w(card_w)
-        .h((s.viewport[1] - 110.0).clamp(360.0, 560.0))
+        .h((s.viewport[1] - top - 60.0).clamp(360.0, 600.0))
         .padding(14.0)
         .gap(10.0)
         .radius(12.0)
@@ -1379,21 +1347,42 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(skinned_button("pc/tab-p", theme, &s.assets, if s.preset_chooser_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(&format!("Presets ({})", filtered.len())), None, 26.0, 11.0, false, |s| s.preset_chooser_tab = 0))
-                .child(skinned_button("pc/tab-mr", theme, &s.assets, if s.preset_chooser_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Multi-Rig"), None, 26.0, 11.0, false, |s| s.preset_chooser_tab = 1))
-                .child(spacer())
-                .child(skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false)),
-        )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(8.0)
+                .child(pc_pill("pc/tab-p", theme, "Presets", s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
+                .child(pc_pill("pc/tab-mr", theme, "Multi-Rig", s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1))
                 .child(search_box.grow(1.0).min_w(0.0))
                 .child(chip("All", PresetFilter::All))
                 .child(chip("User", PresetFilter::User))
-                .child(if factory_on { chip("Factory", PresetFilter::Factory) } else { el() }),
+                .child(if factory_on { chip("Factory", PresetFilter::Factory) } else { el() })
+                .child(skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false)),
         )
+        .child(if s.preset_chooser_tab == 0 {
+            let mut tags = row().w_full().gap(4.0).center_y().wrap();
+            for tg in crate::ui::control_bar::STANDARD_PRESET_TAGS {
+                let on = s.preset_chooser_tag.eq_ignore_ascii_case(tg);
+                tags = tags.child(
+                    row()
+                        .key(format!("pc/tag/{tg}"))
+                        .role("button")
+                        .focusable(true)
+                        .h(22.0)
+                        .px(8.0)
+                        .center()
+                        .radius(6.0)
+                        .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+                        .border(1.0, if on { theme.accent() } else { Color::TRANSPARENT })
+                        .hover_fill(set_alpha(theme.modal_text(), 0.06))
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| {
+                            s.preset_chooser_tag = if on { String::new() } else { tg.to_string() };
+                            s.preset_chooser_page = 0;
+                        })
+                        .child(text(*tg).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
+                );
+            }
+            tags
+        } else {
+            el()
+        })
         .child(body);
 
     let x = ((s.viewport[0] - card_w) * 0.5).max(12.0);
@@ -1403,5 +1392,5 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .fill(argb(0x55000000))
         .on_press(|s: &mut AppState| s.preset_chooser_open = false)
-        .child(card.absolute(x, 56.0))
+        .child(card.absolute(x, top))
 }

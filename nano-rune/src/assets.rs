@@ -434,6 +434,13 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-stop", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>"#.to_string());
     m.insert("ui-record", stroke_svg("0 0 24 24", 1.8, r#"<circle cx="12" cy="12" r="7"/>"#));
     m.insert("ui-loop", stroke_svg("0 0 24 24", 1.8, r#"<path d="M18.5 12a6.5 6.5 0 1 1-2-4.7"/><path d="M17 3.5v4h-4"/>"#));
+    m.insert("ui-midi", stroke_svg("0 0 24 24", 1.8, r#"<circle cx="12" cy="12" r="9"/><path d="M10 20v-2h4v2"/><circle cx="7.5" cy="10.5" r="1.15" fill="currentColor"/><circle cx="9.6" cy="7.6" r="1.15" fill="currentColor"/><circle cx="12" cy="6.6" r="1.15" fill="currentColor"/><circle cx="14.4" cy="7.6" r="1.15" fill="currentColor"/><circle cx="16.5" cy="10.5" r="1.15" fill="currentColor"/>"#));
+    m.insert("ui-repeat", stroke_svg("0 0 24 24", 1.6, r#"<path d="M7 6h9a4 4 0 0 1 0 8h-3"/><path d="M7 6L4 9l3 3"/><path d="M17 18H8a4 4 0 0 1 0-8h3"/><path d="M17 18l3-3-3-3"/>"#));
+    // The WebView's Cards / List layout switch (sharing-panel.html).
+    m.insert("ui-grid", stroke_svg("0 0 24 24", 1.8, r#"<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>"#));
+    m.insert("ui-list", stroke_svg("0 0 24 24", 1.8, r#"<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="5" cy="6" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="18" r="1.2"/>"#));
+    m.insert("ui-dot", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="12" r="7"/></svg>"#.to_string());
+    m.insert("ui-camera", stroke_svg("0 0 24 24", 1.8, r#"<path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>"#));
     m.insert("ui-tuner", stroke_svg("0 0 24 24", 1.8, r#"<path d="M9 3v7a3 3 0 0 0 6 0V3"/><path d="M12 13v8"/>"#));
     m.insert("ui-metronome", stroke_svg("0 0 24 24", 1.8, r#"<path d="M9 3.5h6L19 20.5H5L9 3.5Z"/><path d="M10 7.5h4"/><path d="M12 8.5v7"/><path d="M12 10.5l2.75-1.75"/>"#));
     m.insert("ui-theme", stroke_svg("0 0 24 24", 1.8, r#"<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.9-.8 1.9-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7h2.1a4.2 4.2 0 0 0 4.2-4.2C21 6.9 17 3.5 12 3.5Z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.4" cy="7.4" r="1.1"/><circle cx="15" cy="7.6" r="1.1"/>"#));
