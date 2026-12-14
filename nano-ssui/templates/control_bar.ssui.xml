@@ -1,0 +1,549 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module name="control_bar">
+  <Strings lang="en">
+    <String id="ctrl.region">Global signal and preset controls</String>
+    <String id="ctrl.heading">CONTROLS</String>
+    <String id="ctrl.input.gain">Input</String>
+    <String id="ctrl.input.meter">Input peak level meter</String>
+    <String id="ctrl.input.mode">Input Mode</String>
+    <String id="ctrl.input.levelling">Input Levelling</String>
+    <String id="ctrl.input.levelling.tab.lvl">Levelling</String>
+    <String id="ctrl.input.levelling.tab.pm">Pickup Match</String>
+    <String id="ctrl.input.levelling.train">Train New Guitar Profile…</String>
+    <String id="ctrl.input.levelling.delete">Delete profile</String>
+    <String id="ctrl.input.levelling.modal.title">Train Input Levelling Profile</String>
+    <String id="ctrl.input.levelling.modal.desc">Play open chords cleanly for 5 seconds to calibrate your instrument pickup level against reference captures.</String>
+    <String id="ctrl.input.levelling.name">Profile name (e.g. Strat Bridge)</String>
+    <String id="ctrl.input.levelling.start">Start Calibration</String>
+    <String id="ctrl.input.levelling.stop">Stop</String>
+    <String id="ctrl.input.levelling.save">Save Profile</String>
+    <String id="ctrl.input.levelling.peak">Measured Peak: {peak}</String>
+    <String id="ctrl.input.hint.title">Input Channel Detected</String>
+    <String id="ctrl.input.hint.switch">Switch Input</String>
+    <String id="ctrl.input.hint.dismiss">Dismiss</String>
+    <String id="ctrl.gate">Gate</String>
+    <String id="ctrl.gate.settings">Noise Gate Settings</String>
+    <String id="ctrl.gate.mode">Mode</String>
+    <String id="ctrl.gate.threshold">Threshold</String>
+    <String id="ctrl.gate.attack">Attack</String>
+    <String id="ctrl.gate.hold">Hold</String>
+    <String id="ctrl.gate.release">Release</String>
+    <String id="ctrl.gate.swell">Swell</String>
+    <String id="ctrl.gate.learn">Learn Noise Floor</String>
+    <String id="ctrl.gate.stop">Stop Learning</String>
+    <String id="ctrl.transpose">TRANSPOSE</String>
+    <String id="ctrl.transpose.dec">Transpose down 1 semitone</String>
+    <String id="ctrl.transpose.inc">Transpose up 1 semitone</String>
+    <String id="ctrl.preset.prev">Previous preset</String>
+    <String id="ctrl.preset.next">Next preset</String>
+    <String id="ctrl.preset.back">History back</String>
+    <String id="ctrl.preset.fwd">History forward</String>
+    <String id="ctrl.preset.save">Save preset</String>
+    <String id="ctrl.preset.edit">Edit preset details</String>
+    <String id="ctrl.preset.publish">Publish to Community</String>
+    <String id="ctrl.preset.new">New preset menu</String>
+    <String id="ctrl.preset.more">More preset actions</String>
+    <String id="ctrl.preset.random">Random preset</String>
+    <String id="ctrl.preset.new.blank">Blank Preset</String>
+    <String id="ctrl.preset.new.starter">Starter Amp + Cab</String>
+    <String id="ctrl.preset.save_as">Save Preset As…</String>
+    <String id="ctrl.preset.edit_meta">Edit Preset Details…</String>
+    <String id="ctrl.preset.duplicate">Duplicate Preset</String>
+    <String id="ctrl.preset.delete">Delete Preset</String>
+    <String id="ctrl.preset.save.title">Save Preset</String>
+    <String id="ctrl.preset.saveas.title">Save Preset As</String>
+    <String id="ctrl.preset.tab.details">Details</String>
+    <String id="ctrl.preset.tab.advanced">Advanced</String>
+    <String id="ctrl.preset.field.name">Preset Name</String>
+    <String id="ctrl.preset.field.category">Category</String>
+    <String id="ctrl.preset.field.folder">Folder</String>
+    <String id="ctrl.preset.field.desc">Description</String>
+    <String id="ctrl.preset.field.tags">Tags (comma separated)</String>
+    <String id="ctrl.preset.field.designed_peak">Designed Input Peak (dBFS)</String>
+    <String id="ctrl.preset.unsaved.title">Unsaved Changes</String>
+    <String id="ctrl.preset.unsaved.msg">The current preset has unsaved changes. Save before switching?</String>
+    <String id="ctrl.preset.unsaved.discard">Discard</String>
+    <String id="ctrl.preset.unsaved.save">Save &amp; Continue</String>
+    <String id="ctrl.preset.details.title">Preset Details</String>
+    <String id="ctrl.preset.details.author">Author</String>
+    <String id="ctrl.preset.details.chain">Signal Chain ({count} blocks)</String>
+    <String id="ctrl.preset.details.missing">Missing Models / IRs ({count})</String>
+    <String id="ctrl.preset.details.download">Download Missing from TONE3000</String>
+    <String id="ctrl.eq">EQ</String>
+    <String id="ctrl.eq.title">Global EQ</String>
+    <String id="ctrl.eq.enable">Enable Global EQ</String>
+    <String id="ctrl.eq.reset">Reset Flat</String>
+    <String id="ctrl.eq.shape">Filter Shape</String>
+    <String id="ctrl.eq.freq">Freq</String>
+    <String id="ctrl.eq.gain">Gain</String>
+    <String id="ctrl.eq.q">Q</String>
+    <String id="ctrl.master">Master</String>
+    <String id="ctrl.output.meter">Output peak level meter</String>
+    <String id="ctrl.output.mute">Mute output</String>
+    <String id="ctrl.output.dsp">DSP &amp; Audio Status</String>
+    <String id="ctrl.output.load">CPU Load</String>
+    <String id="ctrl.output.latency">Latency</String>
+    <String id="ctrl.output.sr">Sample Rate</String>
+    <String id="ctrl.output.buf">Buffer</String>
+    <String id="ctrl.output.xruns">XRuns</String>
+    <String id="ctrl.output.limiter">Safety Limiter</String>
+    <String id="ctrl.output.tiles">Visible Tiles</String>
+    <String id="ctrl.output.tile.cpu">Show CPU</String>
+    <String id="ctrl.output.tile.lat">Show Latency</String>
+    <String id="ctrl.output.tile.sr">Show Sample Rate</String>
+    <String id="ctrl.collapse">Collapse or expand global controls</String>
+    <String id="ctrl.sheet.title">Input, Gate, Transpose &amp; Output</String>
+    <String id="ctrl.sheet.open">Open global controls</String>
+    <String id="ctrl.update.title">Software Update Available</String>
+    <String id="ctrl.update.msg">Soundshed Guitar {version} is available to download.</String>
+    <String id="ctrl.update.download">Open Download Page</String>
+    <String id="ctrl.common.cancel">Cancel</String>
+    <String id="ctrl.common.close">Close</String>
+    <String id="ctrl.common.save">Save</String>
+  </Strings>
+
+  <Template name="wide_control_bar">
+    <Dressed backdrop="controlBar" fill="bgSecondary" wFull="true" h="{vm.controlBar.collapsed ? $bar.ctrlCollapsedH : $bar.ctrlH}">
+      <Row wFull="true" h="{vm.controlBar.collapsed ? $bar.ctrlCollapsedH : $bar.ctrlH}" px="$space.ml" gap="$space.md" centerY="true" borderBottom="1" borderColor="border" role="region" label="{t('ctrl.region')}">
+        <If cond="vm.controlBar.collapsed">
+          <Text size="$font.xs" weight="$weight.bold" ink="textMuted">{t('ctrl.heading')}</Text>
+          <Else>
+            <!-- Input Meter + Input Gain + Mode + Levelling -->
+            <Row gap="$space.sm" centerY="true">
+              <LevelMeter key="ctrl/in-meter" peakDb="{vm.controlBar.inputPeakDb}" clip="{vm.controlBar.inputClipped}" h="$meter.hWide" label="{t('ctrl.input.meter')}" />
+              <Knob key="ctrl/in-gain" label="{t('ctrl.input.gain')}" valueText="{vm.controlBar.inputGainText}" rawValue="{vm.controlBar.inputGainRaw}" norm="{vm.controlBar.inputGainNorm}" defaultNorm="0.5" size="$knob.sm" onChange="SetInputGainNorm" onTyped="SetInputGainDb" />
+              <Col gap="3">
+                <SkinnedButton key="ctrl/in-mode" look="{vm.controlBar.inputModeWarn ? 'Unsaved' : 'Tool'}" icon="{vm.controlBar.inputModeIcon}" w="26" h="$btn.hXs" iconSize="$icon.sm" label="{t('ctrl.input.mode')}" onClick="ToggleInputModeFlyout" />
+                <SkinnedButton key="ctrl/in-lvl" look="{vm.controlBar.hasActiveLevelling ? 'Active' : 'Tool'}" icon="ui-chain" w="26" h="$btn.hXs" iconSize="$icon.sm" label="{t('ctrl.input.levelling')}" onClick="ToggleInputLevellingFlyout" />
+              </Col>
+            </Row>
+
+            <Divider axis="v" h="$divider.hCtrl" />
+
+            <!-- Global Noise Gate -->
+            <Row gap="5" centerY="true">
+              <Col gap="3" itemsCenter="true">
+                <MiniToggle key="ctrl/gate-on" on="{vm.controlBar.gateEnabled}" label="{t('ctrl.gate')}" onToggle="ToggleGate" />
+                <SkinnedButton key="ctrl/gate-cfg" look="{vm.overlays.gateSettingsFlyout ? 'Active' : 'Plain'}" icon="ui-sliders" size="18" iconSize="$icon.xs" label="{t('ctrl.gate.settings')}" onClick="ToggleGateFlyout" />
+              </Col>
+              <Knob key="ctrl/gate-thresh" label="{t('ctrl.gate')}" valueText="{vm.controlBar.gateThresholdText}" rawValue="{vm.controlBar.gateThresholdRaw}" norm="{vm.controlBar.gateThresholdNorm}" defaultNorm="0.25" size="$knob.sm" onChange="SetGateThresholdNorm" />
+            </Row>
+
+            <Divider axis="v" h="$divider.hCtrl" />
+
+            <!-- Global Transpose -->
+            <Row gap="$space.xs" centerY="true">
+              <MiniToggle key="ctrl/pitch-on" on="{vm.controlBar.transposeEnabled}" label="{t('ctrl.transpose')}" onToggle="ToggleTranspose" />
+              <SkinnedButton key="ctrl/pitch-dec" look="Plain" icon="ui-minus" size="$btn.sqXs" iconSize="$icon.xs" label="{t('ctrl.transpose.dec')}" onClick="StepTranspose(-1)" />
+              <Col itemsCenter="true" minW="46">
+                <Text size="$font.xxs" weight="$weight.bold" ink="textMuted">{t('ctrl.transpose')}</Text>
+                <Text font="mono" size="$font.md" weight="$weight.bold" ink="{vm.controlBar.transposeEnabled ? 'accent' : 'textSecondary'}">{vm.controlBar.transposeText}</Text>
+              </Col>
+              <SkinnedButton key="ctrl/pitch-inc" look="Plain" icon="ui-plus" size="$btn.sqXs" iconSize="$icon.xs" label="{t('ctrl.transpose.inc')}" onClick="StepTranspose(1)" />
+            </Row>
+
+            <Divider axis="v" h="$divider.hCtrl" />
+          </Else>
+        </If>
+
+        <!-- Center Preset Transport & LCD/Pill Display (WebView parity: New ▾, Edit, Save, Share/Publish icon, ⋯) -->
+        <Row grow="1" minW="260" gap="$space.xs" centerY="true">
+          <SkinnedButton key="ctrl/trail-back" look="Plain" icon="ui-prev" size="$btn.sqMd" iconSize="$icon.sm" disabled="{!vm.controlBar.canBack}" label="{t('ctrl.preset.back')}" onClick="TrailBack" />
+          <SkinnedButton key="ctrl/trail-fwd" look="Plain" icon="ui-next" size="$btn.sqMd" iconSize="$icon.sm" disabled="{!vm.controlBar.canFwd}" label="{t('ctrl.preset.fwd')}" onClick="TrailForward" />
+          <SkinnedButton key="ctrl/preset-prev" look="Tool" icon="ui-chevron-left" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.prev')}" onClick="StepPreset(-1)" />
+          <Custom island="preset_pill" arg="wide" />
+          <SkinnedButton key="ctrl/preset-next" look="Tool" icon="ui-chevron-right" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.next')}" onClick="StepPreset(1)" />
+          <SkinnedButton key="ctrl/preset-new" look="Tool" icon="ui-new" text="▾" h="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.new')}" onClick="ToggleNewPresetMenu" />
+          <SkinnedButton key="ctrl/preset-edit" look="Plain" icon="ui-pencil" size="$btn.sqDefault" iconSize="$icon.sm" disabled="{vm.controlBar.presetIsFactory}" label="{t('ctrl.preset.edit')}" onClick="OpenEditPresetModal" />
+          <SkinnedButton key="ctrl/preset-save" look="{vm.controlBar.presetDirty ? 'Unsaved' : 'Tool'}" icon="ui-save" size="$btn.sqDefault" iconSize="$icon.md" label="{t('ctrl.preset.save')}" shortcut="Ctrl+S" onClick="SavePreset" />
+          <If cond="vm.features.toneSharing">
+            <SkinnedButton key="ctrl/preset-pub" look="Plain" icon="ui-share" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.publish')}" onClick="OpenTsPublishModal" />
+          </If>
+          <SkinnedButton key="ctrl/preset-more" look="Plain" icon="ui-more" size="$btn.sqMd" iconSize="$icon.md" label="{t('ctrl.preset.more')}" onClick="TogglePresetExtraMenu" />
+        </Row>
+
+        <If cond="!vm.controlBar.collapsed">
+          <Divider axis="v" h="$divider.hCtrl" />
+
+          <!-- Global EQ + Master Output + Output Meter + DSP Load -->
+          <Row gap="$space.sm" centerY="true">
+            <Col gap="3" itemsCenter="true">
+              <MiniToggle key="ctrl/eq-on" on="{vm.controlBar.globalEqEnabled}" label="{t('ctrl.eq.enable')}" onToggle="ToggleGlobalEq" />
+              <SkinnedButton key="ctrl/eq-open" look="{vm.controlBar.globalEqEnabled ? 'Active' : 'Tool'}" text="{t('ctrl.eq')}" w="32" h="$btn.hXs" onClick="OpenGlobalEq" />
+            </Col>
+            <Knob key="ctrl/out-gain" label="{t('ctrl.master')}" valueText="{vm.controlBar.masterGainText}" rawValue="{vm.controlBar.masterGainRaw}" norm="{vm.controlBar.masterGainNorm}" defaultNorm="0.667" size="$knob.sm" onChange="SetMasterGainNorm" />
+            <LevelMeter key="ctrl/out-meter" peakDb="{vm.controlBar.outputPeakDb}" clip="{vm.controlBar.outputClipped}" h="$meter.hWide" label="{t('ctrl.output.meter')}" />
+            <Col gap="3" itemsCenter="true">
+              <SkinnedButton key="ctrl/out-mute" look="{vm.controlBar.outputMuted ? 'Active' : 'Tool'}" icon="{vm.controlBar.outputMuted ? 'ui-out-muted' : 'ui-out-speaker'}" w="36" h="$btn.hXs" iconSize="$icon.sm" label="{t('ctrl.output.mute')}" onClick="ToggleOutputMute" />
+              <SkinnedButton key="ctrl/dsp-status" look="Soft" text="{vm.controlBar.dspLoadText}" w="48" h="18" label="{t('ctrl.output.dsp')}" onClick="ToggleOutputStatusFlyout" />
+            </Col>
+          </Row>
+        </If>
+
+        <SkinnedButton key="ctrl/collapse" look="Plain" icon="{vm.controlBar.collapsed ? 'ui-chevron-down' : 'ui-chevron-up'}" size="$btn.sqSm" iconSize="$icon.xs" label="{t('ctrl.collapse')}" onClick="ToggleControlsCollapsed" />
+      </Row>
+    </Dressed>
+  </Template>
+
+  <Template name="compact_top_bar">
+    <Dressed backdrop="controlBar" fill="bgSecondary" wFull="true" h="$bar.compactCtrlH">
+      <Row wFull="true" h="$bar.compactCtrlH" px="$space.md" gap="5" centerY="true" borderBottom="1" borderColor="border" role="region" label="{t('ctrl.region')}">
+        <LevelMeter key="cctrl/in-meter" peakDb="{vm.controlBar.inputPeakDb}" clip="{vm.controlBar.inputClipped}" h="$meter.hCompact" label="{t('ctrl.input.meter')}" />
+        <SkinnedButton key="cctrl/prev" look="Tool" icon="ui-chevron-left" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.prev')}" onClick="StepPreset(-1)" />
+        <Custom island="preset_pill" arg="compact" />
+        <SkinnedButton key="cctrl/next" look="Tool" icon="ui-chevron-right" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.next')}" onClick="StepPreset(1)" />
+        <SkinnedButton key="cctrl/save" look="{vm.controlBar.presetDirty ? 'Unsaved' : 'Tool'}" icon="ui-save" size="$btn.sqDefault" iconSize="$icon.sm" label="{t('ctrl.preset.save')}" onClick="SavePreset" />
+        <SkinnedButton key="cctrl/sheet" look="{vm.overlays.controlsSheet ? 'Active' : 'Tool'}" icon="ui-sliders" size="$btn.sqDefault" iconSize="$icon.md" label="{t('ctrl.sheet.open')}" onClick="ToggleControlsSheet" />
+        <LevelMeter key="cctrl/out-meter" peakDb="{vm.controlBar.outputPeakDb}" clip="{vm.controlBar.outputClipped}" h="$meter.hCompact" label="{t('ctrl.output.meter')}" />
+      </Row>
+    </Dressed>
+  </Template>
+
+  <Template name="controls_sheet_modal">
+    <Modal key="modal/controls-sheet" title="{t('ctrl.sheet.title')}" w="440" maxH="$modal.maxHMd" onClose="CloseOverlays">
+      <Row wFull="true" gap="$space.panelPad" center="true" py="$space.md">
+        <Knob key="cs/in-gain" label="{t('ctrl.input.gain')}" valueText="{vm.controlBar.inputGainText}" rawValue="{vm.controlBar.inputGainRaw}" norm="{vm.controlBar.inputGainNorm}" defaultNorm="0.5" size="$knob.md" onChange="SetInputGainNorm" />
+        <Knob key="cs/gate" label="{t('ctrl.gate')}" valueText="{vm.controlBar.gateThresholdText}" rawValue="{vm.controlBar.gateThresholdRaw}" norm="{vm.controlBar.gateThresholdNorm}" defaultNorm="0.25" size="$knob.md" onChange="SetGateThresholdNorm" />
+        <Knob key="cs/master" label="{t('ctrl.master')}" valueText="{vm.controlBar.masterGainText}" rawValue="{vm.controlBar.masterGainRaw}" norm="{vm.controlBar.masterGainNorm}" defaultNorm="0.667" size="$knob.md" onChange="SetMasterGainNorm" />
+      </Row>
+      <SettingRow label="{t('ctrl.gate')}" description="{vm.controlBar.gateThresholdText}">
+        <Toggle key="cs/gate-on" on="{vm.controlBar.gateEnabled}" label="{t('ctrl.gate')}" onToggle="ToggleGate" />
+      </SettingRow>
+      <SettingRow label="{t('ctrl.transpose')}" description="{vm.controlBar.transposeText}">
+        <Row gap="$space.sm" centerY="true">
+          <SkinnedButton key="cs/tr-dec" look="Tool" icon="ui-minus" size="$btn.sqMd" iconSize="$icon.xs" label="{t('ctrl.transpose.dec')}" onClick="StepTranspose(-1)" />
+          <Toggle key="cs/tr-on" on="{vm.controlBar.transposeEnabled}" label="{t('ctrl.transpose')}" onToggle="ToggleTranspose" />
+          <SkinnedButton key="cs/tr-inc" look="Tool" icon="ui-plus" size="$btn.sqMd" iconSize="$icon.xs" label="{t('ctrl.transpose.inc')}" onClick="StepTranspose(1)" />
+        </Row>
+      </SettingRow>
+      <SettingRow label="{t('ctrl.eq.title')}" description="">
+        <Row gap="$space.sm" centerY="true">
+          <Toggle key="cs/eq-on" on="{vm.controlBar.globalEqEnabled}" label="{t('ctrl.eq.enable')}" onToggle="ToggleGlobalEq" />
+          <SkinnedButton key="cs/eq-open" look="Tool" text="{t('ctrl.eq')}" h="$btn.hMd" onClick="OpenGlobalEq" />
+        </Row>
+      </SettingRow>
+    </Modal>
+  </Template>
+
+  <!-- Recreated to exact WebView layout: 900px card titled "Global EQ", Enable + Reset Flat,
+       interactive curve plot, and 4 bands with Shelf/Bell dropdown in band header & side-by-side Freq/Gain/Q knobs. -->
+  <Template name="global_eq_modal">
+    <Modal key="modal/global-eq" title="{t('ctrl.eq.title')}" w="$modal.wGlobalEq" maxH="$modal.maxHTall" onClose="CloseGlobalEq">
+      <Row wFull="true" centerY="true" gap="$space.md">
+        <Toggle key="geq/enable" on="{vm.controlBar.globalEqEnabled}" withOnLabel="true" label="{t('ctrl.eq.enable')}" onToggle="ToggleGlobalEq" />
+        <Spacer />
+        <SkinnedButton key="geq/reset" look="Tool" text="{t('ctrl.eq.reset')}" h="$btn.hMd" onClick="ResetGlobalEq" />
+      </Row>
+      <Custom island="global_eq_plot" />
+      <Row wFull="true" gap="$space.md">
+        <For item="b" in="vm.controlBar.globalEqBands">
+          <Card key="geq/b/{b.idx}" grow="1" gap="$space.sm">
+            <Row wFull="true" centerY="true" gap="$space.sm">
+              <Text size="$font.md" weight="$weight.bold" ink="accent" grow="1">{b.label}</Text>
+              <If cond="b.hasShape">
+                <Dropdown key="geq/sh/{b.idx}" value="{b.shapeLabel}" options="eq_band_shapes" w="78" h="$btn.hSm" label="{t('ctrl.eq.shape')}" onPick="SetGlobalEqShape(b.idx)" />
+              </If>
+            </Row>
+            <Row wFull="true" gap="$space.sm" center="true">
+              <Knob key="geq/f/{b.idx}" label="{t('ctrl.eq.freq')}" valueText="{b.freqText}" rawValue="{b.freqText}" norm="{b.freqNorm}" defaultNorm="0.5" size="$knob.sm" onChange="SetGlobalEqFreq(b.idx)" />
+              <Knob key="geq/g/{b.idx}" label="{t('ctrl.eq.gain')}" valueText="{b.gainText}" rawValue="{b.gainText}" norm="{b.gainNorm}" defaultNorm="0.5" size="$knob.sm" onChange="SetGlobalEqGain(b.idx)" />
+              <Knob key="geq/q/{b.idx}" label="{t('ctrl.eq.q')}" valueText="{b.qText}" rawValue="{b.qText}" norm="{b.qNorm}" defaultNorm="0.3" size="$knob.sm" onChange="SetGlobalEqQ(b.idx)" />
+            </Row>
+          </Card>
+        </For>
+      </Row>
+    </Modal>
+  </Template>
+
+  <Template name="input_mode_flyout">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="108" left="14" w="$popover.wLg" p="$space.ml" gap="$space.sm" role="menu" label="{t('ctrl.input.mode')}">
+        <Text size="$font.md" weight="$weight.bold" ink="modalText">{t('ctrl.input.mode')}</Text>
+        <For item="opt" in="vm.controlBar.inputModeOptions">
+          <Row key="im/{opt.id}" wFull="true" p="$space.md" gap="$space.md" radius="$radius.md" fill="{opt.active ? 'accentTint' : 'transparent'}" hoverFill="bgElevated" centerY="true" cursor="pointer" role="menuitemradio" checked="{opt.active}" label="{opt.label}" onClick="SetInputMode(opt.id)">
+            <Icon name="{opt.icon}" size="$icon.rail" ink="{opt.active ? 'accent' : 'modalTextSecondary'}" />
+            <Col grow="1" gap="$space.xxs">
+              <Text size="$font.md" weight="$weight.semibold" ink="{opt.active ? 'accent' : 'modalText'}">{opt.label}</Text>
+              <Text size="$font.caption" ink="modalTextMuted" wrap="true">{opt.description}</Text>
+            </Col>
+          </Row>
+        </For>
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="other_input_hint">
+    <Overlay scrim="false" onDismiss="DismissOtherInputHint">
+      <Popover pos="absolute" top="108" left="14" w="310" p="$space.lg" gap="$space.md" role="alertdialog" label="{t('ctrl.input.hint.title')}">
+        <Text size="$font.md" weight="$weight.bold" ink="warning">{t('ctrl.input.hint.title')}</Text>
+        <Text size="$font.md" ink="modalTextSecondary" wrap="true">{vm.controlBar.otherInputHintText}</Text>
+        <Row wFull="true" gap="$space.md">
+          <Spacer />
+          <SkinnedButton key="hint/dismiss" look="Tool" text="{t('ctrl.input.hint.dismiss')}" h="$btn.hMd" onClick="DismissOtherInputHint" />
+          <SkinnedButton key="hint/switch" look="Primary" text="{t('ctrl.input.hint.switch')}" h="$btn.hMd" onClick="AcceptOtherInputHint" />
+        </Row>
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="input_levelling_flyout">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="108" left="56" w="$popover.wLg" p="$space.ml" gap="$space.sm" role="menu" label="{t('ctrl.input.levelling')}">
+        <Row wFull="true" gap="$space.xs" centerY="true">
+          <Chip key="lvl/t0" text="{t('ctrl.input.levelling.tab.lvl')}" active="{vm.controlBar.levellingTab == 0}" onClick="SetLevellingTab(0)" />
+          <If cond="vm.features.pickupMatch">
+            <Chip key="lvl/t1" text="{t('ctrl.input.levelling.tab.pm')}" active="{vm.controlBar.levellingTab == 1}" onClick="SetLevellingTab(1)" />
+          </If>
+        </Row>
+        <For item="prof" in="vm.controlBar.levellingProfiles">
+          <Row key="lvl/{prof.id}" wFull="true" px="$space.md" py="$space.sm" gap="$space.sm" radius="$radius.sm" fill="{prof.active ? 'accentTint' : 'transparent'}" hoverFill="bgElevated" centerY="true" cursor="pointer" role="menuitemradio" checked="{prof.active}" label="{prof.name}" onClick="SelectLevellingProfile(prof.id)">
+            <Text size="$font.md" weight="{prof.active ? $weight.bold : $weight.medium}" ink="{prof.active ? 'accent' : 'modalText'}" grow="1">{prof.name}</Text>
+            <Text size="$font.caption" ink="modalTextMuted">{prof.detail}</Text>
+            <If cond="!empty(prof.id)">
+              <SkinnedButton key="lvl/del/{prof.id}" look="Plain" icon="ui-trash" size="$btn.sqXs" iconSize="$icon.xxs" label="{t('ctrl.input.levelling.delete')}" onClick="DeleteLevellingProfile(prof.id)" />
+            </If>
+          </Row>
+        </For>
+        <Divider />
+        <SkinnedButton key="lvl/train" look="Primary" icon="ui-chain" text="{t('ctrl.input.levelling.train')}" wFull="true" h="$btn.hDefault" onClick="OpenTrainInputModal" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="train_input_modal">
+    <Modal key="modal/train-input" title="{t('ctrl.input.levelling.modal.title')}" w="$modal.wSm" maxH="340" onClose="CloseTrainInputModal">
+      <Text size="$font.md" ink="modalTextSecondary" wrap="true">{t('ctrl.input.levelling.modal.desc')}</Text>
+      <Row wFull="true" px="$space.ml" py="$space.md" radius="$radius.md" fill="bgPanel" centerY="true" gap="$space.md">
+        <Text font="mono" size="$font.md" weight="$weight.bold" ink="accent" grow="1">{t('ctrl.input.levelling.peak', peak=vm.controlBar.trainPeakText)}</Text>
+        <SkinnedButton key="train/run" look="{vm.controlBar.trainActive ? 'Active' : 'Accent'}" text="{vm.controlBar.trainActive ? t('ctrl.input.levelling.stop') : t('ctrl.input.levelling.start')}" h="$btn.hMd" onClick="ToggleTrainInput" />
+      </Row>
+      <TextInput key="train/name" field="input_levelling_name" placeholder="{t('ctrl.input.levelling.name')}" label="{t('ctrl.input.levelling.name')}" h="$input.hLg" />
+      <Row wFull="true" gap="$space.md">
+        <Spacer />
+        <SkinnedButton key="train/close" look="Tool" text="{t('ctrl.common.cancel')}" h="$btn.hDefault" onClick="CloseTrainInputModal" />
+        <SkinnedButton key="train/save" look="Primary" text="{t('ctrl.input.levelling.save')}" h="$btn.hDefault" onClick="SaveTrainedInputProfile" />
+      </Row>
+    </Modal>
+  </Template>
+
+  <!-- Gate Settings Flyout: Mode (Hard/Soft/Swell), Threshold, Attack, Hold, Release, Swell, + Noise Floor Learn -->
+  <Template name="gate_settings_flyout">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="108" left="140" w="$popover.wLg" p="$space.lg" gap="$space.md" role="dialog" label="{t('ctrl.gate.settings')}">
+        <Row wFull="true" centerY="true">
+          <Text size="$font.md" weight="$weight.bold" ink="modalText">{t('ctrl.gate.settings')}</Text>
+          <Spacer />
+          <Toggle key="gf/on" on="{vm.controlBar.gateEnabled}" label="{t('ctrl.gate')}" onToggle="ToggleGate" />
+        </Row>
+        <Row wFull="true" centerY="true" gap="$space.sm">
+          <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.mode')}</Text>
+          <Segmented key="gf/mode" options="gate_modes" active="{vm.controlBar.gateModeIndex}" h="$btn.hSm" onSelect="SetGateModeIndex" />
+        </Row>
+        <Row wFull="true" centerY="true" gap="$space.sm">
+          <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.threshold')}</Text>
+          <Slider key="gf/thresh" norm="{vm.controlBar.gateThresholdNorm}" defaultNorm="0.25" w="140" label="{t('ctrl.gate.threshold')}" onChange="SetGateThresholdNorm" />
+          <Text font="mono" size="$font.xs" ink="modalText" w="48" align="right">{vm.controlBar.gateThresholdText}</Text>
+        </Row>
+        <Row wFull="true" centerY="true" gap="$space.sm">
+          <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.attack')}</Text>
+          <Slider key="gf/atk" norm="{vm.controlBar.gateAttackNorm}" defaultNorm="0.1" w="140" label="{t('ctrl.gate.attack')}" onChange="SetGateAttackNorm" />
+          <Text font="mono" size="$font.xs" ink="modalText" w="48" align="right">{vm.controlBar.gateAttackText}</Text>
+        </Row>
+        <Row wFull="true" centerY="true" gap="$space.sm">
+          <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.hold')}</Text>
+          <Slider key="gf/hold" norm="{vm.controlBar.gateHoldNorm}" defaultNorm="0.2" w="140" label="{t('ctrl.gate.hold')}" onChange="SetGateHoldNorm" />
+          <Text font="mono" size="$font.xs" ink="modalText" w="48" align="right">{vm.controlBar.gateHoldText}</Text>
+        </Row>
+        <Row wFull="true" centerY="true" gap="$space.sm">
+          <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.release')}</Text>
+          <Slider key="gf/rel" norm="{vm.controlBar.gateReleaseNorm}" defaultNorm="0.3" w="140" label="{t('ctrl.gate.release')}" onChange="SetGateReleaseNorm" />
+          <Text font="mono" size="$font.xs" ink="modalText" w="48" align="right">{vm.controlBar.gateReleaseText}</Text>
+        </Row>
+        <If cond="vm.controlBar.gateModeIndex == 2">
+          <Row wFull="true" centerY="true" gap="$space.sm">
+            <Text size="$font.sm" ink="modalTextSecondary" w="68">{t('ctrl.gate.swell')}</Text>
+            <Slider key="gf/swell" norm="{vm.controlBar.gateSwellNorm}" defaultNorm="0.4" w="140" label="{t('ctrl.gate.swell')}" onChange="SetGateSwellNorm" />
+            <Text font="mono" size="$font.xs" ink="modalText" w="48" align="right">{vm.controlBar.gateSwellText}</Text>
+          </Row>
+        </If>
+        <If cond="!empty(vm.controlBar.gateLearnStatus)">
+          <Text size="$font.sm" ink="accent">{vm.controlBar.gateLearnStatus}</Text>
+        </If>
+        <SkinnedButton key="gf/learn" look="{vm.controlBar.gateLearning ? 'Active' : 'Accent'}" text="{vm.controlBar.gateLearning ? t('ctrl.gate.stop') : t('ctrl.gate.learn')}" wFull="true" h="$btn.hDefault" onClick="ToggleGateLearn" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <!-- Output Status Flyout: CPU, Latency, Sample Rate, Buffer, XRuns, Limiter + customizable tile toggles -->
+  <Template name="output_status_flyout">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="108" right="12" w="$popover.wLg" p="$space.lg" gap="$space.md" role="dialog" label="{t('ctrl.output.dsp')}">
+        <Text size="$font.md" weight="$weight.bold" ink="modalText">{t('ctrl.output.dsp')}</Text>
+        <Grid cols="2" gap="$space.sm">
+          <If cond="vm.controlBar.tileShowCpu">
+            <Card gap="$space.xxs">
+              <Text size="$font.caption" ink="modalTextMuted">{t('ctrl.output.load')}</Text>
+              <Text font="mono" size="$font.subtitle" weight="$weight.bold" ink="accent">{vm.controlBar.dspLoadText}</Text>
+            </Card>
+          </If>
+          <If cond="vm.controlBar.tileShowLatency">
+            <Card gap="$space.xxs">
+              <Text size="$font.caption" ink="modalTextMuted">{t('ctrl.output.latency')}</Text>
+              <Text font="mono" size="$font.subtitle" weight="$weight.semibold" ink="modalText">{vm.controlBar.latencyMsText}</Text>
+            </Card>
+          </If>
+          <If cond="vm.controlBar.tileShowSr">
+            <Card gap="$space.xxs">
+              <Text size="$font.caption" ink="modalTextMuted">{t('ctrl.output.sr')}</Text>
+              <Text font="mono" size="$font.md" weight="$weight.semibold" ink="modalText">{vm.controlBar.sampleRateText}</Text>
+            </Card>
+          </If>
+          <Card gap="$space.xxs">
+            <Text size="$font.caption" ink="modalTextMuted">{t('ctrl.output.buf')}</Text>
+            <Text font="mono" size="$font.md" weight="$weight.semibold" ink="modalText">{vm.controlBar.bufferSizeText}</Text>
+          </Card>
+        </Grid>
+        <Row wFull="true" centerY="true">
+          <Text size="$font.sm" ink="modalTextSecondary" grow="1">{t('ctrl.output.limiter')}</Text>
+          <Toggle key="os/lim" on="{vm.settings.outputLimiter}" label="{t('ctrl.output.limiter')}" onToggle="ToggleAppSetting('audio.outputLimiter')" />
+        </Row>
+        <Divider />
+        <Text size="$font.caption" weight="$weight.bold" ink="modalTextMuted">{t('ctrl.output.tiles')}</Text>
+        <Row wFull="true" gap="$space.xs">
+          <Chip key="os/tc" text="{t('ctrl.output.tile.cpu')}" active="{vm.controlBar.tileShowCpu}" onClick="ToggleAppSetting('ui.statusTileCpu')" />
+          <Chip key="os/tl" text="{t('ctrl.output.tile.lat')}" active="{vm.controlBar.tileShowLatency}" onClick="ToggleAppSetting('ui.statusTileLatency')" />
+          <Chip key="os/ts" text="{t('ctrl.output.tile.sr')}" active="{vm.controlBar.tileShowSr}" onClick="ToggleAppSetting('ui.statusTileSr')" />
+        </Row>
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="new_preset_menu">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="106" right="280" w="$popover.wSm" p="$space.md" gap="$space.xs" role="menu" label="{t('ctrl.preset.new')}">
+        <SkinnedButton key="np/blank" look="Plain" icon="ui-plus" text="{t('ctrl.preset.new.blank')}" wFull="true" h="$btn.hDefault" onClick="NewPreset('blank')" />
+        <SkinnedButton key="np/starter" look="Plain" icon="ui-chain" text="{t('ctrl.preset.new.starter')}" wFull="true" h="$btn.hDefault" onClick="NewPreset('starter')" />
+        <Divider />
+        <SkinnedButton key="np/random" look="Plain" icon="ui-random" text="{t('ctrl.preset.random')}" wFull="true" h="$btn.hDefault" onClick="RandomPreset" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="preset_extra_menu">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="106" right="220" w="$popover.wSm" p="$space.md" gap="$space.xs" role="menu" label="{t('ctrl.preset.more')}">
+        <SkinnedButton key="pe/saveas" look="Plain" icon="ui-save-as" text="{t('ctrl.preset.save_as')}" wFull="true" h="$btn.hDefault" onClick="OpenSaveAsModal" />
+        <SkinnedButton key="pe/edit" look="Plain" icon="ui-edit" text="{t('ctrl.preset.edit_meta')}" wFull="true" h="$btn.hDefault" disabled="{vm.controlBar.presetIsFactory}" onClick="OpenEditPresetModal" />
+        <SkinnedButton key="pe/dup" look="Plain" icon="ui-copy" text="{t('ctrl.preset.duplicate')}" wFull="true" h="$btn.hDefault" onClick="DuplicateActivePreset" />
+        <Divider />
+        <SkinnedButton key="pe/random" look="Plain" icon="ui-random" text="{t('ctrl.preset.random')}" wFull="true" h="$btn.hDefault" onClick="RandomPreset" />
+        <Divider />
+        <SkinnedButton key="pe/delete" look="Plain" icon="ui-trash" text="{t('ctrl.preset.delete')}" wFull="true" h="$btn.hDefault" disabled="{vm.controlBar.presetIsFactory}" onClick="RequestDeleteActivePreset" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="save_preset_modal">
+    <Modal key="modal/save-preset" title="{vm.controlBar.saveModalIsSaveAs ? t('ctrl.preset.saveas.title') : t('ctrl.preset.save.title')}" w="$modal.wMd" maxH="500" onClose="CloseSavePresetModal">
+      <Row wFull="true" gap="$space.sm">
+        <Chip key="sp/t0" text="{t('ctrl.preset.tab.details')}" active="{vm.controlBar.saveModalTab == 0}" onClick="SetSaveModalTab(0)" />
+        <Chip key="sp/t1" text="{t('ctrl.preset.tab.advanced')}" active="{vm.controlBar.saveModalTab == 1}" onClick="SetSaveModalTab(1)" />
+      </Row>
+      <If cond="vm.controlBar.saveModalTab == 0">
+        <Col wFull="true" gap="$space.md">
+          <Col wFull="true" gap="$space.xs">
+            <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('ctrl.preset.field.name')}</Text>
+            <TextInput key="sp/name" field="save_preset_name" placeholder="{t('ctrl.preset.field.name')}" label="{t('ctrl.preset.field.name')}" h="$input.hDefault" />
+          </Col>
+          <Row wFull="true" gap="$space.md">
+            <Col grow="1" gap="$space.xs">
+              <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('ctrl.preset.field.category')}</Text>
+              <TextInput key="sp/cat" field="save_preset_category" placeholder="{t('ctrl.preset.field.category')}" label="{t('ctrl.preset.field.category')}" h="$input.hDefault" />
+            </Col>
+            <Col w="160" gap="$space.xs">
+              <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('ctrl.preset.field.folder')}</Text>
+              <Dropdown key="sp/folder" value="{vm.controlBar.saveFolderLabel}" options="preset_folders" w="160" h="$input.hDefault" label="{t('ctrl.preset.field.folder')}" onPick="SetSaveFolderIndex" />
+            </Col>
+          </Row>
+          <Col wFull="true" gap="$space.xs">
+            <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('ctrl.preset.field.desc')}</Text>
+            <TextInput key="sp/desc" field="save_preset_desc" placeholder="{t('ctrl.preset.field.desc')}" label="{t('ctrl.preset.field.desc')}" h="$input.hDefault" />
+          </Col>
+          <Col wFull="true" gap="$space.xs">
+            <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('ctrl.preset.field.tags')}</Text>
+            <TextInput key="sp/tags" field="save_preset_tags" placeholder="{t('ctrl.preset.field.tags')}" label="{t('ctrl.preset.field.tags')}" h="$input.hDefault" />
+          </Col>
+        </Col>
+        <Else>
+          <Card gap="$space.md">
+            <Text size="$font.md" weight="$weight.semibold" ink="modalText">{t('ctrl.preset.field.designed_peak')}</Text>
+            <Text font="mono" size="$font.lg" ink="accent">{vm.controlBar.designedPeakText}</Text>
+          </Card>
+        </Else>
+      </If>
+      <Row wFull="true" gap="$space.md" pt="$space.sm">
+        <Spacer />
+        <SkinnedButton key="sp/cancel" look="Tool" text="{t('ctrl.common.cancel')}" h="$btn.hLg" onClick="CloseSavePresetModal" />
+        <SkinnedButton key="sp/commit" look="Primary" text="{t('ctrl.common.save')}" h="$btn.hLg" onClick="CommitSavePreset" />
+      </Row>
+    </Modal>
+  </Template>
+
+  <Template name="unsaved_changes_modal">
+    <Modal key="modal/unsaved" title="{t('ctrl.preset.unsaved.title')}" w="400" maxH="240" onClose="UnsavedCancel">
+      <Text size="$font.lg" ink="modalTextSecondary" wrap="true">{t('ctrl.preset.unsaved.msg')}</Text>
+      <Row wFull="true" gap="$space.md" pt="$space.sm">
+        <Spacer />
+        <SkinnedButton key="un/cancel" look="Tool" text="{t('ctrl.common.cancel')}" h="$btn.hLg" onClick="UnsavedCancel" />
+        <SkinnedButton key="un/discard" look="Soft" text="{t('ctrl.preset.unsaved.discard')}" h="$btn.hLg" onClick="UnsavedDiscard" />
+        <SkinnedButton key="un/save" look="Primary" text="{t('ctrl.preset.unsaved.save')}" h="$btn.hLg" onClick="UnsavedSaveAndContinue" />
+      </Row>
+    </Modal>
+  </Template>
+
+  <Template name="preset_details_modal">
+    <Modal key="modal/preset-details" title="{t('ctrl.preset.details.title')}" w="$modal.wDetails" maxH="$modal.maxHLg" onClose="ClosePresetDetails">
+      <Col wFull="true" h="420" gap="$space.md">
+        <Row wFull="true" centerY="true" gap="$space.md">
+          <Text size="$font.heading" weight="$weight.bold" ink="modalText" grow="1" ellipsis="true">{vm.controlBar.presetDetailsName}</Text>
+          <Badge text="{vm.controlBar.presetDetailsCategory}" />
+        </Row>
+        <Text size="$font.sm" ink="modalTextMuted">{t('ctrl.preset.details.author')}: {vm.controlBar.presetDetailsAuthor}</Text>
+        <Text size="$font.md" ink="modalTextSecondary" wrap="true">{vm.controlBar.presetDetailsDesc}</Text>
+        <If cond="!empty(vm.controlBar.presetDetailsTags)">
+          <Text size="$font.sm" ink="accent">{vm.controlBar.presetDetailsTags}</Text>
+        </If>
+        <If cond="vm.controlBar.presetDetailsMissingCount > 0">
+          <Card gap="$space.sm" borderColor="warning">
+            <Text size="$font.md" weight="$weight.bold" ink="warning">{t('ctrl.preset.details.missing', count=vm.controlBar.presetDetailsMissingCount)}</Text>
+            <SkinnedButton key="pd/dl-miss" look="Accent" icon="ui-download" text="{t('ctrl.preset.details.download')}" h="$btn.hMd" onClick="DownloadMissingResources" />
+          </Card>
+        </If>
+        <Text size="$font.sm" weight="$weight.bold" ink="modalTextSecondary">{t('ctrl.preset.details.chain', count=vm.controlBar.presetDetailsBlockCount)}</Text>
+        <Scroll grow="1" minH="0" gap="$space.xs">
+          <For item="blk" in="vm.controlBar.presetDetailsBlocks">
+            <Row key="pdb/{blk.id}" wFull="true" px="$space.md" py="$space.xs" gap="$space.md" radius="$radius.sm" fill="bgPanel" centerY="true">
+              <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1" ellipsis="true">{blk.name}</Text>
+              <Text size="$font.caption" ink="modalTextMuted">{blk.detail}</Text>
+            </Row>
+          </For>
+        </Scroll>
+        <Row wFull="true" gap="$space.sm">
+          <Spacer />
+          <SkinnedButton key="pd/close" look="Primary" text="{t('ctrl.common.close')}" h="$btn.hDefault" onClick="ClosePresetDetails" />
+        </Row>
+      </Col>
+    </Modal>
+  </Template>
+
+  <Template name="update_modal">
+    <Modal key="modal/update" title="{t('ctrl.update.title')}" w="$modal.wSm" maxH="260" onClose="CloseUpdateModal">
+      <Text size="$font.lg" ink="modalTextSecondary" wrap="true">{t('ctrl.update.msg', version=vm.updateVersion)}</Text>
+      <Row wFull="true" gap="$space.sm" pt="$space.sm">
+        <Spacer />
+        <SkinnedButton key="upd/open" look="Accent" icon="ui-download" text="{t('ctrl.update.download')}" h="$btn.hDefault" onClick="OpenUpdateUrl" />
+        <SkinnedButton key="upd/close" look="Tool" text="{t('ctrl.common.close')}" h="$btn.hDefault" onClick="CloseUpdateModal" />
+      </Row>
+    </Modal>
+  </Template>
+</Module>

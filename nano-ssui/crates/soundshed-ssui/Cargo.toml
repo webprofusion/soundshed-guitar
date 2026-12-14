@@ -1,0 +1,23 @@
+[package]
+name = "soundshed-ssui"
+version.workspace = true
+edition.workspace = true
+description = "Soundshed Guitar native UI spike built with compile-time declarative .ssui.xml templates targeting Rust Rune + custom rendering islands"
+
+[lib]
+name = "soundshed_ssui_ui"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "soundshed-ssui"
+path = "src/main.rs"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "953f2b44b9e98c52f772ca8bb36fa5b6f326bfc1", features = ["tooling"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+
+[build-dependencies]
+ssui-compiler = { path = "../ssui-compiler" }

@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module name="footer">
+  <Strings lang="en">
+    <String id="footer.region">Status and transport footer</String>
+    <String id="footer.undo">Undo chain change</String>
+    <String id="footer.redo">Redo chain change</String>
+    <String id="footer.ab.a">Slot A</String>
+    <String id="footer.ab.b">Slot B</String>
+    <String id="footer.ab.copy">Copy A/B</String>
+    <String id="footer.demo.play">Play or stop demo clip</String>
+    <String id="footer.demo.loop">Loop demo clip</String>
+    <String id="footer.demo.clip">Select demo audio clip</String>
+    <String id="footer.demo.more">Demo clip &amp; render options</String>
+    <String id="footer.demo.render">Render processed WAV</String>
+    <String id="footer.demo.sr">Render sample rate</String>
+    <String id="footer.bpm.label">Tempo {bpm} BPM</String>
+    <String id="footer.bpm.title">Tempo &amp; Metronome</String>
+    <String id="footer.bpm.tap">TAP</String>
+    <String id="footer.bpm.dec">Decrease BPM</String>
+    <String id="footer.bpm.inc">Increase BPM</String>
+    <String id="footer.bpm.metro">Metronome</String>
+    <String id="footer.bpm.settings">Metronome Settings</String>
+    <String id="footer.theme.btn">Theme</String>
+    <String id="footer.theme.label">Theme: {name}</String>
+    <String id="footer.theme.title">Appearance &amp; Theme</String>
+    <String id="footer.theme.zoom">Zoom</String>
+    <String id="footer.theme.density">Layout</String>
+    <String id="footer.theme.appui">App UI</String>
+    <String id="footer.theme.beta">BETA</String>
+    <String id="footer.theme.appui.desc">Switch between Standard (WebView) and Native (Nano) UI without interrupting audio.</String>
+    <String id="footer.theme.language">Language</String>
+    <String id="footer.options">Options</String>
+    <String id="footer.options.title">Workspace Options</String>
+    <String id="footer.options.wrap">Wrap signal chain rows</String>
+    <String id="footer.options.collapse">Collapse signal chain</String>
+    <String id="footer.options.icons">Compact chain icons</String>
+    <String id="footer.debug.snap">Capture debug snapshot</String>
+    <String id="preset.chooser.title">Presets ({count})</String>
+    <String id="preset.chooser.tab.presets">Presets</String>
+    <String id="preset.chooser.tab.multirig">Multi-Rig</String>
+    <String id="preset.chooser.search">Search presets…</String>
+    <String id="preset.chooser.all">All</String>
+    <String id="preset.chooser.user">User</String>
+    <String id="preset.chooser.factory">Factory</String>
+    <String id="preset.chooser.favorites">Favorites</String>
+    <String id="preset.chooser.sort">Sort</String>
+    <String id="preset.chooser.new_folder">New folder…</String>
+    <String id="preset.chooser.add_folder">Add folder</String>
+    <String id="preset.chooser.empty">No presets match your filter</String>
+    <String id="preset.chooser.add_mixer">Add to Multi-Rig Mixer</String>
+    <String id="preset.chooser.details">Preset details</String>
+    <String id="preset.chooser.favorite">Toggle favourite</String>
+  </Strings>
+
+  <!-- Recreated to exact WebView footer layout:
+       Left: Undo/Redo, A & B slot pair + Copy, Demo Play/Loop/Clip + ⋯ menu
+       Center: Centered icon tools (Setlists, Tuner, MIDI, Rec, Loop)
+       Right: BPM + TAP + Metronome click toggle, Debug Snap, "Theme" button -->
+  <Template name="wide_footer">
+    <Dressed backdrop="footer" fill="bgFooter" wFull="true" h="$bar.footerH">
+      <Row wFull="true" h="$bar.footerH" px="$space.ml" gap="$space.sm" centerY="true" borderTop="1" borderColor="border" role="contentinfo" label="{t('footer.region')}">
+        <!-- Left: Undo / Redo + A/B Slot Pair + Demo Audio -->
+        <SkinnedButton key="ft/undo" look="Plain" icon="ui-undo" size="$btn.sqMd" iconSize="$icon.md" disabled="{!vm.footer.canUndo}" label="{t('footer.undo')}" shortcut="Ctrl+Z" onClick="UndoChain" />
+        <SkinnedButton key="ft/redo" look="Plain" icon="ui-redo" size="$btn.sqMd" iconSize="$icon.md" disabled="{!vm.footer.canRedo}" label="{t('footer.redo')}" shortcut="Ctrl+Y" onClick="RedoChain" />
+        <Divider axis="v" h="$divider.hSm" />
+        <SkinnedButton key="ft/ab-a" look="{!vm.footer.slotB ? 'Active' : 'Tool'}" text="A" w="24" h="$btn.hSm" label="{t('footer.ab.a')}" onClick="SelectSlotA" />
+        <SkinnedButton key="ft/ab-b" look="{vm.footer.slotB ? 'Active' : 'Tool'}" text="B" w="24" h="$btn.hSm" label="{t('footer.ab.b')}" onClick="SelectSlotB" />
+        <SkinnedButton key="ft/ab-copy" look="Plain" icon="ui-copy" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.ab.copy')}" onClick="CopyAB" />
+        <Divider axis="v" h="$divider.hSm" />
+        <SkinnedButton key="ft/demo-play" look="{vm.footer.demoPlaying ? 'Active' : 'Tool'}" icon="{vm.footer.demoPlaying ? 'ui-stop' : 'ui-play'}" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.demo.play')}" onClick="ToggleDemoPlay" />
+        <SkinnedButton key="ft/demo-loop" look="{vm.footer.demoRepeat ? 'Active' : 'Plain'}" icon="ui-loop" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.demo.loop')}" checked="{vm.footer.demoRepeat}" onClick="ToggleDemoLoop" />
+        <SkinnedButton key="ft/demo-clip" look="Soft" text="{vm.footer.clipName}" h="$btn.hSm" label="{t('footer.demo.clip')}" onClick="CycleDemoClip" />
+        <SkinnedButton key="ft/demo-more" look="{vm.overlays.demoClipMenu ? 'Active' : 'Plain'}" icon="ui-more" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.demo.more')}" onClick="ToggleDemoClipMenu" />
+
+        <Spacer />
+
+        <!-- Center: Icon Tool Strip (WebView parity) -->
+        <Row gap="$space.xs" centerY="true" role="toolbar" label="{t('footer.region')}">
+          <SkinnedButton key="ft/setlist" look="{vm.activePage == 'setlist' ? 'Active' : 'Plain'}" icon="ui-pads" size="$btn.sqMd" iconSize="$icon.default" label="{t('nav.setlist')}" checked="{vm.activePage == 'setlist'}" onClick="ToggleSetlistPage" />
+          <SkinnedButton key="ft/tuner" look="{vm.overlays.tunerModal ? 'Active' : 'Plain'}" icon="ui-tuner" size="$btn.sqMd" iconSize="$icon.default" label="{t('nav.tuner')}" checked="{vm.overlays.tunerModal}" onClick="OpenTuner" />
+          <SkinnedButton key="ft/midi" look="{vm.overlays.midiModal ? 'Active' : 'Plain'}" icon="ui-midi" size="$btn.sqMd" iconSize="$icon.default" label="{t('nav.midi')}" checked="{vm.overlays.midiModal}" onClick="OpenMidi" />
+          <If cond="vm.features.riffLibrary">
+            <SkinnedButton key="ft/riff" look="{vm.overlays.riffCapture ? 'Active' : 'Plain'}" icon="ui-record" size="$btn.sqMd" iconSize="$icon.default" label="{t('nav.riff')}" checked="{vm.overlays.riffCapture}" onClick="OpenRiffCapture" />
+          </If>
+          <If cond="vm.features.looper">
+            <SkinnedButton key="ft/looper" look="{vm.footer.looperOpen ? 'Active' : 'Plain'}" icon="ui-loop" size="$btn.sqMd" iconSize="$icon.default" label="{t('nav.looper')}" checked="{vm.footer.looperOpen}" onClick="ToggleLooper" />
+          </If>
+        </Row>
+
+        <Spacer />
+
+        <!-- Right: Tempo (BPM + TAP + Metronome Click) + Theme -->
+        <SkinnedButton key="ft/bpm" look="{vm.overlays.bpmPopover ? 'Active' : 'Tool'}" text="{vm.footer.bpmText}" h="$btn.hSm" label="{t('footer.bpm.label', bpm=vm.footer.bpmShort)}" onClick="ToggleBpmPopover" />
+        <SkinnedButton key="ft/tap" look="Soft" text="{t('footer.bpm.tap')}" h="$btn.hSm" onClick="TapTempo" />
+        <SkinnedButton key="ft/metro-click" look="{vm.footer.metronomeOn ? 'Active' : 'Plain'}" icon="ui-metronome" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.bpm.metro')}" checked="{vm.footer.metronomeOn}" onClick="ToggleMetronome" />
+
+        <If cond="vm.features.debugSnap">
+          <SkinnedButton key="ft/snap" look="Plain" icon="ui-camera" size="$btn.sqMd" iconSize="$icon.md" label="{t('footer.debug.snap')}" onClick="CaptureDebugSnap" />
+        </If>
+
+        <SkinnedButton key="ft/theme" look="{vm.overlays.themeFlyout ? 'Active' : 'Tool'}" icon="ui-theme" text="{t('footer.theme.btn')}" h="$btn.hSm" iconSize="$icon.sm" label="{t('footer.theme.label', name=vm.themeLabel)}" onClick="ToggleThemeFlyout" />
+      </Row>
+    </Dressed>
+  </Template>
+
+  <Template name="compact_footer">
+    <Dressed backdrop="footer" fill="bgFooter" wFull="true" h="$bar.compactFooterH">
+      <Row wFull="true" h="$bar.compactFooterH" px="$space.md" gap="5" centerY="true" borderTop="1" borderColor="border" role="contentinfo" label="{t('footer.region')}">
+        <SkinnedButton key="cft/undo" look="Plain" icon="ui-undo" size="$btn.sqMd" iconSize="$icon.sm" disabled="{!vm.footer.canUndo}" label="{t('footer.undo')}" onClick="UndoChain" />
+        <SkinnedButton key="cft/redo" look="Plain" icon="ui-redo" size="$btn.sqMd" iconSize="$icon.sm" disabled="{!vm.footer.canRedo}" label="{t('footer.redo')}" onClick="RedoChain" />
+        <SkinnedButton key="cft/ab" look="{vm.footer.slotB ? 'Active' : 'Tool'}" text="{vm.footer.slotB ? 'B' : 'A'}" w="24" h="$btn.hSm" label="{t('footer.ab.a')}" onClick="ToggleAB" />
+        <SkinnedButton key="cft/demo" look="{vm.footer.demoPlaying ? 'Active' : 'Tool'}" icon="{vm.footer.demoPlaying ? 'ui-stop' : 'ui-play'}" size="$btn.sqMd" iconSize="$icon.sm" label="{t('footer.demo.play')}" onClick="ToggleDemoPlay" />
+        <Spacer />
+        <SkinnedButton key="cft/bpm" look="{vm.footer.metronomeOn ? 'Active' : 'Tool'}" text="{vm.footer.bpmShort}" h="$btn.hSm" label="{t('footer.bpm.label', bpm=vm.footer.bpmShort)}" onClick="ToggleBpmPopover" />
+        <SkinnedButton key="cft/opts" look="{vm.overlays.optionsSheet ? 'Active' : 'Tool'}" icon="ui-more" size="$btn.sqMd" iconSize="$icon.md" label="{t('footer.options')}" onClick="ToggleOptionsSheet" />
+      </Row>
+    </Dressed>
+  </Template>
+
+  <Template name="bpm_popover">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" bottom="40" right="140" w="248" p="$space.lg" gap="$space.ml" role="dialog" label="{t('footer.bpm.title')}">
+        <Row wFull="true" centerY="true">
+          <Text size="$font.md" weight="$weight.bold" ink="modalText">{t('footer.bpm.title')}</Text>
+          <Spacer />
+          <Text font="mono" size="$font.title" weight="$weight.bold" ink="accent">{vm.footer.bpmText}</Text>
+        </Row>
+        <Row wFull="true" gap="$space.sm" centerY="true">
+          <SkinnedButton key="bpm/m5" look="Tool" text="-5" w="34" h="$btn.hDefault" label="{t('footer.bpm.dec')}" onClick="StepBpm(-5)" />
+          <SkinnedButton key="bpm/m1" look="Tool" text="-1" w="32" h="$btn.hDefault" label="{t('footer.bpm.dec')}" onClick="StepBpm(-1)" />
+          <SkinnedButton key="bpm/tap" look="Accent" text="{t('footer.bpm.tap')}" grow="1" h="$btn.hDefault" onClick="TapTempo" />
+          <SkinnedButton key="bpm/p1" look="Tool" text="+1" w="32" h="$btn.hDefault" label="{t('footer.bpm.inc')}" onClick="StepBpm(1)" />
+          <SkinnedButton key="bpm/p5" look="Tool" text="+5" w="34" h="$btn.hDefault" label="{t('footer.bpm.inc')}" onClick="StepBpm(5)" />
+        </Row>
+        <Divider />
+        <Row wFull="true" gap="$space.sm">
+          <SkinnedButton key="bpm/metro-toggle" look="{vm.footer.metronomeOn ? 'Active' : 'Tool'}" icon="ui-metronome" text="{t('footer.bpm.metro')}" grow="1" h="$btn.hDefault" onClick="ToggleMetronome" />
+          <SkinnedButton key="bpm/metro-modal" look="Soft" icon="ui-gear" size="$btn.sqLg" iconSize="$icon.md" label="{t('footer.bpm.settings')}" onClick="OpenMetronome" />
+        </Row>
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="demo_clip_menu">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" bottom="40" left="140" w="$popover.wLg" p="$space.ml" gap="$space.md" role="menu" label="{t('footer.demo.clip')}">
+        <Text size="$font.md" weight="$weight.bold" ink="modalText">{t('footer.demo.clip')}</Text>
+        <Scroll maxH="220" gap="$space.xs">
+          <For item="clip" in="vm.footer.demoClips">
+            <Row key="demo/{clip.id}" wFull="true" px="$space.md" py="$space.sm" radius="$radius.sm" fill="{clip.active ? 'accentTint' : 'transparent'}" hoverFill="bgElevated" centerY="true" cursor="pointer" role="menuitemradio" checked="{clip.active}" label="{clip.name}" onClick="SelectDemoClip(clip.id)">
+              <Text size="$font.md" weight="{clip.active ? $weight.bold : $weight.medium}" ink="{clip.active ? 'accent' : 'modalText'}" grow="1" ellipsis="true">{clip.name}</Text>
+              <If cond="!empty(clip.detail)">
+                <Text size="$font.caption" ink="modalTextMuted">{clip.detail}</Text>
+              </If>
+            </Row>
+          </For>
+        </Scroll>
+        <Divider />
+        <Row wFull="true" gap="$space.sm" centerY="true">
+          <Text size="$font.sm" ink="modalTextSecondary" grow="1">{t('footer.demo.sr')}</Text>
+          <Dropdown key="demo/sr" value="{vm.footer.demoSampleRateLabel}" options="demo_sample_rates" w="104" h="$btn.hSm" label="{t('footer.demo.sr')}" onPick="SetDemoSrIndex" />
+        </Row>
+        <SkinnedButton key="demo/render" look="Primary" icon="ui-download" text="{t('footer.demo.render')}" wFull="true" h="$btn.hDefault" onClick="RenderDemoWav" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <!-- WebView parity: Zoom ▾ in header, 4x2 visual grid, Layout & Language segmented, App UI + BETA + explanation -->
+  <Template name="theme_flyout">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" bottom="40" right="10" w="$popover.wTheme" p="$space.panelPad" gap="$space.lg" role="dialog" label="{t('footer.theme.title')}">
+        <Row wFull="true" centerY="true" gap="$space.md">
+          <Text size="$font.lg" weight="$weight.bold" ink="modalText">{t('footer.theme.title')}</Text>
+          <Spacer />
+          <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('footer.theme.zoom')}</Text>
+          <Dropdown key="th/zoom" value="{vm.zoomLabel}" options="zoom_levels" w="84" h="$input.hSm" label="{t('footer.theme.zoom')}" onPick="SetZoomIndex" />
+        </Row>
+
+        <Grid cols="4" gap="$space.md">
+          <For item="th" in="vm.themes">
+            <Col key="th/{th.id}" p="$space.xs" gap="$space.xs" radius="$radius.card" fill="{th.active ? 'accentTint' : 'bgCard'}" borderColor="{th.active ? 'accent' : 'modalBorder'}" borderWidth="{th.active ? $border.active : $border.hairline}" itemsCenter="true" cursor="pointer" role="radio" checked="{th.active}" label="{th.label}" onClick="SelectTheme(th.id)">
+              <Custom island="theme_thumbnail" arg="{th.id}" />
+              <Text size="$font.sm" weight="{th.active ? $weight.bold : $weight.medium}" ink="{th.active ? 'accent' : 'modalText'}" ellipsis="true">{th.label}</Text>
+            </Col>
+          </For>
+        </Grid>
+
+        <Divider />
+
+        <Row wFull="true" gap="$space.lg" centerY="true">
+          <Row gap="$space.sm" centerY="true">
+            <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('footer.theme.density')}</Text>
+            <Segmented key="th/density" options="density_modes" active="{vm.densityIndex}" h="$input.hSm" onSelect="SetDensityIndex" />
+          </Row>
+          <Spacer />
+          <Row gap="$space.sm" centerY="true">
+            <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('footer.theme.language')}</Text>
+            <Segmented key="th/locale" options="locales" active="{vm.locale == 'es' ? 1 : 0}" h="$input.hSm" onSelect="SetLocaleIndex" />
+          </Row>
+        </Row>
+
+        <If cond="vm.showAppUiSwitch">
+          <Col wFull="true" gap="$space.xs">
+            <Row wFull="true" gap="$space.sm" centerY="true">
+              <Text size="$font.sm" weight="$weight.semibold" ink="modalTextSecondary">{t('footer.theme.appui')}</Text>
+              <Badge text="{t('footer.theme.beta')}" fill="accent" ink="onAccent" size="$font.xxs" />
+              <Spacer />
+              <Segmented key="th/appui" options="app_ui_modes" active="{vm.nativeEditorEnabled ? 1 : 0}" h="$input.hSm" onSelect="SetAppUiIndex" />
+            </Row>
+            <Text size="$font.caption" ink="modalTextMuted" wrap="true">{t('footer.theme.appui.desc')}</Text>
+          </Col>
+        </If>
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <Template name="options_sheet_modal">
+    <Modal key="modal/options" title="{t('footer.options.title')}" w="$modal.wXs" maxH="$modal.maxHMd" onClose="CloseOverlays">
+      <SettingRow label="{t('footer.options.wrap')}" description="">
+        <Toggle key="opt/wrap" on="{vm.chain.wrap}" label="{t('footer.options.wrap')}" onToggle="ToggleChainWrap" />
+      </SettingRow>
+      <SettingRow label="{t('footer.options.collapse')}" description="">
+        <Toggle key="opt/collapse" on="{vm.chain.collapsed}" label="{t('footer.options.collapse')}" onToggle="ToggleChainCollapsed" />
+      </SettingRow>
+      <SettingRow label="{t('footer.options.icons')}" description="">
+        <Toggle key="opt/icons" on="{vm.chain.iconsMode}" label="{t('footer.options.icons')}" onToggle="ToggleChainIcons" />
+      </SettingRow>
+      <Divider />
+      <Row wFull="true" gap="$space.md" centerY="true">
+        <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1">{t('footer.theme.title')}</Text>
+        <SkinnedButton key="opt/open-theme" look="Tool" icon="ui-theme" text="{vm.themeLabel}" h="$btn.hDefault" onClick="ToggleThemeFlyout" />
+      </Row>
+      <Row wFull="true" gap="$space.md" centerY="true">
+        <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1">{t('footer.theme.language')}</Text>
+        <Segmented key="opt/locale" options="locales" active="{vm.locale == 'es' ? 1 : 0}" h="$input.hSm" onSelect="SetLocaleIndex" />
+      </Row>
+    </Modal>
+  </Template>
+
+  <!-- Preset Library Popover: Presets / Multi-Rig tabs, A-Z sort dropdown, Folder Tree + New Folder, 5-star ratings -->
+  <Template name="preset_chooser_popover">
+    <Modal key="modal/preset-chooser" title="{t('preset.chooser.title', count=vm.presetChooser.totalCount)}" w="$modal.wXl" maxH="$modal.maxHTall" onClose="CloseOverlays">
+      <Row wFull="true" gap="$space.sm" centerY="true">
+        <TabButton key="pc/tab-p" text="{t('preset.chooser.tab.presets')}" active="{vm.presetChooser.activeTab == 0}" onClick="SetPresetChooserTab(0)" />
+        <TabButton key="pc/tab-m" text="{t('preset.chooser.tab.multirig')}" active="{vm.presetChooser.activeTab == 1}" onClick="SetPresetChooserTab(1)" />
+        <Spacer />
+        <Dropdown key="pc/sort" value="{vm.presetChooser.sortLabel}" options="preset_sorts" w="116" h="$input.hSm" label="{t('preset.chooser.sort')}" onPick="SetPresetSortIndex" />
+      </Row>
+
+      <Row wFull="true" gap="$space.sm" centerY="true">
+        <TextInput key="pc/search" field="preset_search" placeholder="{t('preset.chooser.search')}" label="{t('preset.chooser.search')}" h="$input.hDefault" grow="1" />
+        <Chip key="pc/f-all" text="{t('preset.chooser.all')}" active="{vm.presetChooser.filter == 'all'}" onClick="SetPresetFilter('all')" />
+        <Chip key="pc/f-user" text="{t('preset.chooser.user')}" active="{vm.presetChooser.filter == 'user'}" onClick="SetPresetFilter('user')" />
+        <Chip key="pc/f-fac" text="{t('preset.chooser.factory')}" active="{vm.presetChooser.filter == 'factory'}" onClick="SetPresetFilter('factory')" />
+        <Chip key="pc/f-fav" text="{t('preset.chooser.favorites')}" active="{vm.presetChooser.filter == 'favorites'}" onClick="SetPresetFilter('favorites')" />
+      </Row>
+
+      <Row wFull="true" h="410" gap="$space.ml">
+        <Col w="$sidebar.wFolder" hFull="true" p="$space.sm" gap="$space.xs" radius="$radius.card" fill="bgPanel" borderColor="modalBorder" borderWidth="$border.hairline">
+          <Scroll grow="1" minH="0" gap="3">
+            <For item="folder" in="vm.presetChooser.folders">
+              <Row key="pcf/{folder.id}" wFull="true" px="$space.md" py="5" radius="$radius.sm" fill="{folder.active ? 'accentTint' : 'transparent'}" hoverFill="bgElevated" centerY="true" cursor="pointer" role="treeitem" checked="{folder.active}" label="{folder.name}" onClick="SelectPresetFolder(folder.id)">
+                <Text size="$font.md" weight="{folder.active ? $weight.bold : $weight.medium}" ink="{folder.active ? 'accent' : 'modalText'}" grow="1" ellipsis="true">{folder.name}</Text>
+                <Text size="$font.caption" ink="modalTextMuted">{folder.count}</Text>
+              </Row>
+            </For>
+          </Scroll>
+          <Row wFull="true" gap="$space.xs" centerY="true">
+            <TextInput key="pc/new-folder" field="preset_new_folder" placeholder="{t('preset.chooser.new_folder')}" label="{t('preset.chooser.new_folder')}" grow="1" h="$btn.hSm" />
+            <SkinnedButton key="pc/add-folder" look="Tool" icon="ui-plus" size="$btn.sqMd" iconSize="$icon.xs" label="{t('preset.chooser.add_folder')}" onClick="CreatePresetFolder" />
+          </Row>
+        </Col>
+
+        <Scroll grow="1" minW="0" hFull="true" gap="$space.xs">
+          <For item="pr" in="vm.presetChooser.items">
+            <Row key="pcr/{pr.id}" wFull="true" px="$space.ml" py="7" gap="$space.sm" radius="$radius.md" fill="{pr.isActive ? 'accentTint' : 'bgCard'}" borderColor="{pr.isActive ? 'accent' : 'modalBorder'}" borderWidth="$border.hairline" centerY="true" cursor="pointer" role="option" checked="{pr.isActive}" label="{pr.name}" onClick="LoadPreset(pr.id)">
+              <Col grow="1" minW="0" gap="$space.xxs">
+                <Row gap="$space.sm" centerY="true">
+                  <Text size="$font.md" weight="$weight.semibold" ink="{pr.isActive ? 'accent' : 'modalText'}" ellipsis="true">{pr.name}</Text>
+                  <If cond="pr.isFactory">
+                    <Badge text="{t('preset.chooser.factory')}" size="$font.xs" />
+                  </If>
+                </Row>
+                <Row gap="$space.sm" centerY="true">
+                  <Text size="$font.caption" ink="modalTextMuted" ellipsis="true">{pr.category}</Text>
+                  <If cond="pr.rating > 0">
+                    <Text font="mono" size="$font.caption" ink="warning">{pr.ratingText}</Text>
+                  </If>
+                </Row>
+              </Col>
+              <SkinnedButton key="pcr/fav/{pr.id}" look="Plain" icon="{pr.isFavorite ? 'ui-heart-filled' : 'ui-heart'}" size="$btn.sqMd" iconSize="$icon.sm" label="{t('preset.chooser.favorite')}" checked="{pr.isFavorite}" onClick="ToggleFavorite(pr.id)" />
+              <SkinnedButton key="pcr/mix/{pr.id}" look="Plain" icon="ui-plus" size="$btn.sqMd" iconSize="$icon.sm" label="{t('preset.chooser.add_mixer')}" onClick="AddPresetToMixer(pr.id)" />
+              <SkinnedButton key="pcr/info/{pr.id}" look="Plain" icon="ui-info" size="$btn.sqMd" iconSize="$icon.sm" label="{t('preset.chooser.details')}" onClick="OpenPresetDetails(pr.id)" />
+            </Row>
+            <Empty>
+              <Row wFull="true" py="40" center="true">
+                <Text size="$font.md" ink="modalTextMuted">{t('preset.chooser.empty')}</Text>
+              </Row>
+            </Empty>
+          </For>
+        </Scroll>
+      </Row>
+    </Modal>
+  </Template>
+</Module>

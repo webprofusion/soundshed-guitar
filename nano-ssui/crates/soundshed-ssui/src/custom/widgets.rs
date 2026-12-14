@@ -1,0 +1,1575 @@
+#![allow(dead_code)]
+
+use crate::app_state::{AppState, DropdownItem, DropdownMenu, KnobValueEdit};
+use crate::assets::Assets;
+use crate::model::{EffectParamInfo, format_param_value, norm_from_value, value_from_norm};
+use crate::theme::{
+    Backdrop, KeySkin, Theme, apply_control_box, argb, backdrop_layers, mix, set_alpha, visible,
+};
+use crate::ui::generated::tokens as tok;
+use rune::tok::motion;
+use rune::{
+    Color, Cursor, Drag, El, Key, LineCap, Path, Phase, ScrollSpec, Shape, SurfaceFit, TextEdit, Tx,
+    canvas, col, el, row, text, text_input,
+};
+use std::rc::Rc;
+use std::f32::consts::PI;
+
+/// Draws an SVG icon tinted to `color`.
+pub fn icon_el(assets: &Assets, name: &str, size: f32, color: Color) -> El {
+    if let Some(px) = assets.icon(name) {
+        el().size(size, size)
+            .pixels_fit(&px, SurfaceFit::Fit)
+            .pixels_tint(color)
+    } else {
+        el().size(size, size)
+    }
+}
+
+/// Draws a non-square SVG icon (such as 30x20 input routing diagrams) tinted to `color`.
+pub fn icon_rect_el(assets: &Assets, name: &str, w: f32, h: f32, color: Color) -> El {
+    if let Some(px) = assets.icon(name) {
+        el().size(w, h)
+            .pixels_fit(&px, SurfaceFit::Fit)
+            .pixels_tint(color)
+    } else {
+        el().size(w, h)
+    }
+}
+
+/// Appends a filled 24-segment circle polygon to a Rune `Shape`.
+pub fn fill_circle(sh: Shape, center: [f32; 2], r: f32, col: Color) -> Shape {
+    let mut pts = Vec::with_capacity(24);
+    for i in 0..24 {
+        let a = (i as f32 / 24.0) * std::f32::consts::TAU;
+        pts.push([center[0] + a.cos() * r, center[1] + a.sin() * r]);
+    }
+    sh.fill(pts, col)
+}
+
+/// Dresses a container with a theme `Backdrop` (base colour + texture/gradient layers) underneath `content`.
+pub fn dressed(_theme: &Theme, assets: &Assets, fallback: Color, bd: &Backdrop, radius: f32, content: El) -> El {
+    let base = if visible(bd.colour) { argb(bd.colour) } else { fallback };
+    let mut wrap = el().fill(base);
+    if radius > 0.0 {
+        wrap = wrap.radius(radius).clip_rounded(radius);
+    }
+    for layer in backdrop_layers(bd, radius, |rel| assets.image(rel)) {
+        wrap = wrap.child(layer);
+    }
+    wrap.child(content)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonLook {
+    Plain,
+    Tool,
+    Soft,
+    Edged,
+    Accent,
+    Primary,
+    Active,
+    Unsaved,
+}
+
+/// Skinned button matching Nano Q's `IconButton` + `KeySkin` across all 8 themes.
+pub fn skinned_button<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    look: ButtonLook,
+    icon_name: Option<&str>,
+    label_text: Option<&str>,
+    w: Option<f32>,
+    h: f32,
+    icon_size: f32,
+    disabled: bool,
+    on_click: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let skin_key: Option<(&KeySkin, &Backdrop)> = match look {
+        ButtonLook::Plain | ButtonLook::Edged | ButtonLook::Soft => {
+            Some((&theme.skin.keys.plain, &theme.skin.backdrops.key_plain))
+        }
+        ButtonLook::Tool => Some((&theme.skin.keys.tool, &theme.skin.backdrops.key_tool)),
+        ButtonLook::Active => Some((&theme.skin.keys.on, &theme.skin.backdrops.key_on)),
+        ButtonLook::Primary | ButtonLook::Accent => {
+            Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary))
+        }
+        ButtonLook::Unsaved => None,
+    };
+
+    let mut btn = row()
+        .key(key)
+        .role("button")
+        .h(h)
+        .center()
+        .gap(5.0)
+        .px(if label_text.is_some() { 10.0 } else { 0.0 });
+    if let Some(width) = w {
+        btn = btn.w(width);
+    }
+
+    let ink = match look {
+        ButtonLook::Unsaved => theme.preset_unsaved_ink(),
+        ButtonLook::Primary | ButtonLook::Accent => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else {
+                    theme.on_accent()
+                }
+            } else {
+                theme.on_accent()
+            }
+        }
+        ButtonLook::Active => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else {
+                    theme.accent()
+                }
+            } else {
+                theme.accent()
+            }
+        }
+        ButtonLook::Tool => theme.text_secondary(),
+        _ => {
+            if let Some((ks, _)) = skin_key {
+                if ks.drawn && visible(ks.ink) {
+                    argb(ks.ink)
+                } else {
+                    theme.text()
+                }
+            } else {
+                theme.text()
+            }
+        }
+    };
+
+    // Apply box chrome
+    let use_skin = skin_key.is_some_and(|(ks, _)| ks.drawn && !matches!(look, ButtonLook::Tool));
+    if use_skin {
+        let (ks, bd) = skin_key.unwrap();
+        let r = ks.box_.radius.min(h * 0.5);
+        btn = apply_control_box(btn, &ks.box_, Some(r));
+        for layer in backdrop_layers(bd, r, |rel| assets.image(rel)) {
+            btn = btn.child(layer);
+        }
+    } else {
+        match look {
+            ButtonLook::Tool => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(Color::TRANSPARENT)
+                    .hover_fill(set_alpha(theme.text(), 0.08));
+            }
+            ButtonLook::Soft => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(set_alpha(theme.elevated(), 0.85))
+                    .border(1.0, theme.border())
+                    .hover_fill(theme.elevated());
+            }
+            ButtonLook::Edged | ButtonLook::Plain => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.button_bg())
+                    .border(1.0, theme.button_border())
+                    .hover_fill(theme.elevated());
+            }
+            ButtonLook::Active => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.accent_tint())
+                    .border(1.0, theme.accent());
+            }
+            ButtonLook::Accent | ButtonLook::Primary => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(theme.accent_fill())
+                    .gradient(theme.accent(), theme.accent_dark())
+                    .border(1.0, theme.accent_dark())
+                    .hover_brightness(1.08);
+            }
+            ButtonLook::Unsaved => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
+                    .border(1.0, theme.preset_unsaved_border());
+            }
+        }
+    }
+
+    if let Some(ic) = icon_name {
+        btn = btn.child(icon_el(assets, ic, icon_size, ink));
+    }
+    if let Some(lbl) = label_text {
+        btn = btn.child(
+            text(lbl)
+                .font(theme.ui_font(10.5, 600.0).tracking(0.5))
+                .color(ink),
+        );
+    }
+
+    if disabled {
+        btn = btn.opacity(0.38).disabled(true).focusable(false);
+    } else {
+        btn = btn.focusable(true).cursor(Cursor::Pointer).on_press(on_click);
+    }
+    btn
+}
+
+/// Compact 16×10 control-bar mini toggle switch matching WebView `.mini-toggle-control .toggle-switch`
+/// (`controls.css:323-337`: 16×10 track, 6×6 thumb, 8 px travel).
+pub fn mini_toggle_switch<F>(key: &str, theme: &Theme, on: bool, on_toggle: F) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let w = 16.0_f32;
+    let h = 10.0_f32;
+    let thumb_sz = 6.0_f32;
+    let inset = 2.0_f32;
+    let thumb_x = if on { w - thumb_sz - inset } else { inset };
+
+    let sw = if on { &theme.skin.switch_on } else { &theme.skin.switch_off };
+
+    let mut track = el()
+        .key(key)
+        .role("switch")
+        .checked(on)
+        .focusable(true)
+        .size(w, h)
+        .radius(h * 0.5)
+        .cursor(Cursor::Pointer)
+        .motion(motion::SNAPPY)
+        .on_press(on_toggle);
+    track = apply_control_box(track, &sw.slot, Some(h * 0.5));
+
+    let mut thumb = el()
+        .key(format!("{key}/thumb"))
+        .size(thumb_sz, thumb_sz)
+        .absolute(thumb_x, inset)
+        .motion(motion::SNAPPY);
+    thumb = apply_control_box(thumb, &sw.thumb, Some(thumb_sz * 0.5));
+
+    track.child(thumb)
+}
+
+/// Skinned ON/OFF toggle switch matching `SwitchSkin` + Nano Q's animated spring pill.
+pub fn toggle_switch<F>(
+    key: &str,
+    theme: &Theme,
+    on: bool,
+    with_on_label: bool,
+    on_toggle: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let sw = if on {
+        &theme.skin.switch_on
+    } else {
+        &theme.skin.switch_off
+    };
+    let w = if with_on_label { 46.0 } else { sw.width.max(34.0) };
+    let h = if with_on_label { 24.0 } else { sw.height.max(18.0) };
+    let thumb_sz = if with_on_label { 18.0 } else { sw.thumb_size.max(12.0) };
+    let inset = ((h - thumb_sz) * 0.5).max(2.0);
+    let thumb_x = if on { w - thumb_sz - inset } else { inset };
+
+    let mut track = el()
+        .key(key)
+        .role("switch")
+        .checked(on)
+        .focusable(true)
+        .size(w, h)
+        .cursor(Cursor::Pointer)
+        .motion(motion::SNAPPY)
+        .on_press(on_toggle);
+    track = apply_control_box(track, &sw.slot, Some(h * 0.5));
+
+    if with_on_label {
+        let lbl = text(if on { "ON" } else { "OFF" })
+            .font(theme.ui_font(9.0, 700.0).tracking(0.5))
+            .color(if on { Color::WHITE } else { theme.text_muted() })
+            .absolute(if on { 7.0 } else { w - 24.0 }, (h - 11.0) * 0.5);
+        track = track.child(lbl);
+    }
+
+    let mut thumb = el()
+        .key(format!("{key}/thumb"))
+        .size(thumb_sz, thumb_sz)
+        .absolute(thumb_x, inset)
+        .motion(motion::SNAPPY);
+    thumb = apply_control_box(thumb, &sw.thumb, Some(thumb_sz * 0.5));
+
+    track.child(thumb)
+}
+
+/// Builds a rotary knob `Shape` (value arc ring, optional radial/gradient face, rotating pointer, 6-o'clock tick).
+fn build_knob_shape(theme: &Theme, size: f32, norm: f32, accent_override: Option<Color>) -> Shape {
+    let ks = &theme.skin.knob;
+    let scale = size / ks.size.max(1.0);
+    let cx = size * 0.5;
+    let cy = size * 0.5;
+    let mut shape = Shape::new().view_box(size, size);
+
+    // 1. Value ring (when inset > 0 — Studio 1973 uses inset = -1 with full-bleed knob image)
+    let start_deg = 135.0_f32; // 7:30 in screen coords (0° = 3 o'clock, y-down)
+    let sweep_deg = 270.0_f32;
+    if ks.inset >= 0.0 {
+        let ring_r = (size * 0.5 - 1.5 * scale).max(4.0);
+        let stroke_w = (2.4 * scale).max(1.5);
+        let track_path = arc_path(cx, cy, ring_r, start_deg, start_deg + sweep_deg, 36);
+        shape = shape.stroke_path(&track_path, stroke_w, LineCap::Round, theme.knob_ring_track());
+
+        let clamped = norm.clamp(0.0, 1.0);
+        if clamped > 0.005 {
+            let end_deg = start_deg + sweep_deg * clamped;
+            let ring_col = accent_override.unwrap_or_else(|| {
+                mix(theme.knob_ring_start(), theme.knob_ring_end(), clamped)
+            });
+            let val_path = arc_path(cx, cy, ring_r, start_deg, end_deg, 36);
+            shape = shape.stroke_path(&val_path, stroke_w, LineCap::Round, ring_col);
+        }
+    }
+
+    // 2. 6-o'clock reference tick
+    if visible(ks.tick.colour) && ks.tick.height > 0.0 {
+        let tick_y0 = size - (ks.tick.bottom + ks.tick.height) * scale;
+        let tick_y1 = size - ks.tick.bottom * scale;
+        shape = shape.line(
+            [cx, tick_y0],
+            [cx, tick_y1],
+            (ks.tick.width * scale).max(1.0),
+            LineCap::Round,
+            argb(ks.tick.colour),
+        );
+    }
+
+    // 3. Rotating pointer bar
+    let ptr = &ks.pointer;
+    let angle_deg = -135.0 + norm.clamp(0.0, 1.0) * 270.0; // 0° = 12 o'clock
+    let rad = angle_deg * PI / 180.0;
+    let face_inset = ks.inset.max(0.0) * scale;
+    let face_r = (size * 0.5 - face_inset).max(4.0);
+    let r_outer = (face_r - ptr.top * scale * 0.5).max(3.0);
+    let r_inner = (r_outer - ptr.height * scale).max(1.5);
+    let dir_x = rad.sin();
+    let dir_y = -rad.cos();
+    let p0 = [cx + dir_x * r_outer, cy + dir_y * r_outer];
+    let p1 = [cx + dir_x * r_inner, cy + dir_y * r_inner];
+    let pw = (ptr.width * scale).max(1.6);
+
+    if visible(ptr.glow) && ptr.glow_blur > 0.0 {
+        shape = shape.line(p0, p1, pw + 2.0, LineCap::Round, set_alpha(argb(ptr.glow), 0.45));
+    }
+    shape = shape.line(p0, p1, pw, LineCap::Round, argb(ptr.colour));
+
+    shape
+}
+
+fn arc_path(cx: f32, cy: f32, r: f32, start_deg: f32, end_deg: f32, steps: usize) -> Path {
+    let mut path = Path::new();
+    let n = steps.max(4);
+    for i in 0..=n {
+        let t = i as f32 / n as f32;
+        let deg = start_deg + (end_deg - start_deg) * t;
+        let rad = deg * PI / 180.0;
+        let pt = [cx + rad.cos() * r, cy + rad.sin() * r];
+        path = if i == 0 {
+            path.move_to(pt)
+        } else {
+            path.line_to(pt)
+        };
+    }
+    path
+}
+
+/// Parses a user-typed numeric value (strips trailing unit text such as "dB", "Hz", "kHz", "k", "ms", "%", "st",
+/// and supports pan notation like "C", "L50", "R75").
+pub fn parse_typed_number(raw: &str) -> Option<f64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lc = trimmed.to_lowercase();
+    if lc == "c" || lc == "center" {
+        return Some(0.0);
+    }
+    if let Some(rest) = lc.strip_prefix('l') {
+        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
+            if v.is_finite() {
+                return Some(-(v / 100.0).clamp(0.0, 1.0));
+            }
+        }
+    }
+    if let Some(rest) = lc.strip_prefix('r') {
+        if let Ok(v) = rest.trim().trim_end_matches('%').parse::<f64>() {
+            if v.is_finite() {
+                return Some((v / 100.0).clamp(0.0, 1.0));
+            }
+        }
+    }
+    let is_khz = lc.ends_with("khz") || (lc.ends_with('k') && !lc.ends_with("db"));
+    // Collect leading signed numeric token
+    let mut num = String::new();
+    for (i, ch) in trimmed.chars().enumerate() {
+        if ch.is_ascii_digit() || ch == '.' || ((ch == '-' || ch == '+') && i == 0) {
+            num.push(ch);
+        } else if ch == ' ' && num.is_empty() {
+            continue;
+        } else {
+            break;
+        }
+    }
+    let v: f64 = num.parse().ok()?;
+    if !v.is_finite() {
+        return None;
+    }
+    Some(if is_khz { v * 1000.0 } else { v })
+}
+
+/// Attaches a right-click MIDI / Key Learn context menu to any widget.
+pub fn with_midi_learn(el_in: El, midi_target: String, midi_label: String) -> El {
+    el_in.on_secondary_press(move |s: &mut AppState, p, _tx| {
+        s.close_all_popovers();
+        s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
+    })
+}
+
+/// Interactive continuous horizontal slider (click/drag + Shift fine-adjust + double-click reset + wheel).
+pub fn h_slider<F>(
+    key: &str,
+    theme: &Theme,
+    width: f32,
+    norm: f32,
+    default_norm: f32,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
+    let n = norm.clamp(0.0, 1.0);
+    let track_h = 6.0_f32;
+    let thumb_d = 12.0_f32;
+    let h = 18.0_f32;
+    let fill_w = (width * n).clamp(0.0, width);
+    let thumb_x = (fill_w - thumb_d * 0.5).clamp(0.0, (width - thumb_d).max(0.0));
+    let on_drag_cb = on_change.clone();
+    let on_wheel_cb = on_change;
+
+    el().key(key)
+        .role("slider")
+        .focusable(true)
+        .w(width)
+        .h(h)
+        .cursor(Cursor::Pointer)
+        .child(
+            el().w(width)
+                .h(track_h)
+                .absolute(0.0, (h - track_h) * 0.5)
+                .radius(track_h * 0.5)
+                .fill(set_alpha(theme.text(), 0.14)),
+        )
+        .child(
+            el().w(fill_w)
+                .h(track_h)
+                .absolute(0.0, (h - track_h) * 0.5)
+                .radius(track_h * 0.5)
+                .fill(theme.accent()),
+        )
+        .child(
+            el().size(thumb_d, thumb_d)
+                .absolute(thumb_x, (h - thumb_d) * 0.5)
+                .radius(thumb_d * 0.5)
+                .fill(theme.text())
+                .border(1.5, theme.accent()),
+        )
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
+            Phase::Down => {
+                if d.clicks >= 2 {
+                    on_drag_cb(s, default_norm);
+                    d.data = -1.0;
+                } else {
+                    let next = (d.x / d.w.max(1.0)).clamp(0.0, 1.0);
+                    d.data = next;
+                    on_drag_cb(s, next);
+                }
+            }
+            Phase::Move => {
+                if d.data < 0.0 {
+                    return;
+                }
+                let fine = tx.mods().shift || d.press_mods().shift;
+                let next = if fine {
+                    (d.data + d.dx / (d.w.max(1.0) * 5.0)).clamp(0.0, 1.0)
+                } else {
+                    (d.x / d.w.max(1.0)).clamp(0.0, 1.0)
+                };
+                on_drag_cb(s, next);
+            }
+            Phase::Up => {}
+        })
+        .on_wheel(move |s: &mut AppState, wheel, _tx| {
+            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+                return false;
+            }
+            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+            if delta != 0.0 {
+                on_wheel_cb(s, (n + delta).clamp(0.0, 1.0));
+                true
+            } else {
+                false
+            }
+        })
+}
+
+/// Interactive skinned rotary knob (vertical drag + double-click reset + wheel + keyboard stepping).
+pub fn rotary_knob<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    accent_override: Option<Color>,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
+    rotary_knob_core(
+        key,
+        theme,
+        assets,
+        size,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        accent_override,
+        None,
+        None,
+        on_change,
+    )
+}
+
+/// Like `rotary_knob`, plus clicking the value readout (or pressing Enter while focused) opens an
+/// inline numeric text input to enter an exact value.
+#[allow(clippy::too_many_arguments)]
+pub fn rotary_knob_editable<F, P>(
+    s: &AppState,
+    key: &str,
+    theme: &Theme,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    raw_numeric: String,
+    accent_override: Option<Color>,
+    on_change: F,
+    on_typed_value: P,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+    P: Fn(&mut AppState, f64) + Clone + 'static,
+{
+    let active_edit = s
+        .editing_knob
+        .as_ref()
+        .filter(|e| e.key == key)
+        .map(|e| &e.edit);
+    let commit: std::rc::Rc<dyn Fn(&mut AppState, f64)> = std::rc::Rc::new(on_typed_value);
+    rotary_knob_core(
+        key,
+        theme,
+        &s.assets,
+        size,
+        norm,
+        default_norm,
+        label_text,
+        value_text,
+        accent_override,
+        Some((active_edit, raw_numeric)),
+        Some(commit),
+        on_change,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rotary_knob_core<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    size: f32,
+    norm: f32,
+    default_norm: f32,
+    label_text: &str,
+    value_text: &str,
+    accent_override: Option<Color>,
+    inline_edit: Option<(Option<&TextEdit>, String)>,
+    on_typed: Option<std::rc::Rc<dyn Fn(&mut AppState, f64)>>,
+    on_change: F,
+) -> El
+where
+    F: Fn(&mut AppState, f32) + Clone + 'static,
+{
+    let ks = &theme.skin.knob;
+    let scale = size / ks.size.max(1.0);
+    let face_inset = ks.inset.max(0.0) * scale;
+    let face_size = (size - 2.0 * face_inset).max(10.0);
+
+    let mut dial = el()
+        .key(key)
+        .role("slider")
+        .label(label_text)
+        .focusable(true)
+        .size(size, size)
+        .radius(size * 0.5)
+        .cursor(Cursor::ResizeNs);
+
+    // Knob face (textured image, radial gradient, or skinned ControlBox circle)
+    let mut face = el()
+        .size(face_size, face_size)
+        .absolute(face_inset, face_inset)
+        .radius(face_size * 0.5);
+
+    if !ks.image.is_empty() {
+        if let Some(px) = assets.image(ks.image) {
+            let angle_rad = (-135.0 + norm.clamp(0.0, 1.0) * 270.0) * PI / 180.0;
+            face = face.pixels_fit(&px, SurfaceFit::Fit).rotate(angle_rad);
+        } else {
+            face = apply_control_box(face, &ks.face, Some(face_size * 0.5));
+        }
+    } else {
+        face = apply_control_box(face, &ks.face, Some(face_size * 0.5));
+        if visible(ks.radial_inner) || visible(ks.radial_outer) {
+            face = face.radial_gradient(
+                [ks.radial_x, ks.radial_y],
+                face_size * 0.5 * ks.radial_end.max(0.5),
+                &[(0.0, argb(ks.radial_inner)), (1.0, argb(ks.radial_outer))],
+            );
+        }
+    }
+
+    let overlay = canvas(build_knob_shape(theme, size, norm, accent_override))
+        .size(size, size)
+        .absolute(0.0, 0.0);
+
+    let on_drag_cb = on_change.clone();
+    let on_wheel_cb = on_change.clone();
+    let on_step_cb = on_change.clone();
+    let on_key_cb = on_change;
+    let key_for_enter = key.to_string();
+    let raw_for_enter = inline_edit.as_ref().map(|(_, r)| r.clone());
+
+    dial = dial
+        .child(face)
+        .child(overlay)
+        .help(format!("{label_text}: {value_text} (Drag · Shift=fine · Double-click=reset)"))
+        .on_drag(move |s: &mut AppState, drag: &mut Drag, tx: &mut Tx| {
+            match drag.phase {
+                Phase::Down => {
+                    if drag.clicks >= 2 {
+                        on_drag_cb(s, default_norm);
+                        // Sentinel -1.0 prevents micro-jitter during double-click release from clobbering reset
+                        drag.data = -1.0;
+                    } else {
+                        drag.data = norm;
+                    }
+                }
+                Phase::Move => {
+                    if drag.data < 0.0 {
+                        return;
+                    }
+                    let fine = tx.mods().shift || drag.press_mods().shift;
+                    let sensitivity = if fine { 900.0_f32 } else { 180.0_f32 };
+                    let next = (drag.data - drag.dy / sensitivity).clamp(0.0, 1.0);
+                    on_drag_cb(s, next);
+                }
+                Phase::Up => {}
+            }
+        })
+        .on_wheel(move |s: &mut AppState, wheel, _tx| {
+            if !s.client.ext.setting_bool("ui.mouseWheelAdjustsControls", true) {
+                return false;
+            }
+            let step = if wheel.mods.shift { 0.005 } else { 0.03 };
+            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+            if delta != 0.0 {
+                s.knob_nudge = true;
+                on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));
+                s.knob_nudge = false;
+                true
+            } else {
+                false
+            }
+        })
+        .on_step(move |s: &mut AppState, steps, _tx| {
+            let step_sz = if steps.abs() >= 10 { 0.01 } else { 0.02 };
+            let next = (norm + (steps as f32) * step_sz).clamp(0.0, 1.0);
+            s.knob_nudge = true;
+            on_step_cb(s, next);
+            s.knob_nudge = false;
+        })
+        .on_key(move |s: &mut AppState, ev, _tx| match ev.key {
+            Key::Home => {
+                on_key_cb(s, 0.0);
+                true
+            }
+            Key::End => {
+                on_key_cb(s, 1.0);
+                true
+            }
+            Key::Enter => {
+                if let Some(raw) = &raw_for_enter {
+                    s.editing_knob = Some(KnobValueEdit {
+                        key: key_for_enter.clone(),
+                        edit: TextEdit::new(raw),
+                    });
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        });
+
+    let value_el = if let (Some((active_edit, raw_str)), Some(commit_cb)) = (inline_edit, on_typed) {
+        if let Some(edit_state) = active_edit {
+            let commit_c = commit_cb.clone();
+            let commit_blur = commit_cb.clone();
+            el().key(format!("{key}/val-edit"))
+                .w(66.0)
+                .h(18.0)
+                .px(4.0)
+                .center_y()
+                .radius(4.0)
+                .fill(theme.input())
+                .border(1.0, theme.accent())
+                .child(
+                    text_input(edit_state, theme.ui_font(10.0, 600.0))
+                        .label(label_text)
+                        .color(theme.text())
+                        .w(58.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| {
+                            if let Some(k) = &mut s.editing_knob {
+                                &mut k.edit
+                            } else {
+                                &mut s.knob_edit_dummy
+                            }
+                        })
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            if let Some(ed) = s.editing_knob.take() {
+                                if let Some(v) = parse_typed_number(&ed.edit.text) {
+                                    commit_c(s, v);
+                                }
+                            }
+                        })
+                        .on_focus_lost(move |s: &mut AppState, _tx| {
+                            if let Some(ed) = s.editing_knob.take() {
+                                if let Some(v) = parse_typed_number(&ed.edit.text) {
+                                    commit_blur(s, v);
+                                }
+                            }
+                        }),
+                )
+        } else {
+            let k_click = key.to_string();
+            el().key(format!("{key}/val"))
+                .px(4.0)
+                .py(1.0)
+                .radius(3.0)
+                .hover_fill(set_alpha(theme.text(), 0.08))
+                .cursor(Cursor::Text)
+                .on_press(move |s: &mut AppState| {
+                    s.editing_knob = Some(KnobValueEdit {
+                        key: k_click.clone(),
+                        edit: TextEdit::new(&raw_str),
+                    });
+                })
+                .child(
+                    text(value_text)
+                        .font(theme.control_text_style(&theme.skin.value))
+                        .color(argb(theme.skin.value.colour))
+                        .truncate()
+                        .max_w(78.0),
+                )
+        }
+    } else {
+        text(value_text)
+            .font(theme.control_text_style(&theme.skin.value))
+            .color(argb(theme.skin.value.colour))
+            .truncate()
+            .max_w(78.0)
+    };
+
+    let lbl_str = if theme.skin.label.upper {
+        label_text.to_uppercase()
+    } else {
+        label_text.to_string()
+    };
+
+    let mut column = col().items_center().gap(4.0).min_w(60.0);
+    if !label_text.is_empty() {
+        column = column.child(
+            text(lbl_str)
+                .font(theme.control_text_style(&theme.skin.label))
+                .color(argb(theme.skin.label.colour))
+                .truncate()
+                .max_w(78.0),
+        );
+    }
+    column.child(dial).child(value_el)
+}
+
+/// The automation address of one node parameter, as the engine and the WebView spell it:
+/// `node.<effectType>.<param>` with a `|id:<nodeId>` node selector the MIDI learn menu uses for a
+/// per-preset mapping. Every learnable control (effect knobs, custom panels, custom layouts) must
+/// use this; an address in any other form binds to nothing.
+pub fn node_param_midi_target(s: &AppState, node_id: &str, param_key: &str) -> String {
+    if node_id == crate::model::INPUT_NODE_ID {
+        format!("node.input.{param_key}")
+    } else if node_id == crate::model::OUTPUT_NODE_ID {
+        format!("node.output.{param_key}")
+    } else if let Some(et) = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| n.node_type.as_str())
+    {
+        format!("node.{et}.{param_key}|id:{node_id}")
+    } else {
+        format!("node.{node_id}.{param_key}")
+    }
+}
+
+/// Parameter knob bound directly to a node's `EffectParamInfo` (right-click opens MIDI / Key Learn,
+/// click value or press Enter on focused knob to enter an exact numeric value).
+pub fn param_knob(
+    s: &AppState,
+    node_id: &str,
+    param: &EffectParamInfo,
+    display_label: &str,
+    value: f64,
+    theme: &Theme,
+) -> El {
+    param_knob_sized(s, node_id, param, display_label, value, 38.0, theme)
+}
+
+pub fn param_knob_sized(
+    s: &AppState,
+    node_id: &str,
+    param: &EffectParamInfo,
+    display_label: &str,
+    value: f64,
+    diameter: f32,
+    theme: &Theme,
+) -> El {
+    let norm = norm_from_value(param, value) as f32;
+    let default_norm = norm_from_value(param, param.default_value) as f32;
+    let val_str = format_param_value(param, value);
+    let raw_str = if (param.max_value - param.min_value).abs() >= 100.0 {
+        format!("{value:.0}")
+    } else {
+        format!("{value:.2}")
+    };
+    let nid = node_id.to_string();
+    let nid2 = node_id.to_string();
+    let p_clone = param.clone();
+    let p_clone2 = param.clone();
+    let key = format!("knob/{}/{}", node_id, param.key);
+    let midi_target = node_param_midi_target(s, node_id, &param.key);
+    let node_lbl = s
+        .client
+        .active_preset
+        .as_ref()
+        .and_then(|p| p.graph.find_node(node_id))
+        .map(|n| s.client.node_display_name(n))
+        .unwrap_or_default();
+    let midi_label = if node_lbl.is_empty() {
+        display_label.to_string()
+    } else {
+        format!("{node_lbl} · {display_label}")
+    };
+
+    rotary_knob_editable(
+        s,
+        &key,
+        theme,
+        diameter,
+        norm,
+        default_norm,
+        display_label,
+        &val_str,
+        raw_str,
+        None,
+        move |s, new_norm| {
+            let mut v = value_from_norm(&p_clone, new_norm as f64);
+            // A wheel or arrow nudge smaller than one step of a stepped or enum parameter rounds
+            // back to the same value; move it one whole step in the nudge's direction instead.
+            if s.knob_nudge && (v - value).abs() < 1e-9 && (new_norm - norm).abs() > f32::EPSILON {
+                let step = if p_clone.step > 0.0 { p_clone.step } else { 1.0 };
+                let dir = if new_norm > norm { 1.0 } else { -1.0 };
+                v = (value + dir * step).clamp(p_clone.min_value, p_clone.max_value);
+            }
+            s.proto.set_node_param(&mut s.client, &nid, &p_clone.key, v);
+            s.request_response_if_needed();
+        },
+        move |s, typed| {
+            let clamped = typed.clamp(p_clone2.min_value, p_clone2.max_value);
+            s.proto.set_node_param(&mut s.client, &nid2, &p_clone2.key, clamped);
+            s.request_response_if_needed();
+        },
+    )
+    .on_secondary_press(move |s: &mut AppState, p, _tx| {
+        s.close_all_popovers();
+        s.midi_learn_menu = Some((midi_target.clone(), midi_label.clone(), p.x, p.y));
+    })
+}
+
+/// Level meter: Studio 1973 analog VU needle gauge when `skin.gauge_face` is set, else segmented LED bar.
+pub fn level_meter(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    peak_db: f64,
+    clipped: bool,
+    height: f32,
+) -> El {
+    let norm = (((peak_db as f32) + 60.0) / 60.0).clamp(0.0, 1.0);
+
+    if !theme.skin.gauge_face.is_empty() {
+        let gw = theme.skin.gauge_width.max(68.0);
+        let gh = theme.skin.gauge_height.max(48.0);
+        let mut gauge = el()
+            .key(key)
+            .role("meter")
+            .label("Audio level")
+            .range_value(peak_db.clamp(-60.0, 6.0), -60.0, 6.0)
+            .a11y_value(format!("{peak_db:.1} dB"))
+            .size(gw, gh)
+            .radius(5.0)
+            .fill(argb(0xFF1A120A))
+            .border(1.0, theme.border_medium())
+            .clip_rounded(5.0);
+        if let Some(px) = assets.image(theme.skin.gauge_face) {
+            gauge = gauge.child(el().size(gw, gh).absolute(0.0, 0.0).pixels_fit(&px, SurfaceFit::Fill));
+        }
+        // Needle pivoting from bottom-centre
+        let pivot = [gw * 0.5, gh * 1.06];
+        let angle_deg = -44.0 + norm * 88.0;
+        let rad = angle_deg * PI / 180.0;
+        let len = gh * 0.86;
+        let tip = [pivot[0] + rad.sin() * len, pivot[1] - rad.cos() * len];
+        let needle_col = if clipped { theme.error() } else { argb(0xFF1D150D) };
+        let needle = Shape::new()
+            .view_box(gw, gh)
+            .line(pivot, tip, 1.4, LineCap::Round, needle_col);
+        return gauge.child(canvas(needle).size(gw, gh).absolute(0.0, 0.0));
+    }
+
+    // Standard vertical segmented LED ladder
+    let w = 22.0;
+    let h = height;
+    let segments = 14usize;
+    let lit = (norm * segments as f32).round() as usize;
+    let bg = theme.input();
+    let green = theme.success();
+    let yellow = theme.warning();
+    let red = theme.error();
+    let off = set_alpha(theme.text(), 0.12);
+
+    let shape = {
+        let mut sh = Shape::new().view_box(w, h);
+        let pad = 3.0;
+        let inner_h = h - pad * 2.0;
+        let seg_h = (inner_h / segments as f32) - 1.5;
+        for i in 0..segments {
+            let y = h - pad - (i as f32 + 1.0) * (inner_h / segments as f32);
+            let frac = i as f32 / segments as f32;
+            let is_top_clip = i + 1 == segments && clipped;
+            let col = if is_top_clip {
+                red
+            } else if i < lit {
+                if frac > 0.84 {
+                    red
+                } else if frac > 0.65 {
+                    yellow
+                } else {
+                    green
+                }
+            } else {
+                off
+            };
+            sh = sh.line([4.0, y + seg_h * 0.5], [w - 4.0, y + seg_h * 0.5], seg_h.max(2.0), LineCap::Butt, col);
+        }
+        sh
+    };
+
+    el().key(key)
+        .role("meter")
+        .label("Audio level")
+        .range_value(peak_db.clamp(-60.0, 6.0), -60.0, 6.0)
+        .a11y_value(format!("{peak_db:.1} dB"))
+        .size(w, h)
+        .radius(4.0)
+        .fill(bg)
+        .border(1.0, theme.border())
+        .child(canvas(shape).size(w, h))
+}
+
+// ── Dropdown (the WebView's `<select>`) and segmented control ─────────────────────
+
+/// Dropdown trigger: the current choice and a chevron. A press opens its list
+/// ([`build_dropdown_overlay`]) under the trigger; picking a row calls `on_pick` with its index
+/// in `items` (headings never pick). `w` None sizes it to its label.
+pub fn dropdown<F>(
+    key: &str,
+    s: &AppState,
+    theme: &Theme,
+    label: &str,
+    w: Option<f32>,
+    h: f32,
+    items: Vec<DropdownItem>,
+    on_pick: F,
+) -> El
+where
+    F: Fn(&mut AppState, usize) + 'static,
+{
+    let open = s.dropdown.as_ref().is_some_and(|d| d.key == key);
+    let k_layout = key.to_string();
+    let k_press = key.to_string();
+    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    let disabled = items.iter().all(|it| it.header);
+    let mut trig = row()
+        .key(key)
+        .role("combobox")
+        .has_popup(rune::HasPopup::Listbox)
+        .expanded(open)
+        .h(h)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .fill(theme.input())
+        .border(1.0, if open { theme.accent() } else { theme.border() })
+        .hover_border(theme.accent())
+        // Where the list opens: kept without re-running the view (nothing it draws reads it).
+        .on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+            s.anchor_rects.insert(k_layout.clone(), r);
+            tx.live_only();
+        })
+        .child(
+            text(label)
+                .font(theme.ui_font(12.0, 500.0))
+                .color(theme.text())
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .child(icon_el(&s.assets, "ui-chevron-down", 10.0, theme.text_muted()));
+    if let Some(width) = w {
+        trig = trig.w(width);
+    }
+    if disabled {
+        return trig.opacity(0.45).disabled(true);
+    }
+    trig.focusable(true)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut AppState| {
+            if s.dropdown.as_ref().is_some_and(|d| d.key == k_press) {
+                s.dropdown = None;
+                return;
+            }
+            let anchor = s
+                .anchor_rects
+                .get(&k_press)
+                .copied()
+                .unwrap_or([s.viewport[0] * 0.5 - 100.0, s.viewport[1] * 0.4, 200.0, 28.0]);
+            s.dropdown = Some(DropdownMenu {
+                key: k_press.clone(),
+                anchor,
+                items: items.clone(),
+                on_pick: pick.clone(),
+            });
+        })
+}
+
+/// The open dropdown's list, under its trigger (above it when there is more room there).
+pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
+    let Some(dd) = &s.dropdown else {
+        return el();
+    };
+    let [ax, ay, aw, ah] = dd.anchor;
+    let width = aw.max(160.0).min((s.viewport[0] - 16.0).max(160.0));
+    let content_h: f32 = dd.items.iter().map(|it| if it.header { 24.0 } else { 28.0 }).sum::<f32>() + 10.0;
+    let below = s.viewport[1] - (ay + ah) - 10.0;
+    let above = ay - 10.0;
+    let cap = 380.0_f32;
+    let (y, max_h) = if below >= content_h.min(cap) || below >= above {
+        (ay + ah + 4.0, below.min(cap).max(80.0))
+    } else {
+        let hh = content_h.min(above).min(cap);
+        ((ay - 4.0 - hh).max(8.0), hh)
+    };
+    let x = ax.clamp(8.0, (s.viewport[0] - width - 8.0).max(8.0));
+
+    let mut list = col().w_full().gap(1.0).role("listbox").label("Options");
+    for (idx, it) in dd.items.iter().enumerate() {
+        if it.header {
+            list = list.child(
+                el().w_full().h(24.0).px(10.0).pt(8.0).child(
+                    text(it.label.to_uppercase())
+                        .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                        .color(theme.modal_text_muted()),
+                ),
+            );
+            continue;
+        }
+        let f = dd.on_pick.clone();
+        list = list.child(
+            row()
+                .key(format!("dd/{}/{idx}", dd.key))
+                .role("option")
+                .checked(it.selected)
+                .focusable(true)
+                .w_full()
+                .h(28.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(if it.selected { theme.accent_tint() } else { Color::TRANSPARENT })
+                .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    s.dropdown = None;
+                    f(s, idx);
+                })
+                .child(
+                    text(it.label.as_str())
+                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 400.0 }))
+                        .color(if it.selected { theme.accent() } else { theme.modal_text() })
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate(),
+                )
+                .child(if it.selected {
+                    icon_el(&s.assets, "ui-check", 11.0, theme.accent())
+                } else {
+                    el().size(11.0, 11.0)
+                }),
+        );
+    }
+
+    let card = col()
+        .key("dd/card")
+        .w(width)
+        .padding(4.0)
+        .radius(8.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .shadow(8.0, 22.0, argb(0x88000000))
+        .on_press(|_: &mut AppState| {})
+        .child(col().w_full().max_h(max_h - 8.0).scroll(ScrollSpec::default()).child(list));
+
+    el().key("dd/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .on_press(|s: &mut AppState| s.dropdown = None)
+        .child(card.absolute(x, y))
+}
+
+/// Segmented control (the WebView's `.sg-segmented`): joined cells, the active one tinted.
+pub fn segmented<F>(key: &str, theme: &Theme, labels: &[String], active: Option<usize>, h: f32, on_pick: F) -> El
+where
+    F: Fn(&mut AppState, usize) + 'static,
+{
+    let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
+    let mut seg = row()
+        .key(key)
+        .role("group")
+        .h(h)
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(7.0)
+        .fill(theme.input())
+        .border(1.0, theme.border());
+    for (idx, lbl) in labels.iter().enumerate() {
+        let on = active == Some(idx);
+        let f = pick.clone();
+        seg = seg.child(
+            row()
+                .key(format!("{key}/{idx}"))
+                .role("button")
+                .checked(on)
+                .focusable(true)
+                .h(h - 6.0)
+                .px(10.0)
+                .center()
+                .radius(5.0)
+                .fill(if on { theme.accent_tint() } else { Color::TRANSPARENT })
+                .border(1.0, if on { theme.accent() } else { Color::TRANSPARENT })
+                .hover_fill(if on { theme.accent_tint() } else { set_alpha(theme.text(), 0.07) })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| f(s, idx))
+                .child(
+                    text(lbl.as_str())
+                        .font(theme.ui_font(11.5, if on { 600.0 } else { 500.0 }))
+                        .color(if on { theme.text() } else { theme.text_secondary() }),
+                ),
+        );
+    }
+    seg
+}
+
+
+// ── SSUI Declarative Design-System Primitives (called by compiled .ssui.xml templates) ──
+
+/// 1px hairline divider (`<Divider />`) with accessible separator role.
+pub fn ssui_divider(theme: &Theme, vertical: bool, alpha: f32) -> El {
+    let col = set_alpha(theme.text(), alpha);
+    if vertical {
+        el().w(1.0)
+            .h_full()
+            .fill(col)
+            .role("separator")
+            .orientation(rune::Orientation::Vertical)
+    } else {
+        el().w_full()
+            .h(1.0)
+            .fill(col)
+            .role("separator")
+            .orientation(rune::Orientation::Horizontal)
+    }
+}
+
+/// Compact themed badge pill (`<Badge />`).
+pub fn ssui_badge(
+    theme: &Theme,
+    label_text: impl Into<String>,
+    fill: Color,
+    ink: Color,
+    border: Color,
+    size: f32,
+) -> El {
+    row()
+        .px(7.0)
+        .py(2.0)
+        .center()
+        .radius(4.0)
+        .fill(fill)
+        .border(1.0, border)
+        .child(
+            text(label_text.into())
+                .font(theme.ui_font(size, 700.0).tracking(0.5))
+                .color(ink),
+        )
+}
+
+/// Accessible tab button (`<TabButton />`) with `role="tab"` and `aria-selected`.
+pub fn ssui_tab_button<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    label_text: &str,
+    icon_name: Option<&str>,
+    active: bool,
+    on_click: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    let ink = if active {
+        theme.accent()
+    } else {
+        theme.text_secondary()
+    };
+    let mut inner = row().h(30.0).px(12.0).gap(6.0).center();
+    if let Some(ic) = icon_name {
+        inner = inner.child(icon_el(assets, ic, 13.0, ink));
+    }
+    inner = inner.child(
+        text(label_text)
+            .font(theme.ui_font(11.5, if active { 700.0 } else { 600.0 }).tracking(0.6))
+            .color(ink),
+    );
+    let mut tab = col()
+        .key(key)
+        .role("tab")
+        .label(label_text)
+        .checked(active)
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .radius(6.0)
+        .fill(if active {
+            theme.accent_tint()
+        } else {
+            Color::TRANSPARENT
+        })
+        .hover_fill(if active {
+            theme.accent_tint()
+        } else {
+            set_alpha(theme.text(), 0.06)
+        })
+        .on_press(on_click)
+        .child(inner);
+    if active {
+        tab = tab.child(el().w_full().h(2.0).fill(theme.accent()).radius(1.0));
+    }
+    tab
+}
+
+/// Accessible filter/category chip (`<Chip />`).
+pub fn ssui_chip<F>(
+    key: &str,
+    theme: &Theme,
+    label_text: &str,
+    active: bool,
+    on_click: F,
+) -> El
+where
+    F: Fn(&mut AppState) + 'static,
+{
+    row()
+        .key(key)
+        .role("button")
+        .label(label_text)
+        .checked(active)
+        .focusable(true)
+        .h(tok::BTN_H_MD)
+        .px(tok::SPACE_ML)
+        .center()
+        .radius(tok::BTN_H_MD * 0.5)
+        .fill(if active {
+            theme.accent_tint()
+        } else {
+            theme.elevated()
+        })
+        .border(tok::BORDER_HAIRLINE, if active { theme.accent() } else { theme.border() })
+        .hover_fill(if active {
+            theme.accent_tint()
+        } else {
+            set_alpha(theme.text(), 0.08)
+        })
+        .cursor(Cursor::Pointer)
+        .on_press(on_click)
+        .child(
+            text(label_text)
+                .font(theme.ui_font(
+                    tok::FONT_SM,
+                    if active { tok::WEIGHT_SEMIBOLD } else { tok::WEIGHT_MEDIUM },
+                ))
+                .color(if active { theme.accent() } else { theme.text_secondary() }),
+        )
+}
+
+/// Themed Settings card (`<SettingCard title="...">`) matching WebView `settings.css`.
+pub fn ssui_setting_card(
+    theme: &Theme,
+    assets: &Assets,
+    title: &str,
+    children: Vec<El>,
+) -> El {
+    let mut inner = col().w_full().padding(tok::SPACE_PANEL_PAD).gap(tok::SPACE_LG);
+    if !title.is_empty() {
+        inner = inner.child(
+            text(title)
+                .role("heading")
+                .font(theme.ui_font(tok::FONT_SM, tok::WEIGHT_BOLD).tracking(0.9))
+                .color(theme.text_muted()),
+        );
+    }
+    for ch in children {
+        inner = inner.child(ch);
+    }
+    let card = dressed(theme, assets, theme.card(), &theme.skin.backdrops.shell, tok::RADIUS_LG, inner)
+        .w_full()
+        .border(tok::BORDER_HAIRLINE, theme.border());
+    if title.is_empty() {
+        card
+    } else {
+        card.role("region").label(title)
+    }
+}
+
+/// Standardized Settings row (`<SettingRow label="..." description="...">`) matching WebView/Nano Q.
+pub fn ssui_setting_row(
+    theme: &Theme,
+    label_text: &str,
+    description: &str,
+    control: El,
+) -> El {
+    let mut left = col().grow(1.0).min_w(0.0).gap(tok::SPACE_XXS).child(
+        text(label_text)
+            .font(theme.ui_font(tok::FONT_SM, tok::WEIGHT_BOLD).tracking(0.5))
+            .color(theme.text()),
+    );
+    if !description.is_empty() {
+        left = left.child(
+            text(description)
+                .font(theme.ui_font(tok::FONT_SM, tok::WEIGHT_REGULAR))
+                .color(theme.text_muted())
+                .wrap(),
+        );
+    }
+    row()
+        .w_full()
+        .gap(tok::SPACE_XL)
+        .center_y()
+        .child(left)
+        .child(control)
+}
+
+/// Accessible modal dialog frame (`<Modal title="..." w="..." maxH="...">`) with backdrop skin & Close button.
+pub fn ssui_modal_frame<F>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    title: &str,
+    w: f32,
+    max_h: f32,
+    on_close: F,
+    body: El,
+) -> El
+where
+    F: Fn(&mut AppState) + Clone + 'static,
+{
+    let close_btn = skinned_button(
+        &format!("{key}/close"),
+        theme,
+        assets,
+        ButtonLook::Tool,
+        Some("ui-close"),
+        None,
+        Some(tok::BTN_SQ_LG),
+        tok::BTN_SQ_LG,
+        tok::ICON_MD,
+        false,
+        on_close.clone(),
+    )
+    .label(format!("Close {title}"))
+    .help("Close (Esc)");
+
+    let header = dressed(
+        theme,
+        assets,
+        theme.modal_bg_raised(),
+        &theme.skin.backdrops.modal_header,
+        0.0,
+        row()
+            .w_full()
+            .h(tok::BAR_COMPACT_CTRL_H)
+            .px(tok::SPACE_XL)
+            .gap(tok::SPACE_ML)
+            .center_y()
+            .child(
+                text(title)
+                    .role("heading")
+                    .font(theme.title_font(tok::FONT_TITLE))
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .child(close_btn),
+    )
+    .w_full();
+
+    let dialog_inner = col()
+        .w_full()
+        .child(header)
+        .child(ssui_divider(theme, false, 0.1))
+        .child(
+            col()
+                .w_full()
+                .max_h((max_h - tok::BAR_COMPACT_CTRL_H - 2.0).max(120.0))
+                .padding(tok::SPACE_XL)
+                .scroll(ScrollSpec::default())
+                .child(body),
+        );
+
+    let dialog = dressed(
+        theme,
+        assets,
+        theme.modal_bg(),
+        &theme.skin.backdrops.modal,
+        tok::RADIUS_SHELL,
+        dialog_inner,
+    )
+    .key(key)
+    .role("dialog")
+    .a11y_modal()
+    .label(title)
+    .w(w)
+    .border(tok::BORDER_HAIRLINE, theme.modal_border())
+    .shadow(12.0, 32.0, argb(0x99000000))
+    .on_press(|_: &mut AppState| {});
+
+    el().key(format!("{key}/scrim"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(Color {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.55,
+        })
+        .center()
+        .on_press(on_close)
+        .child(dialog)
+}
+
+/// Themed single-line text input (`<TextInput />`) with full AccessKit label & focus border.
+pub fn ssui_text_input<F>(
+    key: &str,
+    theme: &Theme,
+    edit: &TextEdit,
+    placeholder: &str,
+    label_text: &str,
+    w: Option<f32>,
+    h: f32,
+    on_edit: F,
+) -> El
+where
+    F: Fn(&mut AppState) -> &mut TextEdit + 'static,
+{
+    let input = text_input(edit, theme.ui_font(tok::FONT_MD, tok::WEIGHT_REGULAR))
+        .single_line()
+        .label(label_text)
+        .placeholder(placeholder, theme.modal_text_muted())
+        .color(theme.text())
+        .grow(1.0)
+        .min_w(0.0)
+        .on_edit(on_edit);
+
+    let mut box_el = row()
+        .key(key)
+        .role("textbox")
+        .h(h)
+        .px(tok::SPACE_ML)
+        .center_y()
+        .radius(tok::RADIUS_MD)
+        .fill(theme.input())
+        .border(tok::BORDER_HAIRLINE, theme.border())
+        .child(input);
+    if let Some(width) = w {
+        box_el = box_el.w(width);
+    }
+    box_el
+}

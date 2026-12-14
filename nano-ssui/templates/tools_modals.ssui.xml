@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module name="tools_modals">
+  <Strings lang="en">
+    <String id="tuner.title">Chromatic Tuner</String>
+    <String id="tuner.intonation">Intonation</String>
+    <String id="tuner.mute">Mute</String>
+    <String id="tuner.live">Live</String>
+    <String id="tuner.hz">Hz</String>
+    <String id="tuner.ref.dec">Lower reference pitch</String>
+    <String id="tuner.ref.inc">Raise reference pitch</String>
+    <String id="tuner.int.reset">Reset</String>
+    <String id="tuner.int.fret">Fret {fret}</String>
+    <String id="metro.title">Metronome</String>
+    <String id="metro.start">Start metronome</String>
+    <String id="metro.stop">Stop metronome</String>
+    <String id="metro.tap">TAP</String>
+    <String id="metro.bpm.label">BPM</String>
+    <String id="metro.bpm.dec">Decrease BPM</String>
+    <String id="metro.bpm.inc">Increase BPM</String>
+    <String id="metro.bpm.edit">Edit BPM</String>
+    <String id="metro.timesig">Time Signature</String>
+    <String id="metro.sound">Sound</String>
+    <String id="metro.rhythm">Rhythm</String>
+    <String id="metro.vol">Volume</String>
+    <String id="metro.pan">Pan</String>
+    <String id="metro.beats.hint">Click any beat dot to cycle accent (High / Medium / Low / Silent)</String>
+    <String id="midi.title">MIDI &amp; Automation</String>
+    <String id="midi.tab.slots">Mappings</String>
+    <String id="midi.tab.keys">Keyboard</String>
+    <String id="midi.tab.log">MIDI Monitor</String>
+    <String id="midi.pc.channel">Program Change Ch</String>
+    <String id="midi.pc.bank">Bank Select (CC0/32)</String>
+    <String id="midi.learn">Learn</String>
+    <String id="midi.clear">Clear</String>
+    <String id="midi.log.clear">Clear Log</String>
+    <String id="midi.slots.empty">No automation slots mapped yet — right-click any control to MIDI Learn.</String>
+    <String id="midi.keys.empty">No keyboard shortcuts bound yet.</String>
+    <String id="midi.log.empty">Listening for incoming MIDI messages…</String>
+    <String id="midi.learn.title">Control Mapping</String>
+    <String id="midi.learn.midi">MIDI Learn</String>
+    <String id="midi.learn.key">Keyboard Learn</String>
+    <String id="midi.learn.clear">Clear Mapping</String>
+    <String id="looper.region">Looper strip</String>
+    <String id="looper.rec">Rec</String>
+    <String id="looper.play">Play</String>
+    <String id="looper.stop">Stop</String>
+    <String id="looper.overdub">Overdub</String>
+    <String id="looper.undo">Undo</String>
+    <String id="looper.clear">Clear</String>
+    <String id="looper.options">Options</String>
+    <String id="looper.projects">Projects</String>
+    <String id="looper.layers">Layers</String>
+    <String id="looper.start_mode">Start</String>
+    <String id="looper.length_mode">Length</String>
+    <String id="looper.after_rec">After Rec</String>
+    <String id="looper.count_in">Count-in</String>
+    <String id="looper.click_rec">Click while recording</String>
+    <String id="looper.project.title">Loop project title…</String>
+    <String id="looper.project.save">Save Loop</String>
+    <String id="looper.project.empty">No saved loop projects</String>
+    <String id="looper.mute">M</String>
+    <String id="looper.rev">Rev</String>
+    <String id="looper.reamp">Re-amp</String>
+    <String id="looper.del">Delete layer</String>
+  </Strings>
+
+  <!-- Chromatic Tuner + Guided Intonation Coach (with dark modal scrim) -->
+  <Template name="tuner_modal">
+    <Modal key="modal/tuner" title="{t('tuner.title')}" w="$modal.wTuner" maxH="$modal.maxHTall" onClose="CloseTuner">
+      <Row wFull="true" gap="$space.sm" centerY="true">
+        <Chip key="tnr/int" text="{t('tuner.intonation')}" active="{vm.tuner.intonationMode}" onClick="ToggleTunerIntonation" />
+        <Chip key="tnr/mute" text="{vm.tuner.liveMode ? t('tuner.live') : t('tuner.mute')}" active="{!vm.tuner.liveMode}" onClick="ToggleTunerMute" />
+        <Chip key="tnr/hz" text="{t('tuner.hz')}" active="{vm.tuner.showHz}" onClick="ToggleTunerHz" />
+        <Spacer />
+        <SkinnedButton key="tnr/ref-dec" look="Tool" icon="ui-minus" size="$btn.sqSm" iconSize="$icon.xxs" label="{t('tuner.ref.dec')}" onClick="StepTunerRefHz(-1)" />
+        <Text font="mono" size="$font.sm" weight="$weight.bold" ink="modalText">{vm.tuner.refHzText}</Text>
+        <SkinnedButton key="tnr/ref-inc" look="Tool" icon="ui-plus" size="$btn.sqSm" iconSize="$icon.xxs" label="{t('tuner.ref.inc')}" onClick="StepTunerRefHz(1)" />
+      </Row>
+
+      <Row wFull="true" py="$space.md" gap="$space.xl" center="true">
+        <Text font="display" size="$font.bpm" weight="$weight.medium" ink="modalTextMuted">{vm.tuner.prevLabel}</Text>
+        <Text font="display" size="$font.tunerNote" weight="$weight.bold" ink="{vm.tuner.inTune ? 'success' : 'accent'}">{vm.tuner.mainLabel}</Text>
+        <Text font="mono" size="$font.metric" weight="$weight.semibold" ink="modalTextSecondary">{vm.tuner.octaveLabel}</Text>
+        <Text font="display" size="$font.bpm" weight="$weight.medium" ink="modalTextMuted">{vm.tuner.nextLabel}</Text>
+      </Row>
+
+      <Custom island="tuner_dial" />
+
+      <Row wFull="true" center="true">
+        <Text font="mono" size="$font.lg" weight="$weight.semibold" ink="{vm.tuner.inTune ? 'success' : 'modalTextSecondary'}">{vm.tuner.readout}</Text>
+      </Row>
+
+      <If cond="vm.tuner.intonationMode">
+        <Card gap="$space.md">
+          <Row wFull="true" gap="$space.sm" centerY="true">
+            <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1" wrap="true">{vm.tuner.intonationHint}</Text>
+            <SkinnedButton key="tnr/int-act" look="Primary" text="{vm.tuner.intonationActionLabel}" h="$btn.hMd" onClick="TunerIntonationAction" />
+            <SkinnedButton key="tnr/int-rst" look="Tool" text="{t('tuner.int.reset')}" h="$btn.hMd" onClick="TunerIntonationReset" />
+          </Row>
+          <If cond="vm.tuner.intonationHasString">
+            <Col wFull="true" gap="$space.xs">
+              <For item="fr" in="vm.tuner.intonationFrets">
+                <Row key="ifr/{fr.id}" wFull="true" px="$space.md" py="$space.xs" gap="$space.md" radius="$radius.sm" fill="bgPanel" centerY="true">
+                  <Text font="mono" size="$font.sm" weight="$weight.bold" ink="modalText" w="68">{fr.name}</Text>
+                  <Text font="mono" size="$font.sm" ink="accent" grow="1">{fr.detail}</Text>
+                  <Badge text="{fr.badge}" size="$font.xs" />
+                </Row>
+              </For>
+              <For item="adv" in="vm.tuner.intonationAdvice">
+                <Text size="$font.sm" ink="modalTextSecondary" wrap="true">{adv}</Text>
+              </For>
+            </Col>
+          </If>
+        </Card>
+      </If>
+    </Modal>
+  </Template>
+
+  <!-- Recreated to exact WebView Metronome layout:
+       Top: Volume, Time Signature ▾ (22 meters), Sound ▾, Pan
+       Center: Large BPM readout (click to type) with ▲▼, round TAP, Rhythm ▾, round Play
+       Bottom: Beat dots sized by accent with group gaps, status line & hint -->
+  <Template name="metronome_modal">
+    <Modal key="modal/metronome" title="{t('metro.title')}" w="$modal.wMetronome" maxH="$modal.maxHMd" onClose="CloseMetronome">
+      <!-- Top Row: Volume, Time Signature ▾, Sound ▾, Pan -->
+      <Row wFull="true" gap="$space.md" centerY="true">
+        <Knob key="mt/vol" label="{t('metro.vol')}" valueText="{vm.metronome.volumeText}" rawValue="{vm.metronome.volumeText}" norm="{vm.metronome.volumeNorm}" defaultNorm="0.7" size="$knob.sm" onChange="SetMetroVolume" />
+        <Col grow="1" gap="$space.xs">
+          <Text size="$font.caption" weight="$weight.semibold" ink="modalTextMuted">{t('metro.timesig')}</Text>
+          <Dropdown key="mt/sig" value="{vm.metronome.timeSigText}" options="metro_time_sigs" h="$input.hSm" label="{t('metro.timesig')}" onPick="SetMetroTimeSigIndex" />
+        </Col>
+        <Col grow="1" gap="$space.xs">
+          <Text size="$font.caption" weight="$weight.semibold" ink="modalTextMuted">{t('metro.sound')}</Text>
+          <Dropdown key="mt/snd" value="{vm.metronome.soundLabel}" options="metro_sounds" h="$input.hSm" label="{t('metro.sound')}" onPick="SetMetroSoundIndex" />
+        </Col>
+        <Knob key="mt/pan" label="{t('metro.pan')}" valueText="{vm.metronome.panText}" rawValue="{vm.metronome.panText}" norm="{vm.metronome.panNorm}" defaultNorm="0.5" size="$knob.sm" onChange="SetMetroPan" />
+      </Row>
+
+      <Divider />
+
+      <!-- Center Row: Large clickable BPM readout + ▲▼, round TAP, Rhythm ▾, round Play -->
+      <Row wFull="true" py="$space.md" gap="$space.lg" centerY="true">
+        <Row gap="$space.sm" centerY="true">
+          <Col gap="$space.xxs" itemsCenter="true">
+            <If cond="vm.metronome.editingBpm">
+              <TextInput key="mt/bpm-in" field="metronome_bpm" placeholder="{vm.metronome.bpmText}" label="{t('metro.bpm.edit')}" w="92" h="$input.hXl" />
+              <Else>
+                <Row key="mt/bpm-read" px="$space.md" py="$space.xs" radius="$radius.md" fill="bgPanel" cursor="pointer" role="button" label="{t('metro.bpm.edit')}" onClick="StartEditMetroBpm">
+                  <Text font="mono" size="$font.metroBpm" weight="$weight.bold" ink="accent">{vm.metronome.bpmText}</Text>
+                </Row>
+              </Else>
+            </If>
+            <Text size="$font.xs" weight="$weight.bold" ink="modalTextMuted">{t('metro.bpm.label')}</Text>
+          </Col>
+          <Col gap="$space.xs">
+            <SkinnedButton key="mt/p1" look="Tool" icon="ui-chevron-up" size="$btn.sqMd" iconSize="$icon.xs" label="{t('metro.bpm.inc')}" onClick="StepBpm(1)" />
+            <SkinnedButton key="mt/m1" look="Tool" icon="ui-chevron-down" size="$btn.sqMd" iconSize="$icon.xs" label="{t('metro.bpm.dec')}" onClick="StepBpm(-1)" />
+          </Col>
+        </Row>
+
+        <!-- Round TAP button -->
+        <SkinnedButton key="mt/tap" look="Accent" text="{t('metro.tap')}" w="$btn.roundTap" h="$btn.roundTap" onClick="TapTempo" />
+
+        <Col grow="1" gap="$space.xs">
+          <Text size="$font.caption" weight="$weight.semibold" ink="modalTextMuted">{t('metro.rhythm')}</Text>
+          <Dropdown key="mt/sub" value="{vm.metronome.subdivLabel}" options="metro_subdivs" h="$input.hMd" label="{t('metro.rhythm')}" onPick="SetMetroSubdivIndex" />
+        </Col>
+
+        <!-- Round Play/Stop button -->
+        <SkinnedButton key="mt/toggle" look="{vm.metronome.enabled ? 'Active' : 'Primary'}" icon="{vm.metronome.enabled ? 'ui-stop' : 'ui-play'}" w="$btn.roundPlay" h="$btn.roundPlay" iconSize="$icon.shell" label="{vm.metronome.enabled ? t('metro.stop') : t('metro.start')}" onClick="ToggleMetronome" />
+      </Row>
+
+      <!-- Beat Accent Dots (sized by accent level H/M/L/S, group head spacing) -->
+      <Row wFull="true" py="$space.md" px="$space.md" gap="$space.md" radius="$radius.card" fill="bgPanel" center="true">
+        <For item="bt" in="vm.metronome.beats">
+          <Row key="bt/{bt.idx}" pl="{bt.groupStart ? $space.md : $space.none}" center="true">
+            <Col w="34" h="44" radius="$radius.md" fill="{bt.active ? 'accentTint' : 'transparent'}" hoverFill="bgElevated" center="true" gap="$space.xxs" cursor="pointer" role="button" label="{bt.label}" onClick="CycleBeatAccent(bt.idx)">
+              <Box size="{bt.dotSize}" radius="$radius.pad" fill="{bt.active ? 'accent' : (bt.level == 'S' ? 'borderMedium' : 'modalTextSecondary')}" />
+              <Text font="mono" size="$font.xs" weight="$weight.bold" ink="{bt.active ? 'accent' : 'modalTextMuted'}">{bt.label}</Text>
+            </Col>
+          </Row>
+        </For>
+      </Row>
+
+      <Row wFull="true" centerY="true">
+        <Text size="$font.caption" ink="modalTextMuted" grow="1">{t('metro.beats.hint')}</Text>
+        <If cond="!empty(vm.metronome.groupingText)">
+          <Badge text="{vm.metronome.groupingText}" size="$font.xs" />
+        </If>
+      </Row>
+    </Modal>
+  </Template>
+
+  <!-- MIDI & Automation Modal: Mappings, Keyboard, MIDI Monitor + Program-Change Channel & Bank Select -->
+  <Template name="midi_modal">
+    <Modal key="modal/midi" title="{t('midi.title')}" w="$modal.wMidi" maxH="$modal.maxHLg" onClose="CloseMidi">
+      <Row wFull="true" gap="$space.sm" centerY="true">
+        <Chip key="md/t0" text="{t('midi.tab.slots')}" active="{vm.midi.activeTab == 0}" onClick="SetMidiTab(0)" />
+        <Chip key="md/t1" text="{t('midi.tab.keys')}" active="{vm.midi.activeTab == 1}" onClick="SetMidiTab(1)" />
+        <Chip key="md/t2" text="{t('midi.tab.log')}" active="{vm.midi.activeTab == 2}" onClick="SetMidiTab(2)" />
+        <Spacer />
+        <Text size="$font.caption" ink="modalTextMuted">{t('midi.pc.channel')}</Text>
+        <Dropdown key="md/pc-ch" value="{vm.midi.pcChannelLabel}" options="midi_pc_channels" w="84" h="$btn.hSm" label="{t('midi.pc.channel')}" onPick="SetMidiPcChannel" />
+        <Text size="$font.caption" ink="modalTextMuted">{t('midi.pc.bank')}</Text>
+        <MiniToggle key="md/pc-bank" on="{vm.midi.bankSelectEnabled}" label="{t('midi.pc.bank')}" onToggle="ToggleMidiBankSelect" />
+      </Row>
+
+      <Scroll h="400" gap="5">
+        <Match value="vm.midi.activeTab">
+          <Case value="1">
+            <For item="kb" in="vm.midi.keyBindings">
+              <Row key="mkb/{kb.id}" wFull="true" px="$space.ml" py="7" gap="$space.md" radius="$radius.md" fill="bgCard" borderColor="modalBorder" borderWidth="$border.hairline" centerY="true">
+                <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1">{kb.name}</Text>
+                <Badge text="{kb.detail}" />
+                <SkinnedButton key="mkb/l/{kb.id}" look="Tool" text="{t('midi.learn')}" h="$btn.hXs" onClick="StartKeyLearn(kb.id)" />
+                <SkinnedButton key="mkb/c/{kb.id}" look="Plain" icon="ui-trash" size="$btn.sqXs" iconSize="$icon.xxs" label="{t('midi.clear')}" onClick="ClearKeyMapping(kb.id)" />
+              </Row>
+              <Empty>
+                <Row wFull="true" py="$space.emptyY" center="true">
+                  <Text size="$font.md" ink="modalTextMuted">{t('midi.keys.empty')}</Text>
+                </Row>
+              </Empty>
+            </For>
+          </Case>
+          <Case value="2">
+            <Row wFull="true" pb="$space.xs">
+              <Spacer />
+              <SkinnedButton key="md/clr-log" look="Tool" text="{t('midi.log.clear')}" h="$btn.hSm" onClick="ClearMidiLog" />
+            </Row>
+            <For item="line" in="vm.midi.logLines">
+              <Text font="mono" size="$font.sm" ink="modalTextSecondary">{line}</Text>
+              <Empty>
+                <Row wFull="true" py="$space.emptyY" center="true">
+                  <Text size="$font.md" ink="modalTextMuted">{t('midi.log.empty')}</Text>
+                </Row>
+              </Empty>
+            </For>
+          </Case>
+          <Default>
+            <For item="sl" in="vm.midi.slots">
+              <Row key="msl/{sl.id}" wFull="true" px="$space.ml" py="7" gap="$space.sm" radius="$radius.md" fill="bgCard" borderColor="modalBorder" borderWidth="$border.hairline" centerY="true">
+                <Text size="$font.md" weight="$weight.semibold" ink="modalText" grow="1">{sl.name}</Text>
+                <Text font="mono" size="$font.sm" ink="accent">{sl.detail}</Text>
+                <SkinnedButton key="msl/l/{sl.id}" look="Tool" text="{t('midi.learn')}" h="$btn.hXs" onClick="StartMidiLearn(sl.id)" />
+                <SkinnedButton key="msl/c/{sl.id}" look="Plain" icon="ui-trash" size="$btn.sqXs" iconSize="$icon.xxs" label="{t('midi.clear')}" onClick="ClearMidiMapping(sl.id)" />
+              </Row>
+              <Empty>
+                <Row wFull="true" py="$space.emptyY" center="true">
+                  <Text size="$font.md" ink="modalTextMuted">{t('midi.slots.empty')}</Text>
+                </Row>
+              </Empty>
+            </For>
+          </Default>
+        </Match>
+      </Scroll>
+    </Modal>
+  </Template>
+
+  <Template name="midi_learn_menu">
+    <Overlay scrim="false" onDismiss="CloseOverlays">
+      <Popover pos="absolute" top="{vm.midi.learnY}" left="{vm.midi.learnX}" w="220" p="$space.md" gap="$space.xs" role="menu" label="{t('midi.learn.title')}">
+        <Text size="$font.sm" weight="$weight.bold" ink="modalTextMuted">{vm.midi.learnTargetLabel}</Text>
+        <Divider />
+        <SkinnedButton key="ml/midi" look="Plain" icon="ui-midi" text="{t('midi.learn.midi')}" wFull="true" h="$btn.hMd" onClick="StartMidiLearnContext" />
+        <SkinnedButton key="ml/key" look="Plain" icon="ui-sliders" text="{t('midi.learn.key')}" wFull="true" h="$btn.hMd" onClick="StartKeyLearnContext" />
+        <SkinnedButton key="ml/clear" look="Plain" icon="ui-trash" text="{t('midi.learn.clear')}" wFull="true" h="$btn.hMd" onClick="ClearMidiLearnContext" />
+        <Divider />
+        <SkinnedButton key="ml/open" look="Plain" icon="ui-gear" text="{t('midi.title')}" wFull="true" h="$btn.hMd" onClick="OpenMidi" />
+      </Popover>
+    </Overlay>
+  </Template>
+
+  <!-- Docked Looper Strip: Transport + Options drawer + Saved Projects drawer + Expandable Layers with Volume/Re-amp -->
+  <Template name="looper_strip">
+    <Col wFull="true" px="$space.lg" py="$space.md" gap="$space.md" fill="bgSecondary" borderTop="1" borderColor="border" role="region" label="{t('looper.region')}">
+      <Row wFull="true" gap="$space.sm" centerY="true">
+        <Badge text="{vm.looper.stateLabel}" fill="{vm.looper.recording ? 'error' : 'accent'}" ink="onAccent" />
+        <SkinnedButton key="lp/rec" look="{vm.looper.recording ? 'Active' : 'Tool'}" icon="ui-record" text="{t('looper.rec')}" h="$btn.hMd" onClick="LooperCmd('record')" />
+        <SkinnedButton key="lp/play" look="{vm.looper.playing ? 'Active' : 'Tool'}" icon="ui-play" text="{t('looper.play')}" h="$btn.hMd" onClick="LooperCmd('play')" />
+        <SkinnedButton key="lp/stop" look="Tool" icon="ui-stop" text="{t('looper.stop')}" h="$btn.hMd" onClick="LooperCmd('stop')" />
+        <SkinnedButton key="lp/odub" look="{vm.looper.overdubbing ? 'Active' : 'Tool'}" text="{t('looper.overdub')}" h="$btn.hMd" onClick="LooperCmd('overdub')" />
+        <SkinnedButton key="lp/undo" look="Plain" text="{t('looper.undo')}" h="$btn.hMd" onClick="LooperCmd('undo')" />
+        <SkinnedButton key="lp/clear" look="Plain" text="{t('looper.clear')}" h="$btn.hMd" onClick="LooperCmd('clear')" />
+        <Spacer />
+        <Text font="mono" size="$font.sm" ink="textSecondary">{vm.looper.barProgressText}</Text>
+        <SkinnedButton key="lp/opts" look="{vm.looper.optionsOpen ? 'Active' : 'Plain'}" icon="ui-sliders" text="{t('looper.options')}" h="$btn.hSm" iconSize="$icon.xs" onClick="ToggleLooperOptions" />
+        <SkinnedButton key="lp/proj" look="{vm.looper.projectsOpen ? 'Active' : 'Plain'}" icon="ui-folder" text="{t('looper.projects')}" h="$btn.hSm" iconSize="$icon.xs" onClick="ToggleLooperProjects" />
+        <SkinnedButton key="lp/layers" look="{vm.looper.layersOpen ? 'Active' : 'Tool'}" text="{t('looper.layers')}" h="$btn.hSm" onClick="ToggleLooperLayers" />
+      </Row>
+
+      <If cond="vm.looper.optionsOpen">
+        <Row wFull="true" px="$space.md" py="$space.sm" gap="$space.lg" radius="$radius.md" fill="bgPanel" borderColor="border" borderWidth="$border.hairline" centerY="true">
+          <Row gap="$space.xs" centerY="true">
+            <Text size="$font.caption" ink="textMuted">{t('looper.start_mode')}</Text>
+            <Dropdown key="lp/start-m" value="{vm.looper.startModeLabel}" options="looper_start_modes" w="88" h="$btn.hSm" label="{t('looper.start_mode')}" onPick="SetLooperStartMode" />
+          </Row>
+          <Row gap="$space.xs" centerY="true">
+            <Text size="$font.caption" ink="textMuted">{t('looper.length_mode')}</Text>
+            <Dropdown key="lp/len-m" value="{vm.looper.lengthModeLabel}" options="looper_length_modes" w="88" h="$btn.hSm" label="{t('looper.length_mode')}" onPick="SetLooperLengthMode" />
+          </Row>
+          <Row gap="$space.xs" centerY="true">
+            <Text size="$font.caption" ink="textMuted">{t('looper.after_rec')}</Text>
+            <Dropdown key="lp/after-m" value="{vm.looper.afterRecLabel}" options="looper_after_modes" w="92" h="$btn.hSm" label="{t('looper.after_rec')}" onPick="SetLooperAfterMode" />
+          </Row>
+          <Row gap="$space.xs" centerY="true">
+            <Text size="$font.caption" ink="textMuted">{t('looper.click_rec')}</Text>
+            <MiniToggle key="lp/clk" on="{vm.looper.clickWhileRec}" label="{t('looper.click_rec')}" onToggle="ToggleLooperClickRec" />
+          </Row>
+        </Row>
+      </If>
+
+      <If cond="vm.looper.projectsOpen">
+        <Col wFull="true" p="$space.md" gap="$space.sm" radius="$radius.md" fill="bgPanel" borderColor="border" borderWidth="$border.hairline">
+          <Row wFull="true" gap="$space.sm" centerY="true">
+            <TextInput key="lp/title" field="looper_title" placeholder="{t('looper.project.title')}" label="{t('looper.project.title')}" grow="1" h="$btn.hMd" />
+            <SkinnedButton key="lp/save-proj" look="Primary" icon="ui-save" text="{t('looper.project.save')}" h="$btn.hMd" iconSize="$icon.xs" onClick="SaveLooperProject" />
+          </Row>
+          <For item="pr" in="vm.looper.projects">
+            <Row key="lpr/{pr.id}" wFull="true" px="$space.md" py="$space.xs" gap="$space.sm" radius="$radius.sm" fill="bgCard" centerY="true">
+              <Text size="$font.sm" weight="$weight.semibold" ink="textPrimary" grow="1" cursor="pointer" role="button" label="{pr.name}" onClick="LoadLooperProject(pr.id)">{pr.name}</Text>
+              <Text font="mono" size="$font.caption" ink="textMuted">{pr.detail}</Text>
+              <SkinnedButton key="lpr/del/{pr.id}" look="Plain" icon="ui-trash" size="$btn.sqXs" iconSize="$icon.xxs" label="{t('looper.del')}" onClick="DeleteLooperProject(pr.id)" />
+            </Row>
+            <Empty>
+              <Text size="$font.caption" ink="textMuted">{t('looper.project.empty')}</Text>
+            </Empty>
+          </For>
+        </Col>
+      </If>
+
+      <If cond="vm.looper.layersOpen">
+        <Col wFull="true" gap="$space.xs">
+          <For item="ly" in="vm.looper.layers">
+            <Row key="lply/{ly.id}" wFull="true" px="$space.md" py="$space.xs" gap="$space.md" radius="$radius.md" fill="bgCard" borderColor="border" borderWidth="$border.hairline" centerY="true">
+              <Text size="$font.sm" weight="$weight.semibold" ink="textPrimary" w="84" ellipsis="true">{ly.name}</Text>
+              <Box grow="1" minW="0">
+                <Custom island="looper_waveform" arg="{ly.id}" />
+              </Box>
+              <Slider key="lyv/{ly.id}" norm="{ly.volumeNorm}" defaultNorm="0.8" w="74" label="{ly.name}" onChange="SetLooperLayerVolume(ly.id)" />
+              <SkinnedButton key="lym/{ly.id}" look="{ly.muted ? 'Active' : 'Tool'}" text="{t('looper.mute')}" w="24" h="$btn.sqSm" onClick="ToggleLooperLayerMute(ly.id)" />
+              <SkinnedButton key="lyr/{ly.id}" look="{ly.reversed ? 'Active' : 'Tool'}" text="{t('looper.rev')}" h="$btn.sqSm" onClick="ToggleLooperLayerReverse(ly.id)" />
+              <SkinnedButton key="lyra/{ly.id}" look="{ly.reamp ? 'Active' : 'Tool'}" text="{t('looper.reamp')}" h="$btn.sqSm" onClick="ToggleLooperLayerReamp(ly.id)" />
+              <SkinnedButton key="lyd/{ly.id}" look="Plain" icon="ui-trash" size="$btn.sqSm" iconSize="$icon.xs" label="{t('looper.del')}" onClick="DeleteLooperLayer(ly.id)" />
+            </Row>
+          </For>
+        </Col>
+      </If>
+    </Col>
+  </Template>
+</Module>

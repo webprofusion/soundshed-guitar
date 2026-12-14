@@ -1,0 +1,920 @@
+#![allow(dead_code)]
+
+use crate::model_ext::ExtendedState;
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub const INPUT_NODE_ID: &str = "__input__";
+pub const OUTPUT_NODE_ID: &str = "__output__";
+pub const BOUNDARY_GAIN_PARAM: &str = "gain";
+
+// Well-known effect GUIDs (matching core/src/dsp/EffectGuids.h)
+pub const GUID_NAM_AMP: &str = "49ea214c-91e6-41f9-bd27-ad6eec0ae90a";
+pub const GUID_NAM_PEDAL: &str = "c3263344-65e4-4b7e-b102-ea625700e12f";
+pub const GUID_IR_CAB: &str = "94fa2577-e904-43b8-968b-9c569c511160";
+pub const GUID_SIMPLE_CAB: &str = "27e0eaa3-b023-4b5a-b783-cce65254c0d3";
+pub const GUID_PARAMETRIC_EQ: &str = "4b4025ca-64cd-4180-be79-81873b618dba";
+pub const GUID_GRAPHIC_EQ: &str = "ef8240ba-c973-4e09-ab65-4faf56a8ecbf";
+pub const GUID_SPLITTER: &str = "f5f2541b-fcea-4cfd-9e62-eeddf583ef4e";
+pub const GUID_MIXER: &str = "d7d1e40f-9c79-4582-9a82-d5fa5bbbfb97";
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResourceRef {
+    pub resource_type: String,
+    pub resource_id: String,
+    pub file_path: String,
+    pub embedded_id: String,
+}
+
+impl ResourceRef {
+    pub fn is_empty(&self) -> bool {
+        self.resource_id.is_empty() && self.file_path.is_empty() && self.embedded_id.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GraphNode {
+    pub id: String,
+    pub node_type: String,
+    pub title: String,
+    pub label: String,
+    pub enabled: bool,
+    pub channel_mode: String,
+    pub params: BTreeMap<String, f64>,
+    pub config: BTreeMap<String, String>,
+    pub resource: Option<ResourceRef>,
+    pub resources: Vec<ResourceRef>,
+}
+
+impl GraphNode {
+    pub fn param(&self, key: &str, default: f64) -> f64 {
+        self.params.get(key).copied().unwrap_or(default)
+    }
+
+    pub fn resource_at(&self, index: usize) -> Option<&ResourceRef> {
+        if index == 0 {
+            if let Some(r) = self.resources.first().filter(|r| !r.is_empty()) {
+                return Some(r);
+            }
+            return self.resource.as_ref().filter(|r| !r.is_empty());
+        }
+        self.resources.get(index).filter(|r| !r.is_empty())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct GraphEdge {
+    pub from: String,
+    pub to: String,
+    pub from_port: i32,
+    pub to_port: i32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SignalGraph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+}
+
+impl SignalGraph {
+    pub fn find_node(&self, id: &str) -> Option<&GraphNode> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    pub fn find_node_mut(&mut self, id: &str) -> Option<&mut GraphNode> {
+        self.nodes.iter_mut().find(|n| n.id == id)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PresetScene {
+    pub id: String,
+    pub title: String,
+    pub graph: SignalGraph,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Preset {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub designed_peak_input_dbfs: Option<f64>,
+    pub graph: SignalGraph,
+    pub scenes: Vec<PresetScene>,
+    pub active_scene_id: String,
+    /// The preset as the engine last sent it. A full resend (undo, redo, A/B) starts from this so
+    /// fields the UI does not model (scene overrides, hosted plugin state, metadata) survive.
+    pub raw: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PresetSummary {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub source: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    /// The Tone Sharing item this preset was installed from (`toneSharingOrigin.itemId`), if any.
+    pub tone_sharing_item_id: String,
+    /// The Tone Sharing pack it came in (`toneSharingOrigin.importedFromPackId`), if any.
+    pub tone_sharing_pack_id: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ParamLabelInfo {
+    pub group: String,
+    pub subgroup: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EffectParamInfo {
+    pub key: String,
+    pub name: String,
+    pub unit: String,
+    pub group: String,
+    pub min_value: f64,
+    pub max_value: f64,
+    pub default_value: f64,
+    pub step: f64,
+    pub advanced: bool,
+    pub log_taper: bool,
+    pub labels: Vec<String>,
+    pub label_info: Vec<ParamLabelInfo>,
+    pub control: String,
+    pub visible_when_key: String,
+    pub visible_when_values: Vec<i32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EffectPresetInfo {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    pub parameters: BTreeMap<String, f64>,
+    /// A factory preset's parameterOrder: these keys are set first, in this order.
+    pub parameter_order: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ExposedResourceInfo {
+    pub resource_id: String,
+    pub display_name: String,
+    pub resource_type: String,
+    pub resource_index: i32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct EffectTypeInfo {
+    pub effect_type: String,
+    pub name: String,
+    pub category: String,
+    pub requires_resource: bool,
+    pub resource_type: String,
+    pub parameters: Vec<EffectParamInfo>,
+    pub presets: Vec<EffectPresetInfo>,
+    pub exposed_resources: Vec<ExposedResourceInfo>,
+    pub catalog_hidden: bool,
+}
+
+impl EffectTypeInfo {
+    pub fn find_param(&self, key: &str) -> Option<&EffectParamInfo> {
+        self.parameters.iter().find(|p| p.key == key)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct LibraryResource {
+    pub id: String,
+    pub name: String,
+    pub resource_type: String,
+    pub category: String,
+    pub creator: String,
+    pub architecture: String,
+    pub architecture_version: String,
+    pub gear: String,
+    pub tone_type: String,
+    pub file_path: String,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    pub input_level_dbu: Option<f64>,
+    pub output_level_dbu: Option<f64>,
+    pub file_missing: bool,
+    pub sample_rate: i32,
+    pub size_bytes: u64,
+    pub modified_ms: u64,
+    pub content_hash: String,
+    /// Where it was downloaded from (metadata provider/providerKey), to match a preset's saved source.
+    pub provider: String,
+    pub provider_key: String,
+    pub esr: Option<f64>,
+    /// True when the app keeps its own copy of the file (imported or downloaded), as the
+    /// engine's `inAppData` says. Only these are candidates for "Remove unused".
+    pub in_app_data: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GlobalEqBand {
+    pub freq_hz: f64,
+    pub gain_db: f64,
+    pub q: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct GlobalChainConfig {
+    pub input_gain_db: f64,
+    pub input_mode: String,
+    pub gate_enabled: bool,
+    pub gate_threshold_db: f64,
+    pub gate_attack_ms: f64,
+    pub gate_hold_ms: f64,
+    pub gate_release_ms: f64,
+    pub gate_hysteresis_db: f64,
+    pub gate_range_db: f64,
+    pub gate_stereo_link: bool,
+    pub pickup_enabled: bool,
+    pub pickup_params: BTreeMap<String, f64>,
+    pub transpose_semitones: f64,
+    pub eq_enabled: bool,
+    pub eq_bands: [GlobalEqBand; 4],
+    pub eq_low_shape: i32,  // 0 = shelf, 1 = cut
+    pub eq_high_shape: i32, // 0 = shelf, 1 = cut
+    pub doubler_enabled: bool,
+    pub doubler_delay_ms: f64,
+    pub doubler_mix: f64,
+    pub doubler_detune: f64,
+    pub output_gain_db: f64,
+    pub limiter_enabled: bool,
+}
+
+impl Default for GlobalChainConfig {
+    fn default() -> Self {
+        Self {
+            input_gain_db: 0.0,
+            input_mode: "mono1".to_string(),
+            gate_enabled: false,
+            gate_threshold_db: -60.0,
+            gate_attack_ms: 1.0,
+            gate_hold_ms: 50.0,
+            gate_release_ms: 120.0,
+            gate_hysteresis_db: 6.0,
+            gate_range_db: -80.0,
+            gate_stereo_link: true,
+            pickup_enabled: false,
+            pickup_params: BTreeMap::new(),
+            transpose_semitones: 0.0,
+            eq_enabled: false,
+            eq_bands: [
+                GlobalEqBand { freq_hz: 100.0, gain_db: 0.0, q: 0.7 },
+                GlobalEqBand { freq_hz: 400.0, gain_db: 0.0, q: 1.0 },
+                GlobalEqBand { freq_hz: 2000.0, gain_db: 0.0, q: 1.0 },
+                GlobalEqBand { freq_hz: 6000.0, gain_db: 0.0, q: 0.7 },
+            ],
+            eq_low_shape: 0,
+            eq_high_shape: 0,
+            doubler_enabled: false,
+            doubler_delay_ms: 15.0,
+            doubler_mix: 0.5,
+            doubler_detune: 0.0,
+            output_gain_db: 0.0,
+            limiter_enabled: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LevelReading {
+    pub peak_db: f64,
+    pub rms_db: f64,
+    pub clip_count: i32,
+    pub clipped: bool,
+    pub channel_count: i32,
+}
+
+impl Default for LevelReading {
+    fn default() -> Self {
+        Self {
+            peak_db: -120.0,
+            rms_db: -120.0,
+            clip_count: 0,
+            clipped: false,
+            channel_count: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TelemetryState {
+    pub input: LevelReading,
+    pub output: LevelReading,
+    pub nodes: HashMap<String, LevelReading>,
+    pub dsp_load_percent: f64,
+    pub sample_rate: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ResponseCurve {
+    pub node_id: String,
+    pub freqs_hz: Vec<f64>,
+    pub mags_db: Vec<f64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DemoClip {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Chain,
+    Effect,
+    Tones,
+    Jam,
+    Setlist,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DensityMode {
+    Auto,
+    Full,
+    Compact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PickerTarget {
+    AppendEnd,
+    InsertOnEdge(GraphEdge),
+    ReplaceNode(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct ResourcePickerState {
+    pub node_id: String,
+    pub resource_type: String,
+    pub resource_index: i32,
+    pub search: String,
+    pub category: String,
+    pub original_resource_id: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ContextMenuState {
+    pub node_id: String,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct EnumMenuState {
+    pub node_id: String,
+    pub param_key: String,
+}
+
+// ── Parameter formatting & tapering (matching ParamFormat.cpp) ──────────────────
+
+pub fn boundary_gain_param() -> EffectParamInfo {
+    EffectParamInfo {
+        key: BOUNDARY_GAIN_PARAM.to_string(),
+        name: "Gain".to_string(),
+        unit: "dB".to_string(),
+        group: String::new(),
+        min_value: -24.0,
+        max_value: 24.0,
+        default_value: 0.0,
+        step: 0.1,
+        ..Default::default()
+    }
+}
+
+pub fn is_toggle_param(p: &EffectParamInfo) -> bool {
+    p.unit == "toggle"
+}
+
+pub fn is_switch_param(p: &EffectParamInfo) -> bool {
+    is_toggle_param(p) || (p.labels.len() == 2 && p.min_value == 0.0 && p.max_value == 1.0)
+}
+
+pub fn is_enum_param(p: &EffectParamInfo) -> bool {
+    (p.unit == "enum" || !p.labels.is_empty()) && !is_switch_param(p)
+}
+
+pub fn wants_picker(p: &EffectParamInfo) -> bool {
+    p.control == "picker"
+}
+
+pub fn is_param_visible(p: &EffectParamInfo, node: &GraphNode, effect: Option<&EffectTypeInfo>) -> bool {
+    if p.visible_when_key.is_empty() || p.visible_when_values.is_empty() {
+        return true;
+    }
+    let default_v = effect
+        .and_then(|e| e.find_param(&p.visible_when_key))
+        .map(|d| d.default_value)
+        .unwrap_or(0.0);
+    let cur = node.param(&p.visible_when_key, default_v).round() as i32;
+    p.visible_when_values.contains(&cur)
+}
+
+pub fn norm_from_value(p: &EffectParamInfo, value: f64) -> f64 {
+    let min = p.min_value;
+    let max = p.max_value;
+    if (max - min).abs() < 1e-12 {
+        return 0.0;
+    }
+    let clamped = value.clamp(min, max);
+    if p.log_taper && min > 0.0 && max > min {
+        ((clamped / min).ln() / (max / min).ln()).clamp(0.0, 1.0)
+    } else {
+        ((clamped - min) / (max - min)).clamp(0.0, 1.0)
+    }
+}
+
+pub fn value_from_norm(p: &EffectParamInfo, norm: f64) -> f64 {
+    let t = norm.clamp(0.0, 1.0);
+    let min = p.min_value;
+    let max = p.max_value;
+    let mut v = if p.log_taper && min > 0.0 && max > min {
+        min * (max / min).powf(t)
+    } else {
+        min + (max - min) * t
+    };
+    if p.step > 0.0 {
+        v = min + ((v - min) / p.step).round() * p.step;
+    } else if is_enum_param(p) {
+        v = min + (v - min).round();
+    }
+    v.clamp(min, max)
+}
+
+fn format_fixed(value: f64, decimals: usize) -> String {
+    let s = format!("{value:.decimals$}");
+    if s.starts_with('-') && s.chars().skip(1).all(|c| c == '0' || c == '.') {
+        s[1..].to_string()
+    } else {
+        s
+    }
+}
+
+pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
+    if is_switch_param(p) {
+        let on = value >= 0.5;
+        return if p.labels.len() == 2 {
+            p.labels[if on { 1 } else { 0 }].clone()
+        } else if on {
+            "On".to_string()
+        } else {
+            "Off".to_string()
+        };
+    }
+
+    if !p.labels.is_empty() {
+        let step = if p.step > 0.0 { p.step } else { 1.0 };
+        let idx = ((value - p.min_value) / step).round() as isize;
+        if idx >= 0 && (idx as usize) < p.labels.len() {
+            return p.labels[idx as usize].clone();
+        }
+    }
+
+    let unit = if p.unit == "amount" { "" } else { p.unit.as_str() };
+    if unit == "pan" {
+        let pct = (value * 100.0).round() as i32;
+        return if pct == 0 {
+            "C".to_string()
+        } else if pct < 0 {
+            format!("L{}", -pct)
+        } else {
+            format!("R{pct}")
+        };
+    }
+    if unit == "blend" {
+        let b_pct = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
+        let a_pct = 100 - b_pct;
+        return if b_pct == 0 {
+            "A".to_string()
+        } else if a_pct == 0 {
+            "B".to_string()
+        } else {
+            format!("{a_pct}/{b_pct}")
+        };
+    }
+    if unit == "Hz" && value.abs() >= 999.5 {
+        let khz = value / 1000.0;
+        let dec = if khz.abs() >= 10.0 { 1 } else { 2 };
+        return format!("{}kHz", format_fixed(khz, dec));
+    }
+
+    let decimals = if p.step >= 1.0 {
+        0
+    } else if p.step >= 0.1 {
+        1
+    } else if unit == "dB" {
+        2
+    } else if unit == "Hz" || unit == "ms" {
+        if value.abs() >= 100.0 { 0 } else { 1 }
+    } else if unit == "%" {
+        0
+    } else {
+        let span = (p.max_value - p.min_value).abs();
+        if span <= 2.0 { 2 } else if span <= 60.0 { 1 } else { 0 }
+    };
+
+    let num = format_fixed(value, decimals);
+    if unit.is_empty() {
+        num
+    } else {
+        format!("{num}{unit}")
+    }
+}
+
+/// Strips redundant group prefix ("Low-Mid Gain" inside "Low Mid" -> "Gain").
+pub fn name_in_group(name: &str, group: &str) -> String {
+    if group.is_empty() || name.len() <= group.len() + 1 {
+        return name.to_string();
+    }
+    let fold = |c: char| if c == '-' { ' ' } else { c.to_ascii_lowercase() };
+    let n_chars: Vec<char> = name.chars().collect();
+    let g_chars: Vec<char> = group.chars().collect();
+    if n_chars.len() <= g_chars.len() + 1 {
+        return name.to_string();
+    }
+    for (a, b) in n_chars.iter().zip(g_chars.iter()) {
+        if fold(*a) != fold(*b) {
+            return name.to_string();
+        }
+    }
+    if n_chars[g_chars.len()] == ' ' {
+        n_chars[g_chars.len() + 1..].iter().collect()
+    } else {
+        name.to_string()
+    }
+}
+
+pub fn is_splitter_type(t: &str) -> bool {
+    t.eq_ignore_ascii_case(GUID_SPLITTER) || t.eq_ignore_ascii_case("splitter")
+}
+
+pub fn is_mixer_type(t: &str) -> bool {
+    t.eq_ignore_ascii_case(GUID_MIXER) || t.eq_ignore_ascii_case("mixer")
+}
+
+/// Keeps chain undo/redo history and A/B snapshot buffers.
+#[derive(Clone, Debug, Default)]
+pub struct ChainHistory {
+    pub scope_key: String, // "presetId::sceneId"
+    pub undo_stack: Vec<SignalGraph>,
+    pub redo_stack: Vec<SignalGraph>,
+    pub active_slot_b: bool,
+    pub slot_a: Option<SignalGraph>,
+    pub slot_b: Option<SignalGraph>,
+    /// The node a knob last moved on, and when: moves on it that follow within
+    /// PARAM_COALESCE_MS are one undo step, as the WebView's 320 ms commit debounce makes a drag.
+    pub last_param_edit: Option<(String, std::time::Instant)>,
+}
+
+/// How long a knob must rest before its next move is a new undo step.
+pub const PARAM_COALESCE_MS: u128 = 700;
+
+impl ChainHistory {
+    pub fn reset_for(&mut self, scope_key: String) {
+        if self.scope_key != scope_key {
+            self.scope_key = scope_key;
+            self.undo_stack.clear();
+            self.redo_stack.clear();
+            self.slot_a = None;
+            self.slot_b = None;
+            self.active_slot_b = false;
+            self.last_param_edit = None;
+        }
+    }
+
+    /// Records `graph` before a parameter change on `node_id`, unless it continues the last one.
+    pub fn push_param_undo(&mut self, graph: &SignalGraph, node_id: &str) {
+        let continues = self
+            .last_param_edit
+            .as_ref()
+            .is_some_and(|(id, at)| id == node_id && at.elapsed().as_millis() < PARAM_COALESCE_MS);
+        if !continues {
+            self.push_undo(graph.clone());
+        }
+        self.last_param_edit = Some((node_id.to_string(), std::time::Instant::now()));
+    }
+
+    pub fn push_undo(&mut self, graph: SignalGraph) {
+        self.last_param_edit = None;
+        self.undo_stack.push(graph);
+        if self.undo_stack.len() > 32 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+}
+
+/// Full client state mirror.
+pub struct ClientState {
+    pub have_state: bool,
+    pub theme: String,
+    pub zoom: f32,
+    pub density: DensityMode,
+    pub active_preset_id: String,
+    pub active_scene_id: String,
+    pub active_preset_dirty: bool,
+    pub active_preset_created: bool,
+    pub active_preset: Option<Preset>,
+    pub preset_list: Vec<PresetSummary>,
+    pub favorite_preset_ids: HashSet<String>,
+    pub catalog: Vec<EffectTypeInfo>,
+    pub resources: HashMap<String, Vec<LibraryResource>>,
+    pub global_chain: GlobalChainConfig,
+    pub output_muted: bool,
+    pub telemetry: TelemetryState,
+    pub missing_node_resources: HashSet<String>,
+    pub demo_clips: Vec<DemoClip>,
+    pub active_demo_clip_id: String,
+    pub demo_playing: bool,
+    pub demo_repeat: bool,
+    pub demo_render_sample_rate: i32,
+    pub metronome_bpm: f64,
+    pub metronome_enabled: bool,
+    pub response_curve: Option<ResponseCurve>,
+    pub response_bands_db: Vec<Vec<f64>>,
+    pub response_summary: BTreeMap<String, f64>,
+    pub spectrum_bins: Vec<f64>,
+    pub output_spectrum_bins: Vec<f64>,
+    pub spectrum_freqs: Vec<f64>,
+    pub spectrum_updated_at: Option<std::time::Instant>,
+    pub preset_trail: Vec<String>,
+    pub preset_trail_pos: usize,
+    pub chain_history: ChainHistory,
+    pub toast: Option<String>,
+    pub toast_at: Option<std::time::Instant>,
+    pub simple_cab_match_node_id: String,
+    pub pending_open_settings: bool,
+    /// The host's saved UI view (`uiViewState` in `state`), until the app has restored from it.
+    pub pending_ui_view_state: Option<serde_json::Value>,
+    pub pending_dropped_files: Vec<String>,
+    pub preset_saved_seq: u64,
+    pub ext: ExtendedState,
+}
+
+impl Default for ClientState {
+    fn default() -> Self {
+        Self {
+            have_state: false,
+            theme: "dark".to_string(),
+            zoom: 1.0,
+            density: DensityMode::Auto,
+            active_preset_id: String::new(),
+            active_scene_id: String::new(),
+            active_preset_dirty: false,
+            active_preset_created: false,
+            active_preset: None,
+            preset_list: Vec::new(),
+            favorite_preset_ids: HashSet::new(),
+            catalog: Vec::new(),
+            resources: HashMap::new(),
+            global_chain: GlobalChainConfig::default(),
+            output_muted: false,
+            telemetry: TelemetryState::default(),
+            missing_node_resources: HashSet::new(),
+            demo_clips: vec![DemoClip {
+                id: "di-riff-01".to_string(),
+                name: "Guitar Riff 01".to_string(),
+            }],
+            active_demo_clip_id: "di-riff-01".to_string(),
+            demo_playing: false,
+            demo_repeat: false,
+            demo_render_sample_rate: 0,
+            metronome_bpm: 120.0,
+            metronome_enabled: false,
+            response_curve: None,
+            response_bands_db: Vec::new(),
+            response_summary: BTreeMap::new(),
+            spectrum_bins: Vec::new(),
+            output_spectrum_bins: Vec::new(),
+            spectrum_freqs: Vec::new(),
+            spectrum_updated_at: None,
+            preset_trail: Vec::new(),
+            preset_trail_pos: 0,
+            chain_history: ChainHistory::default(),
+            toast: None,
+            toast_at: None,
+            simple_cab_match_node_id: String::new(),
+            pending_open_settings: false,
+            pending_ui_view_state: None,
+            pending_dropped_files: Vec::new(),
+            preset_saved_seq: 0,
+            ext: ExtendedState::default(),
+        }
+    }
+}
+
+impl ClientState {
+    pub fn set_toast(&mut self, msg: impl Into<String>) {
+        self.toast = Some(msg.into());
+        self.toast_at = Some(std::time::Instant::now());
+    }
+}
+
+impl ClientState {
+    pub fn find_effect_type(&self, t: &str) -> Option<&EffectTypeInfo> {
+        self.catalog.iter().find(|e| e.effect_type.eq_ignore_ascii_case(t))
+    }
+
+    pub fn find_preset_summary(&self, id: &str) -> Option<&PresetSummary> {
+        self.preset_list.iter().find(|p| p.id == id)
+    }
+
+    /// The shared preset source filter (presets.sourceFilter: "all", "user" or "factory"), as the
+    /// WebView chooser, Your Presets and Nano Q keep it; "factory" only while factory packs are on.
+    pub fn preset_source_filter(&self) -> &'static str {
+        match self.ext.setting_str("presets.sourceFilter", "all").trim().to_lowercase().as_str() {
+            "user" => "user",
+            "factory" if self.ext.feature_enabled("factoryPresetPacks") => "factory",
+            _ => "all",
+        }
+    }
+
+    /// Whether a preset passes the source filter, and the factory packs feature.
+    pub fn preset_passes_source(&self, p: &PresetSummary) -> bool {
+        let factory = p.source == "factory";
+        if factory && !self.ext.feature_enabled("factoryPresetPacks") {
+            return false;
+        }
+        match self.preset_source_filter() {
+            "user" => !factory,
+            "factory" => factory,
+            _ => true,
+        }
+    }
+
+    pub fn find_library_resource(&self, res_type: &str, id: &str) -> Option<&LibraryResource> {
+        if id.is_empty() {
+            return None;
+        }
+        fn search_list<'a>(list: &'a [LibraryResource], id: &str) -> Option<&'a LibraryResource> {
+            if let Some(r) = list.iter().find(|r| r.id == id) {
+                return Some(r);
+            }
+            if let Some(idx) = id.rfind("__") {
+                let suffix = &id[idx + 2..];
+                let tail = format!("__{suffix}");
+                return list
+                    .iter()
+                    .find(|r| r.id == suffix || r.id.ends_with(&tail));
+            }
+            None
+        }
+        if let Some(list) = self.resources.get(res_type) {
+            if let Some(found) = search_list(list, id) {
+                return Some(found);
+            }
+        }
+        for list in self.resources.values() {
+            if let Some(found) = search_list(list, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    pub fn preset_title(&self) -> String {
+        if let Some(p) = &self.active_preset {
+            if !p.name.is_empty() {
+                return p.name.clone();
+            }
+        }
+        if let Some(s) = self.find_preset_summary(&self.active_preset_id) {
+            return s.name.clone();
+        }
+        "Untitled Preset".to_string()
+    }
+
+    pub fn node_display_name(&self, node: &GraphNode) -> String {
+        if node.id == INPUT_NODE_ID {
+            return "Input".to_string();
+        }
+        if node.id == OUTPUT_NODE_ID {
+            return "Output".to_string();
+        }
+        // User-given custom title comes first (matches NodeLabels.cpp).
+        let title = node.title.trim();
+        if !title.is_empty() {
+            return title.to_string();
+        }
+        // Resource-backed nodes (NAM amp/pedal, IR cab) show loaded model/IR name(s).
+        let type_info = self.find_effect_type(&node.node_type);
+        if type_info.is_none_or(|t| t.requires_resource) {
+            let mut names = Vec::new();
+            let count = node.resources.len().max(if node.resource.is_some() { 1 } else { 0 });
+            for i in 0..count {
+                if let Some(res) = node.resource_at(i) {
+                    if !res.resource_id.is_empty() {
+                        if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
+                            if !lib.name.is_empty() {
+                                names.push(lib.name.clone());
+                                continue;
+                            }
+                        }
+                    }
+                    if !res.file_path.is_empty() {
+                        if let Some(stem) = std::path::Path::new(&res.file_path).file_stem().and_then(|s| s.to_str()) {
+                            names.push(stem.to_string());
+                            continue;
+                        }
+                    }
+                }
+            }
+            if !names.is_empty() {
+                return names.join(" + ");
+            }
+        }
+        let label = node.label.trim();
+        if !label.is_empty() {
+            return label.to_string();
+        }
+        if node.node_type.eq_ignore_ascii_case(GUID_SPLITTER) {
+            return "Split".to_string();
+        }
+        if node.node_type.eq_ignore_ascii_case(GUID_MIXER) {
+            return "Mix".to_string();
+        }
+        if let Some(info) = type_info {
+            if !info.name.is_empty() {
+                return info.name.clone();
+            }
+        }
+        node.id.clone()
+    }
+
+    pub fn node_subtitle(&self, node: &GraphNode) -> String {
+        if node.id == INPUT_NODE_ID || node.id == OUTPUT_NODE_ID {
+            return String::new();
+        }
+        // When a user manually renamed a resource-backed node, show the loaded resource name as subtitle
+        if !node.title.trim().is_empty() {
+            if let Some(res) = node.resource_at(0) {
+                if !res.resource_id.is_empty() {
+                    if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
+                        if !lib.name.is_empty() && !lib.name.eq_ignore_ascii_case(node.title.trim()) {
+                            return lib.name.clone();
+                        }
+                    }
+                } else if !res.file_path.is_empty() {
+                    if let Some(stem) = std::path::Path::new(&res.file_path).file_stem().and_then(|s| s.to_str()) {
+                        if !stem.eq_ignore_ascii_case(node.title.trim()) {
+                            return stem.to_string();
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(info) = self.find_effect_type(&node.node_type) {
+            let disp = self.node_display_name(node);
+            if !disp.eq_ignore_ascii_case(&info.name) {
+                return info.name.clone();
+            }
+        }
+        String::new()
+    }
+
+    pub fn node_arch_badge(&self, node: &GraphNode) -> String {
+        if let Some(res) = node.resource_at(0) {
+            if let Some(lib) = self.find_library_resource(&res.resource_type, &res.resource_id) {
+                if !lib.architecture_version.is_empty() {
+                    return lib.architecture_version.clone();
+                }
+                if !lib.architecture.is_empty() {
+                    return lib.architecture.clone();
+                }
+            }
+        }
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod chain_history_tests {
+    use super::*;
+
+    #[test]
+    fn a_knob_drag_is_one_undo_step_and_another_node_starts_a_new_one() {
+        let mut h = ChainHistory::default();
+        let g = SignalGraph::default();
+        h.push_param_undo(&g, "amp");
+        h.push_param_undo(&g, "amp");
+        h.push_param_undo(&g, "amp");
+        assert_eq!(h.undo_stack.len(), 1);
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 2);
+        // A rest longer than the window, or any other edit in between, ends the step.
+        h.last_param_edit = Some(("delay".into(), std::time::Instant::now() - std::time::Duration::from_millis(PARAM_COALESCE_MS as u64 + 50)));
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 3);
+        h.push_undo(g.clone());
+        h.push_param_undo(&g, "delay");
+        assert_eq!(h.undo_stack.len(), 5);
+    }
+}

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module name="setlist">
+  <Strings lang="en">
+    <String id="setlist.region">Performance pads and setlist banks</String>
+    <String id="setlist.title">Performance Pads</String>
+    <String id="setlist.mode.presets">Presets</String>
+    <String id="setlist.mode.effects">Effects</String>
+    <String id="setlist.bank.add">New Bank</String>
+    <String id="setlist.bank.rename">Rename bank</String>
+    <String id="setlist.bank.delete">Delete bank</String>
+    <String id="setlist.pad.count">Pad count</String>
+    <String id="setlist.pad.clear">Clear pad</String>
+    <String id="setlist.pad.empty">Empty — click to assign active preset</String>
+  </Strings>
+
+  <Template name="setlist_bank">
+    <Row wFull="true" gap="$space.sm" centerY="true" role="tablist" label="{t('setlist.title')}">
+      <For item="bk" in="vm.setlist.banks">
+        <Chip key="sb/{bk.id}" text="{bk.name}" active="{bk.active}" onClick="SelectSetlistBank(bk.id)" />
+      </For>
+      <If cond="vm.setlist.editingBank">
+        <Row gap="$space.xs" centerY="true">
+          <TextInput key="sb/ren-in" field="setlist_bank_name" placeholder="{t('setlist.bank.rename')}" label="{t('setlist.bank.rename')}" w="140" h="$btn.hSm" />
+          <SkinnedButton key="sb/ren-ok" look="Primary" icon="ui-check" size="$btn.sqMd" iconSize="$icon.xs" label="{t('setlist.bank.rename')}" onClick="CommitRenameSetlistBank" />
+        </Row>
+        <Else>
+          <SkinnedButton key="sb/ren" look="Plain" icon="ui-pencil" size="$btn.sqMd" iconSize="$icon.xs" label="{t('setlist.bank.rename')}" onClick="StartRenameSetlistBank" />
+        </Else>
+      </If>
+      <SkinnedButton key="sb/add" look="Plain" icon="ui-plus" text="{t('setlist.bank.add')}" h="$btn.hSm" iconSize="$icon.xs" onClick="AddSetlistBank" />
+      <SkinnedButton key="sb/del" look="Plain" icon="ui-trash" size="$btn.sqMd" iconSize="$icon.xs" label="{t('setlist.bank.delete')}" onClick="DeleteActiveSetlistBank" />
+    </Row>
+  </Template>
+
+  <Template name="setlist_page">
+    <Dressed backdrop="stage" fill="bgPrimary" wFull="true" hFull="true">
+      <Col wFull="true" hFull="true" p="$space.lg" gap="$space.ml" role="region" label="{t('setlist.region')}">
+        <!-- Header & Mode Switch + Pad Count Dropdown (WebView parity) -->
+        <Row wFull="true" gap="$space.md" centerY="true">
+          <Text font="display" size="$font.heading" weight="$weight.bold" ink="textPrimary">{t('setlist.title')}</Text>
+          <Divider axis="v" h="$divider.hMd" />
+          <Chip key="sl/m-pres" text="{t('setlist.mode.presets')}" active="{!vm.setlist.effectsMode}" onClick="SetSetlistEffectsMode('presets')" />
+          <If cond="vm.features.effectsPads">
+            <Chip key="sl/m-fx" text="{t('setlist.mode.effects')}" active="{vm.setlist.effectsMode}" onClick="SetSetlistEffectsMode('effects')" />
+          </If>
+          <Spacer />
+          <Dropdown key="sl/cnt" value="{vm.setlist.padCountLabel}" options="pad_counts" w="94" h="$btn.hSm" label="{t('setlist.pad.count')}" onPick="SetPadCountIndex" />
+        </Row>
+
+        <If cond="!vm.setlist.effectsMode">
+          <Include template="setlist_bank" />
+        </If>
+
+        <!-- Performance Pads Grid -->
+        <Scroll grow="1" minH="0">
+          <Grid cols="4" gap="$space.panelPad">
+            <For item="pad" in="vm.setlist.pads">
+              <Col key="pad/{pad.idx}" h="136" p="$space.panelPad" gap="$space.sm" radius="$radius.pad" fill="{pad.active ? 'accentTint' : 'bgCard'}" borderColor="{pad.active ? 'accent' : 'borderMedium'}" borderWidth="{pad.active ? $border.active : $border.hairline}" cursor="pointer" role="button" checked="{pad.active}" label="{pad.title}" onClick="PressSetlistPad(pad.idx)">
+                <Row wFull="true" centerY="true">
+                  <Badge text="{pad.number}" fill="{pad.active ? 'accent' : 'bgElevated'}" ink="{pad.active ? 'onAccent' : 'textSecondary'}" />
+                  <Spacer />
+                  <If cond="pad.assigned &amp;&amp; !vm.setlist.effectsMode">
+                    <SkinnedButton key="pad/clr/{pad.idx}" look="Plain" icon="ui-close" size="$btn.sqXs" iconSize="$icon.xxs" label="{t('setlist.pad.clear')}" onClick="ClearSetlistPad(pad.idx)" />
+                  </If>
+                </Row>
+                <Spacer />
+                <Text font="display" size="$font.title" weight="$weight.bold" ink="{pad.active ? 'accent' : 'textPrimary'}" ellipsis="true">{pad.title}</Text>
+                <Text size="$font.sm" ink="textMuted" ellipsis="true">{pad.assigned ? pad.subtitle : t('setlist.pad.empty')}</Text>
+              </Col>
+            </For>
+          </Grid>
+        </Scroll>
+      </Col>
+    </Dressed>
+  </Template>
+</Module>

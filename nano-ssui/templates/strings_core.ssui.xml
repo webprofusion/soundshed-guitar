@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Module name="strings_core">
+  <!-- Shared core/domain UI text resources (intonation coach, metronome kits, looper defaults,
+       practice stems, scale-guide labels, and audio device setup alerts). Compiled into BOTH
+       Rust (`generated::strings`) and C++20 (`nanoq::ui::generated::ssui_strings`) so neither
+       implementation ever duplicates literal UI prose or labels in source code. -->
+  <Strings lang="en">
+    <!-- Intonation coach quality & advice -->
+    <String id="intonation.quality.excellent">Excellent</String>
+    <String id="intonation.quality.good">Good</String>
+    <String id="intonation.quality.fair">Fair</String>
+    <String id="intonation.quality.poor">Poor</String>
+    <String id="intonation.advice.saddle_sharp">Move this string's saddle further from the fretboard (lengthens the string).</String>
+    <String id="intonation.advice.saddle_flat">Move this string's saddle closer to the fretboard (shortens the string).</String>
+    <String id="intonation.advice.nut_high">The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure.</String>
+    <String id="intonation.advice.open_drifted">The open string has drifted: retune it and set it again.</String>
+    <String id="intonation.advice.flat_near_nut">Flat this close to the nut: check the open string is still in tune.</String>
+    <String id="intonation.advice.sharp_mid">Sharp: fret lightly, then check the 12th fret to see whether the saddle needs moving.</String>
+    <String id="intonation.advice.flat_mid">Flat: check the 12th fret to see whether the saddle needs moving.</String>
+    <String id="intonation.advice.saddle_right">Saddle is right: fret {fret} is within {cents}¢.</String>
+
+    <!-- Metronome default click kit labels -->
+    <String id="metro.kit.kit1">Woodblock</String>
+    <String id="metro.kit.kit2">Click</String>
+    <String id="metro.kit.kit3">Synth Beep</String>
+    <String id="metro.kit.kit4">Drum Kit</String>
+
+    <!-- Looper default project title -->
+    <String id="looper.default_title">Untitled Loop</String>
+
+    <!-- Practice tool stem labels -->
+    <String id="practice.stem.guitar">Guitar</String>
+    <String id="practice.stem.drums">Drums</String>
+    <String id="practice.stem.bass">Bass</String>
+    <String id="practice.stem.vocals">Vocals</String>
+    <String id="practice.stem.piano">Piano</String>
+    <String id="practice.stem.other">Other</String>
+
+    <!-- Scale guide default catalog labels -->
+    <String id="sg.scale.minor_pentatonic">Minor Pentatonic</String>
+    <String id="sg.scale.major_pentatonic">Major Pentatonic</String>
+    <String id="sg.scale.natural_minor">Natural Minor (Aeolian)</String>
+    <String id="sg.scale.major">Major (Ionian)</String>
+    <String id="sg.scale.blues">Blues</String>
+    <String id="sg.scale.dorian">Dorian</String>
+    <String id="sg.scale.phrygian">Phrygian</String>
+    <String id="sg.scale.lydian">Lydian</String>
+    <String id="sg.scale.mixolydian">Mixolydian</String>
+    <String id="sg.scale.harmonic_minor">Harmonic Minor</String>
+
+    <String id="sg.chord.major">Major</String>
+    <String id="sg.chord.minor">Minor</String>
+    <String id="sg.chord.7">Dominant 7</String>
+    <String id="sg.chord.maj7">Major 7</String>
+    <String id="sg.chord.m7">Minor 7</String>
+    <String id="sg.chord.5">Power (5)</String>
+
+    <String id="sg.prog.none">None</String>
+    <String id="sg.prog.i_vi_iii_vii">i - VI - III - VII</String>
+    <String id="sg.prog.I_V_vi_IV">I - V - vi - IV</String>
+    <String id="sg.prog.12bar_blues">12-Bar Blues</String>
+    <String id="sg.prog.ii_V_I">ii - V - I</String>
+
+    <String id="sg.tuning.standard">E Standard</String>
+    <String id="sg.tuning.drop_d">Drop D</String>
+    <String id="sg.tuning.eb_standard">Eb Standard</String>
+    <String id="sg.tuning.d_standard">D Standard</String>
+    <String id="sg.tuning.drop_c">Drop C</String>
+
+    <!-- Audio device setup alerts -->
+    <String id="audio.alert.mic_denied">Microphone access is off, so the amp can't hear your instrument.</String>
+    <String id="audio.alert.allow_access">Allow Access</String>
+    <String id="audio.alert.reset_device">Reset Device</String>
+    <String id="audio.alert.no_device">No audio device is selected.</String>
+    <String id="audio.alert.open_failed">The audio device couldn't be opened. Plug it back in and retry, or choose another device.</String>
+    <String id="audio.alert.retry">Retry</String>
+    <String id="audio.alert.no_output">No output is selected, so nothing will be heard.</String>
+    <String id="audio.alert.no_input">No input is selected, so the amp hears nothing.</String>
+  </Strings>
+</Module>
