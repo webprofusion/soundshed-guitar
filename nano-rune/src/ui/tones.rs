@@ -1219,6 +1219,11 @@ fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
                     })
                     .child(skinned_button(&format!("t3k/prev/{}", m.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 24.0, 10.0, murl.is_empty(), move |s| {
                         let nid = compat_node_id(s, rtype);
+                        if nid.is_empty() {
+                            let slot = if rtype.eq_ignore_ascii_case("ir") { "a cab (IR)" } else { "an amp (NAM)" };
+                            s.client.set_toast(format!("Add {slot} to the chain to preview {mname}"));
+                            return;
+                        }
                         s.client.ext.t3k_preview_active = true;
                         s.client.ext.t3k_preview_node_id = nid.clone();
                         s.client.ext.t3k_preview_name = mname.clone();

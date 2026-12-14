@@ -288,7 +288,7 @@ void PrintTone()
 
     std::cout << std::setw(7) << ">11k" << std::endl;
 
-    for (const char* clip : {guitarfx::test::kDemoDiGuitar, "guitar-riff-01.wav", "guitar-riff-02.wav"})
+    for (const char* clip : {guitarfx::test::kDemoDiGuitar, "guitar-riff-01.wav", "guitar-riff-02.mp3"})
     {
         double rate = 0.0;
         const auto samples = guitarfx::test::LoadDemoClipMono(clip, rate);

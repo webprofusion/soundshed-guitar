@@ -290,7 +290,7 @@ int main(int argc, char* argv[])
     {
         // Parse command line arguments
         std::string resourcesDir = GUITARFX_TEST_RESOURCES_DIR;
-        std::string inputFile = (fs::path(resourcesDir) / "ui" / "demo" / "guitar-riff-02.wav").string();
+        std::string inputFile = (fs::path(resourcesDir) / "ui" / "demo" / "guitar-riff-01.wav").string();
         std::string outputFile = "offline-processed.wav";
         std::string modelPath = "";
         std::string irPath = "";

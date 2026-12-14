@@ -110,10 +110,10 @@ const std::vector<EffectVariant> kVariants = {
 
 const std::vector<int> kSemitoneSettings = {-12, -7, -5, -3, -2, -1, 0, 2, 5, 7, 12};
 
-// The demo clips (core/ui/demo): WAVs and, for the long DI take, an MP3; LoadDemoSample decodes either.
+// The demo clips (core/ui/demo): a WAV and MP3s; LoadDemoSample decodes either.
 const std::vector<std::string> kDemoSamples = {
     "guitar-riff-01.wav",
-    "guitar-riff-02.wav",
+    "guitar-riff-02.mp3",
     "DI_Guitar_L.mp3",
 };
 

@@ -691,7 +691,7 @@ void TestRealRiffs()
 {
     std::cout << "\nSingle-note riffs" << std::endl;
 
-    for (const char* file : {"guitar-riff-01.wav", "guitar-riff-02.wav"})
+    for (const char* file : {"guitar-riff-01.wav", "guitar-riff-02.mp3"})
     {
         double sampleRate = 0.0;
         const auto guitar = guitarfx::test::LoadDemoClipMono(file, sampleRate);

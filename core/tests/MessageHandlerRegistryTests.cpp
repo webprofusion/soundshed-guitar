@@ -119,9 +119,12 @@ void TestPracticeToolRegistrations()
     service.RegisterMessageHandlers(registry);
 
     const std::vector<std::string> expected{
-        "browsePracticeToolFile", "loadPracticeToolFile", "loadPracticeToolFileData", "seekPracticeToolFile",
-        "setPracticeToolBalance", "setPracticeToolEq",    "setPracticeToolGain",      "setPracticeToolLoopRegion",
-        "setPracticeToolLooping", "setPracticeToolPitch", "setPracticeToolSpeed",     "setPracticeToolTransport",
+        "browsePracticeToolFile",    "cancelPracticeToolStems",       "loadPracticeToolFile",
+        "loadPracticeToolFileData",  "resetPracticeToolStems",        "seekPracticeToolFile",
+        "separatePracticeToolStems", "setPracticeToolBalance",        "setPracticeToolEq",
+        "setPracticeToolGain",       "setPracticeToolLoopRegion",     "setPracticeToolLooping",
+        "setPracticeToolPitch",      "setPracticeToolSmartMetronome", "setPracticeToolSpeed",
+        "setPracticeToolStem",       "setPracticeToolTransport",
     };
     Check(registry.Types() == expected, "the Practice Tool registers every one of its messages");
 

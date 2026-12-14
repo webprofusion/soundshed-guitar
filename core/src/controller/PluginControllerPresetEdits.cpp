@@ -124,6 +124,19 @@ void StripHostedPluginState(SignalGraph& graph)
         node.config.erase(kHostedPluginStateLengthConfigKey);
     }
 }
+
+/// A reference's source records where its model or IR came from (ResourceSources.h). Saving a
+/// DAW project stamps it, a library preset may not have it yet, and it changes nothing heard.
+void StripResourceSources(SignalGraph& graph)
+{
+    for (auto& node : graph.nodes)
+    {
+        for (auto& resource : node.resources)
+        {
+            resource.source.clear();
+        }
+    }
+}
 } // namespace
 
 // ── New preset ──────────────────────────────────────────────────────────────
@@ -412,8 +425,8 @@ void PluginController::HandleSetOutputMutedRequest(const nlohmann::json& payload
 std::string PluginController::PresetComparisonForm(const Preset& preset)
 {
     // What makes two presets the same to the person editing them: the scenes (the active
-    // graph is only a copy of one, so switching scenes is not a change) and not the live
-    // state of a hosted plugin, which moves whenever the plugin does.
+    // graph is only a copy of one, so switching scenes is not a change), not the live state
+    // of a hosted plugin, which moves whenever the plugin does, and not where a model came from.
     Preset copy = preset;
 
     if (!copy.scenes.empty())
@@ -422,10 +435,12 @@ std::string PluginController::PresetComparisonForm(const Preset& preset)
     }
 
     StripHostedPluginState(copy.graph);
+    StripResourceSources(copy.graph);
 
     for (auto& scene : copy.scenes)
     {
         StripHostedPluginState(scene.graph);
+        StripResourceSources(scene.graph);
     }
 
     copy.modifiedAt.clear();

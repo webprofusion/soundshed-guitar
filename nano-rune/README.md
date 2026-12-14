@@ -149,6 +149,7 @@ A screen-by-screen comparison of Rune against the WebView UI (`core/ui/`), each 
 | Tones · Your Presets | Presets could be put on a setlist pad only as the active preset | Drag any preset card onto a pad (pads highlight while dragging) | Live: assignment persisted across a relaunch |
 | Tones · Library | Tag filter not sent on load-more; architecture missing from the query key | Tags and architecture in every page's query | Code + live library scene |
 | Tones · TONE3000 | Import request lacked the WebView's name, folder, file name and licence metadata | Same request shape as the WebView | `tone3000_import_tests` |
+| Tones · TONE3000 | Preview with no amp or cab in the chain sent an empty target, which the engine then guessed (and a test caught: a preview without a node must change nothing) | Rune names the slot to add; the engine no longer guesses a node | `ResourcePreviewWorkflowTests` |
 | Tones · Community | Installed items never showed as installed (record id compared with item id) | Matches install records and preset origins as `presetLinks.ts` does; feed shows a disabled "Installed" | `installed_tone_sharing_tests` + live feed |
 | Metronome | Odd meters had no grouping; accents did not follow the engine | 22 meters with groupings, engine-exact default accents, gaps at group heads | `meter_tests` + live 7/8 (2+2+3) |
 | Jam · Scale Guide | POS fixed at "All" (engine view never requested from the top tab) | Requested when the page shows; POS steps through engine positions with labels and dims dots outside | Live jam-scales scene |
@@ -160,7 +161,7 @@ Engine fix found on the way: a web UI `viewState` replace kept only Nano Q's `na
 
 Still different from the WebView:
 - Practice Tool score view, cursor and bar sync are web-only, by decision (deferred 2026-12-14), as in Nano Q: the web UI renders scores with a third-party score engine that a native UI would have to reimplement.
-- Restoring the saved view inside a DAW was not run; JUCE's state save/load calls the same `SerializeState` / `DeserializeState` the engine test covers.
+- Restoring the saved view was checked in REAPER (VST3, 2026-12-14): the editor was left on Jam → Riff Library, the project saved `"rune":{"page":"jam","jamSection":3,…}`, and on reopening the editor came back on that page. The same run found an unedited preset reopening as "Unsaved": saving a project stamps each model's `source`, which the library copy lacked, and the unsaved-changes comparison counted it. The comparison now ignores `source` (`PresetComparisonForm`; test `TestRestoredProjectOpensClean`).
 
 ## Evaluation Findings: Rust Rune vs Cycfi Elements (Nano Q)
 

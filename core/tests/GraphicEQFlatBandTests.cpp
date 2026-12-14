@@ -19,6 +19,20 @@
 #include <string>
 #include <vector>
 
+// Release builds use fast math, which lets the compiler round the same filter sum differently in
+// the effect's block loop and the reference's sample loop. A filter carries a difference on in its
+// state: here it reached about 1e-3 and failed a bit-for-bit check that is about the skipping, not
+// the compiler. So this file, the effect's header included, compiles precise.
+#if defined(__clang__)
+    #pragma float_control(precise, on)
+    #pragma clang fp contract(off)
+#elif defined(_MSC_VER)
+    #pragma float_control(precise, on)
+    #pragma fp_contract(off)
+#elif defined(__GNUC__)
+    #pragma GCC optimize("no-fast-math", "fp-contract=off")
+#endif
+
 #include "dsp/FiniteCheck.h"
 #include "dsp/effects/GraphicEQEffect.h"
 

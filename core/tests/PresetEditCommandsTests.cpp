@@ -87,10 +87,11 @@ class TestHost final : public guitarfx::IPluginHost
 
     [[nodiscard]] bool IsStandalone() const override
     {
-        return true;
+        return standalone;
     }
 
     std::vector<std::string> sent;
+    bool standalone = true; // false: a DAW plugin, which restores the project's state
 
   private:
     fs::path mRoot;
@@ -431,6 +432,68 @@ void TestDirtyFlagFollowsTheWorkingCopy()
 
     Send(controller, "savePreset", {{"saveMode", "overwrite"}, {"presetId", "p-dirty"}, {"name", "Two Scenes"}});
     Expect(!Latest(host, "presetDirtyChanged")->value("dirty", true), "saving makes it clean");
+}
+
+/// A DAW project reopening into an instance that already loaded the same preset from the
+/// library (the profile's last preset). The project's copy carries the model's source, which
+/// saving a project stamps and the library copy lacks: that is no edit, so it opens clean.
+void TestRestoredProjectOpensClean()
+{
+    const auto root = Sandbox("restore-dirty");
+    auto preset = BuildTwoScenePreset("p-restore");
+    guitarfx::ResourceRef model;
+    model.resourceType = "nam";
+    model.resourceId = "model-1";
+
+    for (auto* graph : {&preset.graph, &preset.scenes[0].graph, &preset.scenes[1].graph})
+    {
+        graph->nodes[1].resources = {model};
+    }
+
+    nlohmann::json saved;
+
+    {
+        TestHost host(root);
+        host.standalone = false;
+        guitarfx::PluginController controller(host);
+        controller.Initialize();
+        Send(controller, "uiReady");
+        Store(controller, preset);
+        Send(controller, "loadPreset", {{"presetId", "p-restore"}});
+        SettleDirty(controller);
+        saved = nlohmann::json::parse(controller.SerializeState());
+    }
+
+    const nlohmann::json source = {{"name", "Model One"}, {"category", "amp"}};
+    std::vector<nlohmann::json*> copies{&saved["preset"]}; // and the mixer slot's, when kept
+
+    if (auto& data = saved["mixer"]["presetData"]; data.is_object() && data.contains("p-restore"))
+    {
+        copies.push_back(&data["p-restore"]);
+    }
+
+    for (auto* copy : copies)
+    {
+        for (auto& scene : (*copy)["scenes"])
+        {
+            scene["graph"]["nodes"][1]["resources"][0]["source"] = source;
+        }
+    }
+
+    TestHost host(root);
+    host.standalone = false;
+    guitarfx::PluginController controller(host);
+    controller.Initialize();
+    Send(controller, "uiReady");
+    Send(controller, "loadPreset", {{"presetId", "p-restore"}});
+    SettleDirty(controller);
+    Expect(controller.DeserializeState(saved.dump()), "the project restores");
+    SettleDirty(controller);
+    SettleDirty(controller);
+    Expect(Scenes(controller)[0]["graph"]["nodes"][1]["resources"][0].contains("source"),
+           "the project's copy, source and all, is the one playing");
+    const auto dirty = Latest(host, "presetDirtyChanged");
+    Expect(!dirty || !dirty->value("dirty", true), "a project with an unedited preset reopens clean");
 }
 
 void TestAutomationIsNotAnEdit()
@@ -1056,6 +1119,7 @@ int main()
     TestRenameNodeNamesItInEveryScene();
     TestLoadByIdMatchesLoadWithBody();
     TestDirtyFlagFollowsTheWorkingCopy();
+    TestRestoredProjectOpensClean();
     TestAutomationIsNotAnEdit();
     TestFavoriteAndRatingPatches();
     TestPresetFolderCommands();

@@ -142,6 +142,7 @@ int main()
     std::error_code ec;
     fs::remove_all(root, ec);
     fs::create_directories(root, ec);
+    test::SetSettingsEnvRoot(root); // never the real profile
 
     TestWebReplaceKeepsNativeEntries(root / "replace");
     TestRuneViewSurvivesSaveAndRestore(root / "restore");

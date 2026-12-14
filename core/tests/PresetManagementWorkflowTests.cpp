@@ -1072,18 +1072,18 @@ bool TestHostStateRestoreKeepsCurrentAccountSettings()
         guitarfx::PluginController seed(host);
         seed.Initialize();
         seed.HandleUIMessage(
-            nlohmann::json{{"type", "setSetting"}, {"key", "tone3000.apiKey"}, {"value", "t3k-current"}}.dump());
-        seed.HandleUIMessage(nlohmann::json{
-            {"type", "setSetting"},
-            {"key", "tone3000.useSoundshedToneSearchApi"},
-            {"value", false}}.dump());
+            nlohmann::json{{"type", "setSetting"}, {"key", "tone3000.oauthAccessToken"}, {"value", "t3k-current"}}
+                .dump());
+        seed.HandleUIMessage(
+            nlohmann::json{{"type", "setSetting"}, {"key", "tone3000.oauthUsername"}, {"value", "current-user"}}
+                .dump());
     }
 
     // A project saved by an older build, which still wrote account settings into host state.
     nlohmann::json oldProject;
     oldProject["appSettings"] = nlohmann::json{
-        {"tone3000.apiKey", "t3k-old"},
-        {"tone3000.useSoundshedToneSearchApi", true},
+        {"tone3000.oauthAccessToken", "t3k-old"},
+        {"tone3000.oauthUsername", "old-user"},
         {"toneSharing.sessionId", "session-old"},
     };
 
@@ -1093,10 +1093,10 @@ bool TestHostStateRestoreKeepsCurrentAccountSettings()
 
     const auto& settings = restored.GetAppSettings();
 
-    if (settings.value("tone3000.apiKey", std::string{}) != "t3k-current" ||
-        settings.value("tone3000.useSoundshedToneSearchApi", true) != false)
+    if (settings.value("tone3000.oauthAccessToken", std::string{}) != "t3k-current" ||
+        settings.value("tone3000.oauthUsername", std::string{}) != "current-user")
     {
-        std::cerr << "An old project put its Tone3000 key or connection mode over the user's current one\n";
+        std::cerr << "An old project put its Tone3000 sign-in over the user's current one\n";
         return false;
     }
 
@@ -1126,12 +1126,13 @@ bool TestUiLoadPicksUpAccountSettingsChangedElsewhere()
     closedEditor.HandleUIMessage(
         nlohmann::json{{"type", "setSetting"}, {"key", "toneSharing.sessionId"}, {"value", "session-a"}}.dump());
 
-    // The key is entered in another instance, and the Tone Sharing sign-in ended there.
+    // Tone3000 is signed in to in another instance, and the Tone Sharing sign-in ended there.
     {
         guitarfx::PluginController other(host);
         other.Initialize();
         other.HandleUIMessage(
-            nlohmann::json{{"type", "setSetting"}, {"key", "tone3000.apiKey"}, {"value", "t3k-entered"}}.dump());
+            nlohmann::json{{"type", "setSetting"}, {"key", "tone3000.oauthAccessToken"}, {"value", "t3k-entered"}}
+                .dump());
         other.HandleUIMessage(
             nlohmann::json{{"type", "setSetting"}, {"key", "toneSharing.sessionId"}, {"value", nullptr}}.dump());
     }
@@ -1140,9 +1141,9 @@ bool TestUiLoadPicksUpAccountSettingsChangedElsewhere()
 
     const auto& settings = closedEditor.GetAppSettings();
 
-    if (settings.value("tone3000.apiKey", std::string{}) != "t3k-entered")
+    if (settings.value("tone3000.oauthAccessToken", std::string{}) != "t3k-entered")
     {
-        std::cerr << "An editor opened after the Tone3000 key was entered elsewhere did not get it\n";
+        std::cerr << "An editor opened after a Tone3000 sign-in elsewhere did not get it\n";
         return false;
     }
 
@@ -1165,7 +1166,8 @@ bool TestUiLoadPicksUpAccountSettingsChangedElsewhere()
 
     const auto stored = reader.AppSettings();
 
-    if (stored.value("tone3000.apiKey", std::string{}) != "t3k-entered" || stored.contains("toneSharing.sessionId"))
+    if (stored.value("tone3000.oauthAccessToken", std::string{}) != "t3k-entered" ||
+        stored.contains("toneSharing.sessionId"))
     {
         std::cerr << "Refreshing account settings on UI load changed what the store holds\n";
         return false;

@@ -396,7 +396,7 @@ inline double HeardGainDb(const Voicing& v, const std::vector<float>& guitar)
 inline std::vector<std::vector<float>> MeasuringGuitar()
 {
     return {NominalGuitar(guitarfx::test::kDemoDiGuitar, 10.0, 10.0), NominalGuitar("guitar-riff-01.wav"),
-            NominalGuitar("guitar-riff-02.wav")};
+            NominalGuitar("guitar-riff-02.mp3")};
 }
 
 // The amp's own heard gain at `v` over `guitar`: what was heard, less the makeup the amp applied

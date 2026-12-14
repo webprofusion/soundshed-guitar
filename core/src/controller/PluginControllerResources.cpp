@@ -2191,7 +2191,7 @@ void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& 
 {
     const std::string resourceType = payload.value("resourceType", "");
     const std::string tempResourceId = payload.value("tempResourceId", "");
-    std::string nodeId = payload.value("nodeId", "");
+    const std::string nodeId = payload.value("nodeId", "");
     const int resourceIndex = payload.value("resourceIndex", 0);
     const std::string data = payload.value("data", "");
     const std::string remoteUrl = payload.value("url", "");
@@ -2235,28 +2235,6 @@ void PluginController::HandlePreviewRemoteResourceRequest(const nlohmann::json& 
     {
         AppendSessionLog("Preview failed: missing resource type or data");
         return;
-    }
-
-    // If no target nodeId was specified (e.g. previewing from Tones -> TONE3000), pick the first
-    // compatible resource-bearing node in the active preset so the user immediately hears it.
-    if (nodeId.empty() && mActivePreset)
-    {
-        for (const auto& n : mActivePreset->graph.nodes)
-        {
-            for (const auto& r : n.resources)
-            {
-                if (r.resourceType == resourceType)
-                {
-                    nodeId = n.id;
-                    break;
-                }
-            }
-
-            if (!nodeId.empty())
-            {
-                break;
-            }
-        }
     }
 
     const std::vector<std::uint8_t> bytes = util::DecodeBase64(data);
