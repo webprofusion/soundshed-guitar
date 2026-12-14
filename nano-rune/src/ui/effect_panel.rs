@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, DropdownItem};
 use crate::layouts::{
     LayoutPreferenceRule, STANDARD_LAYOUT_ID, available_layouts_for_node, lookup_keys_for_node,
     parse_preference_rules, resolve_layout_for_node,
@@ -13,9 +13,11 @@ use crate::ui::custom_effects;
 use crate::ui::layout_view;
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, icon_el, param_knob, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, dressed, dropdown, icon_el, param_knob, segmented, skinned_button, toggle_switch,
+    with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
+use serde_json::json;
 use std::collections::BTreeMap;
 
 /// Full Effect Editor stage (`.default-effect-shell` + optional Studio 1973 walnut cheeks + equipment artwork + resource slots + Main/Advanced tabs + plots + grouped skinned controls).
@@ -156,21 +158,22 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         }
     }
 
-    // 2. Main / Advanced underline tabs (if effect has BOTH main and advanced parameters)
+    // 2. WebView specialized custom effect panel (IR A/B + Alignment, Graphic EQ vertical rack,
+    //    Gate Noise Floor Learn, Multiband crossover plot, Signal Analyzer, 3D Spatializer, Mixer inputs)
+    let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
+
+    // 3. Main / Advanced underline tabs (if effect has BOTH main and advanced parameters and doesn't replace params)
     let has_main = info.parameters.iter().any(|p| !p.advanced);
     let has_advanced = info.parameters.iter().any(|p| p.advanced);
-    if has_main && has_advanced {
+    if !replace_params && has_main && has_advanced {
         controls_col = controls_col.child(build_main_advanced_tabs(s, theme));
     }
 
-    // 3. Dedicated DSP visualisation plot (EQ curve, Cab response, Compressor transfer)
+    // 4. Dedicated DSP visualisation plot (EQ curve, Cab response, Pickup Match)
     if let Some(viz) = plots::build_effect_visualisation(s, node, info, theme) {
         controls_col = controls_col.child(viz);
     }
 
-    // 4. WebView specialized custom effect panel (IR A/B + Alignment, Graphic EQ vertical rack,
-    //    Gate Noise Floor Learn, Multiband crossover plot, Signal Analyzer, 3D Spatializer, Mixer inputs)
-    let (custom_panel, replace_params) = custom_effects::build_custom_effect_section(s, node, info, theme);
     if let Some(cp) = custom_panel {
         controls_col = controls_col.child(cp);
     }
@@ -181,7 +184,7 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
     }
 
     // 6. Parameter groups (LEVEL, TONE, etc. inside inset ControlBox group cards!)
-    if !replace_params || s.effect_tab_advanced {
+    if !replace_params {
         controls_col = controls_col.child(build_parameter_groups(s, node, info, show_art, theme));
     }
 
@@ -1048,17 +1051,12 @@ fn build_parameter_groups(
         );
     }
 
-    // Preserve group order
+    // Preserve group order (matching WebView panel.ts: ungrouped params stay untitled, never made-up "Other")
     let mut group_order: Vec<String> = Vec::new();
     let mut groups: BTreeMap<String, Vec<&EffectParamInfo>> = BTreeMap::new();
-    let has_named_group = visible_params.iter().any(|p| !p.group.is_empty());
 
     for p in visible_params {
-        let gname = if p.group.is_empty() && has_named_group {
-            "Other".to_string()
-        } else {
-            p.group.clone()
-        };
+        let gname = p.group.trim().to_string();
         if !groups.contains_key(&gname) {
             group_order.push(gname.clone());
         }
@@ -1199,12 +1197,15 @@ fn build_parameter_groups(
             cells_col = cells_col.child(r);
         }
 
+        let redundant_single_title = !gname.is_empty()
+            && params.len() == 1
+            && params[0].name.trim().eq_ignore_ascii_case(gname.trim());
         let mut gbox = col()
             .px(14.0)
             .py(12.0)
             .gap(10.0)
             .items_center();
-        if !gname.is_empty() {
+        if !gname.is_empty() && !redundant_single_title {
             let gtitle = if theme.skin.group_title.upper {
                 gname.to_uppercase()
             } else {
@@ -1257,7 +1258,240 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let mut rows = col().w_full().gap(3.0);
     let shown_count: usize;
 
-    if s.resource_picker_tab == 1 {
+    let show_t3k_tab = s.client.ext.feature_enabled("tone3000")
+        && (rp.resource_type == "nam" || rp.resource_type == "ir");
+    let active_tab = if s.resource_picker_tab == 2 && !show_t3k_tab {
+        0
+    } else {
+        s.resource_picker_tab
+    };
+
+    if active_tab == 2 {
+        shown_count = s.client.ext.t3k_tones.len();
+        if s.client.ext.t3k_loading {
+            rows = rows.child(
+                el().w_full()
+                    .py(32.0)
+                    .center()
+                    .child(text("Searching TONE3000…").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
+            );
+        } else if !s.client.ext.t3k_error.is_empty() {
+            rows = rows.child(
+                el().w_full()
+                    .py(24.0)
+                    .px(12.0)
+                    .center()
+                    .child(text(s.client.ext.t3k_error.as_str()).font(theme.ui_font(11.5, 500.0)).color(theme.warning()).wrap()),
+            );
+        } else if s.client.ext.t3k_tones.is_empty() {
+            rows = rows.child(
+                el().w_full()
+                    .py(32.0)
+                    .center()
+                    .child(text("No TONE3000 tones found. Try a different search or filter.").font(theme.ui_font(12.0, 500.0)).color(theme.modal_text_muted())),
+            );
+        } else {
+            for tone in &s.client.ext.t3k_tones {
+                let is_exp = s.rp_t3k_expanded_tone_id.as_deref() == Some(tone.id.as_str());
+                let tid_toggle = tone.id.clone();
+                let need_models = tone.models.is_empty();
+                let meta = [
+                    if tone.creator.is_empty() { String::new() } else { format!("by {}", tone.creator) },
+                    tone.gear.clone(),
+                    if tone.downloads > 0 { format!("{} DLs", tone.downloads) } else { String::new() },
+                ]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+
+                let mut tone_box = col()
+                    .key(format!("rp-t3k/tone/{}", tone.id))
+                    .w_full()
+                    .radius(7.0)
+                    .fill(if is_exp { theme.modal_bg_raised() } else { theme.input() })
+                    .border(1.0, if is_exp { set_alpha(theme.accent(), 0.45) } else { theme.modal_border() });
+
+                let head = row()
+                    .key(format!("rp-t3k/hdr/{}", tone.id))
+                    .w_full()
+                    .px(10.0)
+                    .py(8.0)
+                    .gap(8.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .hover_fill(set_alpha(theme.modal_text(), 0.05))
+                    .on_press(move |s: &mut AppState| {
+                        if s.rp_t3k_expanded_tone_id.as_deref() == Some(tid_toggle.as_str()) {
+                            s.rp_t3k_expanded_tone_id = None;
+                        } else {
+                            s.rp_t3k_expanded_tone_id = Some(tid_toggle.clone());
+                            if need_models {
+                                s.proto.fetch_tone3000_models(&tid_toggle);
+                            }
+                        }
+                    })
+                    .child(icon_el(
+                        &s.assets,
+                        if is_exp { "ui-chevron-down" } else { "ui-chevron-right" },
+                        10.0,
+                        theme.modal_text_muted(),
+                    ))
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(
+                                text(tone.title.as_str())
+                                    .font(theme.ui_font(12.0, 600.0))
+                                    .color(theme.modal_text())
+                                    .truncate(),
+                            )
+                            .child(
+                                text(meta)
+                                    .font(theme.ui_font(10.0, 400.0))
+                                    .color(theme.modal_text_muted())
+                                    .truncate(),
+                            ),
+                    )
+                    .child(if !tone.architecture.is_empty() {
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.accent(), 0.16))
+                            .child(text(tone.architecture.as_str()).font(theme.ui_font(9.0, 700.0)).color(theme.accent()))
+                    } else {
+                        el()
+                    });
+
+                tone_box = tone_box.child(head);
+
+                if is_exp {
+                    let mut mlist = col().w_full().px(10.0).pb(8.0).gap(4.0);
+                    if tone.models.is_empty() {
+                        mlist = mlist.child(
+                            text("Loading models…")
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(theme.modal_text_muted()),
+                        );
+                    } else {
+                        for m in &tone.models {
+                            let rtype = rp.resource_type.clone();
+                            let rtype_imp = rp.resource_type.clone();
+                            let nid_prev = rp.node_id.clone();
+                            let nid_imp = rp.node_id.clone();
+                            let ridx = rp.resource_index;
+                            let mid = m.id.clone();
+                            let mid_imp = m.id.clone();
+                            let mname = m.name.clone();
+                            let mname_imp = m.name.clone();
+                            let murl = m.download_url.clone();
+                            let murl_imp = m.download_url.clone();
+                            let creator = tone.creator.clone();
+                            let gear = tone.gear.clone();
+                            let tone_clone = tone.clone();
+                            let model_clone = m.clone();
+                            let arch_txt = if !m.architecture.is_empty() {
+                                m.architecture.as_str()
+                            } else {
+                                tone.architecture.as_str()
+                            };
+                            mlist = mlist.child(
+                                row()
+                                    .key(format!("rp-t3k/m/{}", m.id))
+                                    .w_full()
+                                    .px(8.0)
+                                    .py(5.0)
+                                    .gap(6.0)
+                                    .center_y()
+                                    .radius(5.0)
+                                    .fill(theme.surface())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text(m.name.as_str())
+                                            .font(theme.ui_font(11.0, 500.0))
+                                            .color(theme.modal_text())
+                                            .truncate()
+                                            .grow(1.0)
+                                            .min_w(0.0),
+                                    )
+                                    .child(if !arch_txt.is_empty() {
+                                        el().px(5.0)
+                                            .py(1.0)
+                                            .radius(3.0)
+                                            .fill(set_alpha(theme.accent(), 0.14))
+                                            .child(text(arch_txt).font(theme.ui_font(8.5, 700.0)).color(theme.accent()))
+                                    } else {
+                                        el()
+                                    })
+                                    .child(skinned_button(
+                                        &format!("rp-t3k/prev/{}", m.id),
+                                        theme,
+                                        &s.assets,
+                                        ButtonLook::Edged,
+                                        Some("ui-play"),
+                                        Some("Preview"),
+                                        None,
+                                        22.0,
+                                        9.5,
+                                        murl.is_empty() || s.resource_picker_for_cab_match,
+                                        move |s| {
+                                            s.client.ext.t3k_preview_active = true;
+                                            s.client.ext.t3k_preview_node_id = nid_prev.clone();
+                                            s.client.ext.t3k_preview_name = mname.clone();
+                                            s.proto.send("previewRemoteResource", json!({
+                                                "resourceType": rtype,
+                                                "tempResourceId": format!("preview:tone3000:{mid}"),
+                                                "nodeId": nid_prev,
+                                                "resourceIndex": ridx,
+                                                "url": murl,
+                                                "name": mname,
+                                                "source": "tone3000",
+                                                "sourceId": mid,
+                                                "creator": creator,
+                                                "gear": gear,
+                                            }));
+                                            s.client.set_toast(format!("Previewing {mname}…"));
+                                        },
+                                    ))
+                                    .child(skinned_button(
+                                        &format!("rp-t3k/load/{}", m.id),
+                                        theme,
+                                        &s.assets,
+                                        ButtonLook::Primary,
+                                        None,
+                                        Some("Load"),
+                                        None,
+                                        22.0,
+                                        9.5,
+                                        murl_imp.is_empty(),
+                                        move |s| {
+                                            let req_id = format!("rp-t3k-load-{mid_imp}");
+                                            s.client.ext.pending_resource_assign = Some((
+                                                req_id.clone(),
+                                                nid_imp.clone(),
+                                                rtype_imp.clone(),
+                                                ridx,
+                                            ));
+                                            let rtype_str = if rtype_imp == "ir" { "ir" } else { "nam" };
+                                            s.proto.send(
+                                                "importRemoteResource",
+                                                crate::model_ext::tone3000_import_request(&tone_clone, &model_clone, rtype_str, &req_id),
+                                            );
+                                            s.client.set_toast(format!("Downloading & loading {mname_imp}…"));
+                                            s.resource_picker = None;
+                                        },
+                                    )),
+                            );
+                        }
+                    }
+                    tone_box = tone_box.child(el().w_full().h(1.0).fill(theme.modal_border())).child(mlist);
+                }
+                rows = rows.child(tone_box);
+            }
+        }
+    } else if active_tab == 1 {
         let idx = &s.client.ext.local_index;
         shown_count = idx.query_total;
         for f in idx.items.iter().take(120) {
@@ -1443,26 +1677,74 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         }
     }
 
+    let rp_type_for_sub = rp.resource_type.clone();
+    let rp_type_for_btn = rp.resource_type.clone();
     let search_box = row()
         .w_full()
-        .h(32.0)
-        .px(10.0)
-        .gap(8.0)
+        .gap(6.0)
         .center_y()
-        .radius(6.0)
-        .fill(theme.input())
-        .border(1.0, theme.modal_border())
-        .child(icon_el(&s.assets, "ui-search", 13.0, theme.modal_text_muted()))
         .child(
-            text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
-                .label("Search resources")
-                .placeholder("Search models / IRs…", theme.modal_text_muted())
-                .color(theme.modal_text())
+            row()
                 .grow(1.0)
                 .min_w(0.0)
-                .autofocus()
-                .on_edit(|s: &mut AppState| &mut s.resource_search),
-        );
+                .h(32.0)
+                .px(10.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(icon_el(&s.assets, "ui-search", 13.0, theme.modal_text_muted()))
+                .child(
+                    text_input(&s.resource_search, theme.ui_font(12.0, 400.0))
+                        .label("Search resources")
+                        .placeholder(
+                            if active_tab == 2 {
+                                "Search TONE3000 tones…"
+                            } else {
+                                "Search models / IRs…"
+                            },
+                            theme.modal_text_muted(),
+                        )
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| &mut s.resource_search)
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            if s.resource_picker_tab == 2 {
+                                s.client.ext.t3k_page = 1;
+                                let mode = if s.rp_t3k_mode == 1 { "favorites" } else { "search" };
+                                let q = s.resource_search.text.trim().to_string();
+                                let cat = if s.rp_t3k_category.is_empty() {
+                                    if rp_type_for_sub == "ir" { "ir".to_string() } else { "amp".to_string() }
+                                } else {
+                                    s.rp_t3k_category.clone()
+                                };
+                                let sort = s.rp_t3k_sort.clone();
+                                s.rp_t3k_sig.clear();
+                                s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
+                            }
+                        }),
+                ),
+        )
+        .child(if active_tab == 2 {
+            skinned_button("rp-t3k/search-go", theme, &s.assets, ButtonLook::Primary, None, Some("Search"), None, 32.0, 11.0, false, move |s| {
+                s.client.ext.t3k_page = 1;
+                let mode = if s.rp_t3k_mode == 1 { "favorites" } else { "search" };
+                let q = s.resource_search.text.trim().to_string();
+                let cat = if s.rp_t3k_category.is_empty() {
+                    if rp_type_for_btn == "ir" { "ir".to_string() } else { "amp".to_string() }
+                } else {
+                    s.rp_t3k_category.clone()
+                };
+                let sort = s.rp_t3k_sort.clone();
+                s.rp_t3k_sig.clear();
+                s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
+            })
+        } else {
+            el()
+        });
 
     let title = if s.resource_picker_for_cab_match {
         format!("Match Simple Cab to IR ({shown_count})")
@@ -1472,19 +1754,41 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         format!("Select Model ({shown_count})")
     };
 
-    let tab_bar = row()
+    let rp_type_for_t3k_tab = rp.resource_type.clone();
+    let mut tab_bar = row()
         .w_full()
         .gap(6.0)
-        .child(skinned_button("rp/tab-lib", theme, &s.assets, if s.resource_picker_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Library"), None, 24.0, 10.5, false, |s| {
+        .center_y()
+        .child(skinned_button("rp/tab-lib", theme, &s.assets, if active_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Library"), None, 26.0, 10.5, false, |s| {
             s.resource_picker_tab = 0;
         }))
-        .child(skinned_button("rp/tab-idx", theme, &s.assets, if s.resource_picker_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-folder"), Some(&format!("All Folders ({idx_total})")), None, 24.0, 10.5, false, |s| {
+        .child(skinned_button("rp/tab-idx", theme, &s.assets, if active_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-folder"), Some(&format!("All Folders ({idx_total})")), None, 26.0, 10.5, false, |s| {
             s.resource_picker_tab = 1;
             s.resource_picker_index_sig.clear();
         }));
+    if show_t3k_tab {
+        tab_bar = tab_bar.child(skinned_button(
+            "rp/tab-t3k",
+            theme,
+            &s.assets,
+            if active_tab == 2 { ButtonLook::Active } else { ButtonLook::Edged },
+            Some("ui-globe"),
+            Some("TONE3000"),
+            None,
+            26.0,
+            10.5,
+            false,
+            move |s| {
+                s.resource_picker_tab = 2;
+                s.rp_t3k_category = if rp_type_for_t3k_tab == "ir" { "ir".to_string() } else { "amp".to_string() };
+                s.client.ext.t3k_page = 1;
+                s.rp_t3k_sig.clear();
+            },
+        ));
+    }
 
-    // Category chips (Library tab): the slot opens on its own category; All shows every one.
-    let category_row = if s.resource_picker_tab == 0 && !s.resource_picker_for_cab_match {
+    // Category chips (Library tab) or TONE3000 filter controls (TONE3000 tab)
+    let category_row = if active_tab == 0 && !s.resource_picker_for_cab_match {
         let mut cats: Vec<String> = Vec::new();
         for r in s.client.resources.get(&rp.resource_type).map(|v| v.as_slice()).unwrap_or(&[]) {
             let c = r.category.trim();
@@ -1508,14 +1812,166 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             r = chip(format!("rp/cat/{c}"), c.clone(), c.clone(), r);
         }
         if cats.len() > 1 { r } else { el() }
+    } else if active_tab == 2 {
+        let cat_val = if s.rp_t3k_category.is_empty() {
+            if rp.resource_type == "ir" { "ir" } else { "amp" }
+        } else {
+            s.rp_t3k_category.as_str()
+        };
+        let cat_label = match cat_val {
+            "amp" => "Amp",
+            "full-rig" => "Full Rig",
+            "pedal" => "Pedal",
+            "ir" => "IR / Cab",
+            "outboard" => "Outboard",
+            _ => "All Gear",
+        };
+        let sort_label = match s.rp_t3k_sort.as_str() {
+            "trending" => "Trending",
+            "newest" => "Newest",
+            "best-match" => "Best Match",
+            _ => "Most Popular",
+        };
+        let arch_label = match s.client.ext.t3k_arch.as_str() {
+            "1" => "A1",
+            "2" => "A2",
+            _ => "All Arch",
+        };
+        let cats = [
+            ("all", "All Gear"),
+            ("amp", "Amp"),
+            ("full-rig", "Full Rig"),
+            ("pedal", "Pedal"),
+            ("ir", "IR / Cab"),
+            ("outboard", "Outboard"),
+        ];
+        let sorts = [
+            ("popular", "Most Popular"),
+            ("trending", "Trending"),
+            ("newest", "Newest"),
+            ("best-match", "Best Match"),
+        ];
+        let archs = [("", "All Arch"), ("2", "A2"), ("1", "A1")];
+        let rp_type_ref = rp.resource_type.clone();
+        row()
+            .w_full()
+            .gap(6.0)
+            .center_y()
+            .child(segmented(
+                "rp-t3k/mode",
+                theme,
+                &["Search".to_string(), "Favourites".to_string()],
+                Some(if s.rp_t3k_mode == 1 { 1 } else { 0 }),
+                26.0,
+                |s, idx| {
+                    s.rp_t3k_mode = idx;
+                    s.client.ext.t3k_page = 1;
+                    s.rp_t3k_sig.clear();
+                },
+            ))
+            .child(dropdown(
+                "rp-t3k/cat",
+                s,
+                theme,
+                cat_label,
+                Some(104.0),
+                26.0,
+                cats.iter().map(|(v, l)| DropdownItem::new(*l, *v == cat_val)).collect(),
+                move |s, idx| {
+                    if let Some((v, _)) = cats.get(idx) {
+                        s.rp_t3k_category = (*v).to_string();
+                        s.client.ext.t3k_page = 1;
+                        s.rp_t3k_sig.clear();
+                    }
+                },
+            ))
+            .child(dropdown(
+                "rp-t3k/sort",
+                s,
+                theme,
+                sort_label,
+                Some(118.0),
+                26.0,
+                sorts.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.rp_t3k_sort.as_str())).collect(),
+                move |s, idx| {
+                    if let Some((v, _)) = sorts.get(idx) {
+                        s.rp_t3k_sort = (*v).to_string();
+                        s.client.ext.t3k_page = 1;
+                        s.rp_t3k_sig.clear();
+                    }
+                },
+            ))
+            .child(dropdown(
+                "rp-t3k/arch",
+                s,
+                theme,
+                arch_label,
+                Some(84.0),
+                26.0,
+                archs.iter().map(|(v, l)| DropdownItem::new(*l, *v == s.client.ext.t3k_arch.as_str())).collect(),
+                move |s, idx| {
+                    if let Some((v, _)) = archs.get(idx) {
+                        s.client.ext.t3k_arch = (*v).to_string();
+                        s.client.ext.t3k_page = 1;
+                        s.rp_t3k_sig.clear();
+                    }
+                },
+            ))
+            .child(spacer())
+            .child(skinned_button("rp-t3k/refresh", theme, &s.assets, ButtonLook::Tool, Some("ui-refresh"), None, Some(26.0), 26.0, 12.0, false, move |s| {
+                s.client.ext.t3k_query_cache.clear();
+                let mode = if s.rp_t3k_mode == 1 { "favorites" } else { "search" };
+                let q = s.resource_search.text.trim().to_string();
+                let cat = if s.rp_t3k_category.is_empty() {
+                    if rp_type_ref == "ir" { "ir".to_string() } else { "amp".to_string() }
+                } else {
+                    s.rp_t3k_category.clone()
+                };
+                let sort = s.rp_t3k_sort.clone();
+                s.rp_t3k_sig.clear();
+                s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
+            }).help("Refresh TONE3000 results"))
     } else {
         el()
     };
 
+    let t3k_footer = if active_tab == 2 {
+        let cur_p = s.client.ext.t3k_page.max(1);
+        let tot_p = s.client.ext.t3k_total_pages.max(1);
+        row()
+            .w_full()
+            .pt(4.0)
+            .center_y()
+            .gap(8.0)
+            .child(text("Powered by TONE3000").font(theme.ui_font(9.5, 500.0)).color(theme.modal_text_muted()))
+            .child(spacer())
+            .child(skinned_button("rp-t3k/prev-pg", theme, &s.assets, ButtonLook::Edged, Some("ui-chevron-left"), Some("Prev"), None, 24.0, 10.0, cur_p <= 1, |s| {
+                if s.client.ext.t3k_page > 1 {
+                    s.client.ext.t3k_page -= 1;
+                    s.rp_t3k_sig.clear();
+                }
+            }))
+            .child(text(format!("Page {cur_p} / {tot_p}")).font(theme.ui_font(10.5, 600.0)).color(theme.modal_text_secondary()))
+            .child(skinned_button("rp-t3k/next-pg", theme, &s.assets, ButtonLook::Edged, None, Some("Next"), None, 24.0, 10.0, cur_p >= tot_p, |s| {
+                if s.client.ext.t3k_page < s.client.ext.t3k_total_pages {
+                    s.client.ext.t3k_page += 1;
+                    s.rp_t3k_sig.clear();
+                }
+            }))
+    } else {
+        el()
+    };
+
+    let card_w = if active_tab == 2 {
+        680.0_f32.min((s.viewport[0] - 48.0).max(480.0))
+    } else {
+        560.0
+    };
+
     let card = col()
         .key("res-picker/card")
-        .w(560.0)
-        .h((s.viewport[1] - 110.0).clamp(320.0, 540.0))
+        .w(card_w)
+        .h((s.viewport[1] - 110.0).clamp(360.0, 580.0))
         .padding(16.0)
         .gap(10.0)
         .radius(12.0)
@@ -1551,7 +2007,8 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .child(tab_bar)
         .child(search_box)
         .child(category_row)
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows));
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows))
+        .child(t3k_footer);
 
     el().key("res-picker/backdrop")
         .absolute(0.0, 0.0)

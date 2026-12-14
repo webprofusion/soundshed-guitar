@@ -116,39 +116,24 @@ pub fn build_effect_visualisation(
     let cat = s.assets.presentation.alias_category(&info.category);
     let name_lc = info.name.to_lowercase();
 
-    // 1. Parametric EQ (interactive response curve + draggable band handles; exclude Pitch-Tracking EQ)
+    // 1. Parametric EQ (interactive response curve + draggable band handles; exclude Pitch-Tracking EQ and Graphic EQ,
+    //    since Graphic EQ draws its curve unified behind its vertical faders inside custom_effects.rs)
     if !node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_EQ_PITCH_TRACKING)
+        && !node.node_type.eq_ignore_ascii_case(GUID_GRAPHIC_EQ)
+        && !name_lc.contains("graphic")
         && (node.node_type.eq_ignore_ascii_case(GUID_PARAMETRIC_EQ)
             || name_lc.contains("parametric")
-            || (cat == "eq" && !name_lc.contains("graphic")))
+            || cat == "eq")
     {
         return Some(build_eq_response_card(s, node, info, theme, true));
     }
 
-    // 2. Graphic EQ (response curve + visual band bars)
-    if node.node_type.eq_ignore_ascii_case(GUID_GRAPHIC_EQ) || name_lc.contains("graphic") {
-        return Some(build_eq_response_card(s, node, info, theme, false));
-    }
-
-    // 3. IR Cabinet / Simple Cab / Pickup Match (frequency response from engine)
-    if cat == "cab"
-        || node.node_type.eq_ignore_ascii_case(GUID_IR_CAB)
-        || node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB)
+    // 2. Simple Cab / Pickup Match (frequency response from engine — WebView does not draw this on IR Cab)
+    if node.node_type.eq_ignore_ascii_case(GUID_SIMPLE_CAB)
+        || node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_PICKUP_MATCH)
         || name_lc.contains("pickup")
-        || s.client
-            .response_curve
-            .as_ref()
-            .is_some_and(|rc| rc.node_id == node.id && !rc.freqs_hz.is_empty())
     {
         return Some(build_frequency_response_card(s, node, info, theme));
-    }
-
-    // 4. Dynamics / Compressor / Limiter / Gate transfer curve (exclude 4-band Multiband Comp & Multiband Gate)
-    if !node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_COMP)
-        && !node.node_type.eq_ignore_ascii_case(crate::model_ext::GUID_MULTIBAND_GATE)
-        && (cat == "dynamics" || name_lc.contains("comp") || name_lc.contains("gate") || name_lc.contains("limiter"))
-    {
-        return Some(build_dynamics_transfer_card(node, info, theme));
     }
 
     None

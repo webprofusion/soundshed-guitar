@@ -239,6 +239,8 @@ pub struct GlobalChainConfig {
     pub gate_hysteresis_db: f64,
     pub gate_range_db: f64,
     pub gate_stereo_link: bool,
+    pub gate_mode: i32,      // 0 = Gate, 1 = Swell
+    pub gate_swell_ms: f64,  // 50..3000 ms
     pub pickup_enabled: bool,
     pub pickup_params: BTreeMap<String, f64>,
     pub transpose_semitones: f64,
@@ -267,6 +269,8 @@ impl Default for GlobalChainConfig {
             gate_hysteresis_db: 6.0,
             gate_range_db: -80.0,
             gate_stereo_link: true,
+            gate_mode: 0,
+            gate_swell_ms: 800.0,
             pickup_enabled: false,
             pickup_params: BTreeMap::new(),
             transpose_semitones: 0.0,

@@ -2242,8 +2242,21 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.set_toast(format!("Imported {name}"));
             // A missing model back in the library: rebuild the preset's slots so they pick it up.
             let rid = m.get("resourceId").or_else(|| m.get("id")).and_then(|v| v.as_str()).unwrap_or("");
+            let req_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
             if state.ext.missing_importing.remove(rid) {
                 state.ext.missing_reload_pending = true;
+            }
+            if !rid.is_empty() {
+                let matched = state
+                    .ext
+                    .pending_resource_assign
+                    .as_ref()
+                    .is_some_and(|(expected, _, _, _)| !expected.is_empty() && expected == req_id);
+                if matched {
+                    if let Some((_, nid, rtype, ridx)) = state.ext.pending_resource_assign.take() {
+                        state.ext.completed_resource_assign = Some((nid, rtype, rid.to_string(), ridx));
+                    }
+                }
             }
             true
         }

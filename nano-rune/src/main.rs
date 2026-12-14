@@ -228,6 +228,80 @@ fn main() {
                 s.page = model::Page::Tones;
                 s.tones_tab = 0;
             }),
+            ("tones-t3k", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 2;
+            }),
+            ("jam-backing", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 0;
+            }),
+            ("noise-gate", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
+                    p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(soundshed_nano_rune_ui::model_ext::GUID_DYNAMICS_GATE)).map(|n| n.id.clone())
+                }) {
+                    s.selected_node_id = id;
+                }
+            }),
+            ("graphic-eq", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.proto.add_node_end(&mut s.client, model::GUID_GRAPHIC_EQ);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+                while std::time::Instant::now() < deadline {
+                    s.poll_engine();
+                    if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
+                        p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_GRAPHIC_EQ)).map(|n| n.id.clone())
+                    }) {
+                        s.selected_node_id = id;
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+                s.request_response_if_needed();
+            }),
+            ("mixer-node", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.proto.add_node_end(&mut s.client, model::GUID_MIXER);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(600);
+                while std::time::Instant::now() < deadline {
+                    s.poll_engine();
+                    if let Some(id) = s.client.active_preset.as_ref().and_then(|p| {
+                        p.graph.nodes.iter().find(|n| n.node_type.eq_ignore_ascii_case(model::GUID_MIXER)).map(|n| n.id.clone())
+                    }) {
+                        s.selected_node_id = id;
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(15));
+                }
+            }),
+            ("resource-picker-t3k", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                let nid = s.selected_node_id.clone();
+                s.resource_picker_tab = 2;
+                s.rp_t3k_category = "amp".to_string();
+                s.resource_picker = Some(model::ResourcePickerState {
+                    node_id: nid,
+                    resource_type: "nam".to_string(),
+                    resource_index: 0,
+                    search: String::new(),
+                    category: "all".to_string(),
+                    original_resource_id: String::new(),
+                });
+            }),
+            ("gate-flyout", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.gate_settings_flyout_open = true;
+            }),
         ],
     });
 }

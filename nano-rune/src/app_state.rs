@@ -260,8 +260,13 @@ pub struct AppState {
     pub preset_chooser_page: usize,
     /// The chooser's tag chip filter (empty = any tag).
     pub preset_chooser_tag: String,
-    pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index
+    pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index, 2=TONE3000
     pub resource_picker_index_sig: String,
+    pub rp_t3k_mode: usize, // 0=Search, 1=Favourites
+    pub rp_t3k_category: String,
+    pub rp_t3k_sort: String,
+    pub rp_t3k_expanded_tone_id: Option<String>,
+    pub rp_t3k_sig: String,
 
     // Jam panel state
     pub jam_section: usize, // 0=Backing Search, 1=Backing Favs, 2=Scale Guide, 3=Riff Library, 4=Practice Tool
@@ -632,6 +637,11 @@ impl AppState {
             preset_chooser_tag: String::new(),
             resource_picker_tab: 0,
             resource_picker_index_sig: String::new(),
+            rp_t3k_mode: 0,
+            rp_t3k_category: "all".to_string(),
+            rp_t3k_sort: "popular".to_string(),
+            rp_t3k_expanded_tone_id: None,
+            rp_t3k_sig: String::new(),
             jam_section: 2, // Default to Scale Guide (interactive fretboard ready immediately)
             jam_backing_search: TextEdit::new(""),
             jam_practice_tab: 0,
@@ -860,6 +870,16 @@ impl AppState {
         if self.client.ext.missing_reload_pending {
             self.client.ext.missing_reload_pending = false;
             self.proto.reload_preset_resources();
+            changed = true;
+        }
+        if let Some((nid, rtype, rid, ridx)) = self.client.ext.completed_resource_assign.take() {
+            if self.resource_picker_for_cab_match {
+                self.proto.match_simple_cab_to_ir(&rid);
+                self.resource_picker_for_cab_match = false;
+            } else {
+                self.proto.set_node_resource(&mut self.client, &nid, &rtype, &rid, ridx);
+                self.request_response_if_needed();
+            }
             changed = true;
         }
         // Before the library arrives every reference looks missing.
@@ -1768,8 +1788,8 @@ impl AppState {
             }
         }
 
-        // 2. Resource Picker modal (All Folders / Index tab)
-        if let Some(rp) = &self.resource_picker {
+        // 2. Resource Picker modal (All Folders / Index tab & TONE3000 tab)
+        if let Some(rp) = self.resource_picker.clone() {
             if self.resource_picker_tab == 1 {
                 let sig = format!("rp|{}|{}", rp.resource_type, self.resource_search.text.trim());
                 if sig != self.resource_picker_index_sig {
@@ -1788,6 +1808,22 @@ impl AppState {
                         0,
                         200,
                     );
+                }
+            } else if self.resource_picker_tab == 2 {
+                let mode = if self.rp_t3k_mode == 1 { "favorites" } else { "search" };
+                let q = self.resource_search.text.trim().to_string();
+                let cat = if self.rp_t3k_category.is_empty() {
+                    if rp.resource_type == "ir" { "ir".to_string() } else { "amp".to_string() }
+                } else {
+                    self.rp_t3k_category.clone()
+                };
+                let sort = self.rp_t3k_sort.clone();
+                let arch = self.client.ext.t3k_arch.clone();
+                let page = self.client.ext.t3k_page.max(1);
+                let sig = format!("rp-t3k|{mode}|{cat}|{sort}|{arch}|{page}");
+                if sig != self.rp_t3k_sig && !self.client.ext.t3k_loading {
+                    self.rp_t3k_sig = sig;
+                    self.proto.fetch_tone3000(&mut self.client, mode, &q, &sort, &cat);
                 }
             }
         }

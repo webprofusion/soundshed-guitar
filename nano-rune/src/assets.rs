@@ -422,6 +422,7 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-caret", stroke_svg("0 0 24 24", 2.0, r#"<polyline points="6 9 12 15 18 9"/>"#));
     m.insert("ui-caret-up", stroke_svg("0 0 24 24", 2.0, r#"<polyline points="6 15 12 9 18 15"/>"#));
     m.insert("ui-chevron-down", stroke_svg("0 0 16 16", 1.75, r#"<path d="M3.5 5.75 8 10.25l4.5-4.5"/>"#));
+    m.insert("ui-chevron-left", stroke_svg("0 0 24 24", 2.0, r#"<polyline points="15 6 9 12 15 18"/>"#));
     m.insert("ui-chevron-right", stroke_svg("0 0 24 24", 2.0, r#"<polyline points="9 6 15 12 9 18"/>"#));
     m.insert("ui-close", stroke_svg("0 0 24 24", 2.0, r#"<path d="M6 6l12 12M18 6L6 18"/>"#));
     m.insert("ui-plus", stroke_svg("0 0 24 24", 2.2, r#"<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>"#));
@@ -451,6 +452,8 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-power", stroke_svg("0 0 24 24", 2.2, r#"<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>"#));
     m.insert("ui-check", stroke_svg("0 0 24 24", 2.4, r#"<polyline points="5 12 10 17 19 7"/>"#));
     m.insert("ui-search", stroke_svg("0 0 24 24", 2.0, r#"<circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/>"#));
+    m.insert("ui-globe", stroke_svg("0 0 24 24", 1.8, r#"<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>"#));
+    m.insert("ui-refresh", stroke_svg("0 0 24 24", 1.9, r#"<path d="M20 11a8 8 0 1 0-2.3 5.7"/><polyline points="20 4 20 11 13 11"/>"#));
     m.insert("ui-trash", stroke_svg("0 0 24 24", 2.0, r#"<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>"#));
     m.insert("ui-gauge", stroke_svg("0 0 24 24", 1.8, r#"<path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.3" fill="currentColor"/>"#));
     m.insert("ui-input-jack", stroke_svg("0 0 24 24", 1.8, r#"<path d="M14.5 6.5 17.5 9.5"/><path d="m6 18 3-3 8-8a2.1 2.1 0 0 0-3-3l-8 8-3 3"/><path d="M5 19l-1 1"/>"#));

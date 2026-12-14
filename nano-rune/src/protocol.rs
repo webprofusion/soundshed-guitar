@@ -1818,6 +1818,8 @@ fn parse_global_chain(v: &Value, gc: &mut GlobalChainConfig) {
                         if let Some(hy) = pnum("hysteresis") { gc.gate_hysteresis_db = hy; }
                         if let Some(rg) = pnum("range") { gc.gate_range_db = rg; }
                         if let Some(sl) = pnum("stereoLink") { gc.gate_stereo_link = sl >= 0.5; }
+                        if let Some(md) = pnum("mode") { gc.gate_mode = md.round() as i32; }
+                        if let Some(sw) = pnum("swell") { gc.gate_swell_ms = sw; }
                     }
                     "global_pickup" | "global-pickup" | "pickup" => {
                         gc.pickup_enabled = en;

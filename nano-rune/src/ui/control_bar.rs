@@ -5,7 +5,7 @@ use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, v
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, dressed, dropdown, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
-    rotary_knob_editable, skinned_button, toggle_switch, with_midi_learn,
+    rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -177,18 +177,25 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
 
     let gc = &s.client.global_chain;
 
+    let meter_col_w = if !theme.skin.gauge_face.is_empty() {
+        theme.skin.gauge_width.max(68.0)
+    } else {
+        52.0
+    };
+
     // Left global group: Input meter + Levelling chevron + IN + Input Mode + GATE (+ chevron) + TRANSPOSE
     let in_meter = col()
+        .w(meter_col_w)
         .items_center()
         .gap(3.0)
-        .child(meter_readout(theme, s.client.telemetry.input.peak_db))
+        .child(meter_readout(theme, s.client.telemetry.input.peak_db, meter_col_w))
         .child(level_meter(
             "ctrl/in-meter",
             theme,
             &s.assets,
             s.client.telemetry.input.peak_db,
             s.client.telemetry.input.clipped,
-            66.0,
+            58.0,
         ))
         .child(
             row()
@@ -641,21 +648,22 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     );
 
     let out_meter = col()
+        .w(meter_col_w)
         .items_center()
         .gap(3.0)
-        .child(meter_readout(theme, s.client.telemetry.output.peak_db))
+        .child(meter_readout(theme, s.client.telemetry.output.peak_db, meter_col_w))
         .child(level_meter(
             "ctrl/out-meter",
             theme,
             &s.assets,
             s.client.telemetry.output.peak_db,
             s.client.telemetry.output.clipped,
-            66.0,
+            58.0,
         ))
         .child(
-            col()
-                .items_center()
-                .gap(2.0)
+            row()
+                .center_y()
+                .gap(4.0)
                 .child(skinned_button(
                     "ctrl/mute",
                     theme,
@@ -664,7 +672,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     Some(if s.client.output_muted { "ui-out-muted" } else { "ui-out-speaker" }),
                     None,
                     Some(18.0),
-                    16.0,
+                    18.0,
                     11.0,
                     false,
                     |s| {
@@ -676,9 +684,9 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     el().key("ctrl/out-status")
                         .role("button")
                         .focusable(true)
-                        .size(16.0, 16.0)
+                        .size(18.0, 18.0)
                         .center()
-                        .radius(8.0)
+                        .radius(9.0)
                         .fill(set_alpha(theme.text(), 0.07))
                         .hover_fill(set_alpha(theme.text(), 0.14))
                         .help("Output status")
@@ -913,9 +921,17 @@ where
 }
 
 /// The peak readout over a control-bar meter (`-∞ dB` in silence).
-fn meter_readout(theme: &Theme, peak_db: f64) -> El {
-    let label = if !peak_db.is_finite() || peak_db <= -90.0 { "-∞ dB".to_string() } else { format!("{peak_db:.1} dB") };
-    text(label).font(theme.ui_font(9.5, 500.0)).color(theme.text_secondary())
+/// Fixed-width box so live telemetry changes never shift the control bar layout.
+fn meter_readout(theme: &Theme, peak_db: f64, width: f32) -> El {
+    let label = if !peak_db.is_finite() || peak_db <= -90.0 {
+        "-∞ dB".to_string()
+    } else {
+        format!("{peak_db:.1} dB")
+    };
+    el().w(width)
+        .h(13.0)
+        .center()
+        .child(text(label).font(theme.ui_font(9.5, 500.0)).color(theme.text_secondary()))
 }
 
 /// Compact Controls popover sheet (opened by the `CONTROLS` button in compact mode).
@@ -2955,24 +2971,65 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
     let gl = &s.client.ext.gate_learn;
     let listening = gl.state == "listening" && gl.scope == "global";
-    let floor_norm = ((gl.noise_floor_db + 96.0) / 96.0).clamp(0.0, 1.0) as f32;
+    let meter_w = 312.0_f32;
+    let min_db = -80.0_f64;
+    let max_db = 0.0_f64;
+    let db_to_x = |db: f64| -> f32 {
+        (((db - min_db) / (max_db - min_db)).clamp(0.0, 1.0) as f32) * meter_w
+    };
+    let has_floor = gl.scope == "global" && gl.noise_floor_db > -119.0 && (gl.state == "done" || gl.state == "listening");
+    let floor_w = if has_floor { db_to_x(gl.noise_floor_db) } else { 0.0 };
+    let thr_x = db_to_x(gc.gate_threshold_db);
+    let close_x = db_to_x(gc.gate_threshold_db - gc.gate_hysteresis_db.abs());
+    let live_w = if listening { db_to_x(gl.level_db) } else { 0.0 };
+    let prog_w = if listening { (gl.progress.clamp(0.0, 1.0) as f32) * meter_w } else { 0.0 };
 
-    let thr_marker_x = (((gc.gate_threshold_db + 96.0) / 96.0).clamp(0.0, 1.0) as f32) * 288.0;
-    let hyst_w = ((gc.gate_hysteresis_db / 96.0).clamp(0.0, 0.3) as f32) * 288.0;
     let learn_status_msg = if listening {
-        format!("Listening… {:.0}% (don't play guitar)", gl.progress * 100.0)
-    } else if gl.state == "done" {
-        format!("Learned floor {:.1} dB → threshold {:.1} dB", gl.noise_floor_db, gl.threshold_db)
-    } else if gl.state == "failed" {
+        format!("Listening… {:.0}% (mute strings)", gl.progress * 100.0)
+    } else if gl.state == "done" && gl.scope == "global" {
+        format!("Noise floor {:.0} dB · Threshold {:.0} dB", gl.noise_floor_db, gl.threshold_db)
+    } else if gl.state == "failed" && gl.scope == "global" {
         match gl.reason.as_str() {
-            "playing" => "Failed: guitar signal detected — stay quiet while learning.".to_string(),
-            "noSignal" => "Failed: no input signal detected.".to_string(),
-            "notFound" => "Failed: gate node not found.".to_string(),
-            other => format!("Failed: {other}"),
+            "playing" => "Guitar signal detected — mute strings and retry.".to_string(),
+            "noSignal" => "No input signal detected.".to_string(),
+            "notFound" => "Gate node not found.".to_string(),
+            other => format!("Learn failed: {other}"),
         }
     } else {
-        format!("Current threshold: {:.0} dB", gc.gate_threshold_db)
+        "Mute strings and click Learn".to_string()
     };
+
+    let is_swell = gc.gate_mode >= 1;
+    // Log taper for Swell time (50..3000 ms, default 800 ms) matching NoiseGateEffect.h
+    let swell_min = 50.0_f64;
+    let swell_max = 3000.0_f64;
+    let swell_to_norm = |ms: f64| -> f32 {
+        let clamped = ms.clamp(swell_min, swell_max);
+        ((clamped.ln() - swell_min.ln()) / (swell_max.ln() - swell_min.ln())).clamp(0.0, 1.0) as f32
+    };
+    let norm_to_swell = move |n: f32| -> f64 {
+        (swell_min.ln() + (n.clamp(0.0, 1.0) as f64) * (swell_max.ln() - swell_min.ln())).exp().clamp(swell_min, swell_max)
+    };
+
+    let mut meter = el()
+        .w(meter_w)
+        .h(18.0)
+        .radius(6.0)
+        .fill(set_alpha(Color::BLACK, 0.28))
+        .border(1.0, theme.border())
+        .clip_rounded(6.0);
+    if has_floor && floor_w > 0.5 {
+        meter = meter.child(el().absolute(0.0, 0.0).w(floor_w).h(18.0).fill(argb(0x5AE8A050)));
+    }
+    if thr_x > close_x {
+        meter = meter.child(el().absolute(close_x, 0.0).w((thr_x - close_x).max(1.0)).h(18.0).fill(set_alpha(theme.accent(), 0.24)));
+    }
+    meter = meter.child(el().absolute((thr_x - 1.0).clamp(0.0, meter_w - 2.0), 0.0).w(2.0).h(18.0).fill(theme.accent()));
+    if listening {
+        meter = meter
+            .child(el().absolute(0.0, 3.0).w(live_w).h(12.0).radius(2.0).fill(argb(0x80F0F0F8)))
+            .child(el().absolute(0.0, 16.0).w(prog_w).h(2.0).fill(theme.text()));
+    }
 
     let card = col()
         .key("gate-fly/card")
@@ -2989,24 +3046,28 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text("Global Noise Gate").font(theme.title_font(13.5)).color(theme.modal_text()))
+                .child(text("Noise Gate").font(theme.title_font(13.5)).color(theme.modal_text()))
                 .child(spacer())
                 .child(skinned_button("gf/reset", theme, &s.assets, ButtonLook::Tool, None, Some("Reset"), None, 22.0, 10.0, false, |s| {
                     let gc = &mut s.client.global_chain;
                     gc.gate_threshold_db = -60.0;
-                    gc.gate_attack_ms = 2.0;
+                    gc.gate_attack_ms = 1.0;
                     gc.gate_hold_ms = 50.0;
-                    gc.gate_release_ms = 120.0;
+                    gc.gate_release_ms = 50.0;
                     gc.gate_hysteresis_db = 4.0;
                     gc.gate_range_db = -80.0;
                     gc.gate_stereo_link = true;
+                    gc.gate_mode = 0;
+                    gc.gate_swell_ms = 800.0;
                     s.proto.set_global_chain_param("gate.threshold", json!(-60.0));
-                    s.proto.set_global_chain_param("gate.attack", json!(2.0));
+                    s.proto.set_global_chain_param("gate.attack", json!(1.0));
                     s.proto.set_global_chain_param("gate.hold", json!(50.0));
-                    s.proto.set_global_chain_param("gate.release", json!(120.0));
+                    s.proto.set_global_chain_param("gate.release", json!(50.0));
                     s.proto.set_global_chain_param("gate.hysteresis", json!(4.0));
                     s.proto.set_global_chain_param("gate.range", json!(-80.0));
                     s.proto.set_global_chain_param("gate.stereoLink", json!(true));
+                    s.proto.set_global_chain_param("gate.mode", json!(0));
+                    s.proto.set_global_chain_param("gate.swell", json!(800.0));
                 }))
                 .child(toggle_switch("gf/on", theme, gc.gate_enabled, true, |s| {
                     s.client.global_chain.gate_enabled = !s.client.global_chain.gate_enabled;
@@ -3017,18 +3078,22 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             col()
                 .w_full()
-                .padding(10.0)
-                .gap(6.0)
-                .radius(8.0)
-                .fill(theme.modal_bg_raised())
-                .border(1.0, theme.modal_border())
+                .gap(4.0)
+                .child(meter)
+                .child(
+                    row()
+                        .w_full()
+                        .child(text("−80 dB").font(theme.ui_font(9.0, 500.0)).color(theme.modal_text_muted()))
+                        .child(spacer())
+                        .child(text("0 dB").font(theme.ui_font(9.0, 500.0)).color(theme.modal_text_muted())),
+                )
                 .child(
                     row()
                         .w_full()
                         .center_y()
-                        .child(text("NOISE FLOOR LEARN").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
-                        .child(spacer())
-                        .child(skinned_button("gf/learn", theme, &s.assets, if listening { ButtonLook::Unsaved } else { ButtonLook::Primary }, None, Some(if listening { "Cancel" } else { "Learn (2s)" }), None, 24.0, 10.5, false, move |s| {
+                        .gap(8.0)
+                        .pt(2.0)
+                        .child(skinned_button("gf/learn", theme, &s.assets, if listening { ButtonLook::Unsaved } else { ButtonLook::Edged }, None, Some(if listening { "Cancel" } else { "Learn" }), None, 24.0, 10.5, false, move |s| {
                             if listening {
                                 s.proto.gate_learn("cancel", "global", "global_gate");
                             } else {
@@ -3038,22 +3103,64 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                                 }
                                 s.proto.gate_learn("start", "global", "global_gate");
                             }
-                        })),
-                )
+                        }))
+                        .child(
+                            text(learn_status_msg)
+                                .font(theme.ui_font(10.5, 500.0))
+                                .color(if gl.state == "failed" && gl.scope == "global" { theme.error() } else { theme.modal_text_secondary() })
+                                .truncate()
+                                .grow(1.0)
+                                .min_w(0.0),
+                        ),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .gap(10.0)
                 .child(
-                    el().w(288.0)
-                        .h(10.0)
-                        .radius(5.0)
-                        .fill(theme.input())
-                        .clip_rounded(5.0)
-                        .child(el().w(288.0 * floor_norm).h(10.0).fill(theme.accent()))
-                        .child(el().absolute((thr_marker_x - hyst_w).max(0.0), 0.0).w(hyst_w).h(10.0).fill(set_alpha(theme.warning(), 0.35)))
-                        .child(el().absolute(thr_marker_x.clamp(0.0, 286.0), 0.0).w(2.0).h(10.0).fill(theme.text())),
+                    col()
+                        .gap(4.0)
+                        .child(text("MODE").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                        .child(segmented(
+                            "gf/mode",
+                            theme,
+                            &["Gate".to_string(), "Swell".to_string()],
+                            Some(if is_swell { 1 } else { 0 }),
+                            26.0,
+                            |s, idx| {
+                                let m = if idx == 1 { 1 } else { 0 };
+                                s.client.global_chain.gate_mode = m;
+                                s.proto.set_global_chain_param("gate.mode", json!(m));
+                            },
+                        )),
                 )
+                .child(spacer())
                 .child(
-                    text(learn_status_msg)
-                    .font(theme.ui_font(10.5, 500.0))
-                    .color(if gl.state == "failed" { theme.error() } else { theme.modal_text_secondary() }),
+                    rotary_knob_editable(
+                        s,
+                        "gf/swell",
+                        theme,
+                        32.0,
+                        swell_to_norm(gc.gate_swell_ms),
+                        swell_to_norm(800.0),
+                        "SWELL",
+                        &format!("{:.0}ms", gc.gate_swell_ms),
+                        format!("{:.0}", gc.gate_swell_ms),
+                        None,
+                        move |s, norm| {
+                            let ms = norm_to_swell(norm).round();
+                            s.client.global_chain.gate_swell_ms = ms;
+                            s.proto.set_global_chain_param("gate.swell", json!(ms));
+                        },
+                        |s, v| {
+                            let ms = v.clamp(50.0, 3000.0).round();
+                            s.client.global_chain.gate_swell_ms = ms;
+                            s.proto.set_global_chain_param("gate.swell", json!(ms));
+                        },
+                    )
+                    .opacity(if is_swell { 1.0 } else { 0.45 }),
                 ),
         )
         .child(
@@ -3103,7 +3210,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         s.client.global_chain.gate_attack_ms = ms;
                         s.proto.set_global_chain_param("gate.attack", json!(ms));
                     },
-                ))
+                ).opacity(if is_swell { 0.45 } else { 1.0 }))
                 .child(rotary_knob_editable(
                     s,
                     "gf/hold",
