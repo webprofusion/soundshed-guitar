@@ -3,7 +3,7 @@
 use crate::app_state::AppState;
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch, pill_tab};
+use crate::ui::widgets::{ButtonLook, h_slider, icon_el, pill_tab, segmented, skinned_button, toggle_switch};
 use rune::{
     Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
     text, text_input,
@@ -176,7 +176,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .gap(12.0)
         .child(section_card(
-            "APPLICATION & UPDATES",
+            "SOFTWARE UPDATES",
             theme,
             col()
                 .w_full()
@@ -212,7 +212,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
         ))
         .child(if s.client.ext.feature_enabled("tone3000") {
             section_card(
-                "TONE3000 ACCOUNT & API",
+                "TONE3000",
                 theme,
                 col()
                     .w_full()
@@ -259,7 +259,7 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(section_card(
-            "DATA & STORAGE",
+            "LIBRARY & STORAGE",
             theme,
             col()
                 .w_full()
@@ -1268,26 +1268,50 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             theme_grid = theme_grid.child(r);
         }
 
-        let d_btn = |lbl: &'static str, mode: DensityMode, wire: &'static str| {
-            skinned_button(&format!("set/dens/{lbl}"), theme, &s.assets, if s.client.density == mode { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 10.5, false, move |s| {
-                s.client.density = mode;
-                s.proto.set_app_setting(&mut s.client, "ui.density", json!(wire));
-            })
+        let dens_idx = match s.client.density {
+            DensityMode::Auto => 0,
+            DensityMode::Full => 1,
+            DensityMode::Compact => 2,
         };
 
         let layout_inner = col()
             .w_full()
             .gap(10.0)
             .child(
-                row()
+                col()
                     .w_full()
-                    .center_y()
-                    .gap(6.0)
-                    .child(text("Layout Density").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
-                    .child(spacer())
-                    .child(d_btn("Auto", DensityMode::Auto, "auto"))
-                    .child(d_btn("Full", DensityMode::Full, "full"))
-                    .child(d_btn("Compact", DensityMode::Compact, "compact")),
+                    .gap(4.0)
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .gap(8.0)
+                            .child(text("Layout Density").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                            .child(spacer())
+                            .child(segmented(
+                                "set/dens",
+                                theme,
+                                &["Auto".to_string(), "Full".to_string(), "Compact".to_string()],
+                                Some(dens_idx),
+                                28.0,
+                                |s, idx| {
+                                    let (mode, wire) = match idx {
+                                        1 => (DensityMode::Full, "full"),
+                                        2 => (DensityMode::Compact, "compact"),
+                                        _ => (DensityMode::Auto, "auto"),
+                                    };
+                                    s.client.density = mode;
+                                    s.proto.set_app_setting(&mut s.client, "ui.density", json!(wire));
+                                },
+                            )),
+                    )
+                    .child(
+                        text("Auto adapts the interface to the available window size. Choose Compact or Full only to override it.")
+                            .font(theme.ui_font(10.0, 400.0))
+                            .color(theme.text_muted())
+                            .w_full()
+                            .wrap(),
+                    ),
             )
             .child(setting_toggle_row("set/wheel", "Mouse wheel adjusts controls", "Allow scrolling over knobs and sliders to adjust parameter values.", wheel_adj, theme, move |s| {
                 s.proto.set_app_setting(&mut s.client, "ui.mouseWheelAdjustsControls", json!(!wheel_adj));
@@ -1844,17 +1868,49 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                 })),
         ))
         .child(section_card(
-            "QUICK GUIDE",
+            "HELP TOPICS",
             theme,
             col()
                 .w_full()
                 .gap(8.0)
-                .child(row().w_full().gap(8.0)
-                .child(guide_card("Signal Chain", "Drag effects to reorder, click + edge dots to insert, or right-click an edge dot to split into parallel stereo/wet-dry branches. Drop .nam, .wav, .zip, or .ssg files directly onto the window."))
-                .child(guide_card("Multi-Rig & Scenes", "Layer multiple complete presets simultaneously in the Multi-Rig Mixer, or store up to 8 instant A–H Scene snapshots per preset for gapless verse/chorus/lead switching.")))
-                .child(row().w_full().gap(8.0)
-                .child(guide_card("Live Performance", "Use Performance Pads for footswitch-ready Setlist banks and Effect stomp pads, plus the docked multi-layer Looper with non-destructive Re-amping."))
-                .child(guide_card("MIDI & Command Palette", "Right-click any knob or fader to MIDI Learn (Global, Preset, or Toggle). Press Ctrl+K anytime to jump straight to any preset, effect, page, or tool."))),
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(guide_card("Signal Path", "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full."))
+                        .child(guide_card("Presets and Scenes", "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab.")),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(guide_card("Jam", "Backing tracks search YouTube and play in a floating window that stays open across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the tempo, time signature, beat pattern and preset context stored alongside the audio."))
+                        .child(guide_card("Library and Sharing", "Tone3000 results come through the Soundshed API by default; browsing your own favourites needs your own Tone3000 sign-in under Settings. Published presets are Creative Commons CC0 and go through approval before Share appears on the card.")),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(guide_card("Performance and Diagnostics", "DSP Load measures the single audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In the per-node readouts a blank figure means the node did not run in the last block — bypassed, or fed no signal — rather than a measured zero."))
+                        .child(
+                            col()
+                                .w(0.0)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .padding(10.0)
+                                .gap(6.0)
+                                .radius(8.0)
+                                .fill(theme.surface())
+                                .border(1.0, theme.border())
+                                .child(text("More Guides").font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
+                                .child(text("Full walkthroughs and release notes are at guitar.soundshed.com.").font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
+                                .child(
+                                    row().child(skinned_button("help/more-guides", theme, &s.assets, ButtonLook::Edged, Some("ui-external"), Some("Open guitar.soundshed.com"), None, 24.0, 10.0, false, |s| {
+                                        s.proto.open_url("https://guitar.soundshed.com");
+                                    })),
+                                ),
+                        ),
+                ),
         ))
         .child(section_card(
             "HELP & RESOURCES",

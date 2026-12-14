@@ -119,12 +119,18 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
     } else {
         build_scene_bar(s, theme)
     };
+    let compact_short_auto = !full_height
+        && !s.is_wide()
+        && s.viewport[1] < 660.0
+        && !s.selected_node_id.is_empty()
+        && s.chain_area_height <= 150.5;
+    let icons_mode = s.chain_icons_mode || compact_short_auto;
     let multi_rig_on = s.client.ext.feature_enabled("multiRig") && !in_composite_edit;
     let multi_rig_tabs = if multi_rig_on { build_multi_rig_tabs(s, theme) } else { None };
     let (chain_body, chain_rows) = if multi_rig_on && s.chain_mixer_view && s.client.ext.mixer.active_preset_ids.len() >= 2 {
         (build_multi_rig_mixer_view(s, theme), 1)
     } else {
-        build_chain_rows(s, theme)
+        build_chain_rows(s, theme, icons_mode)
     };
 
     // Floating circular '+' add-effect button at bottom-right of chain stage (matches nq-ref-dark.png)
@@ -183,7 +189,7 @@ pub fn build_chain_stage(s: &AppState, theme: &Theme, full_height: bool) -> El {
 
     if full_height {
         box_el = box_el.grow(1.0).min_h(0.0);
-    } else if s.chain_icons_mode {
+    } else if icons_mode {
         box_el = box_el.h(92.0);
     } else {
         let cap = (s.viewport[1] * 0.42).clamp(160.0, 320.0);
@@ -485,12 +491,11 @@ fn estimate_item_width(s: &AppState, item: &ChainItem, icons_mode: bool) -> f32 
 }
 
 /// The chain's rows of nodes, and how many rows the chain wrapped onto.
-fn build_chain_rows(s: &AppState, theme: &Theme) -> (El, usize) {
+fn build_chain_rows(s: &AppState, theme: &Theme, icons_mode: bool) -> (El, usize) {
     let Some(preset) = &s.client.active_preset else {
         return (el().w_full().h_full(), 1);
     };
     let layout = build_chain_layout(&preset.graph);
-    let icons_mode = s.chain_icons_mode;
     let avail_w = if s.is_wide() {
         (s.viewport[0] - 72.0).max(320.0)
     } else {
@@ -1632,9 +1637,13 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     let query = s.picker_search.text.to_lowercase();
 
     let allow_custom_fx = s.client.ext.feature_enabled("customEffects");
-    let allow_composites = s.client.ext.feature_enabled("compositeEffects");
     let allow_experimental = s.client.ext.feature_enabled("experimentalEffects");
     let allow_blends = s.client.ext.feature_enabled("blendTools");
+    let editing_comp_id = if s.client.ext.composite_edit.active {
+        s.client.ext.composite_edit.composite_id.as_str()
+    } else {
+        ""
+    };
     let effect_allowed = |eff: &EffectTypeInfo| -> bool {
         if eff.catalog_hidden || is_mixer_type(&eff.effect_type) {
             return false;
@@ -1642,8 +1651,10 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         if eff.effect_type.eq_ignore_ascii_case(GUID_WASM_HOST) && !allow_custom_fx {
             return false;
         }
-        if eff.effect_type.starts_with("composite:") && !allow_composites {
-            return false;
+        if let Some(cid) = eff.effect_type.strip_prefix("composite:") {
+            if !editing_comp_id.is_empty() && cid == editing_comp_id {
+                return false;
+            }
         }
         if !allow_experimental
             && eff.effect_type.eq_ignore_ascii_case(crate::model_ext::GUID_EQ_PITCH_TRACKING)
@@ -1652,8 +1663,30 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
         }
         true
     };
+    let picker_cat_for = |eff: &EffectTypeInfo| -> String {
+        if eff.effect_type.starts_with("composite:") {
+            "composite".to_string()
+        } else {
+            s.assets.presentation.alias_category(&eff.category)
+        }
+    };
 
-    // Count effects by aliased category
+    // Extra user composite definitions not already registered in `catalog`
+    let extra_composites: Vec<&crate::model_ext::CompositeDefinition> = s
+        .client
+        .ext
+        .composites
+        .iter()
+        .filter(|c| {
+            if !editing_comp_id.is_empty() && c.id == editing_comp_id {
+                return false;
+            }
+            let ctype = format!("composite:{}", c.id);
+            !s.client.catalog.iter().any(|e| e.effect_type == ctype)
+        })
+        .collect();
+
+    // Count effects by aliased category (matching WebView `fxLibrary/catalog.ts`)
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut total_allowed = 0usize;
     for eff in &s.client.catalog {
@@ -1661,8 +1694,12 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             continue;
         }
         total_allowed += 1;
-        let cat = s.assets.presentation.alias_category(&eff.category);
+        let cat = picker_cat_for(eff);
         *counts.entry(cat).or_default() += 1;
+    }
+    if !extra_composites.is_empty() {
+        total_allowed += extra_composites.len();
+        *counts.entry("composite".to_string()).or_default() += extra_composites.len();
     }
 
     // Category sidebar
@@ -1788,7 +1825,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             if !effect_allowed(eff) {
                 continue;
             }
-            let cat = s.assets.presentation.alias_category(&eff.category);
+            let cat = picker_cat_for(eff);
             if eff.name.to_lowercase().contains(&query) || cat.contains(&query) {
                 visible_effects.push(eff);
             }
@@ -1822,7 +1859,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
             if !effect_allowed(eff) {
                 continue;
             }
-            let cat = s.assets.presentation.alias_category(&eff.category);
+            let cat = picker_cat_for(eff);
             if s.picker_category != "all" && cat != s.picker_category {
                 continue;
             }
@@ -1834,9 +1871,9 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
     // Effect cards grid (3 equal columns per row inside vertical scroll)
     let mut cards: Vec<El> = Vec::new();
     for eff in &visible_effects {
-        let cat = s.assets.presentation.alias_category(&eff.category);
-        let col_acc = s.assets.presentation.category_colour(&eff.category);
-        let icon_name = s.assets.presentation.icon_for(&eff.effect_type, &eff.category);
+        let cat = picker_cat_for(eff);
+        let col_acc = s.assets.presentation.category_colour(&cat);
+        let icon_name = s.assets.presentation.icon_for(&eff.effect_type, &cat);
         let eff_type = eff.effect_type.clone();
         let item_key = fx_item_key(&eff.effect_type, "", "");
         let item_key_fav = item_key.clone();
@@ -2068,6 +2105,65 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                             .gap(2.0)
                             .child(text(ce.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
                             .child(text("CUSTOM WASM").font(theme.ui_font(9.0, 600.0).tracking(0.5)).color(col_acc)),
+                    ),
+            );
+        }
+    }
+
+    // Include user-created Composite Effects not yet in catalog
+    if s.picker_category == "all" || s.picker_category == "composite" || !query.is_empty() {
+        let col_acc = s.assets.presentation.category_colour("composite");
+        for comp in &extra_composites {
+            if !query.is_empty()
+                && !comp.name.to_lowercase().contains(&query)
+                && !"composite".contains(&query)
+                && !comp.description.to_lowercase().contains(&query)
+            {
+                continue;
+            }
+            let cname = comp.name.clone();
+            let ctype = format!("composite:{}", comp.id);
+            let target_c = target.clone();
+            cards.push(
+                row()
+                    .key(format!("fxp/comp/{}", comp.id))
+                    .role("button")
+                    .focusable(true)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h(54.0)
+                    .px(10.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(8.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .hover_border(col_acc)
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        match &target_c {
+                            PickerTarget::AppendEnd => s.proto.add_node_end(&mut s.client, &ctype),
+                            PickerTarget::InsertOnEdge(edge) => s.proto.add_node_on_edge(&mut s.client, &ctype, edge),
+                            PickerTarget::ReplaceNode(nid) => s.proto.replace_node(&mut s.client, nid, &ctype),
+                        }
+                        s.client.set_toast(format!("Added composite '{cname}'"));
+                        s.effect_picker = None;
+                    })
+                    .child(
+                        el().size(32.0, 32.0)
+                            .radius(16.0)
+                            .center()
+                            .fill(set_alpha(col_acc, 0.16))
+                            .border(1.0, set_alpha(col_acc, 0.4))
+                            .child(icon_el(&s.assets, "ui-layout", 16.0, col_acc)),
+                    )
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(2.0)
+                            .child(text(comp.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
+                            .child(text("COMPOSITE").font(theme.ui_font(9.0, 600.0).tracking(0.5)).color(col_acc)),
                     ),
             );
         }

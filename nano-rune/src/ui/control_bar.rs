@@ -695,7 +695,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             let open = !s.output_status_flyout_open;
                             s.close_all_popovers();
                             s.output_status_flyout_open = open;
-                            if open {
+                            if open && output_status_shows_loudness(&output_status_shown_items(s)) {
                                 s.proto.watch_loudness("output", "");
                             }
                         })
@@ -3327,7 +3327,43 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card.absolute(112.0, 152.0))
 }
 
-/// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts`).
+const OUTPUT_STATUS_AVAILABLE: &[(&str, &str, &str)] = &[
+    ("peak", "Peak avg", "Output peak level after master volume"),
+    ("rms", "RMS avg", "Output RMS level after master volume"),
+    ("headroom", "Headroom avg", "Output room left below 0 dBFS"),
+    ("momentary", "Momentary", "Momentary loudness: last 400 ms (BS.1770)"),
+    ("shortTerm", "Short-term", "Short-term loudness: last 3 seconds (BS.1770)"),
+    ("integrated", "Integrated", "Integrated loudness since this readout opened"),
+    ("dspLoad", "DSP load avg", "Processing time as a share of each block's real time"),
+    ("dspPeak", "Load peak", "Heaviest single block in the last 10 seconds"),
+    ("processing", "Processing avg", "Processing time per block for the whole chain"),
+    ("latency", "Latency", "Delay the whole chain adds to the signal"),
+];
+
+const OUTPUT_STATUS_DEFAULTS: &[&str] = &["dspLoad", "dspPeak", "latency", "peak", "rms"];
+
+fn output_status_shown_items(s: &AppState) -> Vec<String> {
+    if let Some(arr) = s.client.ext.app_settings.get("ui.outputStatus.items").and_then(|v| v.as_array()) {
+        let mut out = Vec::new();
+        for v in arr {
+            if let Some(id) = v.as_str() {
+                if OUTPUT_STATUS_AVAILABLE.iter().any(|(k, _, _)| *k == id)
+                    && !out.iter().any(|x: &String| x == id)
+                {
+                    out.push(id.to_string());
+                }
+            }
+        }
+        return out;
+    }
+    OUTPUT_STATUS_DEFAULTS.iter().map(|s| (*s).to_string()).collect()
+}
+
+fn output_status_shows_loudness(items: &[String]) -> bool {
+    items.iter().any(|id| matches!(id.as_str(), "momentary" | "shortTerm" | "integrated"))
+}
+
+/// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts` — customisable tiles).
 pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let o = &s.client.telemetry.output;
     let dp = &s.client.ext.dsp_perf;
@@ -3338,9 +3374,149 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         0.0
     };
 
+    let shown = output_status_shown_items(s);
+    let format_val = |id: &str| -> String {
+        match id {
+            "peak" => if o.peak_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.peak_db) },
+            "rms" => if o.rms_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.rms_db) },
+            "headroom" => format!("{:.1} dB", (-o.peak_db).max(0.0)),
+            "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
+            "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
+            "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),
+            "dspLoad" => format!("{:.1}%", dp.dsp_load_percent),
+            "dspPeak" => format!("{:.1}%", dp.peak_dsp_load_percent),
+            "processing" => format!("{:.0} µs", dp.total_processing_us),
+            "latency" => if dp.total_latency_samples > 0 {
+                format!("{lat_ms:.1} ms ({} smp)", dp.total_latency_samples)
+            } else {
+                format!("{lat_ms:.1} ms")
+            },
+            _ => "—".into(),
+        }
+    };
+
+    let unshown: Vec<(&'static str, &'static str)> = OUTPUT_STATUS_AVAILABLE
+        .iter()
+        .filter(|(k, _, _)| !shown.iter().any(|x| x == k))
+        .map(|(k, lbl, _)| (*k, *lbl))
+        .collect();
+
+    let mut tile_els: Vec<El> = Vec::new();
+    for id in &shown {
+        let (lbl, tip) = OUTPUT_STATUS_AVAILABLE
+            .iter()
+            .find(|(k, _, _)| *k == id.as_str())
+            .map(|(_, l, t)| (*l, *t))
+            .unwrap_or((id.as_str(), ""));
+        let val = format_val(id);
+        let id_rm = id.clone();
+        tile_els.push(
+            col()
+                .key(format!("out-stat/t/{id}"))
+                .w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .padding(8.0)
+                .gap(3.0)
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .help(tip)
+                .child(
+                    row()
+                        .w_full()
+                        .center_y()
+                        .gap(4.0)
+                        .child(
+                            text(lbl.to_uppercase())
+                                .font(theme.ui_font(8.0, 700.0).tracking(0.5))
+                                .color(theme.modal_text_muted())
+                                .truncate()
+                                .grow(1.0)
+                                .min_w(0.0),
+                        )
+                        .child(
+                            el().key(format!("out-stat/rm/{id}"))
+                                .role("button")
+                                .focusable(true)
+                                .size(14.0, 14.0)
+                                .center()
+                                .radius(3.0)
+                                .hover_fill(set_alpha(theme.modal_text(), 0.12))
+                                .cursor(Cursor::Pointer)
+                                .help("Hide metric")
+                                .on_press(move |s: &mut AppState| {
+                                    let mut next = output_status_shown_items(s);
+                                    next.retain(|x| x != &id_rm);
+                                    if !output_status_shows_loudness(&next) {
+                                        s.proto.stop_loudness_watch(1);
+                                    }
+                                    s.proto.set_app_setting(&mut s.client, "ui.outputStatus.items", json!(next));
+                                })
+                                .child(icon_el(&s.assets, "ui-close", 8.0, theme.modal_text_muted())),
+                        ),
+                )
+                .child(text(val).font(theme.ui_font(12.0, 700.0)).color(theme.modal_text()).truncate()),
+        );
+    }
+
+    if !unshown.is_empty() {
+        let add_keys: Vec<String> = unshown.iter().map(|(k, _)| (*k).to_string()).collect();
+        let add_items: Vec<DropdownItem> = unshown
+            .iter()
+            .map(|(_, lbl)| DropdownItem::new(*lbl, false))
+            .collect();
+        tile_els.push(
+            el().w(0.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .child(dropdown(
+                    "out-stat/add",
+                    s,
+                    theme,
+                    "+ Add",
+                    None,
+                    46.0,
+                    add_items,
+                    move |s, idx| {
+                        if let Some(key) = add_keys.get(idx) {
+                            let mut next = output_status_shown_items(s);
+                            if !next.iter().any(|x| x == key) {
+                                next.push(key.clone());
+                                if output_status_shows_loudness(&next) {
+                                    s.proto.watch_loudness("output", "");
+                                }
+                                s.proto.set_app_setting(&mut s.client, "ui.outputStatus.items", json!(next));
+                            }
+                        }
+                    },
+                )),
+        );
+    }
+
+    let mut tiles_grid = col().w_full().gap(6.0);
+    let mut iter = tile_els.into_iter();
+    loop {
+        let mut r = row().w_full().gap(6.0);
+        let mut count = 0usize;
+        for _ in 0..3 {
+            if let Some(tile) = iter.next() {
+                r = r.child(tile);
+                count += 1;
+            }
+        }
+        if count == 0 {
+            break;
+        }
+        for _ in count..3 {
+            r = r.child(el().w(0.0).grow(1.0).min_w(0.0));
+        }
+        tiles_grid = tiles_grid.child(r);
+    }
+
     let card = col()
         .key("out-stat/card")
-        .w(340.0)
+        .w(356.0)
         .padding(14.0)
         .gap(10.0)
         .radius(10.0)
@@ -3352,36 +3528,18 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             row()
                 .w_full()
                 .center_y()
-                .child(text("Output & DSP Status").font(theme.title_font(13.5)).color(theme.modal_text()))
+                .gap(8.0)
+                .child(text("Output").font(theme.title_font(13.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(text(if o.clipped { "CLIP" } else { "OK" }).font(theme.ui_font(10.0, 700.0)).color(if o.clipped { theme.error() } else { theme.success() })),
+                .child(
+                    text(if o.clipped { "CLIP" } else { "OK" })
+                        .font(theme.ui_font(10.0, 700.0))
+                        .color(if o.clipped { theme.error() } else { theme.success() }),
+                ),
         )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(metric_tile("PEAK", &format!("{:.1} dBFS", o.peak_db), theme))
-                .child(metric_tile("RMS", &format!("{:.1} dBFS", o.rms_db), theme))
-                .child(metric_tile("HEADROOM", &format!("{:.1} dB", (-o.peak_db).max(0.0)), theme)),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(metric_tile("MOMENTARY", &crate::model_ext::LoudnessReading::fmt_lufs(l.momentary), theme))
-                .child(metric_tile("SHORT-TERM", &crate::model_ext::LoudnessReading::fmt_lufs(l.short_term), theme))
-                .child(metric_tile("INTEGRATED", &crate::model_ext::LoudnessReading::fmt_lufs(l.integrated), theme)),
-        )
-        .child(
-            row()
-                .w_full()
-                .gap(6.0)
-                .child(metric_tile("DSP LOAD", &format!("{:.1}% ({:.0} µs)", dp.dsp_load_percent, dp.total_processing_us), theme))
-                .child(metric_tile("PEAK LOAD", &format!("{:.1}%", dp.peak_dsp_load_percent), theme))
-                .child(metric_tile("LATENCY", &format!("{lat_ms:.1} ms"), theme)),
-        );
+        .child(tiles_grid);
 
-    let x = (s.viewport[0] - 356.0).max(16.0);
+    let x = (s.viewport[0] - 372.0).max(16.0);
     el().key("out-stat/backdrop")
         .absolute(0.0, 0.0)
         .w_full()

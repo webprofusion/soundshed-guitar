@@ -66,34 +66,24 @@ The declarative-template variant (`nano-ssui/`: `.ssui.xml` templates compiled t
 - **Practice Tool score view, cursor and bar sync**: web-only by decision (see `nano-rune/README.md`).
 - **A2 badges appearing late**: timing only. They show once model metadata arrives.
 
+## Third pass: full end-to-end feature parity (2026-12-14)
+
+Following the second pass, a full four-phase parity sweep closed almost every remaining visual and functional difference against the WebView:
+
+| Phase | Area | Changes |
+| --- | --- | --- |
+| 1 | Control bar, effects, resource chooser | Fixed-width control-bar meter/peak readouts to prevent horizontal jitter during playback; Global Noise Gate flyout with Mode (`Gate`/`Swell`), Swell knob and WebView noise-floor meter; Graphic EQ translucent spectrum behind vertical sliders; Noise Gate / Multiband Gate learn meter; Mixer input cards; IR Cab full-rig warning, Radial/Proximity and Mics controls; removed non-WebView dynamics transfer plot; added TONE3000 tab to Effect Resource Chooser (`Library \| All Folders \| TONE3000`). |
+| 2 | Remote images & Tones | Fixed embedded `RuneUiEditor.cpp` startup message buffering so Your Presets populates reliably on launch; added remote artwork loader (`Assets::remote_image`); rebuilt Community Presets with deterministic top accent stripes, pack thumbnails, creator avatars, compact icon actions and single-line List view; rebuilt Your Presets toolbar (`All tags ▾`, `Setlist` toggle), sorted folder tree and source-filtered counts; built full 4-mode TONE3000 browser (`Discover`, `Search`, `By Audio` Tone2Vec, `Favourites`) with Popular Captures hero/chart, Creators strip and stackable Tone Detail page (`More from creator`, `Similar tones`, pre-selected models). |
+| 3 | Jam (Practice, Riffs, Backing Tracks, Scales) | Rebuilt Practice Tool stems from 6 columns into 6 stacked horizontal rows with per-stem interactive waveforms, loop region, playhead, card-wrapped tabs and active Quick Mix highlight; auto-reopens `practiceTool.lastProjectId` on startup; collapsed Riff Library row buttons into `Play` + `Star`/`Used`/`Edit`/`More ▾` dropdown and `Export: Auto ▾`; added auto-loaded 4-column YouTube Backing Tracks thumbnail grid (removed Clear YT Key) and global floating WebView2-backed YouTube player (`RuneBridge.cpp` + `RuneUiEditor.cpp`); taller 256 px Scale Guide fretboard and `"Listen marks the whole neck"` option. |
+| 4 | Compact chain, FX Library, Output Status, MIDI, Settings | Compact icon-tile signal chain in short compact windows (`920×600`) so the effect panel stays visible; added `Composite Effects` category and user composites to FX Library; customisable Output Status flyout tiles persisted to `ui.outputStatus.items` with per-tile remove and `+ Add` dropdown; roomy `820×620` MIDI & Automation modal with underlined tabs, checkboxes, always-visible Channel and Bank Select dropdowns and slot table headers; segmented `Layout Density` control in Settings → User Interface and WebView's 6 Help Topic cards in Settings → Help. |
+
 ## Open work items (Rune)
 
-Fixed in the second pass, from the first list: 1, 3, 4, 6, 7, 8, 9, 10, 11, 14, 15, 16, 21, and the hint card from 26.
+Resolved in the third pass from the list below: 2, 5, 12, 13 (Composite Effects), 17 (taller fretboard + Listen all positions), 19, 20, 22, 23, 24, 25, 27, 28, 29, 30.
 
-Dropdowns still to convert, using the new `dropdown()`:
+Remaining optional/low-priority items:
 
-2. Tones → TONE3000 sort: Trending/Popular/Newest/Best Match → "Most Popular ▾".
-5. Settings → User Interface layout density → dropdown or segmented control.
-
-Layout and aesthetics:
-
-12. Chain: while editing an effect, or in compact layout, the WebView collapses the chain to icon tiles; Rune keeps the full chain (wrapped onto two rows in compact).
-13. FX Library: the WebView docks it in the effect panel area; Rune opens a centred modal. The Composite Effects category is missing.
-17. Scale Guide: no progression editor (the WebView's Edit / New progression card). No "Listen marks the whole neck" setup option. Chord boxes sit in the summary rather than in a strip under the neck. The WebView's fretboard is taller.
-28. Practice Tool: the Loops / Tablature / Stems & Beat / Links tabs sit in a card in the WebView.
-29. MIDI modal: the WebView is a large modal with underlined tabs, checkboxes and a slot table; Rune's is compact. Same settings.
-
-Feature gaps:
-
-18. Settings → Audio & MIDI in the Standalone: driver, device, channels, rate, buffer, mute input, control panel and MIDI devices. Rune has the device UI, but the headless scene shows the plugin's "host chooses the device" text, so check it in the real Standalone.
-19. Gate: Mode and Swell parameters.
-20. TONE3000 Discover: hero and ranked list with images, the "By Audio" mode, and "Powered by TONE3000" attribution (check against the API terms).
-22. IR Cab: the "chain already includes a cabinet" warning, Radial/Proximity, the Mics toggle, and the "Choose an IR / Browse" drop zone.
-23. Output status: customisable tiles.
-24. MIDI: program-change channel and bank-select options.
-25. Jam → Backing Tracks: results are a list; the WebView shows a 4-column grid of thumbnail cards (title, channel, star) and opens with "backing track" searched. Rune has no loader for remote images, which the grid needs first. Both need a YouTube key in `jam.youtubeApiKey`. The "Clear YT Key" button is still unexplained.
-26. Community: no "+ Create Pack" (the pack flow is not in Rune).
-27. Settings → Help: the WebView has topic cards; Rune has links. Settings → General: Data & Storage sits in a different place.
-30. Practice Tool: the WebView reopens the last project on start (`practiceTool.lastProjectId`); Rune stores it but does not reopen it.
-
-At parity (no action needed): the MIDI modal layout, Looper, riff record, the BPM popover, and the New and Edit preset menus.
+- 13 (docking): FX Library opens as a centred modal rather than docked inside the effect panel.
+- 17 (progression editor): Scale Guide custom progression editor card and chord-box strip under the neck.
+- 18: Settings → Audio & MIDI Standalone device UI (exists in Rune; verify on live ASIO/WASAPI hardware).
+- 26: Community `+ Create Pack` publishing modal.

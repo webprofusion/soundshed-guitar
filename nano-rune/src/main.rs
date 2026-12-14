@@ -431,6 +431,29 @@ fn main() {
                 s.client.density = DensityMode::Full;
                 s.gate_settings_flyout_open = true;
             }),
+            ("output-status", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.output_status_flyout_open = true;
+            }),
+            ("settings-general", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Settings;
+                s.settings_tab = 0;
+            }),
+            ("settings-ui", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Settings;
+                s.settings_tab = 3;
+            }),
+            ("settings-help", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Settings;
+                s.settings_tab = 5;
+            }),
         ],
     });
 }

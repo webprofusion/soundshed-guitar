@@ -1111,19 +1111,28 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let auto = &s.client.ext.automation;
     let tab_btn = |idx: usize, label: &'static str| {
         let active = s.midi_modal_tab == idx;
-        skinned_button(
-            &format!("midi/tab/{idx}"),
-            theme,
-            &s.assets,
-            if active { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some(label),
-            None,
-            26.0,
-            11.0,
-            false,
-            move |s| s.midi_modal_tab = idx,
-        )
+        col()
+            .key(format!("midi/tab/{idx}"))
+            .role("tab")
+            .focusable(true)
+            .px(12.0)
+            .pt(4.0)
+            .pb(8.0)
+            .gap(6.0)
+            .items_center()
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut AppState| s.midi_modal_tab = idx)
+            .child(
+                text(label)
+                    .font(theme.ui_font(12.0, if active { 700.0 } else { 500.0 }))
+                    .color(if active { theme.accent() } else { theme.modal_text_secondary() }),
+            )
+            .child(
+                el().w_full()
+                    .h(2.0)
+                    .radius(1.0)
+                    .fill(if active { theme.accent() } else { Color::TRANSPARENT }),
+            )
     };
 
     let body = match s.midi_modal_tab {
@@ -1352,105 +1361,160 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 }
             }
 
-            let mut settings_bar = col()
+            let checkbox_row = |key: &'static str, checked: bool, label: &'static str, tip: &'static str, on_toggle: Box<dyn Fn(&mut AppState)>| {
+                row()
+                    .key(key)
+                    .role("checkbox")
+                    .focusable(true)
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .cursor(Cursor::Pointer)
+                    .help(tip)
+                    .on_press(move |s: &mut AppState| on_toggle(s))
+                    .child(
+                        el().size(15.0, 15.0)
+                            .radius(3.5)
+                            .center()
+                            .fill(if checked { theme.accent() } else { theme.input() })
+                            .border(1.0, if checked { theme.accent() } else { theme.border_medium() })
+                            .child(if checked { icon_el(&s.assets, "ui-check", 10.0, theme.on_accent()) } else { el() }),
+                    )
+                    .child(text(label).font(theme.ui_font(11.5, 500.0)).color(theme.modal_text()).w_full().wrap())
+            };
+
+            let ch_items: Vec<DropdownItem> = (1..=16)
+                .map(|c| DropdownItem::new(format!("{c}"), c == pc_ch))
+                .collect();
+            let bank_opts: [(&str, &str); 4] = [
+                ("msbLsb", "CC0 + CC32"),
+                ("msb", "CC0 only"),
+                ("lsb", "CC32 only"),
+                ("none", "Don't send"),
+            ];
+            let bank_label = bank_opts
+                .iter()
+                .find(|(v, _)| bank_sel_mode.eq_ignore_ascii_case(v))
+                .map(|(_, l)| *l)
+                .unwrap_or("CC0 + CC32");
+            let bank_items: Vec<DropdownItem> = bank_opts
+                .iter()
+                .map(|(v, l)| DropdownItem::new(*l, bank_sel_mode.eq_ignore_ascii_case(v)))
+                .collect();
+
+            let mut pc_fields = row()
                 .w_full()
-                .padding(10.0)
+                .pl(23.0)
+                .gap(16.0)
+                .center_y()
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(text("Channel").font(theme.ui_font(11.0, 500.0)).color(if send_pc { theme.modal_text_secondary() } else { theme.modal_text_muted() }))
+                        .child(if send_pc {
+                            dropdown("midi/pc-ch", s, theme, &format!("{pc_ch}"), Some(64.0), 26.0, ch_items, |s, idx| {
+                                s.proto.set_app_setting(&mut s.client, "midi.setlistOut.channel", json!((idx as i64 + 1).clamp(1, 16)));
+                            })
+                        } else {
+                            el().w(64.0).h(26.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border())
+                                .child(text(format!("{pc_ch}")).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
+                        }),
+                )
+                .child(
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .help("How the setlist's bank number is sent. CC0 + CC32 is the MIDI standard; some devices read only one of them.")
+                        .child(text("Bank select").font(theme.ui_font(11.0, 500.0)).color(if send_pc { theme.modal_text_secondary() } else { theme.modal_text_muted() }))
+                        .child(if send_pc {
+                            dropdown("midi/pc-bs", s, theme, bank_label, Some(126.0), 26.0, bank_items, move |s, idx| {
+                                if let Some((val, _)) = bank_opts.get(idx) {
+                                    s.proto.set_app_setting(&mut s.client, "midi.setlistOut.bankSelect", json!(*val));
+                                }
+                            })
+                        } else {
+                            el().w(126.0).h(26.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border())
+                                .child(text(bank_label).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
+                        }),
+                )
+                .child(spacer())
+                .child(skinned_button(
+                    "midi/add-slot",
+                    theme,
+                    &s.assets,
+                    if s.midi_add_target_open { ButtonLook::Active } else { ButtonLook::Primary },
+                    Some("ui-plus"),
+                    Some(if s.midi_add_target_open { "Close Picker" } else { "Add Mapping" }),
+                    None,
+                    26.0,
+                    10.5,
+                    false,
+                    |s| {
+                        s.midi_add_target_open = !s.midi_add_target_open;
+                        if s.midi_add_target_open {
+                            s.midi_add_target_search = rune::TextEdit::new("");
+                            if s.client.ext.automation.registry.is_empty() {
+                                s.proto.send("getAutomation", json!({}));
+                            }
+                        }
+                    },
+                ));
+            if !send_pc {
+                pc_fields = pc_fields.opacity(0.68);
+            }
+
+            let settings_bar = col()
+                .w_full()
+                .padding(12.0)
                 .gap(8.0)
                 .radius(8.0)
                 .fill(theme.modal_bg_raised())
                 .border(1.0, theme.modal_border())
-                .child(
-                    row()
-                        .w_full()
-                        .gap(14.0)
-                        .center_y()
-                        .child(
-                            row()
-                                .center_y()
-                                .gap(6.0)
-                                .child(toggle_switch("midi/sysex", theme, sysex_disp, false, move |s| {
-                                    s.proto.set_app_setting(&mut s.client, "midi.controllerDisplay.presetName", json!(!sysex_disp));
-                                }))
-                                .child(text("Controller preset display").font(theme.ui_font(10.5, 500.0)).color(theme.modal_text())),
-                        )
-                        .child(
-                            row()
-                                .center_y()
-                                .gap(6.0)
-                                .child(toggle_switch("midi/pc", theme, send_pc, false, move |s| {
-                                    s.proto.set_app_setting(&mut s.client, "midi.setlistOut.enabled", json!(!send_pc));
-                                }))
-                                .child(text("Send PC on setlist").font(theme.ui_font(10.5, 500.0)).color(theme.modal_text())),
-                        )
-                        .child(spacer())
-                        .child(skinned_button(
-                            "midi/add-slot",
-                            theme,
-                            &s.assets,
-                            if s.midi_add_target_open { ButtonLook::Active } else { ButtonLook::Primary },
-                            Some("ui-plus"),
-                            Some(if s.midi_add_target_open { "Close Picker" } else { "Add Mapping" }),
-                            None,
-                            24.0,
-                            10.0,
-                            false,
-                            |s| {
-                                s.midi_add_target_open = !s.midi_add_target_open;
-                                if s.midi_add_target_open {
-                                    s.midi_add_target_search = rune::TextEdit::new("");
-                                    if s.client.ext.automation.registry.is_empty() {
-                                        s.proto.send("getAutomation", json!({}));
-                                    }
-                                }
-                            },
-                        )),
-                );
+                .child(checkbox_row(
+                    "midi/sysex",
+                    sysex_disp,
+                    "Show the preset name on the MIDI controller's display",
+                    "Sent as SysEx whenever the preset changes. Controllers without a display for it ignore the message.",
+                    Box::new(move |s| {
+                        s.proto.set_app_setting(&mut s.client, "midi.controllerDisplay.presetName", json!(!sysex_disp));
+                    }),
+                ))
+                .child(checkbox_row(
+                    "midi/pc",
+                    send_pc,
+                    "Send a program change to the MIDI device when a bank or setlist slot is picked here",
+                    "A setlist sends its bank number as Bank Select; a slot then sends a Program Change for its position (slot 1 is program 0).",
+                    Box::new(move |s| {
+                        s.proto.set_app_setting(&mut s.client, "midi.setlistOut.enabled", json!(!send_pc));
+                    }),
+                ))
+                .child(pc_fields);
 
-            if send_pc {
-                let mut bank_btns = row().center_y().gap(4.0).pl(8.0)
-                    .child(text("BANK SELECT").font(theme.ui_font(9.0, 700.0)).color(theme.modal_text_muted()));
-                for (val, lbl) in [("msbLsb", "MSB+LSB"), ("msb", "MSB"), ("lsb", "LSB"), ("none", "None")] {
-                    let active = bank_sel_mode.eq_ignore_ascii_case(val);
-                    bank_btns = bank_btns.child(skinned_button(
-                        &format!("midi/bs/{val}"),
-                        theme,
-                        &s.assets,
-                        if active { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some(lbl),
-                        None,
-                        22.0,
-                        9.0,
-                        false,
-                        move |s| {
-                            s.proto.set_app_setting(&mut s.client, "midi.setlistOut.bankSelect", json!(val));
-                        },
-                    ));
-                }
-                settings_bar = settings_bar.child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(6.0)
-                        .wrap()
-                        .child(text("MIDI OUT CH").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
-                        .child(skinned_button("midi/ch-dec", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(22.0), 22.0, 10.0, pc_ch <= 1, move |s| {
-                            s.proto.set_app_setting(&mut s.client, "midi.setlistOut.channel", json!((pc_ch - 1).max(1)));
-                        }))
-                        .child(text(format!("Ch {pc_ch}")).font(theme.ui_font(10.5, 700.0)).color(theme.modal_text()))
-                        .child(skinned_button("midi/ch-inc", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(22.0), 22.0, 10.0, pc_ch >= 16, move |s| {
-                            s.proto.set_app_setting(&mut s.client, "midi.setlistOut.channel", json!((pc_ch + 1).min(16)));
-                        }))
-                        .child(bank_btns),
-                );
-            }
+            let table_header = row()
+                .w_full()
+                .px(10.0)
+                .py(4.0)
+                .gap(8.0)
+                .center_y()
+                .child(text("TARGET").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()).grow(1.0))
+                .child(text("MIDI MAPPING").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()).w(110.0))
+                .child(text("ACTIONS").font(theme.ui_font(9.0, 700.0).tracking(0.7)).color(theme.modal_text_muted()).w(112.0));
 
             let mut out_col = col()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .gap(8.0)
-                .child(settings_bar);
+                .child(settings_bar)
+                .child(
+                    text("Map automation slots to MIDI control messages, keyboard keys, or DAW parameters. Default slots are always available; custom slots can target any effect parameter.")
+                        .font(theme.ui_font(10.5, 400.0))
+                        .color(theme.modal_text_muted())
+                        .w_full()
+                        .wrap(),
+                )
+                .child(table_header);
 
             // Searchable General Target Picker (Registry targets + Active Preset nodes & parameters)
             if s.midi_add_target_open {
@@ -1762,12 +1826,14 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
     };
 
+    let modal_w = (s.viewport[0] - 80.0).clamp(620.0, 820.0);
+    let modal_h = (s.viewport[1] - 80.0).clamp(440.0, 620.0);
     let card = col()
         .key("midi/card")
-        .w(660.0)
-        .h(460.0)
-        .padding(16.0)
-        .gap(12.0)
+        .w(modal_w)
+        .h(modal_h)
+        .padding(18.0)
+        .gap(10.0)
         .radius(12.0)
         .fill(theme.modal_bg())
         .border(1.0, theme.modal_border())
@@ -1778,14 +1844,25 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text("MIDI & Automation").font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(text("MIDI & Automation").font(theme.title_font(15.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(tab_btn(0, "Mappings"))
-                .child(tab_btn(1, "Keyboard"))
-                .child(tab_btn(2, "MIDI Log"))
                 .child(skinned_button("midi/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
                     s.close_all_popovers();
                 })),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(0.0)
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .child(tab_btn(0, "Mappings"))
+                        .child(tab_btn(1, "Keyboard"))
+                        .child(tab_btn(2, "MIDI Log")),
+                )
+                .child(el().w_full().h(1.0).fill(theme.modal_border())),
         )
         .child(body);
 
