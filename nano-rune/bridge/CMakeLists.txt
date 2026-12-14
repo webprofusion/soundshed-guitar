@@ -83,6 +83,32 @@ endif()
 
 if(WIN32)
     target_link_libraries(soundshed_rune_bridge PRIVATE
-        ws2_32 advapi32 userenv ntdll shell32 ole32 avrt winhttp bcrypt winmm
+        ws2_32 advapi32 userenv ntdll shell32 ole32 oleaut32 shlwapi avrt winhttp bcrypt winmm
     )
+
+    # Optional WebView2 static SDK for the in-app Jam YouTube player (reusing JUCE/Nano Q's downloaded NuGet package).
+    set(_wv2_arch "x64")
+    if(CMAKE_GENERATOR_PLATFORM MATCHES "ARM64" OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+        set(_wv2_arch "arm64")
+    endif()
+    find_path(RUNE_WEBVIEW2_INCLUDE_DIR
+        NAMES WebView2.h
+        HINTS
+            "${REPO_ROOT}/juce/Builds/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
+            "${REPO_ROOT}/nanoq/build/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
+            "${CORE_BUILD_DIR}/_deps/microsoft.web.webview2/1.0.3856.49/build/native/include"
+    )
+    find_file(RUNE_WEBVIEW2_LIB
+        NAMES WebView2LoaderStatic.lib
+        HINTS
+            "${REPO_ROOT}/juce/Builds/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
+            "${REPO_ROOT}/nanoq/build/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
+            "${CORE_BUILD_DIR}/_deps/microsoft.web.webview2/1.0.3856.49/build/native/${_wv2_arch}"
+    )
+    if(RUNE_WEBVIEW2_INCLUDE_DIR AND RUNE_WEBVIEW2_LIB)
+        target_include_directories(soundshed_rune_bridge PRIVATE "${RUNE_WEBVIEW2_INCLUDE_DIR}")
+        target_link_libraries(soundshed_rune_bridge PRIVATE "${RUNE_WEBVIEW2_LIB}")
+        target_compile_definitions(soundshed_rune_bridge PRIVATE SOUNDSHED_RUNE_WEBVIEW2=1)
+        message(STATUS "SoundshedRuneBridge: WebView2 enabled for in-app YouTube player")
+    endif()
 endif()

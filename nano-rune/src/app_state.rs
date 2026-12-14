@@ -238,6 +238,13 @@ pub struct AppState {
     pub t3k_creators_scroll_offset: usize,
     pub t3k_autoselected_tone_id: String,
     pub tones_local_setlist_synced: bool,
+    pub pt_last_project_restored: bool,
+    pub backing_autoloaded: bool,
+    pub backing_player_open: bool,
+    pub backing_player_minimized: bool,
+    pub backing_player_pos: [f32; 2],
+    pub backing_player_viewport: Option<[f32; 4]>,
+    pub last_yt_player_sig: String,
     pub midi_learn_menu: Option<(String, String, f32, f32)>, // (slot_id, label, x, y)
     pub chain_mixer_view: bool,
 
@@ -624,6 +631,13 @@ impl AppState {
             t3k_creators_scroll_offset: 0,
             t3k_autoselected_tone_id: String::new(),
             tones_local_setlist_synced: false,
+            pt_last_project_restored: false,
+            backing_autoloaded: false,
+            backing_player_open: false,
+            backing_player_minimized: false,
+            backing_player_pos: [-1.0, -1.0],
+            backing_player_viewport: None,
+            last_yt_player_sig: String::new(),
             midi_learn_menu: None,
             chain_mixer_view: false,
             tones_tab: 1, // Default to Your Presets (always populated locally)
@@ -1572,6 +1586,8 @@ impl AppState {
         self.sync_scale_guide_listen();
         self.autoload_community_feed();
         self.autoload_tone3000_discover();
+        self.autoload_backing_tracks();
+        self.sync_youtube_player();
         self.maybe_check_for_updates();
         if self.sync_remote_images() {
             should_repaint = true;
@@ -1580,6 +1596,16 @@ impl AppState {
             self.tones_local_setlist_synced = true;
             self.tones_local_setlist_open = self.client.ext.setting_bool("tones.local.setlistPanel", false);
             should_repaint = true;
+        }
+        if !self.pt_last_project_restored && self.client.have_state {
+            self.pt_last_project_restored = true;
+            if self.client.ext.practice.file_path.is_empty() {
+                let last_id = self.client.ext.setting_str(crate::practice_projects::LAST_PROJECT_KEY, "");
+                if !last_id.is_empty() && crate::practice_projects::list(self).iter().any(|p| p.id == last_id) {
+                    self.recall_practice_project(&last_id);
+                    should_repaint = true;
+                }
+            }
         }
         // Auto-select all downloadable models once when a TONE3000 tone's models arrive (matching WebView initialTone3000ModelSelection)
         if let Some(tone) = &self.client.ext.t3k_selected_tone {
@@ -1891,6 +1917,74 @@ impl AppState {
             && !self.client.ext.t3k_discover_loading
         {
             self.proto.fetch_tone3000_discover(&mut self.client, false);
+        }
+    }
+
+    fn autoload_backing_tracks(&mut self) {
+        if self.backing_autoloaded || self.page != Page::Jam || self.jam_section != 0 {
+            return;
+        }
+        if !self.client.have_state {
+            return;
+        }
+        self.backing_autoloaded = true;
+        if self.client.ext.backing_tracks.is_empty() && !self.client.ext.backing_loading {
+            let api_key = self.client.ext.setting_str("jam.youtubeApiKey", "");
+            if !api_key.trim().is_empty() {
+                let q = self.jam_backing_search.text.clone();
+                self.proto.fetch_backing_tracks(&mut self.client, &q);
+            }
+        }
+    }
+
+    /// Synchronises the native WebView2 child window for the floating Jam YouTube player.
+    fn sync_youtube_player(&mut self) {
+        let overlay_occluded = self.is_heavy_modal_open()
+            || self.dropdown.is_some()
+            || self.preset_chooser_open
+            || self.theme_flyout_open
+            || self.gate_settings_flyout_open
+            || self.output_status_flyout_open
+            || self.input_mode_flyout_open
+            || self.input_levelling_flyout_open
+            || self.global_eq_open
+            || self.bpm_popover_open
+            || self.sg_setup_open
+            || self.context_menu.is_some();
+
+        let (url, rect, visible) = if self.backing_player_open {
+            if let Some(vid) = &self.client.ext.active_backing_track {
+                let embed_url = format!(
+                    "https://api-guitar.soundshed.com/v1/embed/youtube?v={}",
+                    vid.video_id.trim()
+                );
+                let r = self.backing_player_viewport.unwrap_or([
+                    (self.viewport[0] - 400.0).max(16.0),
+                    (self.viewport[1] - 280.0).max(60.0),
+                    380.0,
+                    214.0,
+                ]);
+                let vis = !self.backing_player_minimized && !overlay_occluded && r[2] > 20.0 && r[3] > 20.0;
+                (embed_url, r, vis)
+            } else {
+                (String::new(), [0.0; 4], false)
+            }
+        } else {
+            (String::new(), [0.0; 4], false)
+        };
+
+        let sig = format!(
+            "{}|{}|{}|{}|{}|{}",
+            url,
+            rect[0].round() as i32,
+            rect[1].round() as i32,
+            rect[2].round() as i32,
+            rect[3].round() as i32,
+            visible as u8
+        );
+        if sig != self.last_yt_player_sig {
+            self.last_yt_player_sig = sig;
+            self.proto.set_youtube_player(&url, rect[0], rect[1], rect[2], rect[3], visible);
         }
     }
 

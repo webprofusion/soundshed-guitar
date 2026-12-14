@@ -17,6 +17,11 @@
     #include <windows.h>
     #include <windowsx.h>
     #include <shellapi.h>
+    #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+        #include <wrl.h>
+        #include <WebView2.h>
+        #include <WebView2EnvironmentOptions.h>
+    #endif
 #endif
 
 namespace
@@ -212,6 +217,143 @@ struct RuneUiEditor::Impl
     HWND childHwnd = nullptr;
     bool trackingMouse = false;
     bool releasingCapture = false;
+    #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+    Microsoft::WRL::ComPtr<ICoreWebView2Controller> ytController;
+    Microsoft::WRL::ComPtr<ICoreWebView2> ytWebView;
+    bool ytInitStarted = false;
+    std::string ytUrl;
+    std::string ytNavigatedUrl;
+    float ytX = 0.0f;
+    float ytY = 0.0f;
+    float ytW = 360.0f;
+    float ytH = 202.0f;
+    bool ytVisible = false;
+
+    void applyYouTubeWebViewState()
+    {
+        if (ytController == nullptr || ytWebView == nullptr || childHwnd == nullptr)
+        {
+            return;
+        }
+
+        const float dpi = static_cast<float>(GetDpiForWindow(childHwnd)) / 96.0f;
+        const float scale = dpi > 0.5f ? dpi : 1.0f;
+        RECT bounds{};
+        bounds.left = static_cast<LONG>(ytX * scale);
+        bounds.top = static_cast<LONG>(ytY * scale);
+        bounds.right = static_cast<LONG>((ytX + std::max(1.0f, ytW)) * scale);
+        bounds.bottom = static_cast<LONG>((ytY + std::max(1.0f, ytH)) * scale);
+        ytController->put_Bounds(bounds);
+        ytController->put_IsVisible((ytVisible && !ytUrl.empty()) ? TRUE : FALSE);
+        const std::string target = ytUrl.empty() ? "about:blank" : ytUrl;
+
+        if (target != ytNavigatedUrl)
+        {
+            ytNavigatedUrl = target;
+            ytWebView->Navigate(juce::String::fromUTF8(target.c_str()).toWideCharPointer());
+        }
+    }
+
+    void updateYouTubePlayer(const std::string& url, float x, float y, float w, float h, bool visible)
+    {
+        ytUrl = url;
+        ytX = x;
+        ytY = y;
+        ytW = w;
+        ytH = h;
+        ytVisible = visible;
+
+        if (ytController != nullptr)
+        {
+            applyYouTubeWebViewState();
+            return;
+        }
+
+        if (ytInitStarted || url.empty() || childHwnd == nullptr)
+        {
+            return;
+        }
+
+        ytInitStarted = true;
+        auto opts = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+        opts->put_AdditionalBrowserArguments(L"--autoplay-policy=no-user-gesture-required");
+        const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                                 .getChildFile("Soundshed Guitar")
+                                 .getChildFile("RuneWebView2");
+        dataDir.createDirectory();
+        auto aliveFlag = alive;
+        CreateCoreWebView2EnvironmentWithOptions(
+            nullptr, dataDir.getFullPathName().toWideCharPointer(), opts.Get(),
+            Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
+                [this, aliveFlag](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
+                    if (!aliveFlag->load(std::memory_order_acquire) || FAILED(res) || env == nullptr ||
+                        childHwnd == nullptr)
+                    {
+                        return S_OK;
+                    }
+
+                    env->CreateCoreWebView2Controller(
+                        childHwnd,
+                        Microsoft::WRL::Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+                            [this, aliveFlag](HRESULT made, ICoreWebView2Controller* ctrl) -> HRESULT {
+                                if (!aliveFlag->load(std::memory_order_acquire))
+                                {
+                                    if (ctrl != nullptr)
+                                    {
+                                        ctrl->Close();
+                                    }
+
+                                    return S_OK;
+                                }
+
+                                if (FAILED(made) || ctrl == nullptr)
+                                {
+                                    return S_OK;
+                                }
+
+                                ytController = ctrl;
+                                ytController->get_CoreWebView2(&ytWebView);
+
+                                if (ytWebView != nullptr)
+                                {
+                                    Microsoft::WRL::ComPtr<ICoreWebView2Settings> settings;
+
+                                    if (SUCCEEDED(ytWebView->get_Settings(&settings)) && settings != nullptr)
+                                    {
+                                        settings->put_AreDefaultContextMenusEnabled(FALSE);
+                                        settings->put_AreDevToolsEnabled(FALSE);
+                                        settings->put_IsStatusBarEnabled(FALSE);
+                                    }
+
+                                    EventRegistrationToken tok{};
+                                    ytWebView->add_NewWindowRequested(
+                                        Microsoft::WRL::Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+                                            [](ICoreWebView2*,
+                                               ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+                                                LPWSTR uri = nullptr;
+
+                                                if (SUCCEEDED(args->get_Uri(&uri)) && uri != nullptr)
+                                                {
+                                                    juce::URL(juce::String(uri)).launchInDefaultBrowser();
+                                                    CoTaskMemFree(uri);
+                                                }
+
+                                                args->put_Handled(TRUE);
+                                                return S_OK;
+                                            })
+                                            .Get(),
+                                        &tok);
+                                }
+
+                                applyYouTubeWebViewState();
+                                return S_OK;
+                            })
+                            .Get());
+                    return S_OK;
+                })
+                .Get());
+    }
+    #endif
 #endif
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     std::atomic<bool> wakePending{false};
@@ -222,6 +364,33 @@ struct RuneUiEditor::Impl
 
         if (self == nullptr || jsonUtf8 == nullptr || self->processor == nullptr)
         {
+            return;
+        }
+
+        // Intercept host-only Rune YouTube WebView overlay sync messages before forwarding to the engine.
+        if (std::strstr(jsonUtf8, "\"runeYouTubePlayer\"") != nullptr)
+        {
+#if JUCE_WINDOWS && defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+
+            if (auto parsed = nlohmann::json::parse(jsonUtf8, nullptr, false);
+                parsed.is_object() && parsed.value("type", "") == "runeYouTubePlayer")
+            {
+                const std::string url = parsed.value("url", "");
+                const float x = parsed.value("x", 0.0f);
+                const float y = parsed.value("y", 0.0f);
+                const float w = parsed.value("w", 360.0f);
+                const float h = parsed.value("h", 202.0f);
+                const bool visible = parsed.value("visible", false);
+                auto aliveFlag = self->alive;
+                juce::MessageManager::callAsync([self, aliveFlag, url, x, y, w, h, visible] {
+                    if (aliveFlag->load(std::memory_order_acquire))
+                    {
+                        self->updateYouTubePlayer(url, x, y, w, h, visible);
+                    }
+                });
+            }
+
+#endif
             return;
         }
 
@@ -939,6 +1108,17 @@ void RuneUiEditor::detachFromPeer()
     }
 
 #if JUCE_WINDOWS
+    #if defined(JUCE_USE_WIN_WEBVIEW2) && JUCE_USE_WIN_WEBVIEW2
+
+    if (mImpl->ytController != nullptr)
+    {
+        mImpl->ytController->Close();
+        mImpl->ytController.Reset();
+    }
+
+    mImpl->ytWebView.Reset();
+    mImpl->ytInitStarted = false;
+    #endif
 
     if (mImpl->childHwnd != nullptr)
     {

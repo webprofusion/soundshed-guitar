@@ -813,6 +813,7 @@ pub struct PracticeStem {
     pub gain: f64,
     pub muted: bool,
     pub solo: bool,
+    pub waveform_peaks: Vec<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -825,6 +826,7 @@ pub struct SmartMetronomeState {
     pub time_sig_den: i32,
     pub offset_sec: f64,
     pub confidence: f64,
+    pub from_drums: bool,
 }
 
 impl Default for SmartMetronomeState {
@@ -838,6 +840,7 @@ impl Default for SmartMetronomeState {
             time_sig_den: 4,
             offset_sec: 0.0,
             confidence: 0.0,
+            from_drums: false,
         }
     }
 }
@@ -893,6 +896,7 @@ impl Default for PracticeToolState {
                 gain: 1.0,
                 muted: false,
                 solo: false,
+                waveform_peaks: Vec::new(),
             })
             .collect();
         Self {
@@ -1060,6 +1064,7 @@ pub struct ScaleGuideState {
     pub dots_mode: String, // "notes" | "intervals" | "degrees"
     pub left_handed: bool,
     pub listen_enabled: bool,
+    pub listen_all_positions: bool,
     pub play_volume: f64,
     pub arpeggio_style: String, // "sweep" | "two" | "box"
     pub arpeggio_strings: i32,  // 0 = default, or 1..8
@@ -1148,6 +1153,7 @@ impl Default for ScaleGuideState {
             dots_mode: "notes".to_string(),
             left_handed: false,
             listen_enabled: false,
+            listen_all_positions: false,
             play_volume: 1.0,
             arpeggio_style: "sweep".to_string(),
             arpeggio_strings: 0,

@@ -270,6 +270,105 @@ fn main() {
                 s.page = model::Page::Jam;
                 s.jam_section = 0;
             }),
+            ("jam-backing-player", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 0;
+                let api_key = s.client.ext.setting_str("jam.youtubeApiKey", "");
+                if !api_key.trim().is_empty() {
+                    s.proto.fetch_backing_tracks(&mut s.client, "blues rock backing track");
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+                    while std::time::Instant::now() < deadline {
+                        s.poll_engine();
+                        if let Some(first) = s.client.ext.backing_tracks.first().cloned() {
+                            s.client.ext.active_backing_track = Some(first);
+                            s.backing_player_open = true;
+                            s.backing_player_minimized = false;
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(25));
+                    }
+                }
+            }),
+            ("jam-riffs-populated", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 3;
+                s.client.ext.riffs.riffs = vec![
+                    soundshed_nano_rune_ui::model_ext::RiffItem {
+                        id: "riff-1".into(),
+                        take_id: "take-1".into(),
+                        preferred_take_id: "take-1".into(),
+                        title: "Drop C Verse Chug".into(),
+                        tempo_bpm: 136.0,
+                        time_sig_num: 4,
+                        time_sig_den: 4,
+                        duration_sec: 14.2,
+                        favorite: true,
+                        used: true,
+                        song_title: "Iron Horizon".into(),
+                        preset_id: s.client.preset_list.first().map(|p| p.id.clone()).unwrap_or_default(),
+                        notes: "Palm muted intro transitioning to open octave chorus".into(),
+                        tags: vec!["metal".into(), "drop-c".into(), "rhythm".into()],
+                        takes: vec![
+                            soundshed_nano_rune_ui::model_ext::RiffTake { id: "take-1".into(), tempo_bpm: 136.0, time_sig_num: 4, time_sig_den: 4, duration_sec: 14.2, ..Default::default() },
+                            soundshed_nano_rune_ui::model_ext::RiffTake { id: "take-2".into(), tempo_bpm: 136.0, time_sig_num: 4, time_sig_den: 4, duration_sec: 14.0, ..Default::default() },
+                        ],
+                        ..Default::default()
+                    },
+                    soundshed_nano_rune_ui::model_ext::RiffItem {
+                        id: "riff-2".into(),
+                        take_id: "take-3".into(),
+                        preferred_take_id: "take-3".into(),
+                        title: "Ambient Clean Arpeggio".into(),
+                        tempo_bpm: 92.0,
+                        time_sig_num: 6,
+                        time_sig_den: 8,
+                        duration_sec: 21.5,
+                        favorite: false,
+                        used: false,
+                        preset_id: s.client.preset_list.get(1).map(|p| p.id.clone()).unwrap_or_default(),
+                        tags: vec!["clean".into(), "ambient".into()],
+                        ..Default::default()
+                    },
+                ];
+            }),
+            ("jam-practice-stems", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Jam;
+                s.jam_section = 4;
+                s.jam_practice_tab = 2;
+                let pt = &mut s.client.ext.practice;
+                pt.file_path = "C:\\Tracks\\BluesJamInAm.wav".into();
+                pt.title = "BluesJamInAm.wav".into();
+                pt.duration_sec = 214.0;
+                pt.position_sec = 74.0;
+                pt.looping = true;
+                pt.loop_start_sec = 48.0;
+                pt.loop_end_sec = 102.0;
+                pt.waveform_peaks = (0..180).map(|i| 0.25 + 0.65 * ((i as f32 * 0.21).sin().abs())).collect();
+                pt.stems_status = "ready".into();
+                pt.stems_model_downloaded = true;
+                pt.smart_metro.valid = true;
+                pt.smart_metro.bpm = 116.0;
+                pt.smart_metro.effective_bpm = 116.0;
+                pt.smart_metro.from_drums = true;
+                for (si, st) in pt.stems.iter_mut().enumerate() {
+                    let phase = (si as f32 + 1.0) * 0.37;
+                    st.waveform_peaks = (0..180)
+                        .map(|i| {
+                            let x = i as f32 * 0.14 + phase;
+                            (0.12 + 0.8 * (x.sin() * (x * 0.37).cos()).abs()).clamp(0.05, 1.0)
+                        })
+                        .collect();
+                }
+                if let Some(g) = pt.stems.first_mut() {
+                    g.muted = true;
+                }
+            }),
             ("noise-gate", |s| {
                 s.client.theme = "dark".to_string();
                 s.client.density = DensityMode::Full;

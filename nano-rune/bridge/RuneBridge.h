@@ -57,6 +57,11 @@ SSG_BRIDGE_API void ssg_bridge_http_request(SsgRuneBridge* bridge, const char* r
 /// Opens an external http/https URL in the user's default browser.
 SSG_BRIDGE_API void ssg_bridge_open_url(const char* url_utf8);
 
+/// Synchronises the native in-app YouTube WebView2 player overlay (bounds in logical window coords).
+/// Pass empty `url_utf8` to stop & close playback; pass `visible = 0` to hide while keeping audio alive.
+SSG_BRIDGE_API void ssg_bridge_youtube_player(SsgRuneBridge* bridge, const char* url_utf8, float x, float y, float w,
+                                              float h, int32_t visible);
+
 #ifdef __cplusplus
 }
 #endif

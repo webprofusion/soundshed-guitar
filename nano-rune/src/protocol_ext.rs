@@ -1168,6 +1168,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             p.stems_stage = m.get("stage").and_then(|v| v.as_str()).unwrap_or("").to_string();
             p.stems_error = m.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if let Some(arr) = m.get("stems").and_then(|v| v.as_array()) {
+                let is_ready = p.stems_status == "ready";
                 for sv in arr {
                     let sid = sv
                         .get("id")
@@ -1178,15 +1179,32 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         st.gain = sv.get("gain").and_then(|x| x.as_f64()).unwrap_or(st.gain);
                         st.muted = sv.get("muted").and_then(|x| x.as_bool()).unwrap_or(st.muted);
                         st.solo = sv.get("solo").and_then(|x| x.as_bool()).unwrap_or(st.solo);
+                        if !is_ready {
+                            st.waveform_peaks.clear();
+                        } else if let Some(wp) = sv.get("waveformPeaks") {
+                            let peaks = parse_waveform_f32(wp);
+                            if !peaks.is_empty() {
+                                st.waveform_peaks = peaks;
+                            }
+                        }
                     }
                 }
             } else if let Some(stems) = m.get("stems").and_then(|v| v.as_object()) {
+                let is_ready = p.stems_status == "ready";
                 for st in &mut p.stems {
                     let key = st.name.to_lowercase();
                     if let Some(sv) = stems.get(&key).or_else(|| stems.get(&st.name)) {
                         st.gain = sv.get("gain").and_then(|x| x.as_f64()).unwrap_or(st.gain);
                         st.muted = sv.get("muted").and_then(|x| x.as_bool()).unwrap_or(st.muted);
                         st.solo = sv.get("solo").and_then(|x| x.as_bool()).unwrap_or(st.solo);
+                        if !is_ready {
+                            st.waveform_peaks.clear();
+                        } else if let Some(wp) = sv.get("waveformPeaks") {
+                            let peaks = parse_waveform_f32(wp);
+                            if !peaks.is_empty() {
+                                st.waveform_peaks = peaks;
+                            }
+                        }
                     }
                 }
             }
@@ -1202,6 +1220,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             sm.time_sig_den = m.get("timeSigDen").and_then(|v| v.as_i64()).unwrap_or(4) as i32;
             sm.offset_sec = m.get("offsetSec").and_then(|v| v.as_f64()).unwrap_or(0.0);
             sm.confidence = m.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            sm.from_drums = m.get("fromDrums").and_then(|v| v.as_bool()).unwrap_or(false);
             true
         }
         "practiceToolTabLoaded" => {
@@ -3195,26 +3214,48 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     if req_id.starts_with("backing:") {
         state.ext.backing_loading = false;
         if status < 200 || status >= 300 {
-            state.ext.backing_error = if !err.is_empty() {
-                err.to_string()
-            } else {
-                format!("HTTP {status}")
-            };
+            let api_err = serde_json::from_str::<Value>(body_text)
+                .ok()
+                .and_then(|v| v.get("error").and_then(|e| e.get("message")).and_then(|s| s.as_str()).map(String::from));
+            state.ext.backing_error = api_err.unwrap_or_else(|| {
+                if !err.is_empty() {
+                    err.to_string()
+                } else {
+                    format!("HTTP {status}")
+                }
+            });
             return true;
         }
         state.ext.backing_error.clear();
         if let Ok(val) = serde_json::from_str::<Value>(body_text) {
             if let Some(items) = val.get("items").and_then(|v| v.as_array()) {
+                let decode_yt = |raw: &str| -> String {
+                    raw.replace("&amp;", "&")
+                        .replace("&quot;", "\"")
+                        .replace("&#39;", "'")
+                        .replace("&#x27;", "'")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                };
                 state.ext.backing_tracks = items
                     .iter()
                     .filter_map(|it| {
                         let vid = it.get("id").and_then(|i| i.get("videoId").or(Some(i))).and_then(|x| x.as_str())?.to_string();
                         let snip = it.get("snippet");
+                        let raw_title = snip.and_then(|s| s.get("title")).or_else(|| it.get("title")).and_then(|x| x.as_str()).unwrap_or("Backing Track");
+                        let raw_chan = snip.and_then(|s| s.get("channelTitle")).or_else(|| it.get("channel")).and_then(|x| x.as_str()).unwrap_or("");
+                        let thumbs = snip.and_then(|s| s.get("thumbnails"));
+                        let thumb = thumbs
+                            .and_then(|t| t.get("high").or_else(|| t.get("medium")).or_else(|| t.get("default")))
+                            .and_then(|m| m.get("url"))
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("")
+                            .to_string();
                         Some(BackingTrackVideo {
                             video_id: vid,
-                            title: snip.and_then(|s| s.get("title")).or_else(|| it.get("title")).and_then(|x| x.as_str()).unwrap_or("Backing Track").to_string(),
-                            channel: snip.and_then(|s| s.get("channelTitle")).or_else(|| it.get("channel")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            thumbnail_url: snip.and_then(|s| s.get("thumbnails")).and_then(|t| t.get("medium")).and_then(|m| m.get("url")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            title: decode_yt(raw_title),
+                            channel: decode_yt(raw_chan),
+                            thumbnail_url: thumb,
                         })
                     })
                     .collect();
@@ -3368,6 +3409,12 @@ impl ProtocolClient {
     pub fn open_url(&self, url: &str) {
         if let Some(b) = &self.bridge {
             b.open_url(url);
+        }
+    }
+
+    pub fn set_youtube_player(&self, url: &str, x: f32, y: f32, w: f32, h: f32, visible: bool) {
+        if let Some(b) = &self.bridge {
+            b.set_youtube_player(url, x, y, w, h, visible);
         }
     }
 
