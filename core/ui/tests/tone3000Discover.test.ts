@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearTone3000DiscoverCache,
   describeTone3000Contents,
@@ -14,6 +14,17 @@ import type { Tone3000DiscoverData } from "../ts/tone3000DiscoverModel.js";
 import { TONE3000_RESULTS_MAX_AGE_MS, tone3000ResultsKey } from "../ts/tone3000BrowserCache.js";
 import { buildTone3000TrendingUrl, buildTone3000UsersUrl } from "../ts/tone3000Api.js";
 import type { Tone3000Tone } from "../ts/tone3000ApiTypes.js";
+
+vi.mock("../ts/tone3000.js", () => ({
+  ensureTone3000Session: vi.fn(async () => undefined),
+  getTone3000SignedInUsername: () => "",
+  isTone3000AuthReady: () => true,
+  isTone3000SignedIn: () => false,
+  subscribeTone3000OAuthStatus: () => () => undefined,
+  tone3000AuthenticatedFetch: vi.fn(),
+}));
+
+const discoverView = await import("../ts/tone3000Discover.js");
 
 const NOW = 1_800_000_000_000;
 
@@ -100,5 +111,28 @@ describe("requests", () => {
     const base = { mode: "search" as const, categoryId: "amp", query: "", sort: "popular", page: 1 };
     expect(tone3000ResultsKey({ ...base, creator: "AmalgamAudio" })).toBe(tone3000ResultsKey({ ...base, categoryId: "cab", creator: "amalgamaudio" }));
     expect(tone3000ResultsKey({ ...base, creator: "amalgamaudio" })).not.toBe(tone3000ResultsKey(base));
+  });
+});
+
+describe("Discover layout", () => {
+  it("places Popular Captures before the hero and omits the hot-list eyebrow and rank number on the hero", async () => {
+    document.body.innerHTML = `<div id="discover"></div>`;
+    const root = document.getElementById("discover") as HTMLElement;
+    discoverView.initTone3000Discover(root, {
+      openDetails: vi.fn(),
+      importTone: vi.fn(),
+      importStatus: () => "none",
+      browseCreator: vi.fn(),
+      browseTrending: vi.fn(),
+      onAgeChanged: vi.fn(),
+    });
+    storeTone3000Discover(discover({ fetchedAt: Date.now() }));
+    await discoverView.loadTone3000Discover();
+
+    const topChildren = Array.from(root.querySelectorAll(".t3k-top > *"));
+    expect(topChildren.map((el) => el.className)).toEqual(["t3k-chart", "t3k-hero"]);
+    expect(root.querySelector(".t3k-hero .t3k-eyebrow")).toBeNull();
+    expect(root.querySelector(".t3k-hero .t3k-hero-rank")).toBeNull();
+    expect(root.querySelector(".t3k-hero-title")?.textContent).toBe("Tone 1");
   });
 });

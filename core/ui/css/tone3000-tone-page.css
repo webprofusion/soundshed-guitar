@@ -181,11 +181,6 @@
   text-decoration: none;
 }
 
-.t3k-fact--link:hover {
-  color: var(--t3k-hero-ink);
-  border-color: color-mix(in srgb, var(--t3k-hero-ink) 45%, transparent);
-}
-
 .t3k-fact--hot {
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 30%, transparent);

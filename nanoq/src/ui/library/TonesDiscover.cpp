@@ -1,7 +1,7 @@
 // Tones > Tone 3000 > Discover, as the web UI's tone3000Discover.ts with tone3000-discover.css and
-// tone3000-discover-sections.css: this week's trending top 10 as a hero carousel with the hot list
-// beside it (under it in a narrower window), and the most downloaded creators, who open Search kept
-// to their tones.
+// tone3000-discover-sections.css: this week's trending top 10 hot list on the left with the hero
+// carousel beside it on the right (stacked in a narrower window), and the most downloaded creators,
+// who open Search kept to their tones.
 //
 // The two requests go out together, and an answer to both is kept for the hour
 // (uiclient/TonesBrowse.h), so coming back to Discover sends nothing until it goes stale.
@@ -72,12 +72,12 @@ struct HeroLayout
 {
     bool narrow = false;
     float padX = 30.0f, padTop = 26.0f, padBottom = 44.0f;
-    float rankSize = 64.0f, titleSize = 26.0f;
+    float titleSize = 26.0f;
     float minHeight = 330.0f;
 
     static HeroLayout For(bool narrow)
     {
-        return narrow ? HeroLayout{true, 18.0f, 18.0f, 40.0f, 44.0f, 20.0f, 300.0f} : HeroLayout{};
+        return narrow ? HeroLayout{true, 18.0f, 18.0f, 40.0f, 20.0f, 300.0f} : HeroLayout{};
     }
 
     [[nodiscard]] float TitleLine() const
@@ -96,15 +96,13 @@ struct HeroLayout
         return (narrow ? width : std::min(560.0f, 0.82f * width)) - 2.0f * padX;
     }
 
-    /// The slides share one cell, so the hero is as tall as the tallest one's text: the eyebrow
-    /// and rank at the top, then the title over the creator, the contents, the counts and the
-    /// buttons, which sit on the bottom.
+    /// The slides share one cell, so the hero is as tall as the tallest one's text: the title
+    /// over the creator, the contents, the counts and the buttons, which sit on the bottom.
     [[nodiscard]] float HeightFor(int titleLines) const
     {
-        const float top = padTop + 14.0f + 6.0f + 4.0f + rankSize;
-        const float stack = 20.0f + static_cast<float>(titleLines) * TitleLine() + 6.0f + 20.0f + 6.0f + 20.0f + 6.0f +
-                            16.0f + 20.0f + 34.0f + padBottom;
-        return std::max(minHeight, top + stack);
+        const float stack = static_cast<float>(titleLines) * TitleLine() + 6.0f + 20.0f + 6.0f + 20.0f + 6.0f + 16.0f +
+                            20.0f + 34.0f + padBottom;
+        return std::max(minHeight, padTop + stack);
     }
 
     /// Where the buttons' row starts, from the top of a hero `height` tall.
@@ -307,15 +305,7 @@ class HeroView final : public Pressable
         const float w = std::max(40.0f, L.BodyWidth(b.width()));
         const float right = x + w;
 
-        // The eyebrow and the rank.
-        float y = b.top + L.padTop;
-        FillTrackedText(cnv, Upper("On the Tone3000 hot list"), Font(Weight::Title).size(10.0f), mTheme.Accent(),
-                        el::rect{x, y, right, y + 14.0f}, HAlign::Left, 0.14f);
-        y += 14.0f + 6.0f + 4.0f;
-        FillText(cnv, "#" + std::to_string(v->hero + 1), Font(Weight::Title).size(L.rankSize), ink,
-                 el::rect{x, y, right, y + L.rankSize}, HAlign::Left);
-
-        // The rest sits on the bottom, from the counts up.
+        // The content sits on the bottom, from the counts up.
         const float statsTop = b.top + L.ActionsTop(b.height()) - 20.0f - 16.0f;
         const float metaTop = statsTop - 6.0f - 20.0f;
         const float byTop = metaTop - 6.0f - 20.0f;
@@ -512,10 +502,12 @@ void Shell::LoadTone3000Discover(bool refresh)
     auto& b = *mT3;
     auto& d = b.discover;
     auto& service = mSession.Tones();
+
     if (service.Tone3000SignedIn())
     {
         service.EnsureTone3000FavoritesLoaded(refresh);
     }
+
     const auto now = std::chrono::system_clock::now();
     d.started = true;
     ++b.version;
@@ -711,12 +703,11 @@ Ptr Shell::BuildTone3000Discover(float width)
                                        std::make_shared<el::element>()}),
                                   CardBackground(mTheme));
         const float heroHeight = HeroLayout::For(narrow).minHeight;
-        Ptr top =
-            sideBySide
-                ? FixedHeight(heroHeight,
-                              Row({heroBox, HGap(14),
-                                   FixedWidth(std::max(250.0f, (width - 14.0f) / 2.85f), CardBackground(mTheme))}))
-                : Col({FixedHeight(heroHeight, heroBox), VGap(14), FixedHeight(130, CardBackground(mTheme))});
+        Ptr top = sideBySide
+                      ? FixedHeight(heroHeight,
+                                    Row({FixedWidth(std::max(250.0f, (width - 14.0f) / 2.85f), CardBackground(mTheme)),
+                                         HGap(14), heroBox}))
+                      : Col({FixedHeight(130, CardBackground(mTheme)), VGap(14), FixedHeight(heroHeight, heroBox)});
         return scrolled(top);
     }
 
@@ -819,6 +810,7 @@ Ptr Shell::BuildTone3000Discover(float width)
             });
 
         std::shared_ptr<t3k::PillButton> fav;
+
         if (mSession.Tones().Tone3000SignedIn())
         {
             const auto* initialTone = SlideOf(*view.lock());
@@ -827,6 +819,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                 mTheme, initialFav ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite", t3k::PillLook::Glass, true);
             fav->onClick = [this, view] {
                 const auto v = view.lock();
+
                 if (const auto* tone = v ? SlideOf(*v) : nullptr)
                 {
                     mSession.Tones().ToggleTone3000Favorite(t3::Tone(*tone));
@@ -840,11 +833,13 @@ Ptr Shell::BuildTone3000Discover(float width)
                 },
                 [this, view](t3k::PillButton& button, int) {
                     const auto v = view.lock();
+
                     if (const auto* tone = v ? SlideOf(*v) : nullptr)
                     {
                         const bool favorited = mSession.Tones().IsTone3000Favorited(tone->id);
                         const bool pending = mSession.Tones().IsTone3000FavoritePending(tone->id);
-                        button.Label(favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite").Disabled(pending);
+                        button.Label(favorited ? "\xE2\x99\xA5 Favourited" : "\xE2\x99\xA1 Favourite")
+                            .Disabled(pending);
                         const std::string tip =
                             favorited ? "Remove from Tone3000 favourites" : "Add to Tone3000 favourites";
                         button.Tooltip(tip);
@@ -875,9 +870,9 @@ Ptr Shell::BuildTone3000Discover(float width)
             const auto details = detailsWeak.lock();
             const auto import = importWeak.lock();
             const auto favBtn = favWeak.lock();
-            const bool keyboard = Focusable::FocusVisible() &&
-                                  (h.HasFocus() || (details && details->HasFocus()) ||
-                                   (import && import->HasFocus()) || (favBtn && favBtn->HasFocus()));
+            const bool keyboard =
+                Focusable::FocusVisible() && (h.HasFocus() || (details && details->HasFocus()) ||
+                                              (import && import->HasFocus()) || (favBtn && favBtn->HasFocus()));
             const bool held = keyboard || h.Hovered() || (details && details->Hovered()) ||
                               (import && import->Hovered()) || (favBtn && favBtn->Hovered());
 
@@ -897,11 +892,13 @@ Ptr Shell::BuildTone3000Discover(float width)
         const float actionsTop = layout.ActionsTop(heroHeight);
         std::vector<Ptr> actionRow{HGap(layout.padX), FixedWidth(details->Width(), details), HGap(10),
                                    FixedWidth(import->Width(), import)};
+
         if (fav)
         {
             actionRow.push_back(HGap(10));
             actionRow.push_back(FixedWidth(fav->Width(), fav));
         }
+
         actionRow.push_back(std::make_shared<NoHit>());
         auto actions = Col({FixedHeight(actionsTop, std::make_shared<NoHit>()), FixedHeight(34, Row(actionRow)),
                             FixedHeight(heroHeight - actionsTop - 34.0f, std::make_shared<NoHit>())});
@@ -970,6 +967,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                         FillText(cnv, count, countFont, active ? mTheme.Accent() : mTheme.TextSecondary(),
                                  el::rect{right - countWidth - 1.0f, cy - 8.0f, right, cy + 8.0f}, HAlign::Right);
                         float textRight = right - countWidth - 8.0f;
+
                         if (mSession.Tones().IsTone3000Favorited(tone.id))
                         {
                             const auto heartFont = Font(Weight::Regular).size(11.0f);
@@ -979,6 +977,7 @@ Ptr Shell::BuildTone3000Discover(float width)
                                      HAlign::Right);
                             textRight -= heartW + 6.0f;
                         }
+
                         const auto titleFont = Font(Weight::SemiBold).size(12.0f);
                         const auto creatorFont = Font(Weight::Regular).size(10.0f);
                         FillText(cnv, Ellipsize(cnv, TitleOf(tone), titleFont, textRight - x), titleFont, mTheme.Text(),
@@ -1022,13 +1021,13 @@ Ptr Shell::BuildTone3000Discover(float width)
 
         if (sideBySide)
         {
-            sections.push_back(FixedHeight(heroHeight, Row({heroElement, HGap(14), FixedWidth(chartWidth, chart)})));
+            sections.push_back(FixedHeight(heroHeight, Row({FixedWidth(chartWidth, chart), HGap(14), heroElement})));
         }
         else
         {
-            sections.push_back(heroElement);
-            sections.push_back(VGap(14));
             sections.push_back(FixedHeight(chartHeight, chart));
+            sections.push_back(VGap(14));
+            sections.push_back(heroElement);
         }
     }
 

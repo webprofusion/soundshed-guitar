@@ -120,13 +120,16 @@ describe("the tone page", () => {
   });
 
   it("keeps a slow model list for an earlier tone off the tone now shown", async () => {
-    page.openTone3000TonePage(tone({ id: 1, title: "Tone A" }));
+    page.openTone3000TonePage(tone({ id: 1, title: "Tone A", license: "cc-by", models_count: 2 }));
     expect(root.hidden).toBe(false);
     expect(root.querySelector(".t3k-back")?.textContent).toContain("Back to Discover");
+    expect(root.querySelector(".t3k-page-facts")?.textContent).not.toContain("CC BY");
 
-    page.openTone3000TonePage(tone({ id: 2, title: "Tone B" }));
+    page.openTone3000TonePage(tone({ id: 2, title: "Tone B", license: "t3k", models_count: 1 }));
     await vi.waitFor(() => expect(root.querySelector(".t3k-page-models")?.textContent).toContain("B model"));
     expect(root.querySelector(".t3k-back")?.textContent).toContain("Back to Tone A");
+    expect(root.querySelector(".t3k-page-facts")?.textContent).not.toContain("Tone3000 licence");
+    expect(root.querySelector('[data-t3k-action="blend"]')).toBeNull();
 
     finishA([nam(10, "A model one"), nam(11, "A model two")]);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -144,6 +147,7 @@ describe("the tone page", () => {
     (root.querySelector('[data-t3k-action="back"]') as HTMLButtonElement).click();
     expect(root.querySelector(".t3k-page-title")?.textContent).toBe("Tone A");
     expect(root.querySelector(".t3k-page-models")?.textContent).toContain("A model one");
+    expect(root.querySelector('[data-t3k-action="blend"]')).not.toBeNull();
     expect(fetchModels.mock.calls.length).toBe(fetchesBefore);
 
     (root.querySelector('[data-t3k-action="back"]') as HTMLButtonElement).click();

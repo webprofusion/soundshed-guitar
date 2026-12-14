@@ -33,7 +33,6 @@ import {
   safeTone3000PictureUrl,
 } from "./tone3000DiscoverModel.js";
 import {
-  describeTone3000Licence,
   describeTone3000Published,
   formatTone3000Description,
   getCachedTone3000Row,
@@ -41,7 +40,6 @@ import {
   pickTone3000SimilarSearch,
   storeTone3000Row,
 } from "./tone3000TonePageModel.js";
-import { licenceUrl } from "./remoteResources.js";
 import { avatarMarkup, creatorButtonMarkup } from "./tone3000Markup.js";
 import { getTone3000HotListRank } from "./tone3000Discover.js";
 import { getImportedTone3000ModelIds, getTone3000ImportStatus } from "./tone3000LibraryStatus.js";
@@ -106,13 +104,6 @@ function factsMarkup(tone: Tone3000Tone): string {
   if (rank) {
     facts.unshift(`<span class="t3k-fact t3k-fact--hot">#${rank} on the hot list</span>`);
   }
-  const licence = describeTone3000Licence(tone.license);
-  if (licence) {
-    const url = licenceUrl(tone.license);
-    facts.push(url
-      ? `<a class="t3k-fact t3k-fact--link" href="${escapeHtml(url)}" rel="noopener">${escapeHtml(licence)}</a>`
-      : `<span class="t3k-fact">${escapeHtml(licence)}</span>`);
-  }
   const published = describeTone3000Published(tone);
   if (published) {
     facts.push(`<span class="t3k-fact">Published ${escapeHtml(published)}</span>`);
@@ -129,7 +120,8 @@ function actionsMarkup(entry: PageEntry): string {
   const count = entry.selected.size;
   const ready = Boolean(entry.models?.length) && !entry.importing;
   const sourceUrl = safeTone3000PictureUrl(tone.url);
-  const blend = isTone3000IrTone(tone)
+  const modelCount = entry.models ? entry.models.length : (tone.models_count ?? 0);
+  const blend = isTone3000IrTone(tone) || modelCount <= 1
     ? ""
     : `<button type="button" class="t3k-btn t3k-btn--glass" data-t3k-action="blend"${ready && count ? "" : " disabled"} title="Import the selected models and blend them in one slot">Import &amp; create blend</button>`;
   const label = entry.importing

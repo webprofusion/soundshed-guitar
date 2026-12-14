@@ -864,8 +864,8 @@ Ptr Shell::BuildTone3000TonePage(float width)
 
         byRow.push_back(Stretch());
 
-        // The facts (.t3k-page-facts): where it stands in the hot list, what it holds, its
-        // licence (a link to a CC one), when it was published, and how much of it the library has.
+        // The facts (.t3k-page-facts): where it stands in the hot list, what it holds, when it was
+        // published, and how much of it the library has.
         const t3k::Chip::Look plain{ink.opacity(0.08f), ink.opacity(0.22f), dim, ink.opacity(0.45f), 11.0f,
                                     Weight::Regular};
         std::vector<std::pair<float, Ptr>> facts;
@@ -882,17 +882,6 @@ Ptr Shell::BuildTone3000TonePage(float width)
         }
 
         addFact(DescribeTone3000Contents(tone), plain);
-
-        if (const auto licence = DescribeTone3000Licence(tone.license); !licence.empty())
-        {
-            auto chip = addFact(licence, plain);
-
-            if (const auto url = Tone3000LicenceUrl(tone.license); !url.empty())
-            {
-                chip->Tooltip(url);
-                chip->onClick = [openUrl, url] { openUrl(url); };
-            }
-        }
 
         if (const auto published = DescribeTone3000Published(tone); !published.empty())
         {

@@ -1,6 +1,6 @@
 /**
- * The Tone 3000 tab's Discover view: this week's trending top 10 as a hero carousel with the
- * chart beside it, and the most downloaded creators.
+ * The Tone 3000 tab's Discover view: this week's trending top 10 chart on the left with the
+ * hero carousel beside it on the right, and the most downloaded creators.
  *
  * What it shows comes from tone3000DiscoverModel.ts, which keeps it for an hour; this module
  * fetches only on a miss, on stale data being shown again, or on Refresh/Retry. It knows
@@ -107,8 +107,6 @@ function heroSlideMarkup(tone: Tone3000Tone, index: number): string {
         ? `<img class="t3k-hero-bg" src="${escapeHtml(picture)}" alt="" />`
         : `<div class="t3k-hero-bg t3k-hero-bg--empty"><span>${escapeHtml(getTone3000Initials(tone.title ?? ""))}</span></div>`}
       <div class="t3k-hero-body">
-        <div class="t3k-eyebrow">On the Tone3000 hot list</div>
-        <div class="t3k-hero-rank">#${index + 1}</div>
         <h3 class="t3k-hero-title">${title}</h3>
         <div class="t3k-hero-by">${avatarMarkup(tone.user, "sm")}<span>by</span>${creatorButtonMarkup(tone.user, "t3k-hero-creator")}</div>
         <div class="t3k-hero-meta">${escapeHtml(describeTone3000Contents(tone))} · ${escapeHtml(describeTone3000Gear(tone.gear))}${libraryBadge(tone)}</div>
@@ -223,8 +221,8 @@ function render(): void {
   const scroll = root.scrollTop;
   root.innerHTML = `
     <div class="t3k-top">
-      ${heroMarkup(data.trending)}
       ${chartMarkup(data.trending)}
+      ${heroMarkup(data.trending)}
     </div>
     ${creatorsMarkup()}`;
   heroFocused = false;
@@ -253,8 +251,8 @@ function renderSkeleton(): void {
   root.classList.add("is-loading");
   root.innerHTML = `
     <div class="t3k-top" aria-busy="true">
-      <section class="t3k-hero t3k-skeleton"><div class="t3k-message">Discovering…</div></section>
       <aside class="t3k-chart t3k-skeleton"></aside>
+      <section class="t3k-hero t3k-skeleton"><div class="t3k-message">Discovering…</div></section>
     </div>`;
 }
 
