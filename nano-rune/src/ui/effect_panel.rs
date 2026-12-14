@@ -134,13 +134,19 @@ fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
         &s.client.active_preset_id,
     );
 
-    // Equipment artwork on left when stage is wide enough (like the amp head+cab in nq-ref-dark.png!)
+    // Equipment artwork on left when stage is wide enough (prefer loaded capture imageUrl like WebView visualization.ts)
     let stage_w = if wide { s.viewport[0] - 28.0 } else { s.viewport[0] - 84.0 };
-    let equip_px = s
-        .assets
-        .presentation
-        .equipment_image(&node.node_type, &info.category)
-        .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5));
+    let capture_px = node
+        .resource_at(0)
+        .and_then(|r| s.client.find_library_resource(&r.resource_type, &r.resource_id))
+        .filter(|lib| !lib.image_url.is_empty())
+        .and_then(|lib| s.assets.remote_image(&lib.image_url, 320.0));
+    let equip_px = capture_px.or_else(|| {
+        s.assets
+            .presentation
+            .equipment_image(&node.node_type, &info.category)
+            .and_then(|rel| s.assets.image_sized(&rel, 280.0, 1.5))
+    });
     let is_ir_cab = node.node_type.eq_ignore_ascii_case(GUID_IR_CAB);
     let show_art = active_layout.is_none() && !is_ir_cab && equip_px.is_some() && stage_w >= 760.0;
 

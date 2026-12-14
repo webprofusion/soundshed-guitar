@@ -2565,11 +2565,246 @@ fn apply_automation_obj(obj: &serde_json::Map<String, Value>, out: &mut Automati
     }
 }
 
+fn resolve_tone_sharing_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+        return trimmed.to_string();
+    }
+    if trimmed.starts_with("/v1/") {
+        return format!("https://api-guitar.soundshed.com{trimmed}");
+    }
+    if trimmed.starts_with('/') {
+        return format!("{TONE_SHARING_API}{trimmed}");
+    }
+    format!("{TONE_SHARING_API}/{trimmed}")
+}
+
+fn parse_tone3000_model(mv: &Value) -> Option<Tone3000Model> {
+    let mid = mv
+        .get("id")
+        .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))?;
+    let arch_str = mv
+        .get("architecture_version")
+        .or_else(|| mv.get("architecture"))
+        .and_then(|x| {
+            x.as_str()
+                .map(|s| match s.trim() {
+                    "1" => "A1".to_string(),
+                    "2" => "A2".to_string(),
+                    other => other.to_string(),
+                })
+                .or_else(|| x.as_i64().map(|n| format!("A{n}")))
+        })
+        .unwrap_or_default();
+    Some(Tone3000Model {
+        id: mid,
+        name: mv.get("name").and_then(|x| x.as_str()).unwrap_or("Model").to_string(),
+        download_url: mv
+            .get("model_url")
+            .or_else(|| mv.get("url"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        size_label: mv.get("size").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        architecture: arch_str,
+    })
+}
+
+fn parse_tone3000_tone(it: &Value) -> Option<Tone3000Tone> {
+    let id = it
+        .get("id")
+        .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))?;
+    let models: Vec<Tone3000Model> = it
+        .get("models")
+        .and_then(|x| x.as_array())
+        .map(|ma| ma.iter().filter_map(parse_tone3000_model).collect())
+        .unwrap_or_default();
+    let gear = it.get("gear").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let platform = it
+        .get("platform")
+        .or_else(|| it.get("format"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let is_ir = platform.eq_ignore_ascii_case("ir")
+        || gear.eq_ignore_ascii_case("ir")
+        || gear.eq_ignore_ascii_case("cab")
+        || gear.eq_ignore_ascii_case("space");
+    let format = if is_ir { "ir".to_string() } else { "nam".to_string() };
+    let category = it
+        .get("category")
+        .and_then(|x| x.as_str())
+        .map(String::from)
+        .unwrap_or_else(|| {
+            if is_ir {
+                "ir".to_string()
+            } else if !gear.is_empty() {
+                gear.clone()
+            } else {
+                "amp".to_string()
+            }
+        });
+    let a2_count = it.get("a2_models_count").and_then(|x| x.as_i64()).unwrap_or(0);
+    let a1_count = it.get("a1_models_count").and_then(|x| x.as_i64()).unwrap_or(0);
+    let arch = it
+        .get("architecture")
+        .and_then(|x| x.as_str())
+        .map(String::from)
+        .unwrap_or_else(|| {
+            if a2_count > 0 && a1_count > 0 {
+                "A1/A2".to_string()
+            } else if a2_count > 0 {
+                "A2".to_string()
+            } else if a1_count > 0 {
+                "A1".to_string()
+            } else {
+                String::new()
+            }
+        });
+    let models_count = it
+        .get("models_count")
+        .and_then(|x| x.as_u64())
+        .unwrap_or(models.len() as u64) as usize;
+    let irs_count = it.get("irs_count").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+    let tags = it
+        .get("tags")
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|t| {
+                    t.as_str()
+                        .or_else(|| t.get("name").and_then(|n| n.as_str()))
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let makes = it
+        .get("makes")
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|t| {
+                    t.get("name")
+                        .or(Some(t))
+                        .and_then(|n| n.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let user = it.get("user").and_then(|u| u.as_object());
+    let creator_username = user
+        .and_then(|u| u.get("username"))
+        .or_else(|| it.get("creator"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("Tone3000")
+        .trim()
+        .trim_start_matches('@')
+        .to_string();
+    let creator_name = user
+        .and_then(|u| u.get("name").or_else(|| u.get("display_name")))
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| creator_username.clone());
+    let creator_avatar_url = user
+        .and_then(|u| u.get("avatar_url").or_else(|| u.get("avatarUrl")))
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let creator_verified = user
+        .and_then(|u| u.get("verified").or_else(|| u.get("is_verified")))
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false);
+    let thumbnail_url = it
+        .get("images")
+        .and_then(|i| i.as_array())
+        .and_then(|a| a.first())
+        .and_then(|s| s.as_str().or_else(|| s.get("url").and_then(|u| u.as_str())))
+        .or_else(|| it.get("thumbnailUrl").and_then(|x| x.as_str()))
+        .or_else(|| it.get("image_url").and_then(|x| x.as_str()))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let url = it
+        .get("url")
+        .and_then(|x| x.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|| format!("https://www.tone3000.com/tones/{id}"));
+    let published_at = it
+        .get("created_at")
+        .or_else(|| it.get("published_at"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    Some(Tone3000Tone {
+        id,
+        title: it
+            .get("title")
+            .or_else(|| it.get("name"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("Tone")
+            .to_string(),
+        creator: creator_username,
+        creator_name,
+        creator_avatar_url,
+        creator_verified,
+        gear,
+        category,
+        format,
+        platform,
+        downloads: it
+            .get("downloads_count")
+            .or_else(|| it.get("downloads"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0),
+        favorites: it
+            .get("favorites_count")
+            .or_else(|| it.get("favorites"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(0),
+        models_count,
+        irs_count,
+        thumbnail_url,
+        description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        license: it.get("license").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        architecture: arch,
+        published_at,
+        url,
+        tags,
+        makes,
+        models,
+    })
+}
+
 fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
     let req_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("");
     let status = m.get("status").and_then(|v| v.as_i64()).unwrap_or(0);
     let err = m.get("error").and_then(|v| v.as_str()).unwrap_or("");
     let body_text = m.get("bodyText").and_then(|v| v.as_str()).unwrap_or("");
+
+    if let Some(url) = req_id.strip_prefix("img:") {
+        if status >= 200 && status < 300 {
+            let b64 = m.get("bodyBase64").and_then(|v| v.as_str()).unwrap_or("");
+            let bytes = decode_base64_bytes(b64);
+            if !bytes.is_empty() {
+                state.ext.incoming_remote_images.push((url.to_string(), Some(bytes)));
+            } else {
+                state.ext.incoming_remote_images.push((url.to_string(), None));
+            }
+        } else {
+            state.ext.incoming_remote_images.push((url.to_string(), None));
+        }
+        return true;
+    }
 
     if req_id.starts_with("community:") {
         state.ext.community_loading = false;
@@ -2602,9 +2837,32 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                         } else {
                             "preset"
                         };
+                        let item_type = it
+                            .get("type")
+                            .and_then(|x| x.as_str())
+                            .unwrap_or(kind)
+                            .to_string();
+                        let raw_avatar = it
+                            .get("creatorAvatarUrl")
+                            .or_else(|| it.get("avatarUrl"))
+                            .and_then(|x| x.as_str())
+                            .unwrap_or("");
+                        let raw_thumb = it
+                            .get("thumbnailUrl")
+                            .and_then(|x| x.as_str())
+                            .map(resolve_tone_sharing_url)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| {
+                                if kind == "pack" && it.get("thumbnailAssetId").and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty()) {
+                                    format!("{TONE_SHARING_API}/packs/{id}/thumbnail")
+                                } else {
+                                    String::new()
+                                }
+                            });
                         Some(CommunityItem {
                             id: id.clone(),
                             kind: kind.to_string(),
+                            item_type,
                             title: it.get("title").or_else(|| it.get("name")).and_then(|x| x.as_str()).unwrap_or("Untitled").to_string(),
                             description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             creator_name: it
@@ -2617,9 +2875,11 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                             creator_handle: it
                                 .get("creatorProfileHandle")
                                 .or_else(|| it.get("creatorHandle"))
+                                .or_else(|| it.get("profileHandle"))
                                 .and_then(|x| x.as_str())
                                 .unwrap_or("")
                                 .to_string(),
+                            creator_avatar_url: resolve_tone_sharing_url(raw_avatar),
                             downloads: it
                                 .get("downloadCount")
                                 .or_else(|| it.get("downloadsCount"))
@@ -2641,12 +2901,14 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                                 .and_then(|x| x.as_array())
                                 .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
                                 .unwrap_or_default(),
-                            thumbnail_url: it.get("thumbnailUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            thumbnail_url: raw_thumb,
                             archive_url: it.get("archiveUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             // A feed entry is not an install record; whether it is installed is
                             // worked out as the card is drawn (InstalledToneSharing).
                             installed: false,
                             preset_count: it.get("itemCount").and_then(|x| x.as_u64()).unwrap_or(1) as usize,
+                            moderation_status: it.get("moderationStatus").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                            featured: it.get("featured").and_then(|x| x.as_bool()).unwrap_or(false),
                         })
                     })
                     .collect();
@@ -2656,8 +2918,186 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         return true;
     }
 
+    if req_id == "t3k-discover:trending" {
+        state.ext.t3k_discover_loading = false;
+        if status < 200 || status >= 300 {
+            state.ext.t3k_discover_error = if !err.is_empty() { err.to_string() } else { format!("HTTP {status}") };
+            return true;
+        }
+        state.ext.t3k_discover_error.clear();
+        if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("tones"))
+                .or_else(|| val.get("results"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
+            if let Some(items) = arr {
+                state.ext.t3k_discover_tones = items.iter().filter_map(parse_tone3000_tone).collect();
+                state.ext.t3k_discover_fetched_at = Some(std::time::Instant::now());
+            }
+        }
+        return true;
+    }
+
+    if req_id == "t3k-discover:creators" {
+        if status < 200 || status >= 300 {
+            state.ext.t3k_creators_failed = true;
+            return true;
+        }
+        state.ext.t3k_creators_failed = false;
+        if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("users"))
+                .or_else(|| val.get("results"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
+            if let Some(users) = arr {
+                state.ext.t3k_discover_creators = users
+                    .iter()
+                    .filter_map(|u| {
+                        let username = u.get("username").and_then(|x| x.as_str())?.trim().trim_start_matches('@').to_string();
+                        if username.is_empty() {
+                            return None;
+                        }
+                        let name = u
+                            .get("name")
+                            .or_else(|| u.get("display_name"))
+                            .and_then(|x| x.as_str())
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or_else(|| username.clone());
+                        Some(Tone3000Creator {
+                            username,
+                            name,
+                            avatar_url: u.get("avatar_url").or_else(|| u.get("avatarUrl")).and_then(|x| x.as_str()).unwrap_or("").trim().to_string(),
+                            bio: u.get("bio").and_then(|x| x.as_str()).unwrap_or("").trim().to_string(),
+                            verified: u.get("verified").or_else(|| u.get("is_verified")).and_then(|x| x.as_bool()).unwrap_or(false),
+                            tones_count: u.get("tones_count").and_then(|x| x.as_i64()).unwrap_or(0),
+                            downloads_count: u.get("downloads_count").and_then(|x| x.as_i64()).unwrap_or(0),
+                        })
+                    })
+                    .collect();
+            }
+        }
+        return true;
+    }
+
+    if let Some(tid) = req_id.strip_prefix("t3k-row:creator:") {
+        if status >= 200 && status < 300 && state.ext.t3k_creator_more_for == tid {
+            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+                let arr = val
+                    .get("data")
+                    .or_else(|| val.get("tones"))
+                    .or_else(|| val.get("results"))
+                    .and_then(|v| v.as_array())
+                    .or_else(|| val.as_array());
+                if let Some(items) = arr {
+                    state.ext.t3k_creator_more_tones = items
+                        .iter()
+                        .filter_map(parse_tone3000_tone)
+                        .filter(|t| t.id != tid)
+                        .take(12)
+                        .collect();
+                }
+            }
+        }
+        return true;
+    }
+
+    if let Some(tid) = req_id.strip_prefix("t3k-row:similar:") {
+        if status >= 200 && status < 300 && state.ext.t3k_similar_for == tid {
+            if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+                let arr = val
+                    .get("data")
+                    .or_else(|| val.get("tones"))
+                    .or_else(|| val.get("results"))
+                    .and_then(|v| v.as_array())
+                    .or_else(|| val.as_array());
+                if let Some(items) = arr {
+                    state.ext.t3k_similar_tones = items
+                        .iter()
+                        .filter_map(parse_tone3000_tone)
+                        .filter(|t| t.id != tid)
+                        .take(12)
+                        .collect();
+                }
+            }
+        }
+        return true;
+    }
+
+    if req_id.starts_with("t3k-similar-model:") {
+        state.ext.t3k_audio_loading = false;
+        if status < 200 || status >= 300 {
+            state.ext.t3k_audio_error = if status == 404 {
+                "This model does not have a Tone2Vec embedding yet (only indexed A2 NAM captures are supported).".to_string()
+            } else if status == 429 {
+                "Too many similarity searches right now — please wait a minute and try again.".to_string()
+            } else if !err.is_empty() {
+                err.to_string()
+            } else {
+                format!("Similar model search failed (HTTP {status})")
+            };
+            state.ext.t3k_audio_status.clear();
+            return true;
+        }
+        state.ext.t3k_audio_error.clear();
+        if let Ok(val) = serde_json::from_str::<Value>(body_text) {
+            let arr = val
+                .get("data")
+                .or_else(|| val.get("results"))
+                .and_then(|v| v.as_array())
+                .or_else(|| val.as_array());
+            if let Some(items) = arr {
+                state.ext.t3k_audio_results = items
+                    .iter()
+                    .filter_map(|entry| {
+                        let model = parse_tone3000_model(entry.get("model")?)?;
+                        let tone = parse_tone3000_tone(entry.get("tone")?)?;
+                        let score = entry
+                            .get("similarity")
+                            .or_else(|| entry.get("score"))
+                            .and_then(|x| x.as_f64())
+                            .unwrap_or(0.0);
+                        Some(Tone3000SimilarModel {
+                            model_id: model.id,
+                            model_name: model.name,
+                            download_url: model.download_url,
+                            size_label: model.size_label,
+                            architecture: model.architecture,
+                            tone,
+                            score,
+                        })
+                    })
+                    .collect();
+                state.ext.t3k_audio_status = format!("Found {} matching A2 captures", state.ext.t3k_audio_results.len());
+            }
+        }
+        return true;
+    }
+
+    if let Some(tid) = req_id.strip_prefix("t3k-fav-toggle:") {
+        if status >= 200 && status < 300 {
+            if state.ext.t3k_favorites_ids.contains(tid) {
+                state.ext.t3k_favorites_ids.remove(tid);
+                state.set_toast("Removed from TONE3000 favourites".to_string());
+            } else {
+                state.ext.t3k_favorites_ids.insert(tid.to_string());
+                state.set_toast("Added to TONE3000 favourites".to_string());
+            }
+        } else {
+            state.set_toast(format!("Could not update TONE3000 favourite (HTTP {status})"));
+        }
+        return true;
+    }
+
     if let Some(tone_id) = req_id.strip_prefix("t3k-models:") {
         let tone_id_s = tone_id.to_string();
+        if state.ext.t3k_models_loading_for == tone_id_s {
+            state.ext.t3k_models_loading_for.clear();
+        }
         let mut found_models: Vec<Tone3000Model> = Vec::new();
         if status >= 200 && status < 300 {
             if let Ok(val) = serde_json::from_str::<Value>(body_text) {
@@ -2667,30 +3107,22 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                     .and_then(|v| v.as_array())
                     .or_else(|| val.as_array());
                 if let Some(ma) = arr {
-                    let parsed: Vec<Tone3000Model> = ma
-                        .iter()
-                        .filter_map(|mv| {
-                            let mid = mv.get("id").and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))?;
-                            let arch_str = mv
-                                .get("architecture_version")
-                                .or_else(|| mv.get("architecture"))
-                                .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| format!("A{n}"))))
-                                .unwrap_or_default();
-                            Some(Tone3000Model {
-                                id: mid,
-                                name: mv.get("name").and_then(|x| x.as_str()).unwrap_or("Model").to_string(),
-                                download_url: mv.get("model_url").or_else(|| mv.get("url")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                size_label: mv.get("size").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                architecture: arch_str,
-                            })
-                        })
-                        .collect();
+                    let parsed: Vec<Tone3000Model> = ma.iter().filter_map(parse_tone3000_model).collect();
                     found_models = parsed.clone();
                     if let Some(sel) = &mut state.ext.t3k_selected_tone {
                         if sel.id == tone_id {
-                            for m in parsed {
+                            for m in &parsed {
                                 if !sel.models.iter().any(|e| e.id == m.id) {
-                                    sel.models.push(m);
+                                    sel.models.push(m.clone());
+                                }
+                            }
+                        }
+                    }
+                    for list in [&mut state.ext.t3k_tones, &mut state.ext.t3k_discover_tones] {
+                        if let Some(t) = list.iter_mut().find(|t| t.id == tone_id) {
+                            for m in &parsed {
+                                if !t.models.iter().any(|e| e.id == m.id) {
+                                    t.models.push(m.clone());
                                 }
                             }
                         }
@@ -2733,8 +3165,10 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         }
         state.ext.t3k_error.clear();
         if let Ok(val) = serde_json::from_str::<Value>(body_text) {
-            if let Some(tp) = val.get("total_pages").and_then(|v| v.as_i64()) {
+            if let Some(tp) = val.get("total_pages").or_else(|| val.get("totalPages")).and_then(|v| v.as_i64()) {
                 state.ext.t3k_total_pages = (tp as i32).max(1);
+            } else if let Some(tot) = val.get("total").or_else(|| val.get("total_count")).and_then(|v| v.as_i64()) {
+                state.ext.t3k_total_pages = ((tot + 24) / 25).max(1) as i32;
             }
             let arr = val
                 .get("data")
@@ -2743,114 +3177,12 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                 .and_then(|v| v.as_array())
                 .or_else(|| val.as_array());
             if let Some(items) = arr {
-                state.ext.t3k_tones = items
-                    .iter()
-                    .filter_map(|it| {
-                        let id = it
-                            .get("id")
-                            .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))?;
-                        let models: Vec<Tone3000Model> = it
-                            .get("models")
-                            .and_then(|x| x.as_array())
-                            .map(|ma| {
-                                ma.iter()
-                                    .filter_map(|mv| {
-                                        let mid = mv.get("id").and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| n.to_string())))?;
-                                        let arch_str = mv
-                                            .get("architecture_version")
-                                            .or_else(|| mv.get("architecture"))
-                                            .and_then(|x| x.as_str().map(String::from).or_else(|| x.as_i64().map(|n| format!("A{n}"))))
-                                            .unwrap_or_default();
-                                        Some(Tone3000Model {
-                                            id: mid,
-                                            name: mv.get("name").and_then(|x| x.as_str()).unwrap_or("Model").to_string(),
-                                            download_url: mv.get("model_url").or_else(|| mv.get("url")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                            size_label: mv.get("size").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                            architecture: arch_str,
-                                        })
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        let gear = it.get("gear").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                        let raw_fmt = it
-                            .get("format")
-                            .or_else(|| it.get("platform"))
-                            .and_then(|x| x.as_str())
-                            .unwrap_or("");
-                        let is_ir = raw_fmt.eq_ignore_ascii_case("ir")
-                            || gear.eq_ignore_ascii_case("ir")
-                            || gear.eq_ignore_ascii_case("cab")
-                            || gear.eq_ignore_ascii_case("space");
-                        let format = if is_ir { "ir".to_string() } else { "nam".to_string() };
-                        let category = it
-                            .get("category")
-                            .and_then(|x| x.as_str())
-                            .map(String::from)
-                            .unwrap_or_else(|| if is_ir { "ir".to_string() } else if !gear.is_empty() { gear.clone() } else { "amp".to_string() });
-                        let a2_count = it.get("a2_models_count").and_then(|x| x.as_i64()).unwrap_or(0);
-                        let a1_count = it.get("a1_models_count").and_then(|x| x.as_i64()).unwrap_or(0);
-                        let arch = it
-                            .get("architecture")
-                            .and_then(|x| x.as_str())
-                            .map(String::from)
-                            .unwrap_or_else(|| {
-                                if a2_count > 0 && a1_count > 0 {
-                                    "A1/A2".to_string()
-                                } else if a2_count > 0 {
-                                    "A2".to_string()
-                                } else if a1_count > 0 {
-                                    "A1".to_string()
-                                } else {
-                                    String::new()
-                                }
-                            });
-                        let models_count = it.get("models_count").and_then(|x| x.as_u64()).unwrap_or(models.len() as u64) as usize;
-                        let irs_count = it.get("irs_count").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
-                        let tags = it
-                            .get("tags")
-                            .and_then(|x| x.as_array())
-                            .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-                            .unwrap_or_default();
-                        let makes = it
-                            .get("makes")
-                            .and_then(|x| x.as_array())
-                            .map(|a| a.iter().filter_map(|t| t.get("name").or(Some(t)).and_then(|n| n.as_str()).map(String::from)).collect())
-                            .unwrap_or_default();
-                        Some(Tone3000Tone {
-                            id,
-                            title: it.get("title").or_else(|| it.get("name")).and_then(|x| x.as_str()).unwrap_or("Tone").to_string(),
-                            creator: it
-                                .get("user")
-                                .and_then(|u| u.get("username"))
-                                .or_else(|| it.get("creator"))
-                                .and_then(|x| x.as_str())
-                                .unwrap_or("Tone3000")
-                                .to_string(),
-                            gear,
-                            category,
-                            format,
-                            downloads: it.get("downloads_count").or_else(|| it.get("downloads")).and_then(|x| x.as_i64()).unwrap_or(0),
-                            favorites: it.get("favorites_count").or_else(|| it.get("favorites")).and_then(|x| x.as_i64()).unwrap_or(0),
-                            models_count,
-                            irs_count,
-                            thumbnail_url: it
-                                .get("images")
-                                .and_then(|i| i.as_array())
-                                .and_then(|a| a.first())
-                                .and_then(|s| s.as_str())
-                                .or_else(|| it.get("thumbnailUrl").and_then(|x| x.as_str()))
-                                .unwrap_or("")
-                                .to_string(),
-                            description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            license: it.get("license").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                            architecture: arch,
-                            tags,
-                            makes,
-                            models,
-                        })
-                    })
-                    .collect();
+                state.ext.t3k_tones = items.iter().filter_map(parse_tone3000_tone).collect();
+                if req_id.starts_with("t3k:favorites:") {
+                    for t in &state.ext.t3k_tones {
+                        state.ext.t3k_favorites_ids.insert(t.id.clone());
+                    }
+                }
                 state.ext.t3k_query_cache.insert(
                     req_id.to_string(),
                     (std::time::Instant::now(), state.ext.t3k_tones.clone(), state.ext.t3k_total_pages),
@@ -4247,10 +4579,12 @@ impl ProtocolClient {
                         items.push(CommunityItem {
                             id: id.to_string(),
                             kind: it.get("kind").and_then(|x| x.as_str()).unwrap_or("pack").to_string(),
+                            item_type: it.get("kind").and_then(|x| x.as_str()).unwrap_or("pack").to_string(),
                             title: it.get("title").and_then(|x| x.as_str()).unwrap_or("Installed Pack").to_string(),
                             description: it.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                             creator_name: it.get("creatorDisplayName").or_else(|| it.get("creatorName")).and_then(|x| x.as_str()).unwrap_or("Installed").to_string(),
                             creator_handle: String::new(),
+                            creator_avatar_url: String::new(),
                             downloads: 0,
                             favorites: 0,
                             rating: 0.0,
@@ -4259,6 +4593,8 @@ impl ProtocolClient {
                             archive_url: String::new(),
                             installed: true,
                             preset_count: it.get("presetIds").and_then(|a| a.as_array()).map(|a| a.len()).unwrap_or(1),
+                            moderation_status: String::new(),
+                            featured: false,
                         });
                     }
                 }
@@ -4292,10 +4628,42 @@ impl ProtocolClient {
         self.http_get(&format!("community:{section}"), &url, &hdrs, false);
     }
 
+    pub fn fetch_tone3000_discover(&self, state: &mut ClientState, force: bool) {
+        let fresh = !force
+            && !state.ext.t3k_discover_tones.is_empty()
+            && state
+                .ext
+                .t3k_discover_fetched_at
+                .is_some_and(|t| t.elapsed().as_secs() < 3600);
+        if fresh {
+            return;
+        }
+        state.ext.t3k_discover_loading = true;
+        state.ext.t3k_discover_error.clear();
+        state.ext.t3k_creators_failed = false;
+        let trending_url = format!("{TONE3000_API}/tones/trending");
+        let creators_url = format!("{TONE3000_API}/users?sort=downloads&page=1&page_size=10");
+        self.http_get("t3k-discover:trending", &trending_url, "{}", false);
+        self.http_get("t3k-discover:creators", &creators_url, "{}", false);
+    }
+
     pub fn fetch_tone3000(&self, state: &mut ClientState, mode: &str, query: &str, sort: &str, category: &str) {
+        self.fetch_tone3000_with_creator(state, mode, query, sort, category, "");
+    }
+
+    pub fn fetch_tone3000_with_creator(
+        &self,
+        state: &mut ClientState,
+        mode: &str,
+        query: &str,
+        sort: &str,
+        category: &str,
+        creator: &str,
+    ) {
         let page = state.ext.t3k_page.max(1);
         let arch = state.ext.t3k_arch.clone();
-        let cache_key = format!("t3k:{mode}:{query}:{sort}:{category}:{arch}:{page}");
+        let creator_clean = creator.trim().trim_start_matches('@');
+        let cache_key = format!("t3k:{mode}:{query}:{sort}:{category}:{arch}:{creator_clean}:{page}");
         // 1-hour client cache per tone3000-and-shared-sync.md
         if let Some((ts, cached, tp)) = state.ext.t3k_query_cache.get(&cache_key) {
             if ts.elapsed().as_secs() < 3600 {
@@ -4315,12 +4683,12 @@ impl ProtocolClient {
                 state.ext.t3k_error = "Sign in with TONE3000 in Settings -> General to view favourites.".to_string();
                 return;
             }
-            let url = format!("{TONE3000_OFFICIAL_API}/tones/favorited?page={page}&page_size=20");
+            let url = format!("{TONE3000_OFFICIAL_API}/tones/favorited?page={page}&page_size=25");
             let hdrs = json!({ "Authorization": format!("Bearer {token}") }).to_string();
             self.http_get(&cache_key, &url, &hdrs, false);
             return;
         }
-        let url = if mode == "discover" && query.trim().is_empty() && arch.is_empty() && page == 1 {
+        let url = if mode == "discover" && query.trim().is_empty() && arch.is_empty() && creator_clean.is_empty() && page == 1 {
             if !category.is_empty() && category != "all" {
                 format!("{TONE3000_API}/tones/trending?gear={}", url_encode(category))
             } else {
@@ -4331,12 +4699,21 @@ impl ProtocolClient {
                 "popular" => "downloads-all-time",
                 s => s,
             };
-            let mut u = format!("{TONE3000_API}/tones/search?page={page}&page_size=20&sort={api_sort}");
+            let api_gear = match category {
+                "full-rig" => "amp-cab",
+                "cab-ir" => "cab",
+                "room-ir" => "space",
+                "ir" => "cab",
+                c => c,
+            };
+            let mut u = format!("{TONE3000_API}/tones/search?page={page}&page_size=25&sort={api_sort}");
             if !query.trim().is_empty() {
                 u.push_str(&format!("&query={}", url_encode(query.trim())));
             }
-            if !category.is_empty() && category != "all" {
-                u.push_str(&format!("&gear={}", url_encode(category)));
+            if !creator_clean.is_empty() {
+                u.push_str(&format!("&creator={}", url_encode(creator_clean)));
+            } else if !api_gear.is_empty() && api_gear != "all" {
+                u.push_str(&format!("&gear={}", url_encode(api_gear)));
             }
             if !arch.is_empty() {
                 u.push_str(&format!("&architecture={}", url_encode(&arch)));
@@ -4344,6 +4721,96 @@ impl ProtocolClient {
             u
         };
         self.http_get(&cache_key, &url, "{}", false);
+    }
+
+    pub fn fetch_tone3000_tone_rows(&self, state: &mut ClientState, tone: &Tone3000Tone) {
+        let tid = tone.id.clone();
+        state.ext.t3k_creator_more_tones.clear();
+        state.ext.t3k_creator_more_for = tid.clone();
+        let creator = tone.creator.trim().trim_start_matches('@');
+        if !creator.is_empty() && !creator.eq_ignore_ascii_case("Tone3000") {
+            let url = format!(
+                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&creator={}",
+                url_encode(creator)
+            );
+            self.http_get(&format!("t3k-row:creator:{tid}"), &url, "{}", false);
+        }
+
+        state.ext.t3k_similar_tones.clear();
+        state.ext.t3k_similar_for = tid.clone();
+        state.ext.t3k_similar_label.clear();
+        state.ext.t3k_similar_query.clear();
+        let seed_query = tone
+            .makes
+            .first()
+            .cloned()
+            .or_else(|| tone.tags.first().cloned())
+            .unwrap_or_default();
+        if !seed_query.trim().is_empty() {
+            state.ext.t3k_similar_label = seed_query.clone();
+            state.ext.t3k_similar_query = seed_query.clone();
+            let mut url = format!(
+                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&query={}",
+                url_encode(seed_query.trim())
+            );
+            if !tone.gear.is_empty() {
+                url.push_str(&format!("&gear={}", url_encode(&tone.gear)));
+            }
+            self.http_get(&format!("t3k-row:similar:{tid}"), &url, "{}", false);
+        }
+    }
+
+    pub fn fetch_tone3000_similar_model(&self, state: &mut ClientState, tone: &Tone3000Tone, model: &Tone3000Model) {
+        state.ext.t3k_audio_loading = true;
+        state.ext.t3k_audio_error.clear();
+        state.ext.t3k_audio_results.clear();
+        state.ext.t3k_audio_seed_model = Some((tone.clone(), model.clone()));
+        state.ext.t3k_audio_source_label = format!("{} — {}", tone.title, model.name);
+        state.ext.t3k_audio_status = "Searching Tone2Vec for similar A2 captures…".to_string();
+
+        let mut payload = json!({
+            "model_id": model.id.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::String(model.id.clone())),
+            "limit": 20,
+        });
+        let gear = state.ext.t3k_audio_gear.as_str();
+        if gear != "all" && !gear.is_empty() {
+            let api_g = match gear {
+                "full-rig" => "amp-cab",
+                "preamp" => "outboard",
+                g => g,
+            };
+            payload["gear"] = json!([api_g]);
+        }
+        if state.ext.t3k_audio_verified_only {
+            payload["verified_only"] = json!(true);
+        }
+        let body = payload.to_string();
+        let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
+        let (url, hdrs) = if !token.is_empty() {
+            (
+                format!("{TONE3000_OFFICIAL_API}/models/similar"),
+                json!({ "Content-Type": "application/json", "Authorization": format!("Bearer {token}") }).to_string(),
+            )
+        } else {
+            (
+                format!("{TONE3000_API}/models/similar"),
+                json!({ "Content-Type": "application/json" }).to_string(),
+            )
+        };
+        self.http_request(&format!("t3k-similar-model:{}", model.id), "POST", &url, &hdrs, body.as_bytes(), false);
+    }
+
+    pub fn toggle_tone3000_favorite(&self, state: &mut ClientState, tone_id: &str) {
+        let token = state.ext.setting_str("tone3000.oauthAccessToken", "");
+        if token.is_empty() {
+            state.set_toast("Sign in with TONE3000 in Settings -> General to favourite tones".to_string());
+            return;
+        }
+        let currently_fav = state.ext.t3k_favorites_ids.contains(tone_id);
+        let method = if currently_fav { "DELETE" } else { "PUT" };
+        let url = format!("{TONE3000_OFFICIAL_API}/tones/{}/favorite", url_encode(tone_id));
+        let hdrs = json!({ "Authorization": format!("Bearer {token}") }).to_string();
+        self.http_request(&format!("t3k-fav-toggle:{tone_id}"), method, &url, &hdrs, &[], false);
     }
 
     pub fn fetch_tone3000_models(&self, tone_id: &str) {

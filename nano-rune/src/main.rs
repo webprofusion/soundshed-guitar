@@ -233,6 +233,36 @@ fn main() {
                 s.client.density = DensityMode::Full;
                 s.page = model::Page::Tones;
                 s.tones_tab = 2;
+                s.tones_t3k_mode = 0;
+            }),
+            ("tones-t3k-search", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 2;
+                s.tones_t3k_mode = 1;
+                s.proto.fetch_tone3000(&mut s.client, "search", "", "downloads-all-time", "all");
+            }),
+            ("tones-t3k-detail", |s| {
+                s.client.theme = "dark".to_string();
+                s.client.density = DensityMode::Full;
+                s.page = model::Page::Tones;
+                s.tones_tab = 2;
+                s.tones_t3k_mode = 0;
+                s.proto.fetch_tone3000_discover(&mut s.client, true);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+                while std::time::Instant::now() < deadline {
+                    s.poll_engine();
+                    if let Some(first) = s.client.ext.t3k_discover_tones.first().cloned() {
+                        let tid = first.id.clone();
+                        s.client.ext.t3k_selected_tone = Some(first.clone());
+                        s.client.ext.t3k_models_loading_for = tid.clone();
+                        s.proto.fetch_tone3000_models(&tid);
+                        s.proto.fetch_tone3000_tone_rows(&mut s.client, &first);
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
             }),
             ("jam-backing", |s| {
                 s.client.theme = "dark".to_string();

@@ -1731,6 +1731,7 @@ fn parse_library_resource(rtype: &str, v: &Value) -> Option<LibraryResource> {
         gear: str_field("gear"),
         tone_type: str_field("toneType"),
         file_path: str_field("filePath"),
+        image_url: str_field("imageUrl"),
         tags: obj
             .get("tags")
             .and_then(|x| x.as_array())

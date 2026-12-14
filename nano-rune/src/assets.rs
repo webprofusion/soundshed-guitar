@@ -4,7 +4,7 @@ use crate::theme::argb;
 use rune::{Color, Image, ImageCache, Pixels, Waker};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -237,6 +237,10 @@ pub struct Assets {
     cache: ImageCache,
     images: RefCell<HashMap<String, Option<Image>>>,
     icons: RefCell<HashMap<String, Option<Image>>>,
+    remote_images: RefCell<HashMap<String, Option<Image>>>,
+    remote_in_flight: RefCell<HashSet<String>>,
+    remote_pending: RefCell<Vec<String>>,
+    remote_max_pt: RefCell<HashMap<String, f32>>,
     shell_svgs: HashMap<&'static str, String>,
 }
 
@@ -250,6 +254,10 @@ impl Assets {
             cache,
             images: RefCell::new(HashMap::new()),
             icons: RefCell::new(HashMap::new()),
+            remote_images: RefCell::new(HashMap::new()),
+            remote_in_flight: RefCell::new(HashSet::new()),
+            remote_pending: RefCell::new(Vec::new()),
+            remote_max_pt: RefCell::new(HashMap::new()),
             shell_svgs: build_shell_svgs(),
         }
     }
@@ -258,6 +266,9 @@ impl Assets {
         self.cache = ImageCache::new(waker);
         self.images.borrow_mut().clear();
         self.icons.borrow_mut().clear();
+        self.remote_images.borrow_mut().clear();
+        self.remote_in_flight.borrow_mut().clear();
+        self.remote_pending.borrow_mut().clear();
     }
 
     /// Loads a raster image relative to `core/ui/` (e.g. `images/equipment/amp.png` or `images/themes/...`),
@@ -341,6 +352,59 @@ impl Assets {
         let px = loaded.as_ref().map(|img| img.pixels().clone());
         map.insert(key, loaded);
         px
+    }
+
+    /// Returns cached pixels for a remote HTTP/HTTPS image URL, or queues a one-time async fetch
+    /// via the engine HTTP bridge (drained in `AppState::poll_engine`).
+    pub fn remote_image(&self, url: &str, max_pt: f32) -> Option<Pixels> {
+        let url = url.trim();
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            return None;
+        }
+        if let Some(entry) = self.remote_images.borrow().get(url) {
+            return entry.as_ref().map(|img| img.pixels().clone());
+        }
+        let target_pt = max_pt.clamp(128.0, 768.0);
+        {
+            let mut mp = self.remote_max_pt.borrow_mut();
+            let cur = mp.entry(url.to_string()).or_insert(target_pt);
+            if target_pt > *cur {
+                *cur = target_pt;
+            }
+        }
+        let mut inflight = self.remote_in_flight.borrow_mut();
+        if !inflight.contains(url) {
+            inflight.insert(url.to_string());
+            self.remote_pending.borrow_mut().push(url.to_string());
+        }
+        None
+    }
+
+    /// Drains remote image URLs queued during view construction so `AppState` can issue GETs.
+    pub fn drain_pending_remote_urls(&self) -> Vec<String> {
+        let mut q = self.remote_pending.borrow_mut();
+        std::mem::take(&mut *q)
+    }
+
+    /// Decodes and caches bytes returned from a remote image fetch (or caches `None` on failure).
+    pub fn insert_remote_image(&self, url: &str, bytes: Option<Vec<u8>>) {
+        self.remote_in_flight.borrow_mut().remove(url);
+        let max_pt = self
+            .remote_max_pt
+            .borrow()
+            .get(url)
+            .copied()
+            .unwrap_or(384.0)
+            .clamp(128.0, 768.0);
+        let loaded = bytes.and_then(|b| {
+            if b.is_empty() {
+                return None;
+            }
+            let img = self.cache.load_scaled(Arc::<[u8]>::from(b), max_pt, 1.5);
+            let _ = img.wait();
+            Some(img)
+        });
+        self.remote_images.borrow_mut().insert(url.to_string(), loaded);
     }
 
     /// Loads a monochrome SVG icon (either built-in `ui-*` or `core/ui/images/icons/<name>.svg`),
@@ -452,6 +516,11 @@ fn build_shell_svgs() -> HashMap<&'static str, String> {
     m.insert("ui-power", stroke_svg("0 0 24 24", 2.2, r#"<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>"#));
     m.insert("ui-check", stroke_svg("0 0 24 24", 2.4, r#"<polyline points="5 12 10 17 19 7"/>"#));
     m.insert("ui-search", stroke_svg("0 0 24 24", 2.0, r#"<circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/>"#));
+    m.insert("ui-eye", stroke_svg("0 0 24 24", 1.8, r#"<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>"#));
+    m.insert("ui-download", stroke_svg("0 0 24 24", 1.9, r#"<path d="M12 4v11"/><polyline points="7 11 12 16 17 11"/><path d="M4 19h16"/>"#));
+    m.insert("ui-external", stroke_svg("0 0 24 24", 1.9, r#"<path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>"#));
+    m.insert("ui-verified", r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l2.4 2.1 3.2-.3.9 3.1 2.8 1.5-.8 3.1.8 3.1-2.8 1.5-.9 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.9-3.1-2.8-1.5.8-3.1-.8-3.1 2.8-1.5.9-3.1 3.2.3L12 2zm-1.1 13.6l5.3-5.3-1.4-1.4-3.9 3.9-1.8-1.8-1.4 1.4 3.2 3.2z"/></svg>"#.to_string());
+    m.insert("ui-waveform", stroke_svg("0 0 24 24", 2.0, r#"<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2M21 12h0"/>"#));
     m.insert("ui-globe", stroke_svg("0 0 24 24", 1.8, r#"<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>"#));
     m.insert("ui-refresh", stroke_svg("0 0 24 24", 1.9, r#"<path d="M20 11a8 8 0 1 0-2.3 5.7"/><polyline points="20 4 20 11 13 11"/>"#));
     m.insert("ui-trash", stroke_svg("0 0 24 24", 2.0, r#"<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>"#));

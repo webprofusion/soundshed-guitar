@@ -206,6 +206,8 @@ struct RuneUiEditor::Impl
     RuneApi api;
     std::unique_ptr<guitarfx::net::HttpWorkers> httpWorkers;
     void* runeInst = nullptr;
+    std::mutex pendingMsgMutex;
+    std::vector<std::string> pendingMessages;
 #if JUCE_WINDOWS
     HWND childHwnd = nullptr;
     bool trackingMouse = false;
@@ -880,12 +882,19 @@ void RuneUiEditor::attachToPeer()
                 cbs.resolve_layout_image = &Impl::cbResolveLayoutImage;
                 cbs.wake_host = &Impl::cbWakeHost;
 
-                // Wire engine -> Rune messages BEFORE rune_ui_create so uiReady responses arrive!
+                // Wire engine -> Rune messages BEFORE rune_ui_create, buffering any that arrive
+                // synchronously before runeInst is assigned so startup responses (presetList,
+                // presetFolders, state) are never dropped.
                 processorRef.setWebMessageCallback([impl = mImpl.get()](const juce::String& message) {
                     if (impl->runeInst != nullptr)
                     {
                         impl->api.pushMessage(impl->runeInst, message.toRawUTF8());
                         Impl::cbWakeHost(impl);
+                    }
+                    else
+                    {
+                        std::lock_guard<std::mutex> lock(impl->pendingMsgMutex);
+                        impl->pendingMessages.emplace_back(message.toRawUTF8());
                     }
                 });
 
@@ -896,6 +905,17 @@ void RuneUiEditor::attachToPeer()
 
                 if (mImpl->runeInst != nullptr)
                 {
+                    std::vector<std::string> buffered;
+                    {
+                        std::lock_guard<std::mutex> lock(mImpl->pendingMsgMutex);
+                        buffered.swap(mImpl->pendingMessages);
+                    }
+
+                    for (const auto& msg : buffered)
+                    {
+                        mImpl->api.pushMessage(mImpl->runeInst, msg.c_str());
+                    }
+
                     pumpFrame();
                     notifyReadyToShow();
                 }

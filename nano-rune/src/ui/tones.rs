@@ -3,11 +3,43 @@
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::Page;
 use crate::model_ext::InstalledToneSharing;
-use crate::theme::{Theme, set_alpha};
+use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::setlist;
+use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, segmented, skinned_button};
 use rune::{Color, Cursor, El, Key, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
+
+/// Deterministic HSL(hue, 62%, 55%) accent colour matching `core/ui/ts/utils.ts::idAccentColor`.
+pub fn id_accent_color(id: &str) -> Color {
+    let mut hash: u32 = 5381;
+    for ch in id.encode_utf16() {
+        hash = hash.wrapping_mul(33) ^ (ch as u32);
+    }
+    let hue = (hash % 360) as f32;
+    let s = 0.62_f32;
+    let l = 0.55_f32;
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c * 0.5;
+    let (r1, g1, b1) = if hue < 60.0 {
+        (c, x, 0.0)
+    } else if hue < 120.0 {
+        (x, c, 0.0)
+    } else if hue < 180.0 {
+        (0.0, c, x)
+    } else if hue < 240.0 {
+        (0.0, x, c)
+    } else if hue < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    let r = ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let g = ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    let b = ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u32;
+    argb(0xFF00_0000 | (r << 16) | (g << 8) | b)
+}
 
 /// Full 4-tab WebView Tones Panel (`sharing-panel.html` + `tones-local-presets.html` + `tones-tone3000.html` + `tones-models.html`):
 /// 0 = Community Presets, 1 = Your Presets (+ Setlist Builder), 2 = TONE3000, 3 = Library (Models & IRs).
@@ -24,11 +56,20 @@ pub fn build_tones_page(s: &AppState, theme: &Theme) -> El {
                 };
                 let q = s.tones_community_search.text.clone();
                 s.proto.fetch_community(&mut s.client, sec, &q);
-            } else if idx == 2 && s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
-                let q = s.tones_t3k_search.text.clone();
-                let sort = s.tones_t3k_sort.clone();
-                let cat = s.tones_t3k_category.clone();
-                s.proto.fetch_tone3000(&mut s.client, "discover", &q, &sort, &cat);
+            } else if idx == 1 && s.client.preset_list.is_empty() {
+                s.proto.send("getPresetList", json!({}));
+                s.proto.send("getPresetFolders", json!({}));
+            } else if idx == 2 {
+                if s.tones_t3k_mode == 0 {
+                    s.proto.fetch_tone3000_discover(&mut s.client, false);
+                } else if s.client.ext.t3k_tones.is_empty() && !s.client.ext.t3k_loading {
+                    let q = s.tones_t3k_search.text.clone();
+                    let sort = s.tones_t3k_sort.clone();
+                    let cat = s.tones_t3k_category.clone();
+                    let cr = s.t3k_creator_filter.as_ref().map(|(u, _)| u.clone()).unwrap_or_default();
+                    let mode = if s.tones_t3k_mode == 3 { "favorites" } else { "search" };
+                    s.proto.fetch_tone3000_with_creator(&mut s.client, mode, &q, &sort, &cat, &cr);
+                }
             } else if idx == 3 {
                 s.proto.send("getLocalIndexStatus", json!({}));
                 s.client.ext.local_index.last_query_sig.clear();
@@ -324,7 +365,13 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             s.tones_community_search = rune::TextEdit::new("");
             s.client.ext.community_tag_filter.clear();
             refetch(s);
-        }));
+        }))
+        .child(
+            skinned_button("com/refresh", theme, &s.assets, ButtonLook::Tool, Some("ui-refresh"), None, Some(30.0), 30.0, 11.0, s.client.ext.community_loading, move |s| {
+                refetch(s);
+            })
+            .help("Refresh community feed"),
+        );
     let tag_bar = el();
 
     let mut feed = col().w_full().gap(10.0);
@@ -359,174 +406,347 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         let mut cards: Vec<El> = Vec::new();
         let installed_lookup = InstalledToneSharing::build(s.client.ext.app_settings.get("toneSharing.installedPacks"), &s.client.preset_list);
         for item in &s.client.ext.community_items {
-            // In the feed, an entry already in the library: its Install is replaced by a
-            // disabled "Installed" (the Installed section's own rows keep Uninstall).
+            let is_pack = item.kind.eq_ignore_ascii_case("pack");
             let already_installed = !item.installed && installed_lookup.contains(&item.kind, &item.id);
+            let is_previewing = !s.client.ext.previewing_community_title.is_empty()
+                && s.client.ext.previewing_community_title == item.title;
+            let accent = if is_pack { argb(0xFF8F77FF) } else { id_accent_color(&item.id) };
             let iid = item.id.clone();
             let title = item.title.clone();
             let item_for_click = item.clone();
-            let rating_txt = if item.rating > 0.05 {
-                format!(" · ★ {:.1}", item.rating)
+            let item_for_view = item.clone();
+
+            let type_label = if is_pack {
+                "pack".to_string()
+            } else if !item.item_type.is_empty() {
+                item.item_type.clone()
             } else {
-                String::new()
+                "preset".to_string()
             };
-            let fav_txt = if item.favorites > 0 {
-                format!(" · ♥ {}", item.favorites)
+            // Match feed.ts:120 — hide redundant "preset" chip on normal presets; show only on packs/other types
+            let show_type_chip = !type_label.trim().eq_ignore_ascii_case("preset");
+
+            let creator_handle_fmt = if item.creator_handle.trim().is_empty() {
+                String::new()
+            } else if item.creator_handle.starts_with('@') {
+                item.creator_handle.clone()
             } else {
-                String::new()
+                format!("@{}", item.creator_handle.trim())
             };
-            let mut tags_row = row().w_full().gap(4.0).wrap();
-            for tg in item.tags.iter().take(4) {
-                let tg_c = tg.clone();
-                tags_row = tags_row.child(
-                    el().px(5.0)
-                        .py(1.0)
-                        .radius(4.0)
-                        .fill(set_alpha(theme.text(), 0.07))
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |s: &mut AppState| {
-                            s.client.ext.community_tag_filter = tg_c.clone();
-                            s.client.ext.community_page = 1;
-                            let sec = match s.tones_community_section { 1 => "packs", 2 => "installed", 3 => "mine", _ => "items" };
-                            let q = s.tones_community_search.text.clone();
-                            s.proto.fetch_community(&mut s.client, sec, &q);
-                        })
-                        .child(text(format!("#{tg}")).font(theme.ui_font(8.5, 500.0)).color(theme.text_muted())),
+            let creator_line = if !item.creator_name.is_empty()
+                && !creator_handle_fmt.is_empty()
+                && item.creator_name != creator_handle_fmt
+            {
+                format!("{} ({creator_handle_fmt})", item.creator_name)
+            } else if !item.creator_name.is_empty() {
+                item.creator_name.clone()
+            } else {
+                creator_handle_fmt.clone()
+            };
+
+            // Filter out literal "preset" tag like getToneSharingDisplayTags()
+            let display_tags: Vec<&String> = item
+                .tags
+                .iter()
+                .filter(|t| !t.trim().eq_ignore_ascii_case("preset"))
+                .take(4)
+                .collect();
+
+            // Compact WebView-style icon action bar (feed.ts:168-199)
+            let mut action_btns = row().gap(5.0).center_y();
+            if item.installed {
+                let id_un = item.id.clone();
+                let title_un = title.clone();
+                action_btns = action_btns.child(
+                    skinned_button(&format!("com/uninst/{}", item.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Uninstall"), None, 26.0, 10.0, false, move |s| {
+                        s.proto.send("deleteInstalledPresetArchive", json!({ "id": id_un }));
+                        let archive = s
+                            .client
+                            .ext
+                            .app_settings
+                            .get("toneSharing.installedPacks")
+                            .and_then(|v| v.as_array())
+                            .and_then(|a| a.iter().find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id_un.as_str())))
+                            .and_then(|e| e.get("archivePath").and_then(|x| x.as_str()))
+                            .unwrap_or("")
+                            .to_string();
+                        s.proto.delete_imported_tone_sharing_pack(&archive);
+                        s.client.set_toast(format!("Uninstalling {title_un}…"));
+                    }),
                 );
+            } else {
+                // View details icon button
+                action_btns = action_btns.child(
+                    skinned_button(&format!("com/view/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-eye"), None, Some(28.0), 26.0, 11.0, false, move |s| {
+                        if item_for_view.kind.eq_ignore_ascii_case("pack") {
+                            s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_view);
+                        } else {
+                            s.client.ext.community_item_detail = Some(item_for_view.clone());
+                        }
+                    })
+                    .help(if is_pack { "Open pack" } else { "View preset details" }),
+                );
+                // Preview button (presets only)
+                if !is_pack {
+                    let id_prev = iid.clone();
+                    let title_prev = title.clone();
+                    action_btns = action_btns.child(
+                        skinned_button(
+                            &format!("com/prev/{}", item.id),
+                            theme,
+                            &s.assets,
+                            if is_previewing { ButtonLook::Active } else { ButtonLook::Edged },
+                            Some("ui-play"),
+                            None,
+                            Some(28.0),
+                            26.0,
+                            11.0,
+                            false,
+                            move |s| {
+                                if s.client.ext.prior_preset_before_preview.is_empty() {
+                                    s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
+                                }
+                                s.client.ext.previewing_community_title = title_prev.clone();
+                                s.proto.send("previewCommunityItem", json!({ "itemId": id_prev, "title": title_prev }));
+                                s.client.set_toast(format!("Downloading preview for '{title_prev}'…"));
+                            },
+                        )
+                        .help(if is_previewing { "Previewing preset" } else { "Preview preset" }),
+                    );
+                }
+                // Download / Installed button
+                if already_installed {
+                    action_btns = action_btns.child(
+                        skinned_button(&format!("com/installed/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-check"), None, Some(28.0), 26.0, 11.0, true, |_s| {})
+                            .help(if is_pack { "Pack already installed" } else { "Preset already installed" }),
+                    );
+                } else {
+                    let id_inst = iid.clone();
+                    let title_inst = title.clone();
+                    action_btns = action_btns.child(
+                        skinned_button(&format!("com/inst/{}", item.id), theme, &s.assets, ButtonLook::Primary, Some("ui-download"), None, Some(28.0), 26.0, 11.0, false, move |s| {
+                            if is_pack {
+                                s.proto.send("installCommunityPack", json!({ "packId": id_inst, "title": title_inst }));
+                                s.client.set_toast(format!("Downloading & installing pack '{title_inst}'…"));
+                            } else {
+                                s.proto.send("installCommunityItem", json!({ "itemId": id_inst, "title": title_inst }));
+                                s.client.set_toast(format!("Installing '{title_inst}'…"));
+                            }
+                        })
+                        .help(if is_pack { "Download pack" } else { "Download preset" }),
+                    );
+                }
+                // Share link button
+                let id_open = item.id.clone();
+                action_btns = action_btns.child(
+                    skinned_button(&format!("com/open/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-share"), None, Some(28.0), 26.0, 11.0, false, move |s| {
+                        let segment = if is_pack { "pack" } else { "item" };
+                        s.proto.open_url(&format!("https://api-guitar.soundshed.com/share/{segment}/{id_open}"));
+                    })
+                    .help(if is_pack { "Share pack" } else { "Share preset" }),
+                );
+                if s.tones_community_section == 3 {
+                    let id_del = item.id.clone();
+                    let title_del = title.clone();
+                    action_btns = action_btns.child(
+                        skinned_button(&format!("com/del/{}", item.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(28.0), 26.0, 11.0, false, move |s| {
+                            s.ask_confirm(
+                                "Delete Published Tone?",
+                                format!("Permanently delete '{title_del}' from Tone Sharing?"),
+                                "Delete",
+                                ConfirmAction::DeleteCommunityItem(id_del.clone()),
+                            );
+                        })
+                        .help("Delete"),
+                    );
+                }
             }
-            let card = col()
-                .key(format!("com/item/{}", item.id))
-                .grow(1.0)
-                .min_w(0.0)
-                .padding(12.0)
-                .gap(6.0)
-                .radius(10.0)
-                .fill(theme.card())
-                .border(1.0, theme.border())
-                .hover_border(theme.accent())
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    if item_for_click.kind.eq_ignore_ascii_case("pack") {
-                        s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
-                    } else {
-                        s.client.ext.community_item_detail = Some(item_for_click.clone());
-                    }
-                })
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(6.0)
-                        .child(text(item.title.as_str()).font(theme.title_font(13.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                        .child(
-                            el().px(6.0)
-                                .py(2.0)
-                                .radius(4.0)
-                                .fill(theme.accent_tint())
-                                .child(text(item.kind.to_uppercase()).font(theme.ui_font(8.5, 700.0)).color(theme.accent())),
-                        ),
-                )
-                .child(text(format!("by {} · {} downloads{rating_txt}{fav_txt}", item.creator_name, item.downloads)).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()))
-                .child(if !item.description.is_empty() {
-                    text(item.description.as_str()).font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary()).truncate()
+
+            let avatar_el = if !item.creator_avatar_url.is_empty() {
+                if let Some(px) = s.assets.remote_image(&item.creator_avatar_url, 48.0) {
+                    el().size(18.0, 18.0)
+                        .radius(9.0)
+                        .clip_rounded(9.0)
+                        .child(el().size(18.0, 18.0).pixels_fit(&px, SurfaceFit::Fill))
                 } else {
                     el()
-                })
-                .child(if !item.tags.is_empty() { tags_row } else { el() })
-                .child(
-                    row()
-                        .w_full()
-                        .gap(6.0)
-                        .pt(4.0)
-                        .wrap()
-                        .child(if item.installed {
-                            let id_un = item.id.clone();
-                            let title_un = title.clone();
-                            skinned_button(&format!("com/uninst/{}", item.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Uninstall"), None, 24.0, 10.5, false, move |s| {
-                                s.proto.send("deleteInstalledPresetArchive", json!({ "id": id_un }));
-                                // An entry from before the engine installed packs may name an archive kept on disk.
-                                let archive = s
-                                    .client
-                                    .ext
-                                    .app_settings
-                                    .get("toneSharing.installedPacks")
-                                    .and_then(|v| v.as_array())
-                                    .and_then(|a| a.iter().find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id_un.as_str())))
-                                    .and_then(|e| e.get("archivePath").and_then(|x| x.as_str()))
-                                    .unwrap_or("")
-                                    .to_string();
-                                s.proto.delete_imported_tone_sharing_pack(&archive);
-                                s.client.set_toast(format!("Uninstalling {title_un}…"));
-                            })
-                        } else if already_installed {
-                            let item_clone = item.clone();
-                            let is_pack = item.kind.eq_ignore_ascii_case("pack");
-                            row()
-                                .gap(6.0)
-                                .child(if is_pack {
-                                    skinned_button(&format!("com/pack-view/{}", item.id), theme, &s.assets, ButtonLook::Edged, None, Some("View Pack"), None, 24.0, 10.0, false, move |s| {
-                                        s.proto.ts_fetch_pack_detail(&mut s.client, &item_clone);
-                                    })
-                                } else {
-                                    el()
-                                })
-                                .child(skinned_button(&format!("com/installed/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-check"), Some(if is_pack { "Pack installed" } else { "Installed" }), None, 24.0, 10.0, true, |_s| {}))
-                        } else if item.kind.eq_ignore_ascii_case("pack") {
-                            let item_clone = item.clone();
-                            let id_inst = iid.clone();
-                            let title_inst = title.clone();
-                            row()
-                                .gap(6.0)
-                                .child(skinned_button(&format!("com/pack-view/{}", item.id), theme, &s.assets, ButtonLook::Edged, None, Some("View Pack"), None, 24.0, 10.0, false, move |s| {
-                                    s.proto.ts_fetch_pack_detail(&mut s.client, &item_clone);
-                                }))
-                                .child(skinned_button(&format!("com/pack-inst/{}", item.id), theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Install Pack"), None, 24.0, 10.0, false, move |s| {
-                                    s.proto.send("installCommunityPack", json!({ "packId": id_inst, "title": title_inst }));
-                                    s.client.set_toast(format!("Downloading & installing pack '{title_inst}'…"));
-                                }))
+                }
+            } else {
+                el()
+            };
+
+            let mod_status = item.moderation_status.trim().to_lowercase();
+            let show_mod = !mod_status.is_empty() && mod_status != "approved";
+
+            let card = if s.tones_community_list_view {
+                // Crisp single-line list mode (matching feed.ts `.tone-sharing-feed--list`)
+                row()
+                    .key(format!("com/item/{}", item.id))
+                    .w_full()
+                    .h(46.0)
+                    .pr(10.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(8.0)
+                    .clip_rounded(8.0)
+                    .fill(theme.card())
+                    .border(1.0, if is_previewing { theme.accent() } else { theme.border() })
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        if item_for_click.kind.eq_ignore_ascii_case("pack") {
+                            s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
-                            let id_prev = iid.clone();
-                            let title_prev = title.clone();
-                            let id_inst = iid.clone();
-                            let title_inst = title.clone();
-                            row()
-                                .gap(6.0)
-                                .child(skinned_button(&format!("com/prev/{}", item.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 24.0, 10.0, false, move |s| {
-                                    if s.client.ext.prior_preset_before_preview.is_empty() {
-                                        s.client.ext.prior_preset_before_preview = s.client.active_preset_id.clone();
-                                    }
-                                    s.client.ext.previewing_community_title = title_prev.clone();
-                                    s.proto.send("previewCommunityItem", json!({ "itemId": id_prev, "title": title_prev }));
-                                    s.client.set_toast(format!("Downloading preview for '{title_prev}'…"));
-                                }))
-                                .child(skinned_button(&format!("com/inst/{}", item.id), theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Install"), None, 24.0, 10.0, false, move |s| {
-                                    s.proto.send("installCommunityItem", json!({ "itemId": id_inst, "title": title_inst }));
-                                    s.client.set_toast(format!("Installing '{title_inst}'…"));
-                                }))
-                        })
-                        .child(if s.tones_community_section == 3 && !item.installed {
-                            let id_del = item.id.clone();
-                            let title_del = title.clone();
-                            skinned_button(&format!("com/del/{}", item.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
-                                s.ask_confirm(
-                                    "Delete Published Tone?",
-                                    format!("Permanently delete '{title_del}' from Tone Sharing?"),
-                                    "Delete",
-                                    ConfirmAction::DeleteCommunityItem(id_del.clone()),
-                                );
+                            s.client.ext.community_item_detail = Some(item_for_click.clone());
+                        }
+                    })
+                    .child(el().w(4.0).h_full().fill(accent))
+                    .child(text(item.title.as_str()).font(theme.title_font(12.5)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                    .child(if show_type_chip {
+                        el().px(6.0).py(2.0).radius(4.0).fill(set_alpha(accent, 0.18)).child(text(type_label).font(theme.ui_font(9.0, 600.0)).color(accent))
+                    } else {
+                        el()
+                    })
+                    .child(if !is_pack {
+                        text(format!("{} downloads", format_compact_count(item.downloads))).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
+                    } else {
+                        text(format!("{} presets", item.preset_count)).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted())
+                    })
+                    .child(
+                        row()
+                            .w(130.0)
+                            .gap(5.0)
+                            .center_y()
+                            .child(avatar_el)
+                            .child(text(creator_line.as_str()).font(theme.ui_font(10.0, 500.0)).color(theme.text_secondary()).truncate().grow(1.0).min_w(0.0)),
+                    )
+                    .child(action_btns)
+            } else {
+                // Card grid mode (matching feed.ts `.tone-sharing-card-item`)
+                let mut meta_chips = row().gap(6.0).center_y().wrap();
+                if show_type_chip {
+                    meta_chips = meta_chips.child(
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(accent, 0.18))
+                            .child(text(type_label).font(theme.ui_font(9.0, 600.0)).color(accent)),
+                    );
+                }
+                if !is_pack {
+                    meta_chips = meta_chips.child(
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.text(), 0.06))
+                            .child(text(format!("{} downloads", format_compact_count(item.downloads))).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
+                    );
+                } else {
+                    meta_chips = meta_chips.child(
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.text(), 0.06))
+                            .child(text(format!("{} preset{}", item.preset_count, if item.preset_count == 1 { "" } else { "s" })).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
+                    );
+                }
+
+                let mut tags_row = row().gap(4.0).wrap();
+                for tg in display_tags {
+                    let tg_c = tg.clone();
+                    tags_row = tags_row.child(
+                        el().px(6.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .fill(set_alpha(theme.text(), 0.07))
+                            .hover_fill(theme.accent_tint())
+                            .cursor(Cursor::Pointer)
+                            .on_press(move |s: &mut AppState| {
+                                s.client.ext.community_tag_filter = tg_c.clone();
+                                s.client.ext.community_page = 1;
+                                let sec = match s.tones_community_section { 1 => "packs", 2 => "installed", 3 => "mine", _ => "items" };
+                                let q = s.tones_community_search.text.clone();
+                                s.proto.fetch_community(&mut s.client, sec, &q);
                             })
+                            .child(text(tg.as_str()).font(theme.ui_font(9.0, 500.0)).color(theme.text_secondary())),
+                    );
+                }
+
+                let pack_thumb = if is_pack && !item.thumbnail_url.is_empty() {
+                    if let Some(px) = s.assets.remote_image(&item.thumbnail_url, 380.0) {
+                        el().w_full().h(108.0).clip_rounded(0.0).child(el().w_full().h(108.0).pixels_fit(&px, SurfaceFit::Fill))
+                    } else {
+                        el()
+                    }
+                } else {
+                    el()
+                };
+
+                col()
+                    .key(format!("com/item/{}", item.id))
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .radius(10.0)
+                    .clip_rounded(10.0)
+                    .fill(theme.card())
+                    .border(if is_previewing { 1.5 } else { 1.0 }, if is_previewing { theme.accent() } else { theme.border() })
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        if item_for_click.kind.eq_ignore_ascii_case("pack") {
+                            s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
-                            el()
-                        })
-                        .child(skinned_button(&format!("com/open/{}", item.id), theme, &s.assets, ButtonLook::Tool, Some("ui-share"), None, Some(24.0), 24.0, 10.0, false, {
-                            let id_open = item.id.clone();
-                            let is_pack = item.kind.eq_ignore_ascii_case("pack");
-                            move |s| {
-                                let segment = if is_pack { "pack" } else { "item" };
-                                s.proto.open_url(&format!("https://api-guitar.soundshed.com/share/{segment}/{id_open}"));
-                            }
-                        })),
-                );
+                            s.client.ext.community_item_detail = Some(item_for_click.clone());
+                        }
+                    })
+                    // Subtle deterministic top accent bar (--tone-card-accent)
+                    .child(el().w_full().h(3.0).fill(accent))
+                    .child(pack_thumb)
+                    .child(
+                        col()
+                            .w_full()
+                            .grow(1.0)
+                            .padding(12.0)
+                            .gap(6.0)
+                            .child(
+                                row()
+                                    .w_full()
+                                    .center_y()
+                                    .gap(6.0)
+                                    .child(text(item.title.as_str()).font(theme.title_font(13.5)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                                    .child(if show_mod {
+                                        el().px(6.0)
+                                            .py(2.0)
+                                            .radius(4.0)
+                                            .fill(set_alpha(theme.warning(), 0.2))
+                                            .child(text(mod_status.replace('_', " ")).font(theme.ui_font(8.5, 700.0)).color(theme.warning()))
+                                    } else {
+                                        el()
+                                    }),
+                            )
+                            .child(meta_chips)
+                            .child(if !item.description.trim().is_empty() {
+                                el().w_full()
+                                    .max_h(34.0)
+                                    .clip_rounded(0.0)
+                                    .child(text(item.description.trim()).font(theme.ui_font(11.0, 400.0)).color(theme.text_secondary()).w_full().wrap())
+                            } else {
+                                el()
+                            })
+                            .child(spacer())
+                            .child(tags_row)
+                            .child(
+                                row()
+                                    .w_full()
+                                    .pt(4.0)
+                                    .center_y()
+                                    .gap(6.0)
+                                    .child(avatar_el)
+                                    .child(text(creator_line.as_str()).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()).truncate().grow(1.0).min_w(0.0))
+                                    .child(action_btns),
+                            ),
+                    )
+            };
             cards.push(card);
         }
         let mut iter = cards.into_iter();
@@ -629,7 +849,56 @@ pub fn folder_path_for(folders: &[crate::model_ext::PresetFolder], pid: &str) ->
 
 fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     let query = s.tones_local_search.text.to_lowercase();
-    let folder = s.tones_local_folder.as_str();
+    let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
+    let local_filter = s.effective_preset_filter(s.tones_local_filter);
+
+    // Resolve deleted/missing folder IDs back to All Presets (matching localPresets.ts::resolveFolderId)
+    let folder = match s.tones_local_folder.as_str() {
+        "" | "__recents__" | "__favorites__" => s.tones_local_folder.as_str(),
+        fid if find_folder_recursive(&s.client.ext.preset_folders, fid).is_some() => fid,
+        _ => "",
+    };
+
+    let passes_source = |p: &crate::model::PresetSummary| -> bool {
+        if !s.client.preset_passes_source(p) && !(local_filter == PresetFilter::Favorites && (factory_on || p.source != "factory")) {
+            return false;
+        }
+        match local_filter {
+            PresetFilter::All => true,
+            PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
+            PresetFilter::Factory => p.source == "factory",
+            PresetFilter::User => p.source != "factory",
+        }
+    };
+
+    let source_presets: Vec<&crate::model::PresetSummary> = s
+        .client
+        .preset_list
+        .iter()
+        .filter(|p| passes_source(p))
+        .collect();
+
+    let count_in_folder = |fid: &str| -> usize {
+        if fid == "__recents__" {
+            source_presets
+                .iter()
+                .filter(|p| s.client.ext.preset_recents.iter().any(|r| r == &p.id))
+                .count()
+        } else if fid == "__favorites__" {
+            source_presets
+                .iter()
+                .filter(|p| s.client.favorite_preset_ids.contains(&p.id))
+                .count()
+        } else if fid.is_empty() {
+            source_presets.len()
+        } else if let Some(f) = find_folder_recursive(&s.client.ext.preset_folders, fid) {
+            let mut set = std::collections::HashSet::new();
+            collect_folder_preset_ids(f, &mut set);
+            source_presets.iter().filter(|p| set.contains(p.id.as_str())).count()
+        } else {
+            0
+        }
+    };
 
     let folder_set: Option<std::collections::HashSet<&str>> = if folder == "__recents__" {
         Some(s.client.ext.preset_recents.iter().map(|x| x.as_str()).collect())
@@ -645,41 +914,36 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         None
     };
 
-    let tag_filter = s.tones_local_tag_filter.to_lowercase();
-    let mut all_tags_set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    for p in &s.client.preset_list {
+    let in_folder: Vec<&crate::model::PresetSummary> = source_presets
+        .iter()
+        .copied()
+        .filter(|p| folder_set.as_ref().is_none_or(|set| set.contains(p.id.as_str())))
+        .collect();
+    let in_folder_count = in_folder.len();
+
+    // Collect tags present in the current folder (matching localPresets.ts::collectPresetTags)
+    let mut folder_tags: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for p in &in_folder {
         for tg in &p.tags {
-            if !tg.trim().is_empty() {
-                all_tags_set.insert(tg.trim().to_string());
+            let trimmed = tg.trim();
+            if !trimmed.is_empty() {
+                folder_tags.insert(trimmed.to_string());
             }
         }
     }
+    let folder_tags_vec: Vec<String> = folder_tags.into_iter().collect();
+    let effective_tag = if !s.tones_local_tag_filter.is_empty()
+        && folder_tags_vec.iter().any(|t| t.eq_ignore_ascii_case(&s.tones_local_tag_filter))
+    {
+        s.tones_local_tag_filter.clone()
+    } else {
+        String::new()
+    };
+    let tag_filter_lower = effective_tag.to_lowercase();
 
-    let factory_on = s.client.ext.feature_enabled("factoryPresetPacks");
-    let local_filter = s.effective_preset_filter(s.tones_local_filter);
-    let mut filtered: Vec<_> = s
-        .client
-        .preset_list
-        .iter()
-        .filter(|p| {
-            if let Some(set) = &folder_set {
-                if !set.contains(p.id.as_str()) {
-                    return false;
-                }
-            }
-            if !tag_filter.is_empty() && !p.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter)) {
-                return false;
-            }
-            if !s.client.preset_passes_source(p) && !(local_filter == PresetFilter::Favorites && (factory_on || p.source != "factory")) {
-                return false;
-            }
-            match local_filter {
-                PresetFilter::All => true,
-                PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
-                PresetFilter::Factory => p.source == "factory",
-                PresetFilter::User => p.source != "factory",
-            }
-        })
+    let mut filtered: Vec<&crate::model::PresetSummary> = in_folder
+        .into_iter()
+        .filter(|p| tag_filter_lower.is_empty() || p.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag_filter_lower)))
         .filter(|p| {
             query.is_empty()
                 || p.name.to_lowercase().contains(&query)
@@ -702,14 +966,14 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         filtered.sort_by(|a, b| {
             let ra = s.client.ext.preset_ratings.get(&a.id).copied().unwrap_or(0);
             let rb = s.client.ext.preset_ratings.get(&b.id).copied().unwrap_or(0);
-            rb.cmp(&ra).then_with(|| a.name.cmp(&b.name))
+            rb.cmp(&ra).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
     } else {
         filtered.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     }
 
     let make_fld = |id: String, name: String, count: usize, depth: usize, deletable: bool| {
-        let active = s.tones_local_folder == id;
+        let active = folder == id;
         let renaming = s.tones_local_renaming_folder.as_deref() == Some(id.as_str());
         if renaming {
             let id_save = id.clone();
@@ -801,20 +1065,26 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     };
 
     let mut folder_rows: Vec<El> = Vec::new();
-    fn push_folders<'a, F: Fn(String, String, usize, usize, bool) -> El>(
+    fn push_folders<'a, F, C>(
         folders: &'a [crate::model_ext::PresetFolder],
         depth: usize,
         make: &F,
+        count_fn: &C,
         out: &mut Vec<El>,
-    ) {
-        for f in folders {
-            out.push(make(f.id.clone(), f.name.clone(), f.total_preset_count(), depth, true));
+    ) where
+        F: Fn(String, String, usize, usize, bool) -> El,
+        C: Fn(&str) -> usize,
+    {
+        let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
+        sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
+        for f in sorted {
+            out.push(make(f.id.clone(), f.name.clone(), count_fn(&f.id), depth, true));
             if !f.children.is_empty() {
-                push_folders(&f.children, depth + 1, make, out);
+                push_folders(&f.children, depth + 1, make, count_fn, out);
             }
         }
     }
-    push_folders(&s.client.ext.preset_folders, 0, &make_fld, &mut folder_rows);
+    push_folders(&s.client.ext.preset_folders, 0, &make_fld, &count_in_folder, &mut folder_rows);
 
     let mut folder_rail = col()
         .w(220.0)
@@ -824,9 +1094,9 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .py(10.0)
         .gap(5.0)
         .scroll(ScrollSpec::default())
-        .child(make_fld("__recents__".into(), "Recents".into(), s.client.ext.preset_recents.len(), 0, false))
-        .child(make_fld("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len(), 0, false))
-        .child(make_fld("".into(), "All Presets".into(), s.client.preset_list.len(), 0, false));
+        .child(make_fld("__recents__".into(), "Recents".into(), count_in_folder("__recents__"), 0, false))
+        .child(make_fld("__favorites__".into(), "Favourites".into(), count_in_folder("__favorites__"), 0, false))
+        .child(make_fld("".into(), "All Presets".into(), count_in_folder(""), 0, false));
 
     for fr in folder_rows {
         folder_rail = folder_rail.child(fr);
@@ -891,25 +1161,58 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             s.tones_presets_page = 0;
         },
     );
+
+    let tag_dd = if !folder_tags_vec.is_empty() {
+        let tag_cur = folder_tags_vec.iter().position(|t| t.eq_ignore_ascii_case(&effective_tag));
+        let mut tag_items = vec![DropdownItem::new("All tags", tag_cur.is_none())];
+        tag_items.extend(folder_tags_vec.iter().enumerate().map(|(i, t)| DropdownItem::new(t.clone(), tag_cur == Some(i))));
+        let tags_pick = folder_tags_vec.clone();
+        dropdown(
+            "tl/tag-dd",
+            s,
+            theme,
+            tag_cur.map(|i| folder_tags_vec[i].as_str()).unwrap_or("All tags"),
+            Some(124.0),
+            30.0,
+            tag_items,
+            move |s, i| {
+                s.tones_local_tag_filter = if i == 0 { String::new() } else { tags_pick[i - 1].clone() };
+                s.tones_presets_page = 0;
+            },
+        )
+    } else {
+        el()
+    };
+
     let sort_dd = dropdown(
         "tl/sort",
         s,
         theme,
         if s.tones_local_sort_rating { "Top Rated" } else { "Name A-Z" },
-        Some(150.0),
+        Some(128.0),
         30.0,
         vec![DropdownItem::new("Name A-Z", !s.tones_local_sort_rating), DropdownItem::new("Top Rated", s.tones_local_sort_rating)],
         |s, i| s.tones_local_sort_rating = i == 1,
     );
 
+    let count_summary = if filtered.len() != in_folder_count {
+        format!("{} of {} presets", filtered.len(), in_folder_count)
+    } else if filtered.len() == 1 {
+        "1 preset".to_string()
+    } else {
+        format!("{} presets", filtered.len())
+    };
+
+    // Single inline toolbar matching WebView tones-local-presets.html (Setlist toggle on right)
     let toolbar = row()
         .w_full()
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
         .child(
             row()
                 .grow(1.0)
-                .max_w(266.0)
+                .min_w(140.0)
+                .max_w(250.0)
                 .h(30.0)
                 .px(10.0)
                 .gap(6.0)
@@ -917,6 +1220,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 .radius(6.0)
                 .fill(theme.input())
                 .border(1.0, theme.border())
+                .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
                 .child(
                     text_input(&s.tones_local_search, theme.ui_font(12.0, 400.0))
                         .label("Search your presets")
@@ -928,35 +1232,29 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(filter_seg)
+        .child(tag_dd)
         .child(sort_dd)
-        .child(text(format!("{} presets", filtered.len())).font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()));
-    let setlist_row = row().w_full().child(
-        skinned_button("tl/sl-toggle", theme, &s.assets, if s.tones_local_setlist_open { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Setlist"), None, 30.0, 11.0, false, |s| {
-            s.tones_local_setlist_open = !s.tones_local_setlist_open;
-            s.proto.set_app_setting(&mut s.client, "tones.local.setlistPanel", json!(s.tones_local_setlist_open));
-        })
-        .help("Show the setlist builder"),
-    );
-
-    let mut local_tag_bar = row().w_full().gap(4.0).wrap();
-    if !all_tags_set.is_empty() {
-        if !s.tones_local_tag_filter.is_empty() {
-            local_tag_bar = local_tag_bar.child(skinned_button("tl/tag-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&format!("#{}", s.tones_local_tag_filter)), None, 20.0, 9.0, false, |s| {
-                s.tones_local_tag_filter.clear();
-                s.tones_presets_page = 0;
-            }));
-        }
-        for tg in all_tags_set.iter().take(12) {
-            if tg.eq_ignore_ascii_case(&s.tones_local_tag_filter) {
-                continue;
-            }
-            let tg_c = tg.clone();
-            local_tag_bar = local_tag_bar.child(skinned_button(&format!("tl/tag/{tg}"), theme, &s.assets, ButtonLook::Tool, None, Some(&format!("#{tg}")), None, 20.0, 9.0, false, move |s| {
-                s.tones_local_tag_filter = tg_c.clone();
-                s.tones_presets_page = 0;
-            }));
-        }
-    }
+        .child(text(count_summary).font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()))
+        .child(spacer())
+        .child(
+            skinned_button(
+                "tl/sl-toggle",
+                theme,
+                &s.assets,
+                if s.tones_local_setlist_open { ButtonLook::Active } else { ButtonLook::Edged },
+                Some("ui-pads"),
+                Some("Setlist"),
+                None,
+                30.0,
+                11.0,
+                false,
+                |s| {
+                    s.tones_local_setlist_open = !s.tones_local_setlist_open;
+                    s.proto.set_app_setting(&mut s.client, "tones.local.setlistPanel", json!(s.tones_local_setlist_open));
+                },
+            )
+            .help("Show the setlist builder"),
+        );
 
     const PRESET_PAGE_SIZE: usize = 48;
     let total_preset_pages = (filtered.len() + PRESET_PAGE_SIZE - 1) / PRESET_PAGE_SIZE;
@@ -973,6 +1271,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         let active = p.id == s.client.active_preset_id;
         let fav = s.client.favorite_preset_ids.contains(&p.id);
         let rating = s.client.ext.preset_ratings.get(&p.id).copied().unwrap_or(0);
+        let accent = id_accent_color(&p.id);
         let pid_load = p.id.clone();
         let pid_fav = p.id.clone();
         let pid_det = p.id.clone();
@@ -995,17 +1294,26 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         let pid_card = p.id.clone();
         let subtitle = folder_path_for(&s.client.ext.preset_folders, &p.id)
             .unwrap_or_else(|| if p.source == "factory" { "Factory".to_string() } else { "User".to_string() });
+        let mut tag_pills = row().gap(4.0).wrap();
+        for tg in p.tags.iter().take(4) {
+            if !tg.trim().is_empty() {
+                tag_pills = tag_pills.child(
+                    el().px(6.0)
+                        .py(1.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.text(), 0.07))
+                        .child(text(tg.trim()).font(theme.ui_font(9.0, 500.0)).color(theme.text_secondary())),
+                );
+            }
+        }
         cards.push(
             col()
                 .key(format!("tl/card/{}", p.id))
                 .grow(1.0)
                 .min_w(0.0)
-                .h(102.0)
-                .px(12.0)
-                .pt(10.0)
-                .pb(10.0)
-                .gap(4.0)
+                .min_h(118.0)
                 .radius(8.0)
+                .clip_rounded(8.0)
                 .fill(theme.card())
                 .border(if active { 1.5 } else { 1.0 }, if active { theme.accent() } else { theme.border() })
                 .hover_border(theme.accent())
@@ -1027,39 +1335,60 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                     s.dragging_preset = None;
                 })
                 .help(if p.description.is_empty() { p.name.clone() } else { p.description.clone() })
+                // Deterministic top accent bar matching localPresets.ts (`--tone-card-accent`)
+                .child(el().w_full().h(3.0).fill(accent))
                 .child(
-                    row()
+                    col()
                         .w_full()
-                        .center_y()
-                        .gap(6.0)
-                        .child(text(p.name.as_str()).font(theme.title_font(14.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                        .grow(1.0)
+                        .px(12.0)
+                        .pt(9.0)
+                        .pb(10.0)
+                        .gap(4.0)
                         .child(
-                            el().size(22.0, 22.0)
-                                .center()
-                                .cursor(Cursor::Pointer)
-                                .help(if fav { "Remove from favourites" } else { "Add to favourites" })
-                                .on_press(move |s: &mut AppState| s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav))
-                                .child(icon_el(&s.assets, if fav { "ui-heart-filled" } else { "ui-heart" }, 13.0, if fav { theme.preset_favorite() } else { theme.text_secondary() })),
-                        ),
-                )
-                .child(text(subtitle).font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()).truncate())
-                .child(spacer())
-                .child(
-                    row()
-                        .w_full()
-                        .center_y()
-                        .gap(8.0)
-                        .child(stars)
+                            row()
+                                .w_full()
+                                .center_y()
+                                .gap(6.0)
+                                .child(text(p.name.as_str()).font(theme.title_font(13.5)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
+                                .child(
+                                    el().size(22.0, 22.0)
+                                        .center()
+                                        .cursor(Cursor::Pointer)
+                                        .help(if fav { "Remove from favourites" } else { "Add to favourites" })
+                                        .on_press(move |s: &mut AppState| s.proto.set_preset_favorite(&mut s.client, &pid_fav, !fav))
+                                        .child(icon_el(&s.assets, if fav { "ui-heart-filled" } else { "ui-heart" }, 13.0, if fav { theme.preset_favorite() } else { theme.text_secondary() })),
+                                ),
+                        )
+                        .child(if !p.description.trim().is_empty() {
+                            el().w_full()
+                                .max_h(30.0)
+                                .clip_rounded(0.0)
+                                .child(text(p.description.trim()).font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
+                        } else {
+                            el()
+                        })
+                        .child(text(subtitle).font(theme.ui_font(10.5, 400.0)).color(theme.text_muted()).truncate())
+                        .child(if !p.tags.is_empty() { tag_pills } else { el() })
                         .child(spacer())
-                        .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("Details"), None, 26.0, 10.5, false, move |s| {
-                            s.open_preset_details(&pid_det);
-                        }))
-                        .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, None, Some(if active { "Loaded" } else { "Load" }), Some(72.0), 26.0, 10.5, false, move |s| {
-                            if !s.client.active_preset_dirty {
-                                s.page = Page::Chain;
-                            }
-                            s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
-                        })),
+                        .child(
+                            row()
+                                .w_full()
+                                .pt(4.0)
+                                .center_y()
+                                .gap(8.0)
+                                .child(stars)
+                                .child(spacer())
+                                .child(skinned_button(&format!("tl/det/{}", p.id), theme, &s.assets, ButtonLook::Tool, None, Some("Details"), None, 26.0, 10.5, false, move |s| {
+                                    s.open_preset_details(&pid_det);
+                                }))
+                                .child(skinned_button(&format!("tl/load/{}", p.id), theme, &s.assets, if active { ButtonLook::Edged } else { ButtonLook::Primary }, None, Some(if active { "Loaded" } else { "Load" }), Some(68.0), 26.0, 10.5, false, move |s| {
+                                    if !s.client.active_preset_dirty {
+                                        s.page = Page::Chain;
+                                    }
+                                    s.request_preset_action(PendingPresetAction::LoadPreset(pid_load.clone()));
+                                })),
+                        ),
                 ),
         );
     }
@@ -1098,14 +1427,25 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     }
 
     if filtered.is_empty() {
+        let empty_msg = if in_folder_count > 0 {
+            "No presets match this search."
+        } else if folder == "__favorites__" {
+            "No favourites yet. Use the heart on a preset to keep it here."
+        } else if folder == "__recents__" {
+            "Presets you load will show up here."
+        } else if !folder.is_empty() {
+            "This folder is empty."
+        } else {
+            "No presets on this machine yet."
+        };
         grid = grid.child(
             col()
                 .w_full()
                 .py(36.0)
                 .items_center()
                 .gap(10.0)
-                .child(text("No presets match the current filters.").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted()))
-                .child(if s.client.ext.feature_enabled("toneSharing") {
+                .child(text(empty_msg).font(theme.ui_font(12.5, 500.0)).color(theme.text_muted()))
+                .child(if folder.is_empty() && in_folder_count == 0 && s.client.ext.feature_enabled("toneSharing") {
                     skinned_button("tl/browse-com", theme, &s.assets, ButtonLook::Primary, None, Some("Browse Community Presets"), None, 28.0, 11.0, false, |s| {
                         s.tones_tab = 0;
                         if s.client.ext.community_items.is_empty() {
@@ -1118,7 +1458,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         );
     }
 
-    let mut center_col = col()
+    let center_col = col()
         .grow(1.0)
         .min_w(0.0)
         .h_full()
@@ -1126,9 +1466,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         .padding(14.0)
         .gap(10.0)
         .child(toolbar)
-        .child(setlist_row);
-    let _ = &local_tag_bar;
-    center_col = center_col.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid));
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid));
 
     let mut root_row = row()
         .w_full()
@@ -1155,450 +1493,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
     root_row
 }
 
-// ── Tab 2: TONE3000 Browser (Discover / Search / Favourites / Tone Page) ───────
-
-fn build_tone3000_tab(s: &AppState, theme: &Theme) -> El {
-    // If viewing a specific Tone Detail Page
-    if let Some(tone) = &s.client.ext.t3k_selected_tone {
-        let mut models_col = col().w_full().gap(6.0);
-        let is_ir = tone.format.eq_ignore_ascii_case("ir") || tone.category.eq_ignore_ascii_case("ir");
-        let rtype = if is_ir { "ir" } else { "nam" };
-        // Helper to resolve a compatible target node id for auditioning (or "" to let engine auto-pick)
-        let compat_node_id = |s: &AppState, rt: &str| -> String {
-            s.client
-                .active_preset
-                .as_ref()
-                .and_then(|p| {
-                    p.graph
-                        .find_node(&s.selected_node_id)
-                        .filter(|n| s.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type.eq_ignore_ascii_case(rt)))
-                        .or_else(|| {
-                            p.graph.nodes.iter().find(|n| {
-                                s.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type.eq_ignore_ascii_case(rt))
-                            })
-                        })
-                        .map(|n| n.id.clone())
-                })
-                .unwrap_or_default()
-        };
-
-        let sel_count = tone.models.iter().filter(|m| s.tones_t3k_selected_models.contains(&m.id)).count();
-        if tone.models.is_empty() {
-            models_col = models_col.child(
-                text("Loading models from TONE3000…")
-                    .font(theme.ui_font(11.5, 500.0))
-                    .color(theme.text_muted()),
-            );
-        }
-        for m in &tone.models {
-            let mname = m.name.clone();
-            let mid = m.id.clone();
-            let mid_chk = m.id.clone();
-            let murl = m.download_url.clone();
-            let tid = tone.id.clone();
-            let creator = tone.creator.clone();
-            let gear = tone.gear.clone();
-            let mname2 = mname.clone();
-            let murl2 = murl.clone();
-            let mid2 = mid.clone();
-            let tone_one = tone.clone();
-            let model_one = m.clone();
-            let checked = s.tones_t3k_selected_models.contains(&m.id);
-            let arch_txt = if !m.architecture.is_empty() {
-                m.architecture.clone()
-            } else {
-                tone.architecture.clone()
-            };
-            models_col = models_col.child(
-                row()
-                    .key(format!("t3k/m/{}", m.id))
-                    .w_full()
-                    .px(12.0)
-                    .py(8.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(8.0)
-                    .fill(if checked { theme.accent_tint() } else { theme.card() })
-                    .border(1.0, if checked { theme.accent() } else { theme.border() })
-                    .child(skinned_button(
-                        &format!("t3k/chk/{}", m.id),
-                        theme,
-                        &s.assets,
-                        if checked { ButtonLook::Active } else { ButtonLook::Tool },
-                        None,
-                        Some(if checked { "✓" } else { "" }),
-                        Some(20.0),
-                        20.0,
-                        10.0,
-                        murl.is_empty(),
-                        move |s| {
-                            if s.tones_t3k_selected_models.contains(&mid_chk) {
-                                s.tones_t3k_selected_models.remove(&mid_chk);
-                            } else {
-                                s.tones_t3k_selected_models.insert(mid_chk.clone());
-                            }
-                        },
-                    ))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(text(m.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
-                            .child(if !m.size_label.is_empty() {
-                                text(m.size_label.as_str()).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())
-                            } else {
-                                el()
-                            }),
-                    )
-                    .child(if !arch_txt.is_empty() {
-                        el().px(5.0).py(1.0).radius(4.0).fill(theme.accent_tint()).child(text(arch_txt).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
-                    } else {
-                        el()
-                    })
-                    .child(skinned_button(&format!("t3k/prev/{}", m.id), theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Preview"), None, 24.0, 10.0, murl.is_empty(), move |s| {
-                        let nid = compat_node_id(s, rtype);
-                        if nid.is_empty() {
-                            let slot = if rtype.eq_ignore_ascii_case("ir") { "a cab (IR)" } else { "an amp (NAM)" };
-                            s.client.set_toast(format!("Add {slot} to the chain to preview {mname}"));
-                            return;
-                        }
-                        s.client.ext.t3k_preview_active = true;
-                        s.client.ext.t3k_preview_node_id = nid.clone();
-                        s.client.ext.t3k_preview_name = mname.clone();
-                        s.proto.send("previewRemoteResource", json!({
-                            "resourceType": rtype,
-                            "tempResourceId": format!("preview:tone3000:{mid}"),
-                            "nodeId": nid,
-                            "resourceIndex": 0,
-                            "url": murl,
-                            "name": mname,
-                            "source": "tone3000",
-                            "sourceId": mid,
-                            "creator": creator,
-                            "gear": gear,
-                        }));
-                        s.client.set_toast(format!("Downloading & previewing {mname}…"));
-                    }))
-                    .child(skinned_button(&format!("t3k/imp/{}", m.id), theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Import"), None, 24.0, 10.0, murl2.is_empty(), move |s| {
-                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_one, &model_one, rtype, &format!("t3k-imp-{mid2}")));
-                        s.client.set_toast(format!("Downloading & importing {mname2}…"));
-                    }))
-                    .child(skinned_button(&format!("t3k/web/{}", m.id), theme, &s.assets, ButtonLook::Tool, Some("ui-share"), None, Some(24.0), 24.0, 10.5, false, move |s| {
-                        s.proto.open_url(&format!("https://www.tone3000.com/tones/{tid}"));
-                    })),
-            );
-        }
-        let tone_models_batch = tone.models.clone();
-        let tone_b = tone.clone();
-        return col()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .padding(16.0)
-            .gap(12.0)
-            .child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(8.0)
-                    .child(skinned_button("t3k/back", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some("Back"), None, 28.0, 11.0, false, |s| {
-                        s.client.ext.t3k_selected_tone = None;
-                        s.tones_t3k_selected_models.clear();
-                    }))
-                    .child(text(tone.title.as_str()).font(theme.title_font(16.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                    .child(text(format!("by {}", tone.creator)).font(theme.ui_font(11.5, 500.0)).color(theme.text_muted()))
-                    .child(if sel_count > 0 {
-                        skinned_button("t3k/imp-batch", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(&format!("Import {sel_count} Selected")), None, 26.0, 10.5, false, move |s| {
-                            let mut imported = 0usize;
-                            for m in &tone_models_batch {
-                                if s.tones_t3k_selected_models.contains(&m.id) && !m.download_url.is_empty() {
-                                    s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_b, m, rtype, &format!("t3k-imp-{}", m.id)));
-                                    imported += 1;
-                                }
-                            }
-                            s.tones_t3k_selected_models.clear();
-                            s.client.set_toast(format!("Queued {imported} TONE3000 imports…"));
-                        })
-                    } else {
-                        el()
-                    }),
-            )
-            .child(text(tone.description.as_str()).font(theme.ui_font(11.5, 400.0)).color(theme.text_secondary()))
-            .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(models_col));
-    }
-
-    let mode_btn = |idx: usize, lbl: &'static str, mode: &'static str| {
-        skinned_button(&format!("t3k/mode/{idx}"), theme, &s.assets, if s.tones_t3k_mode == idx { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(lbl), None, 26.0, 11.0, false, move |s| {
-            s.tones_t3k_mode = idx;
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let sort = s.tones_t3k_sort.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
-        })
-    };
-
-    let cats = [
-        ("all", "All Gear"),
-        ("amp", "Amplifiers"),
-        ("full-rig", "Full Rigs"),
-        ("pedal", "Pedals"),
-        ("cab-ir", "Cab IRs"),
-        ("room-ir", "Room / Reverb IRs"),
-        ("outboard", "Outboard"),
-    ];
-    let mut cat_col = col().w(168.0).h_full().padding(10.0).gap(3.0).fill(theme.surface());
-    cat_col = cat_col.child(text("GEAR CATEGORY").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()).px(8.0).py(4.0));
-    for (cid, cname) in cats {
-        let active = s.tones_t3k_category == cid;
-        cat_col = cat_col.child(
-            row()
-                .key(format!("t3k/cat/{cid}"))
-                .w_full()
-                .h(28.0)
-                .px(10.0)
-                .center_y()
-                .radius(6.0)
-                .fill(if active { theme.accent_tint() } else { Color::TRANSPARENT })
-                .hover_fill(set_alpha(theme.text(), 0.06))
-                .cursor(Cursor::Pointer)
-                .on_press(move |s: &mut AppState| {
-                    s.tones_t3k_category = cid.to_string();
-                    s.client.ext.t3k_page = 1;
-                    let q = s.tones_t3k_search.text.clone();
-                    let sort = s.tones_t3k_sort.clone();
-                    s.proto.fetch_tone3000(&mut s.client, "search", &q, &sort, cid);
-                })
-                .child(text(cname).font(theme.ui_font(11.5, if active { 600.0 } else { 500.0 })).color(if active { theme.accent() } else { theme.text() })),
-        );
-    }
-
-    let toolbar = row()
-        .w_full()
-        .gap(6.0)
-        .center_y()
-        .wrap()
-        .child(mode_btn(0, "Discover", "discover"))
-        .child(mode_btn(1, "Search", "search"))
-        .child(mode_btn(2, "Favourites", "favorites"))
-        .child(
-            row()
-                .grow(1.0)
-                .min_w(180.0)
-                .max_w(260.0)
-                .h(28.0)
-                .px(8.0)
-                .gap(6.0)
-                .center_y()
-                .radius(6.0)
-                .fill(theme.input())
-                .border(1.0, theme.border())
-                .child(icon_el(&s.assets, "ui-search", 12.0, theme.text_muted()))
-                .child(
-                    text_input(&s.tones_t3k_search, theme.ui_font(11.5, 400.0))
-                        .label("Search TONE3000")
-                        .placeholder("Search TONE3000 captures…", theme.text_muted())
-                        .color(theme.text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.tones_t3k_search)
-                        .on_submit(|s: &mut AppState, _tx| {
-                            s.client.ext.t3k_page = 1;
-                            let q = s.tones_t3k_search.text.clone();
-                            let sort = s.tones_t3k_sort.clone();
-                            let cat = s.tones_t3k_category.clone();
-                            s.proto.fetch_tone3000(&mut s.client, "search", &q, &sort, &cat);
-                        }),
-                ),
-        )
-        .child(skinned_button("t3k/sort-trend", theme, &s.assets, if s.tones_t3k_sort == "downloads-weekly" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Trending"), None, 26.0, 10.0, false, |s| {
-            s.tones_t3k_sort = "downloads-weekly".to_string();
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, "downloads-weekly", &cat);
-        }))
-        .child(skinned_button("t3k/sort-pop", theme, &s.assets, if s.tones_t3k_sort == "popular" || s.tones_t3k_sort == "downloads-all-time" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Popular"), None, 26.0, 10.0, false, |s| {
-            s.tones_t3k_sort = "downloads-all-time".to_string();
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, "downloads-all-time", &cat);
-        }))
-        .child(skinned_button("t3k/sort-new", theme, &s.assets, if s.tones_t3k_sort == "newest" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Newest"), None, 26.0, 10.0, false, |s| {
-            s.tones_t3k_sort = "newest".to_string();
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, "newest", &cat);
-        }))
-        .child(skinned_button("t3k/sort-rel", theme, &s.assets, if s.tones_t3k_sort == "relevance" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Best Match"), None, 26.0, 10.0, s.tones_t3k_search.text.trim().is_empty(), |s| {
-            s.tones_t3k_sort = "relevance".to_string();
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, "relevance", &cat);
-        }))
-        .child(skinned_button("t3k/arch", theme, &s.assets, if !s.client.ext.t3k_arch.is_empty() { ButtonLook::Active } else { ButtonLook::Edged }, None, Some(match s.client.ext.t3k_arch.as_str() { "1" => "A1", "2" => "A2", _ => "Any Arch" }), None, 26.0, 10.0, false, |s| {
-            s.client.ext.t3k_arch = match s.client.ext.t3k_arch.as_str() {
-                "" => "2".to_string(),
-                "2" => "1".to_string(),
-                _ => String::new(),
-            };
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let sort = s.tones_t3k_sort.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, &sort, &cat);
-        }))
-        .child(skinned_button("t3k/go", theme, &s.assets, ButtonLook::Primary, Some("ui-search"), Some("Search"), None, 28.0, 11.0, false, |s| {
-            s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let sort = s.tones_t3k_sort.clone();
-            let cat = s.tones_t3k_category.clone();
-            s.proto.fetch_tone3000(&mut s.client, "search", &q, &sort, &cat);
-        }));
-
-    let mut content = col().w_full().gap(10.0);
-    if s.client.ext.t3k_loading {
-        content = content.child(el().w_full().py(40.0).center().child(text("Loading TONE3000 captures…").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
-    } else if !s.client.ext.t3k_error.is_empty() {
-        content = content.child(
-            col()
-                .w_full()
-                .padding(16.0)
-                .gap(6.0)
-                .radius(8.0)
-                .fill(theme.card())
-                .border(1.0, theme.warning())
-                .child(text(format!("TONE3000 notice: {}", s.client.ext.t3k_error)).font(theme.ui_font(12.0, 600.0)).color(theme.warning()))
-                .child(text("Sign in with Tone3000 in Settings → General or retry search.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted())),
-        );
-    } else if s.client.ext.t3k_tones.is_empty() {
-        content = content.child(
-            col()
-                .w_full()
-                .py(40.0)
-                .items_center()
-                .gap(10.0)
-                .child(text("Discover & search Neural Amp Modeler (NAM) captures and IRs on TONE3000.").font(theme.ui_font(12.5, 500.0)).color(theme.text_secondary()))
-                .child(skinned_button("t3k/load", theme, &s.assets, ButtonLook::Primary, None, Some("Load Popular Captures"), None, 30.0, 11.5, false, |s| {
-                    s.proto.fetch_tone3000(&mut s.client, "discover", "", "popular", "all");
-                })),
-        );
-    } else {
-        let mut cards: Vec<El> = Vec::new();
-        for tone in &s.client.ext.t3k_tones {
-            let tone_clone = tone.clone();
-            let is_ir = tone.format.eq_ignore_ascii_case("ir") || tone.category.eq_ignore_ascii_case("ir");
-            let count_txt = if is_ir {
-                let c = tone.irs_count.max(tone.models.len()).max(1);
-                format!("{c} IR{}", if c == 1 { "" } else { "s" })
-            } else {
-                let c = tone.models_count.max(tone.models.len()).max(1);
-                format!("{c} model{}", if c == 1 { "" } else { "s" })
-            };
-            cards.push(
-                col()
-                    .key(format!("t3k/card/{}", tone.id))
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .padding(12.0)
-                    .gap(6.0)
-                    .radius(10.0)
-                    .fill(theme.card())
-                    .border(1.0, theme.border())
-                    .hover_border(theme.accent())
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        let tid = tone_clone.id.clone();
-                        s.tones_t3k_selected_models.clear();
-                        s.client.ext.t3k_selected_tone = Some(tone_clone.clone());
-                        s.proto.fetch_tone3000_models(&tid);
-                    })
-                    .child(text(tone.title.as_str()).font(theme.title_font(13.0)).color(theme.text()).truncate())
-                    .child(text(format!("by {} · {}", tone.creator, tone.gear)).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()).truncate())
-                    .child(
-                        row()
-                            .w_full()
-                            .center_y()
-                            .gap(6.0)
-                            .child(text(format!("{count_txt} · {} ↓", tone.downloads)).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
-                            .child(spacer())
-                            .child(if is_ir {
-                                el().px(5.0).py(1.0).radius(4.0).fill(set_alpha(theme.info_col(), 0.16)).child(text("IR").font(theme.ui_font(8.5, 700.0)).color(theme.info_col()))
-                            } else if !tone.architecture.is_empty() {
-                                el().px(5.0).py(1.0).radius(4.0).fill(theme.accent_tint()).child(text(tone.architecture.as_str()).font(theme.ui_font(8.5, 700.0)).color(theme.accent()))
-                            } else {
-                                el()
-                            }),
-                    ),
-            );
-        }
-        let mut iter = cards.into_iter();
-        loop {
-            let mut r = row().w_full().gap(10.0);
-            let mut n = 0;
-            for _ in 0..3 {
-                if let Some(c) = iter.next() {
-                    r = r.child(c);
-                    n += 1;
-                }
-            }
-            if n == 0 { break; }
-            for _ in n..3 { r = r.child(el().grow(1.0).min_w(0.0)); }
-            content = content.child(r);
-        }
-        if s.client.ext.t3k_total_pages > 1 {
-            let cur_p = s.client.ext.t3k_page.max(1);
-            let tot_p = s.client.ext.t3k_total_pages.max(1);
-            content = content.child(
-                row()
-                    .w_full()
-                    .pt(6.0)
-                    .justify_center()
-                    .center_y()
-                    .gap(10.0)
-                    .child(skinned_button("t3k/prev-p", theme, &s.assets, ButtonLook::Edged, Some("ui-prev"), Some("Prev"), None, 26.0, 10.5, cur_p <= 1, |s| {
-                        s.client.ext.t3k_page = (s.client.ext.t3k_page - 1).max(1);
-                        let q = s.tones_t3k_search.text.clone();
-                        let sort = s.tones_t3k_sort.clone();
-                        let cat = s.tones_t3k_category.clone();
-                        let mode = match s.tones_t3k_mode { 2 => "favorites", 0 => "discover", _ => "search" };
-                        s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
-                    }))
-                    .child(text(format!("Page {cur_p} / {tot_p}")).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
-                    .child(skinned_button("t3k/next-p", theme, &s.assets, ButtonLook::Edged, Some("ui-next"), Some("Next"), None, 26.0, 10.5, cur_p >= tot_p, |s| {
-                        s.client.ext.t3k_page += 1;
-                        let q = s.tones_t3k_search.text.clone();
-                        let sort = s.tones_t3k_sort.clone();
-                        let cat = s.tones_t3k_category.clone();
-                        let mode = match s.tones_t3k_mode { 2 => "favorites", 0 => "discover", _ => "search" };
-                        s.proto.fetch_tone3000(&mut s.client, mode, &q, &sort, &cat);
-                    })),
-            );
-        }
-    }
-
-    row()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(cat_col)
-        .child(el().w(1.0).h_full().fill(theme.border()))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .min_h(0.0)
-                .padding(14.0)
-                .gap(12.0)
-                .child(toolbar)
-                .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(content)),
-        )
-}
+// ── Tab 2: TONE3000 Browser (`tones_t3k.rs`) ───────────────────────────────────
 
 // ── Tab 3: Library — Models & IRs (`tones-models.html`) ────────────────────────
 

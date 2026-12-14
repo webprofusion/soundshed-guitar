@@ -1745,10 +1745,12 @@ pub struct ToneSharingPublishState {
 pub struct CommunityItem {
     pub id: String,
     pub kind: String, // "preset" | "pack"
+    pub item_type: String,
     pub title: String,
     pub description: String,
     pub creator_name: String,
     pub creator_handle: String,
+    pub creator_avatar_url: String,
     pub downloads: i64,
     pub favorites: i64,
     pub rating: f64,
@@ -1757,6 +1759,19 @@ pub struct CommunityItem {
     pub archive_url: String,
     pub installed: bool,
     pub preset_count: usize,
+    pub moderation_status: String,
+    pub featured: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Tone3000Creator {
+    pub username: String,
+    pub name: String,
+    pub avatar_url: String,
+    pub bio: String,
+    pub verified: bool,
+    pub tones_count: i64,
+    pub downloads_count: i64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1764,9 +1779,13 @@ pub struct Tone3000Tone {
     pub id: String,
     pub title: String,
     pub creator: String,
+    pub creator_name: String,
+    pub creator_avatar_url: String,
+    pub creator_verified: bool,
     pub gear: String,
     pub category: String,
     pub format: String, // "nam" | "ir"
+    pub platform: String,
     pub downloads: i64,
     pub favorites: i64,
     pub models_count: usize,
@@ -1775,9 +1794,22 @@ pub struct Tone3000Tone {
     pub description: String,
     pub license: String,
     pub architecture: String,
+    pub published_at: String,
+    pub url: String,
     pub tags: Vec<String>,
     pub makes: Vec<String>,
     pub models: Vec<Tone3000Model>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Tone3000SimilarModel {
+    pub model_id: String,
+    pub model_name: String,
+    pub download_url: String,
+    pub size_label: String,
+    pub architecture: String,
+    pub tone: Tone3000Tone,
+    pub score: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1932,6 +1964,31 @@ pub struct ExtendedState {
     pub t3k_loading: bool,
     pub t3k_error: String,
     pub t3k_selected_tone: Option<Tone3000Tone>,
+    pub t3k_tone_stack: Vec<Tone3000Tone>,
+    pub t3k_discover_tones: Vec<Tone3000Tone>,
+    pub t3k_discover_creators: Vec<Tone3000Creator>,
+    pub t3k_discover_loading: bool,
+    pub t3k_discover_error: String,
+    pub t3k_discover_fetched_at: Option<Instant>,
+    pub t3k_creators_failed: bool,
+    pub t3k_models_loading_for: String,
+    pub t3k_creator_more_tones: Vec<Tone3000Tone>,
+    pub t3k_creator_more_for: String,
+    pub t3k_similar_tones: Vec<Tone3000Tone>,
+    pub t3k_similar_for: String,
+    pub t3k_similar_label: String,
+    pub t3k_similar_query: String,
+    pub t3k_favorites_ids: HashSet<String>,
+    pub t3k_audio_results: Vec<Tone3000SimilarModel>,
+    pub t3k_audio_loading: bool,
+    pub t3k_audio_status: String,
+    pub t3k_audio_error: String,
+    pub t3k_audio_source_label: String,
+    pub t3k_audio_seed_model: Option<(Tone3000Tone, Tone3000Model)>,
+    pub t3k_audio_gear: String,
+    pub t3k_audio_verified_only: bool,
+    /// Decoded remote image responses queued by `protocol_ext::handle_http_response` for `Assets`.
+    pub incoming_remote_images: Vec<(String, Option<Vec<u8>>)>,
     /// Missing models already reported this session, as "type:id", so each is raised once.
     pub missing_reported: HashSet<String>,
     /// Missing TONE3000 models the user chose to download, awaiting their tone's model list.
@@ -2045,6 +2102,30 @@ impl Default for ExtendedState {
             t3k_loading: false,
             t3k_error: String::new(),
             t3k_selected_tone: None,
+            t3k_tone_stack: Vec::new(),
+            t3k_discover_tones: Vec::new(),
+            t3k_discover_creators: Vec::new(),
+            t3k_discover_loading: false,
+            t3k_discover_error: String::new(),
+            t3k_discover_fetched_at: None,
+            t3k_creators_failed: false,
+            t3k_models_loading_for: String::new(),
+            t3k_creator_more_tones: Vec::new(),
+            t3k_creator_more_for: String::new(),
+            t3k_similar_tones: Vec::new(),
+            t3k_similar_for: String::new(),
+            t3k_similar_label: String::new(),
+            t3k_similar_query: String::new(),
+            t3k_favorites_ids: HashSet::new(),
+            t3k_audio_results: Vec::new(),
+            t3k_audio_loading: false,
+            t3k_audio_status: String::new(),
+            t3k_audio_error: String::new(),
+            t3k_audio_source_label: String::new(),
+            t3k_audio_seed_model: None,
+            t3k_audio_gear: "all".to_string(),
+            t3k_audio_verified_only: false,
+            incoming_remote_images: Vec::new(),
             missing_reported: HashSet::new(),
             missing_downloads: Vec::new(),
             missing_replies: HashMap::new(),

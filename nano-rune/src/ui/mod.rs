@@ -11,5 +11,6 @@ pub mod setlist;
 pub mod settings;
 pub mod shell;
 pub mod tones;
+pub mod tones_t3k;
 pub mod tools_modals;
 pub mod widgets;

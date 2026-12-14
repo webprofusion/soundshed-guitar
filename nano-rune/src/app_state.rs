@@ -230,6 +230,14 @@ pub struct AppState {
     pub sg_setup_open: bool,
     /// The Community feed was asked for once on opening its tab (the WebView loads it then).
     pub community_autoloaded: bool,
+    /// TONE3000 Discover was asked for once on opening its tab.
+    pub t3k_autoloaded: bool,
+    pub t3k_discover_hero_idx: usize,
+    pub t3k_creator_filter: Option<(String, String)>,
+    pub t3k_desc_expanded: bool,
+    pub t3k_creators_scroll_offset: usize,
+    pub t3k_autoselected_tone_id: String,
+    pub tones_local_setlist_synced: bool,
     pub midi_learn_menu: Option<(String, String, f32, f32)>, // (slot_id, label, x, y)
     pub chain_mixer_view: bool,
 
@@ -609,6 +617,13 @@ impl AppState {
             anchor_rects: std::collections::HashMap::new(),
             sg_setup_open: false,
             community_autoloaded: false,
+            t3k_autoloaded: false,
+            t3k_discover_hero_idx: 0,
+            t3k_creator_filter: None,
+            t3k_desc_expanded: false,
+            t3k_creators_scroll_offset: 0,
+            t3k_autoselected_tone_id: String::new(),
+            tones_local_setlist_synced: false,
             midi_learn_menu: None,
             chain_mixer_view: false,
             tones_tab: 1, // Default to Your Presets (always populated locally)
@@ -619,7 +634,7 @@ impl AppState {
             tones_local_search: TextEdit::new(""),
             tones_local_filter: PresetFilter::All,
             tones_local_sort_rating: false,
-            tones_local_setlist_open: true,
+            tones_local_setlist_open: false,
             tones_t3k_mode: 0,
             tones_t3k_search: TextEdit::new(""),
             tones_t3k_category: "all".to_string(),
@@ -1556,7 +1571,30 @@ impl AppState {
         let mut should_repaint = drain.state_changed;
         self.sync_scale_guide_listen();
         self.autoload_community_feed();
+        self.autoload_tone3000_discover();
         self.maybe_check_for_updates();
+        if self.sync_remote_images() {
+            should_repaint = true;
+        }
+        if !self.tones_local_setlist_synced && self.client.have_state {
+            self.tones_local_setlist_synced = true;
+            self.tones_local_setlist_open = self.client.ext.setting_bool("tones.local.setlistPanel", false);
+            should_repaint = true;
+        }
+        // Auto-select all downloadable models once when a TONE3000 tone's models arrive (matching WebView initialTone3000ModelSelection)
+        if let Some(tone) = &self.client.ext.t3k_selected_tone {
+            if !tone.models.is_empty() && self.t3k_autoselected_tone_id != tone.id {
+                self.t3k_autoselected_tone_id = tone.id.clone();
+                for m in &tone.models {
+                    if !m.download_url.is_empty() {
+                        self.tones_t3k_selected_models.insert(m.id.clone());
+                    }
+                }
+                should_repaint = true;
+            }
+        } else if !self.t3k_autoselected_tone_id.is_empty() {
+            self.t3k_autoselected_tone_id.clear();
+        }
         if self.check_missing_resources() {
             should_repaint = true;
         }
@@ -1841,6 +1879,36 @@ impl AppState {
         if ext.community_items.is_empty() && !ext.community_loading {
             self.proto.fetch_community(&mut self.client, "items", "");
         }
+    }
+
+    fn autoload_tone3000_discover(&mut self) {
+        if self.t3k_autoloaded || self.page != Page::Tones || self.tones_tab != 2 {
+            return;
+        }
+        self.t3k_autoloaded = true;
+        if self.tones_t3k_mode == 0
+            && self.client.ext.t3k_discover_tones.is_empty()
+            && !self.client.ext.t3k_discover_loading
+        {
+            self.proto.fetch_tone3000_discover(&mut self.client, false);
+        }
+    }
+
+    /// Flushes remote image URLs queued during view building and decodes arrived image bytes.
+    fn sync_remote_images(&mut self) -> bool {
+        let mut changed = false;
+        if !self.client.ext.incoming_remote_images.is_empty() {
+            let incoming = std::mem::take(&mut self.client.ext.incoming_remote_images);
+            for (url, bytes) in incoming {
+                self.assets.insert_remote_image(&url, bytes);
+                changed = true;
+            }
+        }
+        let pending = self.assets.drain_pending_remote_urls();
+        for url in pending {
+            self.proto.http_get(&format!("img:{url}"), &url, "{}", true);
+        }
+        changed
     }
 
     pub fn sync_scale_guide_listen(&mut self) {

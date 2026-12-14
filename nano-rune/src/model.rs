@@ -197,6 +197,7 @@ pub struct LibraryResource {
     pub gear: String,
     pub tone_type: String,
     pub file_path: String,
+    pub image_url: String,
     pub tags: Vec<String>,
     pub favorite: bool,
     pub input_level_dbu: Option<f64>,
