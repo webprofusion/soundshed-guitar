@@ -1775,6 +1775,13 @@ impl AppState {
         changed
     }
 
+    /// The longest `poll_engine` may wait to run again when nothing else asks for it.
+    pub fn poll_interval(&self) -> std::time::Duration {
+        let sg = &self.client.ext.scale_guide;
+        // The Scale Guide lights notes as they sound; the rest is timers of half a second and up.
+        std::time::Duration::from_millis(if sg.playing && !sg.play_notes.is_empty() { 33 } else { 250 })
+    }
+
     pub fn poll_engine(&mut self) -> bool {
         let drain = self.proto.drain_with_kind(&mut self.client);
         let mut should_repaint = drain.state_changed;

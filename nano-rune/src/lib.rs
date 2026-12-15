@@ -15,7 +15,10 @@ pub mod theme;
 pub mod ui;
 
 use app_state::AppState;
-use rune::{Key, KeyEvent, Tx, Waker};
+use rune::{Key, KeyEvent, Tx, WakeKey, Waker};
+
+/// The wake `poll_app` re-arms every time it runs.
+const POLL_WAKE: WakeKey = WakeKey::new(1);
 
 pub fn setup_app(s: &mut AppState, waker: Waker) {
     s.assets.set_waker(waker.clone());
@@ -24,8 +27,13 @@ pub fn setup_app(s: &mut AppState, waker: Waker) {
     }
 }
 
-pub fn poll_app(s: &mut AppState, _now: f64, _tx: &mut Tx) -> bool {
-    s.poll_engine()
+/// Runs when the engine sends something, on input, and at the latest `poll_interval` after the
+/// last time: frames are drawn on demand, so nothing else would run the app's own timers (toasts,
+/// lease renewals, delayed saves) while the engine is quiet.
+pub fn poll_app(s: &mut AppState, _now: f64, tx: &mut Tx) -> bool {
+    let repaint = s.poll_engine();
+    tx.wake_after_key(POLL_WAKE, s.poll_interval());
+    repaint
 }
 
 /// The key a Ctrl/Cmd chord was typed with, lowercased. The standalone window sends chords as
@@ -460,6 +468,23 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             s.proto.send_automation_key(&key_name, repeat, false, false, false);
             true
         }
+    }
+}
+
+#[cfg(test)]
+mod poll_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn polls_more_often_while_the_scale_guide_lights_notes() {
+        let mut s = AppState::for_tests();
+        s.poll_engine();
+        assert_eq!(s.poll_interval(), Duration::from_millis(250));
+
+        s.client.ext.scale_guide.playing = true;
+        s.client.ext.scale_guide.play_notes = vec![(0, 3, 0.0, 200.0)];
+        assert_eq!(s.poll_interval(), Duration::from_millis(33));
     }
 }
 

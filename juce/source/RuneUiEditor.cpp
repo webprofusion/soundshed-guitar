@@ -47,6 +47,7 @@ extern "C"
     using FnResize = void (*)(void* inst, float w, float h, float scale);
     using FnSetOrigin = void (*)(void* inst, int32_t x, int32_t y);
     using FnFrame = uint32_t (*)(void* inst);
+    using FnWakeAfter = double (*)(const void* inst);
     using FnPointerMove = void (*)(void* inst, float x, float y);
     using FnPointerButton = void (*)(void* inst, float x, float y, uint8_t button, uint8_t down);
     using FnPointerLeave = void (*)(void* inst);
@@ -68,6 +69,7 @@ struct RuneApi
     FnResize resize = nullptr;
     FnSetOrigin setOrigin = nullptr;
     FnFrame frame = nullptr;
+    FnWakeAfter wakeAfter = nullptr;
     FnPointerMove pointerMove = nullptr;
     FnPointerButton pointerButton = nullptr;
     FnPointerLeave pointerLeave = nullptr;
@@ -92,6 +94,7 @@ struct RuneApi
         resize = reinterpret_cast<FnResize>(lib.getFunction("rune_ui_resize"));
         setOrigin = reinterpret_cast<FnSetOrigin>(lib.getFunction("rune_ui_set_window_origin"));
         frame = reinterpret_cast<FnFrame>(lib.getFunction("rune_ui_frame"));
+        wakeAfter = reinterpret_cast<FnWakeAfter>(lib.getFunction("rune_ui_wake_after"));
         pointerMove = reinterpret_cast<FnPointerMove>(lib.getFunction("rune_ui_pointer_move"));
         pointerButton = reinterpret_cast<FnPointerButton>(lib.getFunction("rune_ui_pointer_button"));
         pointerLeave = reinterpret_cast<FnPointerLeave>(lib.getFunction("rune_ui_pointer_leave"));
@@ -102,7 +105,7 @@ struct RuneApi
         focus = reinterpret_cast<FnFocus>(lib.getFunction("rune_ui_focus"));
         getCursor = reinterpret_cast<FnGetCursor>(lib.getFunction("rune_ui_get_cursor"));
         return abiVersion != nullptr && abiVersion() == 1 && create != nullptr && destroy != nullptr &&
-               pushMessage != nullptr && resize != nullptr && frame != nullptr;
+               pushMessage != nullptr && resize != nullptr && frame != nullptr && wakeAfter != nullptr;
     }
 };
 
@@ -357,6 +360,20 @@ struct RuneUiEditor::Impl
 #endif
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);
     std::atomic<bool> wakePending{false};
+    /// Something changed since the last frame. Set from any thread; pumpFrame() clears it.
+    std::atomic<bool> frameDue{true};
+    /// The last frame left something moving, so the next tick draws again.
+    bool animating = false;
+    /// When Rune's next timer is due (Time::getMillisecondCounterHiRes()), or negative for none.
+    double wakeAtMs = -1.0;
+
+    /// Whether the idle tick has a frame to draw. A frame always waits for the display, so drawing
+    /// on every tick holds the message thread the whole time.
+    [[nodiscard]] bool needsFrame() const
+    {
+        return animating || frameDue.load(std::memory_order_acquire) ||
+               (wakeAtMs >= 0.0 && juce::Time::getMillisecondCounterHiRes() >= wakeAtMs);
+    }
 
     static void cbSendToEngine(void* ud, const char* jsonUtf8)
     {
@@ -538,13 +555,15 @@ struct RuneUiEditor::Impl
             return;
         }
 
+        self->frameDue.store(true, std::memory_order_release);
+
         if (self->wakePending.exchange(true, std::memory_order_acq_rel))
         {
             return;
         }
 
         auto alive = self->alive;
-        juce::MessageManager::callAsync([self, alive] {
+        const bool posted = juce::MessageManager::callAsync([self, alive] {
             if (!alive->load(std::memory_order_acquire))
             {
                 return;
@@ -552,11 +571,18 @@ struct RuneUiEditor::Impl
 
             self->wakePending.store(false, std::memory_order_release);
 
-            if (self->owner != nullptr)
+            // A click, key or tick may have drawn it since.
+            if (self->owner != nullptr && self->frameDue.load(std::memory_order_acquire))
             {
                 self->owner->pumpFrame();
             }
         });
+
+        if (!posted)
+        {
+            // The idle tick draws it instead.
+            self->wakePending.store(false, std::memory_order_release);
+        }
     }
 
 #if JUCE_WINDOWS
@@ -577,6 +603,10 @@ struct RuneUiEditor::Impl
 
         case WM_ERASEBKGND:
             return 1;
+
+        case WM_PAINT:
+            cbWakeHost(self);
+            break;
 
         case WM_MOUSEMOVE: {
             if (!self->trackingMouse)
@@ -677,6 +707,7 @@ struct RuneUiEditor::Impl
                 if (self->api.pointerCancel)
                 {
                     self->api.pointerCancel(self->runeInst);
+                    cbWakeHost(self);
                 }
             }
 
@@ -809,6 +840,7 @@ struct RuneUiEditor::Impl
             if (self->api.key)
             {
                 self->api.key(self->runeInst, static_cast<uint32_t>(wParam), currentWin32Mods(), 0, 0);
+                cbWakeHost(self);
             }
 
             return msg == WM_SYSKEYUP ? DefWindowProcW(hwnd, msg, wParam, lParam) : 0;
@@ -833,6 +865,7 @@ struct RuneUiEditor::Impl
             if (self->api.focus)
             {
                 self->api.focus(self->runeInst, 1);
+                cbWakeHost(self);
             }
 
             return 0;
@@ -842,6 +875,7 @@ struct RuneUiEditor::Impl
             if (self->api.focus)
             {
                 self->api.focus(self->runeInst, 0);
+                cbWakeHost(self);
             }
 
             return 0;
@@ -1008,7 +1042,7 @@ void RuneUiEditor::idleTick()
 {
     reportUiVisible(isShowing());
 
-    if (isShowing())
+    if (isShowing() && mImpl->needsFrame())
     {
         pumpFrame();
     }
@@ -1160,6 +1194,8 @@ void RuneUiEditor::placeChildWindow()
 
         mImpl->api.resize(mImpl->runeInst, static_cast<float>(w) / scale, static_cast<float>(h) / scale, scale);
         pumpFrame();
+        // That frame covered the whole window, so it needs no WM_PAINT for the resize as well.
+        ValidateRect(mImpl->childHwnd, nullptr);
     }
 
 #endif
@@ -1169,6 +1205,11 @@ void RuneUiEditor::pumpFrame()
 {
     if (mImpl->runeInst != nullptr && mImpl->api.frame != nullptr)
     {
-        mImpl->api.frame(mImpl->runeInst);
+        // Cleared first, so a wake that arrives during the frame asks for another.
+        mImpl->frameDue.store(false, std::memory_order_release);
+        constexpr uint32_t animatingFlag = 2;
+        mImpl->animating = (mImpl->api.frame(mImpl->runeInst) & animatingFlag) != 0;
+        const double wakeAfter = mImpl->api.wakeAfter(mImpl->runeInst);
+        mImpl->wakeAtMs = wakeAfter >= 0.0 ? juce::Time::getMillisecondCounterHiRes() + wakeAfter * 1000.0 : -1.0;
     }
 }

@@ -25,6 +25,7 @@ pub struct RuneUiInstance {
     host: LayerHost<AppState>,
     inbox: Arc<Mutex<VecDeque<String>>>,
     high_surrogate: Option<u16>,
+    wake_after_secs: Option<f64>,
 }
 
 #[unsafe(no_mangle)]
@@ -120,6 +121,7 @@ pub unsafe extern "C" fn rune_ui_create(
             host,
             inbox,
             high_surrogate: None,
+            wake_after_secs: None,
         }))
     }));
 
@@ -187,6 +189,10 @@ pub unsafe extern "C" fn rune_ui_set_window_origin(inst: *mut RuneUiInstance, px
 }
 
 /// Steps one frame and returns bitflags: bit 0 = drew, bit 1 = animating.
+///
+/// Every call presents, and so can wait for the display's refresh, even with nothing new to
+/// show. Call it after input, a resize, a pushed message or `wake_host`, again on the next tick
+/// while bit 1 is set, and when `rune_ui_wake_after` says.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
     if inst.is_null() {
@@ -195,9 +201,19 @@ pub unsafe extern "C" fn rune_ui_frame(inst: *mut RuneUiInstance) -> u32 {
     catch_unwind(AssertUnwindSafe(|| {
         let inst = unsafe { &mut *inst };
         let f = inst.host.frame();
+        inst.wake_after_secs = f.wake_after_secs;
         (if f.drew { 1 } else { 0 }) | (if f.animating { 2 } else { 0 })
     }))
     .unwrap_or(0)
+}
+
+/// Seconds from the last `rune_ui_frame` until a timer needs another one, or negative for none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rune_ui_wake_after(inst: *const RuneUiInstance) -> f64 {
+    if inst.is_null() {
+        return -1.0;
+    }
+    unsafe { &*inst }.wake_after_secs.unwrap_or(-1.0)
 }
 
 #[inline]
