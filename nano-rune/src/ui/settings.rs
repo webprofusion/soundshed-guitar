@@ -1553,6 +1553,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 ),
         )
         .child(spacer())
+        .child(skinned_button("set/col-usage", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some("Check Usage"), None, 26.0, 10.5, false, |s| {
+            s.proto.get_collection_usage();
+        }))
         .child(skinned_button("set/col-namz", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Import .namz / Archive…"), None, 26.0, 10.5, false, |s| {
             s.proto.import_preset_archive();
         }))
@@ -1582,6 +1585,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 let cid1 = comp.id.clone();
                 let cid2 = comp.id.clone();
                 let cid3 = comp.id.clone();
+                let usage_badge = s.client.ext.collection_usage.get(&format!("composite:{}", comp.id));
+                let in_use = usage_badge.is_some_and(|(u, _, _)| *u);
+                let in_use_cnt = usage_badge.map(|(_, c, _)| *c).unwrap_or(0);
                 list = list.child(
                     row()
                         .key(format!("col/comp/{}", comp.id))
@@ -1598,6 +1604,12 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 .child(text(comp.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
                                 .child(text(format!("{} · {} nodes · {} exposed params", comp.category, comp.node_count, comp.exposed_params.len())).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
                         )
+                        .child(if in_use {
+                            el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint())
+                                .child(text(format!("In use ({in_use_cnt})")).font(theme.ui_font(9.0, 700.0)).color(theme.accent()))
+                        } else {
+                            el()
+                        })
                         .child(skinned_button(&format!("col/cedit/{}", comp.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
                             s.pending_composite_edit_id = Some(cid1.clone());
                             s.proto.open_composite_for_edit(&cid1);
@@ -1609,7 +1621,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                         }))
                         .child({
                             let cname = comp.name.clone();
-                            skinned_button(&format!("col/cdel/{}", comp.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                            skinned_button(&format!("col/cdel/{}", comp.id), theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, in_use, move |s| {
                                 s.ask_confirm(
                                     "Delete Composite Effect?",
                                     format!("Delete composite \"{cname}\"? This cannot be undone."),
@@ -1651,6 +1663,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                 }
                 let b_edit = b.clone();
                 let bid_del = b.id.clone();
+                let usage_badge = s.client.ext.collection_usage.get(&format!("blend:{}", b.id));
+                let in_use = usage_badge.is_some_and(|(u, _, _)| *u);
+                let in_use_cnt = usage_badge.map(|(_, c, _)| *c).unwrap_or(0);
                 list = list.child(
                     row()
                         .key(format!("col/bl/{}", b.id))
@@ -1667,6 +1682,12 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 .child(text(b.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
                                 .child(text(format!("{} models · mode: {}{}", b.model_mappings.len(), b.mode, if b.factory { " · Factory" } else { "" })).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
                         )
+                        .child(if in_use {
+                            el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint())
+                                .child(text(format!("In use ({in_use_cnt})")).font(theme.ui_font(9.0, 700.0)).color(theme.accent()))
+                        } else {
+                            el()
+                        })
                         .child(skinned_button(&format!("col/bedit/{}", b.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
                             s.blend_editor_name = rune::TextEdit::new(&b_edit.name);
                             s.blend_editor_draft = b_edit.clone();
@@ -1674,7 +1695,7 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                         }))
                         .child(if !b.factory {
                             let bname = b.name.clone();
-                            skinned_button(&format!("col/bdel/{}", b.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                            skinned_button(&format!("col/bdel/{}", b.id), theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, in_use, move |s| {
                                 s.ask_confirm(
                                     "Delete NAM Blend?",
                                     format!("Delete NAM blend \"{bname}\"? This cannot be undone."),
@@ -1730,6 +1751,9 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     let et_del = et.clone();
                     let nm = entry.layout.name.clone();
                     let is_fac = entry.is_factory;
+                    let usage_badge = s.client.ext.collection_usage.get(&format!("layout:{lid}"));
+                    let in_use = usage_badge.is_some_and(|(u, _, _)| *u);
+                    let in_use_cnt = usage_badge.map(|(_, c, _)| *c).unwrap_or(0);
                     list = list.child(
                         row()
                             .key(format!("col/lay/{lk}/{lid}"))
@@ -1746,13 +1770,19 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                     .child(text(nm.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
                                     .child(text(format!("{} · {:.0}×{:.0} · {}", lk, entry.layout.width, entry.layout.height, if is_fac { "Factory" } else { "User" })).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate()),
                             )
+                            .child(if in_use {
+                                el().px(6.0).py(2.0).radius(4.0).fill(theme.accent_tint())
+                                    .child(text(format!("In use ({in_use_cnt})")).font(theme.ui_font(9.0, 700.0)).color(theme.accent()))
+                            } else {
+                                el()
+                            })
                             .child(skinned_button(&format!("col/ledit/{lk}/{lid}"), theme, &s.assets, ButtonLook::Edged, Some("ui-edit"), Some(if is_fac { "Clone & Edit" } else { "Edit" }), None, 24.0, 10.0, false, move |s| {
                                 crate::ui::designers::open_layout_designer_for(s, &et, &bid, &lid, &nm);
                             }))
                             .child(if !is_fac {
                                 let bid_del = entry.layout.blend_id.clone();
                                 let nm_del = entry.layout.name.clone();
-                                skinned_button(&format!("col/ldel/{lk}/{lid_del}"), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                                skinned_button(&format!("col/ldel/{lk}/{lid_del}"), theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, in_use, move |s| {
                                     s.ask_confirm(
                                         "Delete Layout?",
                                         format!("Delete custom layout \"{nm_del}\"? This cannot be undone."),

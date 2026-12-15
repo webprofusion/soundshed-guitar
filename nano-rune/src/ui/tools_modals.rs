@@ -2771,29 +2771,20 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
                 .py(4.0)
                 .truncate(),
         )
-        // A global mapping drives the first node of its type in whichever preset plays, so (as in
-        // the WebView's midiLearnMenu.ts) only a per-preset mapping is tied to a node selector.
+        // Delegate slot resolution, limits, and MIDI learn arming to the shared C++ backend.
         .child(item("mlm/learn", "MIDI Learn (Global)…", false, Box::new(move |s| {
             let _ = &sel1;
-            let sid = find_or_create_slot_for_target(s, &addr1, "", "", &lbl1);
-            s.client.ext.automation.midi_learn_slot_id = sid.clone();
-            s.proto.send("armMidiLearn", json!({ "slotId": sid }));
+            s.proto.arm_control_midi_learn(&addr1, "global", None, &lbl1, None);
             s.client.set_toast("MIDI Learn armed (Global) — move a MIDI controller".to_string());
         })))
         .child(item("mlm/learn-preset", "MIDI Learn (This Preset)…", false, Box::new(move |s| {
-            let pid = s.client.active_preset_id.clone();
-            let sid = find_or_create_slot_for_target(s, &addr_pr, &sel_pr, &pid, &lbl_pr);
-            s.client.ext.automation.midi_learn_slot_id = sid.clone();
-            s.proto.send("armMidiLearn", json!({ "slotId": sid }));
+            let nid = sel_pr.strip_prefix("id:").filter(|x| !x.is_empty());
+            s.proto.arm_control_midi_learn(&addr_pr, "preset", nid, &lbl_pr, None);
             s.client.set_toast("MIDI Learn armed (This Preset) — move a MIDI controller".to_string());
         })))
         .child(item("mlm/learn-toggle", "MIDI Learn Toggle / Latch…", false, Box::new(move |s| {
             let _ = &sel_tog;
-            let sid = find_or_create_slot_for_target(s, &addr_tog, "", "", &lbl_tog);
-            s.client.ext.automation.midi_learn_slot_id = sid.clone();
-            // The engine reads `mode` as MidiControlMap::Mode (0 Absolute, 1 Relative, 2 Toggle,
-            // 3 Pickup); a string throws and learn is never armed.
-            s.proto.send("armMidiLearn", json!({ "slotId": sid, "mode": 2 }));
+            s.proto.arm_control_midi_learn(&addr_tog, "global", None, &lbl_tog, Some(2));
             s.client.set_toast("MIDI Learn armed (Toggle/Latch) — press a footswitch or pad".to_string());
         })))
         .child(item("mlm/open", "Open MIDI Mappings…", false, Box::new(|s| {
@@ -2810,23 +2801,9 @@ pub fn build_midi_learn_menu_overlay(s: &AppState, theme: &Theme) -> El {
     if has_midi {
         if let Some(ex) = existing_slot {
             card = card.child(item("mlm/clear", "Clear MIDI mapping", true, Box::new(move |s| {
-                if !ex.preset_id.is_empty() && ex.key_map_keys.is_empty() {
-                    s.proto.send("removeAutomationSlot", json!({ "slotId": ex.slot_id }));
-                } else {
-                    let mut payload = json!({
-                        "slotId": ex.slot_id,
-                        "label": ex.label,
-                        "address": ex.address,
-                        "midiMap": serde_json::Value::Null,
-                    });
-                    if !ex.node_selector.is_empty() {
-                        payload["nodeSelector"] = json!(ex.node_selector);
-                    }
-                    if !ex.preset_id.is_empty() {
-                        payload["presetId"] = json!(ex.preset_id);
-                    }
-                    s.proto.send("setAutomationSlot", payload);
-                }
+                let scope = if ex.preset_id.is_empty() { "global" } else { "preset" };
+                let nid = ex.node_selector.strip_prefix("id:").filter(|x| !x.is_empty());
+                s.proto.clear_control_midi_learn(&ex.address, scope, nid);
                 s.client.set_toast("Cleared MIDI mapping".to_string());
             })));
         }

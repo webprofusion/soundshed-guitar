@@ -1531,7 +1531,6 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .on_press(move |s: &mut AppState| {
                         s.proto.set_node_resource_with_path(&mut s.client, &nid, &rtype, &rid, &fpath, ridx);
                         s.request_response_if_needed();
-                        s.resource_picker = None;
                     })
                     .child(
                         col()
@@ -1585,12 +1584,19 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     || r.gear.to_lowercase().contains(&query)
                     || r.architecture.to_lowercase().contains(&query)
             })
-            .take(120)
             .collect();
         shown_count = filtered.len();
+        let current_slot_res_id = s
+            .client
+            .active_preset
+            .as_ref()
+            .and_then(|p| p.graph.find_node(&rp.node_id))
+            .and_then(|n| n.resources.get(rp.resource_index as usize))
+            .map(|r| r.resource_id.as_str())
+            .unwrap_or(rp.original_resource_id.as_str());
 
         for r in &filtered {
-            let active = r.id == rp.original_resource_id;
+            let active = r.id == current_slot_res_id;
             let nid = rp.node_id.clone();
             let rtype = rp.resource_type.clone();
             let ridx = rp.resource_index;
@@ -1627,11 +1633,12 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                             s.proto.match_simple_cab_to_ir(&rid);
                             s.resource_picker_for_cab_match = false;
                             s.client.set_toast("Matching Simple Cab to IR…".to_string());
+                            s.resource_picker = None;
                         } else {
+                            // Single-click auditions live without closing; OK commits, Cancel reverts.
                             s.proto.set_node_resource(&mut s.client, &nid, &rtype, &rid, ridx);
                             s.request_response_if_needed();
                         }
-                        s.resource_picker = None;
                     })
                     .child(
                         col()
@@ -1974,6 +1981,55 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         560.0
     };
 
+    let revert_picker = |s: &mut AppState| {
+        if let Some(p) = s.resource_picker.take() {
+            if !s.resource_picker_for_cab_match {
+                let cur = s
+                    .client
+                    .active_preset
+                    .as_ref()
+                    .and_then(|pr| pr.graph.find_node(&p.node_id))
+                    .and_then(|n| n.resources.get(p.resource_index as usize))
+                    .map(|r| r.resource_id.clone())
+                    .unwrap_or_default();
+                if cur != p.original_resource_id {
+                    s.proto.set_node_resource(
+                        &mut s.client,
+                        &p.node_id,
+                        &p.resource_type,
+                        &p.original_resource_id,
+                        p.resource_index,
+                    );
+                    s.request_response_if_needed();
+                }
+            }
+        }
+        s.resource_picker_for_cab_match = false;
+    };
+
+    let action_footer = if !s.resource_picker_for_cab_match && active_tab != 2 {
+        row()
+            .w_full()
+            .pt(6.0)
+            .gap(8.0)
+            .center_y()
+            .child(
+                text("Click a row to audition live · OK keeps selection, Cancel reverts")
+                    .font(theme.ui_font(10.0, 400.0))
+                    .color(theme.modal_text_muted()),
+            )
+            .child(spacer())
+            .child(skinned_button("res-picker/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 26.0, 10.5, false, move |s| {
+                revert_picker(s);
+            }))
+            .child(skinned_button("res-picker/ok", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), Some("OK"), None, 26.0, 10.5, false, |s| {
+                s.resource_picker = None;
+                s.resource_picker_for_cab_match = false;
+            }))
+    } else {
+        el()
+    };
+
     let card = col()
         .key("res-picker/card")
         .w(card_w)
@@ -2002,19 +2058,15 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     26.0,
                     13.0,
                     false,
-                    |s| {
-                        // Rows commit and close, so closing changes nothing: re-sending the
-                        // node's own model would only reload it and add an undo step.
-                        s.resource_picker = None;
-                        s.resource_picker_for_cab_match = false;
-                    },
+                    move |s| revert_picker(s),
                 )),
         )
         .child(tab_bar)
         .child(search_box)
         .child(category_row)
         .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(rows))
-        .child(t3k_footer);
+        .child(t3k_footer)
+        .child(action_footer);
 
     el().key("res-picker/backdrop")
         .absolute(0.0, 0.0)
@@ -2022,10 +2074,7 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| {
-            s.resource_picker = None;
-            s.resource_picker_for_cab_match = false;
-        })
+        .on_press(move |s: &mut AppState| revert_picker(s))
         .child(card)
 }
 
@@ -2629,7 +2678,13 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
         );
 
     if s.layout_picker_scope == "keyword" {
-        card = card.child(
+        let sugg_tokens: Vec<String> = disp_name
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() >= 3)
+            .map(|w| w.to_lowercase())
+            .take(5)
+            .collect();
+        let mut kw_col = col().w_full().gap(4.0).child(
             row()
                 .w_full()
                 .h(28.0)
@@ -2648,9 +2703,67 @@ pub fn build_layout_picker_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.layout_picker_keyword),
                 ),
         );
+        if !sugg_tokens.is_empty() {
+            let mut srow = row().w_full().gap(4.0).wrap();
+            for tok in sugg_tokens {
+                let tc = tok.clone();
+                srow = srow.child(skinned_button(&format!("lp/kw/{tok}"), theme, &s.assets, ButtonLook::Tool, None, Some(&tok), None, 20.0, 9.0, false, move |s| {
+                    s.layout_picker_keyword = rune::TextEdit::new(&tc);
+                }));
+            }
+            kw_col = kw_col.child(srow);
+        }
+        card = card.child(kw_col);
     }
 
     card = card.child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(list));
+    let matching_rules: Vec<_> = rules.iter().filter(|r| r.lookup_key == lookup_key).collect();
+    if !matching_rules.is_empty() {
+        let mut rcol = col().w_full().gap(3.0).pt(4.0).child(
+            text(format!("ACTIVE RULES ({})", matching_rules.len()))
+                .font(theme.ui_font(8.5, 700.0).tracking(0.8))
+                .color(theme.modal_text_muted()),
+        );
+        for (ri, r) in matching_rules.iter().enumerate() {
+            let rk = r.lookup_key.clone();
+            let rsc = r.scope.clone();
+            let rkw = r.keyword.clone();
+            let rpid = r.preset_id.clone();
+            let desc = match r.scope.as_str() {
+                "preset" => format!("Preset → {}", r.layout_id),
+                "keyword" => format!("Keyword '{}' → {}", r.keyword, r.layout_id),
+                _ => format!("Default → {}", r.layout_id),
+            };
+            rcol = rcol.child(
+                row()
+                    .key(format!("lp/rule/{ri}"))
+                    .w_full()
+                    .px(8.0)
+                    .py(3.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.modal_bg_raised())
+                    .child(text(desc).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_secondary()).grow(1.0).truncate())
+                    .child(skinned_button(&format!("lp/rule-rm/{ri}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(18.0), 18.0, 9.0, false, move |s| {
+                        let mut cur = parse_preference_rules(s.client.ext.app_settings.get("ui.effectLayoutPreferences"));
+                        cur.retain(|x| !(x.lookup_key == rk && x.scope == rsc && x.keyword == rkw && x.preset_id == rpid));
+                        let arr: Vec<serde_json::Value> = cur
+                            .iter()
+                            .map(|x| json!({
+                                "lookupKey": x.lookup_key,
+                                "layoutId": x.layout_id,
+                                "scope": x.scope,
+                                "keyword": x.keyword,
+                                "presetId": x.preset_id,
+                            }))
+                            .collect();
+                        s.proto.set_app_setting(&mut s.client, "ui.effectLayoutPreferences", json!(arr));
+                    })),
+            );
+        }
+        card = card.child(rcol);
+    }
     if s.client.ext.feature_enabled("effectLayouts") {
         let et_des = node.node_type.clone();
         let bid_des = node.config.get("blendId").cloned().unwrap_or_default();

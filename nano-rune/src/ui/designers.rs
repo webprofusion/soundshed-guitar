@@ -391,7 +391,15 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(skinned_button("be/mode-i", theme, &s.assets, if draft.mode == "interpolate" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Interpolate"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "interpolate".to_string()))
                 .child(skinned_button("be/mode-s", theme, &s.assets, if draft.mode == "snap" { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Snap"), None, 26.0, 10.0, false, |s| s.blend_editor_draft.mode = "snap".to_string()))
-                .child(skinned_button("be/autofill", theme, &s.assets, ButtonLook::Edged, None, Some("Auto-Fill Values"), None, 26.0, 10.0, false, |s| {
+                .child(skinned_button("be/match-lvl", theme, &s.assets, ButtonLook::Edged, None, Some("Match Levels"), None, 26.0, 10.0, draft.model_mappings.len() < 2, |s| {
+                    let models: Vec<serde_json::Value> = s.blend_editor_draft.model_mappings.iter().map(|m| json!({ "modelId": m.resource_id })).collect();
+                    s.proto.blend_tool_action(json!({ "action": "matchLevels", "models": models }));
+                }))
+                .child(skinned_button("be/validate", theme, &s.assets, ButtonLook::Edged, Some("ui-check"), Some("Validate"), None, 26.0, 10.0, false, |s| {
+                    let mappings: Vec<serde_json::Value> = s.blend_editor_draft.model_mappings.iter().map(|m| json!({ "modelId": m.resource_id, "modelName": m.name, "values": m.parameters })).collect();
+                    s.proto.blend_tool_action(json!({ "action": "validate", "blend": { "mappings": mappings } }));
+                }))
+                .child(skinned_button("be/autofill", theme, &s.assets, ButtonLook::Edged, None, Some("Auto-Fill"), None, 26.0, 10.0, false, |s| {
                     let n = s.blend_editor_draft.model_mappings.len().max(1);
                     for (i, m) in s.blend_editor_draft.model_mappings.iter_mut().enumerate() {
                         let parsed = auto_parse_param_tokens(&m.name);
@@ -409,6 +417,49 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(axis_row)
+        .child(if let Some(bt) = &s.client.ext.blend_tool_result {
+            let act = bt.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            if act == "matchLevels" {
+                let matched = bt.get("matchedCount").and_then(|v| v.as_i64()).unwrap_or(0);
+                let trims = bt.get("trims").cloned().unwrap_or(serde_json::Value::Null);
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.accent_tint())
+                    .child(text(format!("Matched loudness on {matched} model(s).")).font(theme.ui_font(10.5, 600.0)).color(theme.accent()).grow(1.0))
+                    .child(skinned_button("be/apply-trims", theme, &s.assets, ButtonLook::Primary, None, Some("Apply Trims"), None, 22.0, 9.5, matched == 0, move |s| {
+                        if let Some(obj) = trims.as_object() {
+                            for m in &mut s.blend_editor_draft.model_mappings {
+                                if let Some(t) = obj.get(&m.resource_id).and_then(|v| v.as_f64()) {
+                                    m.level_trim_db = t;
+                                }
+                            }
+                        }
+                        s.client.ext.blend_tool_result = None;
+                    }))
+            } else if act == "validate" {
+                let errs: Vec<&str> = bt.get("errors").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+                let warns: Vec<&str> = bt.get("warnings").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+                let msg = if !errs.is_empty() {
+                    format!("Errors: {}", errs.join(" · "))
+                } else if !warns.is_empty() {
+                    format!("Warnings: {}", warns.join(" · "))
+                } else {
+                    "Blend looks good — no issues detected.".to_string()
+                };
+                let col_t = if !errs.is_empty() { theme.error() } else if !warns.is_empty() { theme.warning() } else { theme.success() };
+                el().w_full().px(8.0).py(5.0).radius(6.0).fill(set_alpha(col_t, 0.14)).border(1.0, set_alpha(col_t, 0.45))
+                    .child(text(msg).font(theme.ui_font(10.5, 600.0)).color(col_t).wrap())
+            } else {
+                el()
+            }
+        } else {
+            el()
+        })
         .child(text(format!("MAPPED MODELS ({})", draft.model_mappings.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
         .child(col().w_full().max_h(180.0).scroll(ScrollSpec::default()).child(mapped_col))
         .child(el().w_full().h(1.0).fill(theme.modal_border()))
@@ -439,7 +490,7 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .gap(8.0)
                 .child(if let Some((del_id, del_name)) = existing_blend_id {
-                    skinned_button("be/del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Delete Blend"), None, 28.0, 10.5, false, move |s| {
+                    skinned_button("be/del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete Blend"), None, 28.0, 10.5, false, move |s| {
                         s.blend_editor_open = false;
                         s.ask_confirm(
                             "Delete NAM Blend?",
@@ -1103,10 +1154,11 @@ pub fn build_layout_designer_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("ld/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| s.layout_designer_open = false))
                 .child(skinned_button("ld/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Layout"), None, 28.0, 11.0, s.layout_designer_name.text.trim().is_empty(), |s| {
                     let lj = build_designer_layout_json(s);
-                    s.proto.save_effect_layout(
+                    let bid_opt = if s.layout_designer_blend_id.is_empty() { None } else { Some(s.layout_designer_blend_id.as_str()) };
+                    s.proto.patch_effect_layout(
                         &s.layout_designer_effect_type,
-                        &s.layout_designer_blend_id,
                         &s.layout_designer_id,
+                        bid_opt,
                         lj,
                     );
                     s.layout_designer_open = false;

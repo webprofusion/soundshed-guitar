@@ -2224,6 +2224,7 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         DropdownItem::new("Import NAM model…", false),
         DropdownItem::new("Import IR…", false),
         DropdownItem::new(if idx.running { "Scanning…" } else { "Rescan library" }, false),
+        DropdownItem::new("Manage tags…", false),
     ];
     if cleanup_on {
         more_items.push(DropdownItem::new("Remove unused…", false));
@@ -2236,6 +2237,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             s.proto.send("reindexLocalFolders", json!({}));
             s.proto.send("getLocalIndexStatus", json!({}));
             s.client.ext.local_index.last_query_sig.clear();
+        }
+        3 => {
+            s.proto.get_resource_tag_facets("all");
         }
         _ => s.ask_cleanup_unused_resources(),
     });
@@ -2273,11 +2277,87 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         .child(more_dd)
         .child(text(count_label).font(theme.ui_font(11.5, 500.0)).color(theme.text_secondary()));
 
-    // Tag filter strip + Bulk Selection bar
-    let mut lib_tag_bar = row().w_full().gap(4.0).wrap();
+    // Tag filter strip + optional Manage Tags panel (from backend `resourceTagFacets`)
+    let mut lib_tag_bar = col().w_full().gap(6.0);
+    if !s.client.ext.resource_tag_facets.is_empty() {
+        let mut mgr = col()
+            .w_full()
+            .padding(10.0)
+            .gap(6.0)
+            .radius(8.0)
+            .fill(theme.surface())
+            .border(1.0, theme.border())
+            .child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .child(text(format!("MANAGE TAGS ({})", s.client.ext.resource_tag_facets.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_muted()))
+                    .child(spacer())
+                    .child(skinned_button("tlib/mgr-close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), Some("Done"), None, 22.0, 9.5, false, |s| {
+                        s.client.ext.resource_tag_facets.clear();
+                        s.client.ext.resource_tag_merges.clear();
+                    })),
+            );
+        if !s.client.ext.resource_tag_merges.is_empty() {
+            let mut merges_row = row().w_full().gap(6.0).wrap();
+            for (mi, (canon, vars)) in s.client.ext.resource_tag_merges.iter().take(6).enumerate() {
+                let others: Vec<String> = vars.iter().map(|(t, _)| t.clone()).filter(|t| t != canon).collect();
+                let canon_c = canon.clone();
+                let others_c = others.clone();
+                merges_row = merges_row.child(skinned_button(
+                    &format!("tlib/merge/{mi}"),
+                    theme,
+                    &s.assets,
+                    ButtonLook::Active,
+                    None,
+                    Some(&format!("Merge {} → #{canon}", others.join(", "))),
+                    None,
+                    22.0,
+                    9.5,
+                    false,
+                    move |s| {
+                        for old in &others_c {
+                            s.proto.send("batchUpdateLibraryResources", json!({ "renameTag": { "from": old, "to": canon_c } }));
+                        }
+                        s.proto.get_resource_tag_facets("all");
+                    },
+                ));
+            }
+            mgr = mgr.child(merges_row);
+        }
+        let mut tchips = row().w_full().gap(5.0).wrap();
+        for (tg, cnt) in s.client.ext.resource_tag_facets.iter().take(24) {
+            let tg_del = tg.clone();
+            tchips = tchips.child(
+                row()
+                    .key(format!("tlib/mt/{tg}"))
+                    .h(22.0)
+                    .px(8.0)
+                    .gap(5.0)
+                    .center_y()
+                    .radius(11.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.border())
+                    .child(text(format!("#{tg} ({cnt})")).font(theme.ui_font(10.0, 500.0)).color(theme.text()))
+                    .child(
+                        el().size(13.0, 13.0)
+                            .center()
+                            .cursor(Cursor::Pointer)
+                            .help("Delete tag across library")
+                            .on_press(move |s: &mut AppState| {
+                                s.proto.send("batchUpdateLibraryResources", json!({ "deleteTag": tg_del }));
+                                s.proto.get_resource_tag_facets("all");
+                            })
+                            .child(icon_el(&s.assets, "ui-close", 8.0, theme.text_muted())),
+                    ),
+            );
+        }
+        lib_tag_bar = lib_tag_bar.child(mgr.child(tchips));
+    }
+    let mut tag_chips_row = row().w_full().gap(4.0).wrap();
     if !lib_tags.is_empty() {
         if !s.tones_lib_tag_filter.is_empty() {
-            lib_tag_bar = lib_tag_bar.child(skinned_button("tlib/tag-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&format!("#{}", s.tones_lib_tag_filter)), None, 20.0, 9.0, false, |s| {
+            tag_chips_row = tag_chips_row.child(skinned_button("tlib/tag-clr", theme, &s.assets, ButtonLook::Active, Some("ui-close"), Some(&format!("#{}", s.tones_lib_tag_filter)), None, 20.0, 9.0, false, |s| {
                 s.tones_lib_tag_filter.clear();
                 s.tones_lib_page = 0;
             }));
@@ -2287,12 +2367,13 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 continue;
             }
             let tg_c = tg.clone();
-            lib_tag_bar = lib_tag_bar.child(skinned_button(&format!("tlib/tag/{tg}"), theme, &s.assets, ButtonLook::Tool, None, Some(&format!("#{tg}")), None, 20.0, 9.0, false, move |s| {
+            tag_chips_row = tag_chips_row.child(skinned_button(&format!("tlib/tag/{tg}"), theme, &s.assets, ButtonLook::Tool, None, Some(&format!("#{tg}")), None, 20.0, 9.0, false, move |s| {
                 s.tones_lib_tag_filter = tg_c.clone();
                 s.tones_lib_page = 0;
             }));
         }
     }
+    lib_tag_bar = lib_tag_bar.child(tag_chips_row);
 
     let sel_cnt = s.tones_lib_selected.len();
     let bulk_bar = if sel_cnt > 0 {
