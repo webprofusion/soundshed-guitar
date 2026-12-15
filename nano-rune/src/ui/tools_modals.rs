@@ -2063,8 +2063,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
+    let max_bars = s.assets.shared.looper_limits.max_bars.max(1);
     if l.length_mode == "bars" {
-        let cur_bars = l.bars.clamp(1, 32);
+        let cur_bars = l.bars.clamp(1, max_bars);
         main_strip = main_strip.child(
             row()
                 .h(24.0)
@@ -2075,13 +2076,13 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.surface())
                 .border(1.0, theme.border())
                 .child(skinned_button("loop/bars-dn", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 10.0, cur_bars <= 1, move |s| {
-                    let b = (cur_bars - 1).clamp(1, 32);
+                    let b = (cur_bars - 1).clamp(1, max_bars);
                     s.client.ext.looper.bars = b;
                     s.proto.set_looper(json!({ "length": "bars", "bars": b }));
                 }))
                 .child(text(format!("{cur_bars} bar{}", if cur_bars == 1 { "" } else { "s" })).font(theme.ui_font(10.0, 600.0)).color(theme.text()))
-                .child(skinned_button("loop/bars-up", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, cur_bars >= 32, move |s| {
-                    let b = (cur_bars + 1).clamp(1, 32);
+                .child(skinned_button("loop/bars-up", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 10.0, cur_bars >= max_bars, move |s| {
+                    let b = (cur_bars + 1).clamp(1, max_bars);
                     s.client.ext.looper.bars = b;
                     s.proto.set_looper(json!({ "length": "bars", "bars": b }));
                 })),
@@ -2206,6 +2207,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border());
 
     if !l.notice.is_empty() {
+        let msg = s.assets.shared.looper_notice_text(&l.notice);
         container = container.child(
             row()
                 .w_full()
@@ -2214,7 +2216,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .center_y()
                 .fill(set_alpha(theme.info_col(), 0.14))
-                .child(text(l.notice.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.info_col())),
+                .child(text(msg).font(theme.ui_font(10.5, 600.0)).color(theme.info_col())),
         );
     }
 
@@ -2268,28 +2270,24 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
-        let mut arm_row = row().gap(4.0).center_y();
-        for db in [-60, -48, -42, -36, -24, -12] {
-            let active = (l.arm_threshold_db - db as f64).abs() < 3.0;
-            arm_row = arm_row.child(skinned_button(
-                &format!("loop/opt/arm/{db}"),
-                theme,
-                &s.assets,
-                if active { ButtonLook::Active } else { ButtonLook::Edged },
-                None,
-                Some(&format!("{db}dB")),
-                None,
-                22.0,
-                9.5,
-                false,
-                move |s| {
-                    s.client.ext.looper.arm_threshold_db = db as f64;
-                    s.proto.set_looper(json!({ "armThresholdDb": db }));
-                },
-            ));
-        }
+        let ll = &s.assets.shared.looper_limits;
+        let arm_min = ll.arm_threshold_min;
+        let arm_max = ll.arm_threshold_max;
+        let arm_def = ll.arm_threshold_default;
+        let arm_norm = ((l.arm_threshold_db - arm_min) / (arm_max - arm_min).max(1.0)).clamp(0.0, 1.0) as f32;
+        let arm_def_norm = ((arm_def - arm_min) / (arm_max - arm_min).max(1.0)).clamp(0.0, 1.0) as f32;
+        let arm_row = row()
+            .gap(6.0)
+            .center_y()
+            .child(h_slider("loop/opt/arm-sl", theme, 110.0, arm_norm, arm_def_norm, move |s, n| {
+                let db = (arm_min + (n as f64) * (arm_max - arm_min)).round().clamp(arm_min, arm_max);
+                s.client.ext.looper.arm_threshold_db = db;
+                s.proto.set_looper(json!({ "armThresholdDb": db }));
+            }))
+            .child(text(format!("{:.0} dB", l.arm_threshold_db)).font(theme.ui_font(10.0, 600.0)).color(theme.text()));
+
         let mut max_row = row().gap(4.0).center_y();
-        for sec in [30, 60, 120, 240] {
+        for &sec in &ll.max_seconds_options {
             let active = (l.max_seconds - sec as f64).abs() < 5.0;
             max_row = max_row.child(skinned_button(
                 &format!("loop/opt/max/{sec}"),
@@ -2309,7 +2307,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             ));
         }
         let mut mem_row = row().gap(4.0).center_y();
-        for mb in [256, 512, 1024] {
+        for &mb in &ll.memory_budget_options {
             let active = (l.memory_budget_mb - mb as f64).abs() < 16.0;
             mem_row = mem_row.child(skinned_button(
                 &format!("loop/opt/mem/{mb}"),
@@ -2328,6 +2326,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
+        let align_min = ll.align_offset_min as f64;
+        let align_max = ll.align_offset_max as f64;
 
         let opts_panel = col()
             .w_full()
@@ -2401,13 +2401,13 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                             .center_y()
                             .child(text("Align").font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
                             .child(skinned_button("loop/opt/al-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(20.0), 20.0, 9.5, false, move |s| {
-                                let v = (align_ms - 1.0).clamp(-20.0, 20.0);
+                                let v = (align_ms - 1.0).clamp(align_min, align_max);
                                 s.client.ext.looper.align_offset_ms = v;
                                 s.proto.set_looper(json!({ "alignOffsetMs": v }));
                             }))
                             .child(text(format!("{align_ms:+.0} ms")).font(theme.ui_font(10.0, 600.0)).color(theme.text()))
                             .child(skinned_button("loop/opt/al+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(20.0), 20.0, 9.5, false, move |s| {
-                                let v = (align_ms + 1.0).clamp(-20.0, 20.0);
+                                let v = (align_ms + 1.0).clamp(align_min, align_max);
                                 s.client.ext.looper.align_offset_ms = v;
                                 s.proto.set_looper(json!({ "alignOffsetMs": v }));
                             })),

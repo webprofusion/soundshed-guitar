@@ -616,9 +616,16 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     // Zoom as a dropdown and Layout as joined segments; the WebView's flyout has the same zoom
     // select (Layout is Rune's own density switch).
-    let zooms: [(&str, f32); 8] = [("75%", 0.75), ("90%", 0.90), ("100%", 1.0), ("110%", 1.10), ("125%", 1.25), ("150%", 1.50), ("175%", 1.75), ("200%", 2.0)];
-    let zoom_cur = zooms.iter().position(|(_, z)| (s.client.zoom - z).abs() < 0.02);
-    let zoom_lbl = zoom_cur.map(|i| zooms[i].0.to_string()).unwrap_or_else(|| format!("{:.0}%", s.client.zoom * 100.0));
+    let zooms: Vec<f32> = s.assets.shared.zoom_levels.clone();
+    let zoom_cur = zooms.iter().position(|z| (s.client.zoom - z).abs() < 0.02);
+    let zoom_lbl = zoom_cur
+        .map(|i| format!("{:.0}%", zooms[i] * 100.0))
+        .unwrap_or_else(|| format!("{:.0}%", s.client.zoom * 100.0));
+    let zoom_items: Vec<DropdownItem> = zooms
+        .iter()
+        .enumerate()
+        .map(|(i, z)| DropdownItem::new(format!("{:.0}%", z * 100.0), zoom_cur == Some(i)))
+        .collect();
     let zoom_dd = dropdown(
         "flyout/zoom",
         s,
@@ -626,8 +633,12 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         &zoom_lbl,
         Some(96.0),
         30.0,
-        zooms.iter().enumerate().map(|(i, (l, _))| DropdownItem::new(*l, zoom_cur == Some(i))).collect(),
-        move |s, i| s.proto.set_ui_zoom(&mut s.client, zooms[i].1),
+        zoom_items,
+        move |s, i| {
+            if let Some(&z) = zooms.get(i) {
+                s.proto.set_ui_zoom(&mut s.client, z);
+            }
+        },
     );
     let densities = [(DensityMode::Auto, "auto"), (DensityMode::Full, "full"), (DensityMode::Compact, "compact")];
     let density_seg = segmented(
@@ -723,18 +734,26 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 /// Demo audio actions popover (`demoAudio.ts` `footer-demo-audio-actions-menu`): the render
 /// sample rate and Render WAV. The clip itself is picked in the footer select.
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let rates: [(u32, &str); 7] = [(0, "Auto"), (44100, "44.1 kHz"), (48000, "48 kHz"), (88200, "88.2 kHz"), (96000, "96 kHz"), (176400, "176.4 kHz"), (192000, "192 kHz")];
+    let rates: Vec<(u32, String)> = s
+        .assets
+        .shared
+        .riff_sample_rates
+        .iter()
+        .map(|&r| (r as u32, crate::assets::SharedUiConfig::format_sample_rate(r)))
+        .collect();
     let sr_cur = rates.iter().position(|(r, _)| s.client.demo_render_sample_rate as u32 == *r);
+    let cur_lbl = sr_cur.map(|i| rates[i].1.clone()).unwrap_or_else(|| "Auto".to_string());
+    let rate_vals: Vec<u32> = rates.iter().map(|(r, _)| *r).collect();
     let sr_row = dropdown(
         "demo-menu/sr",
         s,
         theme,
-        sr_cur.map(|i| rates[i].1).unwrap_or("Auto"),
+        &cur_lbl,
         Some(140.0),
         28.0,
-        rates.iter().enumerate().map(|(i, (_, l))| DropdownItem::new(*l, sr_cur == Some(i))).collect(),
+        rates.iter().enumerate().map(|(i, (_, l))| DropdownItem::new(l.clone(), sr_cur == Some(i))).collect(),
         move |s, i| {
-            let sr = rates[i].0;
+            let sr = rate_vals.get(i).copied().unwrap_or(0);
             s.client.demo_render_sample_rate = sr as _;
             s.proto.set_app_setting(&mut s.client, "demoAudio.renderSampleRate", json!(sr));
         },
@@ -1413,8 +1432,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(if s.preset_chooser_tab == 0 {
             let mut tags = row().w_full().gap(4.0).center_y().wrap();
-            for tg in crate::ui::control_bar::STANDARD_PRESET_TAGS {
+            for tg in &s.assets.shared.standard_preset_tags {
                 let on = s.preset_chooser_tag.eq_ignore_ascii_case(tg);
+                let tg_owned = tg.clone();
                 tags = tags.child(
                     row()
                         .key(format!("pc/tag/{tg}"))
@@ -1429,10 +1449,10 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .hover_fill(set_alpha(theme.modal_text(), 0.06))
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut AppState| {
-                            s.preset_chooser_tag = if on { String::new() } else { tg.to_string() };
+                            s.preset_chooser_tag = if on { String::new() } else { tg_owned.clone() };
                             s.preset_chooser_page = 0;
                         })
-                        .child(text(*tg).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
+                        .child(text(tg.clone()).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
                 );
             }
             tags

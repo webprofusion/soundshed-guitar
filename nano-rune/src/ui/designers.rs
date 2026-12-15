@@ -187,10 +187,10 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     } else {
         s.blend_new_param_key.clone()
     };
-    let axis_choices = ["gain", "drive", "bass", "middle", "treble", "presence", "tone", "level"];
     let mut axis_row = row().w_full().gap(4.0).center_y().wrap()
         .child(text("EDIT AXIS:").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()));
-    for ax in axis_choices {
+    for spec in &s.assets.shared.blend_param_specs {
+        let ax = spec.id.clone();
         let on = active_axis == ax;
         axis_row = axis_row.child(skinned_button(
             &format!("be/ax/{ax}"),
@@ -198,12 +198,12 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
             &s.assets,
             if on { ButtonLook::Active } else { ButtonLook::Tool },
             None,
-            Some(ax),
+            Some(&spec.label),
             None,
             20.0,
             9.0,
             false,
-            move |s| s.blend_new_param_key = ax.to_string(),
+            move |s| s.blend_new_param_key = ax.clone(),
         ));
     }
 

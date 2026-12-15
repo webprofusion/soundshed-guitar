@@ -315,18 +315,19 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         let q = s.tones_community_search.text.clone();
         s.proto.fetch_community(&mut s.client, sec, &q);
     };
-    let mut tags_sorted: Vec<&str> = crate::ui::control_bar::STANDARD_PRESET_TAGS.to_vec();
+    let mut tags_sorted: Vec<String> = s.assets.shared.standard_preset_tags.clone();
     tags_sorted.sort();
     let cur_tag = s.client.ext.community_tag_filter.clone();
     let tag_cur = tags_sorted.iter().position(|t| t.eq_ignore_ascii_case(&cur_tag));
     let mut tag_items = vec![DropdownItem::new("All tags", tag_cur.is_none())];
-    tag_items.extend(tags_sorted.iter().enumerate().map(|(i, t)| DropdownItem::new(*t, tag_cur == Some(i))));
-    let tags_pick: Vec<String> = tags_sorted.iter().map(|t| t.to_string()).collect();
+    tag_items.extend(tags_sorted.iter().enumerate().map(|(i, t)| DropdownItem::new(t.clone(), tag_cur == Some(i))));
+    let cur_tag_lbl = tag_cur.map(|i| tags_sorted[i].clone()).unwrap_or_else(|| "All tags".to_string());
+    let tags_pick = tags_sorted;
     let tags_dd = dropdown(
         "com/tags",
         s,
         theme,
-        tag_cur.map(|i| tags_sorted[i]).unwrap_or("All tags"),
+        &cur_tag_lbl,
         Some(130.0),
         30.0,
         tag_items,

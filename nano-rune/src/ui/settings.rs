@@ -1900,51 +1900,39 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                     s.client.set_toast("Checking for updates…".to_string());
                 })),
         ))
-        .child(section_card(
-            "HELP TOPICS",
-            theme,
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(guide_card("Signal Path", "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full."))
-                        .child(guide_card("Presets and Scenes", "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab.")),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(guide_card("Jam", "Backing tracks search YouTube and play in a floating window that stays open across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the tempo, time signature, beat pattern and preset context stored alongside the audio."))
-                        .child(guide_card("Library and Sharing", "Tone3000 results come through the Soundshed API by default; browsing your own favourites needs your own Tone3000 sign-in under Settings. Published presets are Creative Commons CC0 and go through approval before Share appears on the card.")),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(guide_card("Performance and Diagnostics", "DSP Load measures the single audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In the per-node readouts a blank figure means the node did not run in the last block — bypassed, or fed no signal — rather than a measured zero."))
-                        .child(
-                            col()
-                                .w(0.0)
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .padding(10.0)
-                                .gap(6.0)
-                                .radius(8.0)
-                                .fill(theme.surface())
-                                .border(1.0, theme.border())
-                                .child(text("More Guides").font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
-                                .child(text("Full walkthroughs and release notes are at guitar.soundshed.com.").font(theme.ui_font(10.5, 400.0)).color(theme.text_secondary()).w_full().wrap())
-                                .child(
-                                    row().child(skinned_button("help/more-guides", theme, &s.assets, ButtonLook::Edged, Some("ui-external"), Some("Open guitar.soundshed.com"), None, 24.0, 10.0, false, |s| {
-                                        s.proto.open_url("https://guitar.soundshed.com");
-                                    })),
-                                ),
-                        ),
-                ),
-        ))
+        .child({
+            let mut topics_col = col().w_full().gap(8.0);
+            for pair in s.assets.shared.help_topics.chunks(2) {
+                let mut r = row().w_full().gap(8.0);
+                for topic in pair {
+                    let mut card = guide_card(&topic.title, &topic.body);
+                    if !topic.link_url.is_empty() {
+                        let url = topic.link_url.clone();
+                        let lbl = if topic.link_label.is_empty() {
+                            topic.link_url.clone()
+                        } else {
+                            format!("Open {}", topic.link_label)
+                        };
+                        card = card.child(row().child(skinned_button(
+                            &format!("help/topic-link/{}", topic.id),
+                            theme,
+                            &s.assets,
+                            ButtonLook::Edged,
+                            Some("ui-external"),
+                            Some(&lbl),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            move |s| s.proto.open_url(&url),
+                        )));
+                    }
+                    r = r.child(card);
+                }
+                topics_col = topics_col.child(r);
+            }
+            section_card("HELP TOPICS", theme, topics_col)
+        })
         .child(section_card(
             "HELP & RESOURCES",
             theme,

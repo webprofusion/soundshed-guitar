@@ -10,22 +10,6 @@ use crate::ui::widgets::{
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
-/// Canonical tag vocabulary matching `core/ui/ts/presetTags.ts`.
-pub const STANDARD_PRESET_TAGS: &[&str] = &[
-    "ambient",
-    "atmospheric",
-    "bass",
-    "clean",
-    "crunch",
-    "dual-amp",
-    "high-gain",
-    "lead",
-    "live",
-    "rhythm",
-    "stereo",
-    "studio",
-];
-
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
 pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let preset_pill = build_preset_pill(s, theme, 30.0);
@@ -1786,11 +1770,12 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Build selectable tag chip rows (explicit 4-per-row chunking to avoid Rune wrap-inside-scroll quirks)
-    let mut all_tags: Vec<String> = STANDARD_PRESET_TAGS.iter().map(|t| t.to_string()).collect();
+    let std_tags = &s.assets.shared.standard_preset_tags;
+    let mut all_tags: Vec<String> = std_tags.clone();
     let mut custom_tags: Vec<String> = s
         .save_preset_selected_tags
         .iter()
-        .filter(|t| !STANDARD_PRESET_TAGS.iter().any(|st| st == t))
+        .filter(|t| !std_tags.iter().any(|st| st == *t))
         .cloned()
         .collect();
     custom_tags.sort();

@@ -1850,19 +1850,30 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(spacer())
                 .child({
-                    let sr_opts: &[(i32, &str)] = &[(0, "Export: Auto"), (44100, "Export: 44.1 kHz"), (48000, "Export: 48 kHz"), (96000, "Export: 96 kHz")];
+                    let sr_opts: Vec<(i32, String)> = s
+                        .assets
+                        .shared
+                        .riff_sample_rates
+                        .iter()
+                        .map(|&r| (r, format!("Export: {}", crate::assets::SharedUiConfig::format_sample_rate(r))))
+                        .collect();
                     let cur_sr = s.jam_riff_export_rate;
-                    let cur_lbl = sr_opts.iter().find(|(r, _)| *r == cur_sr).map(|(_, l)| *l).unwrap_or("Export: Auto");
+                    let cur_lbl = sr_opts
+                        .iter()
+                        .find(|(r, _)| *r == cur_sr)
+                        .map(|(_, l)| l.clone())
+                        .unwrap_or_else(|| "Export: Auto".to_string());
+                    let sr_vals: Vec<i32> = sr_opts.iter().map(|(r, _)| *r).collect();
                     dropdown(
                         "riff/exp-sr",
                         s,
                         theme,
-                        cur_lbl,
-                        Some(124.0),
+                        &cur_lbl,
+                        Some(134.0),
                         28.0,
-                        sr_opts.iter().map(|(r, l)| DropdownItem::new(*l, *r == cur_sr)).collect(),
+                        sr_opts.iter().map(|(r, l)| DropdownItem::new(l.clone(), *r == cur_sr)).collect(),
                         move |s, i| {
-                            s.jam_riff_export_rate = sr_opts.get(i).map(|(r, _)| *r).unwrap_or(0);
+                            s.jam_riff_export_rate = sr_vals.get(i).copied().unwrap_or(0);
                         },
                     )
                 })
@@ -2791,7 +2802,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         s.client.ext.practice.balance = b;
                         s.proto.set_practice_tool_balance(b);
                     }))
-                    .child(skinned_button("pt/eq-btn", theme, &s.assets, if pt.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-eq"), Some("EQ"), None, 26.0, 10.5, false, |s| {
+                    .child(skinned_button("pt/eq-btn", theme, &s.assets, if pt.eq_enabled { ButtonLook::Active } else { ButtonLook::Edged }, Some("ui-eq-bars"), Some("EQ"), None, 26.0, 10.5, false, |s| {
                         s.practice_eq_modal_open = true;
                     })),
             )
