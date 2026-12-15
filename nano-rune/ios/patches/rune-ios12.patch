@@ -1,0 +1,651 @@
+diff --git a/crates/rune/src/native_menu/ios/key_input.rs b/crates/rune/src/native_menu/ios/key_input.rs
+index aef8f95cd..c213e1a6b 100644
+--- a/crates/rune/src/native_menu/ios/key_input.rs
++++ b/crates/rune/src/native_menu/ios/key_input.rs
+@@ -19,21 +19,7 @@ unsafe extern "C" {
+     static UIKeyInputRightArrow: &'static NSString;
+     static UIKeyInputPageUp: &'static NSString;
+     static UIKeyInputPageDown: &'static NSString;
+-    static UIKeyInputHome: &'static NSString;
+-    static UIKeyInputEnd: &'static NSString;
+-    static UIKeyInputDelete: &'static NSString;
+-    static UIKeyInputF1: &'static NSString;
+-    static UIKeyInputF2: &'static NSString;
+-    static UIKeyInputF3: &'static NSString;
+-    static UIKeyInputF4: &'static NSString;
+-    static UIKeyInputF5: &'static NSString;
+-    static UIKeyInputF6: &'static NSString;
+-    static UIKeyInputF7: &'static NSString;
+-    static UIKeyInputF8: &'static NSString;
+-    static UIKeyInputF9: &'static NSString;
+-    static UIKeyInputF10: &'static NSString;
+-    static UIKeyInputF11: &'static NSString;
+-    static UIKeyInputF12: &'static NSString;
++    // Home, End and F1-F12 (iOS 13.4) and Delete (iOS 15) are looked up at run time (`newer`).
+ }
+ 
+ /// Owned or UIKit-exported `NSString` for `UIKeyCommand.input`.
+@@ -68,24 +54,35 @@ pub(super) fn resolve(input: &UiKeyInput) -> ResolvedKeyInput {
+                     UiKeyInputSpecial::RightArrow => UIKeyInputRightArrow,
+                     UiKeyInputSpecial::PageUp => UIKeyInputPageUp,
+                     UiKeyInputSpecial::PageDown => UIKeyInputPageDown,
+-                    UiKeyInputSpecial::Home => UIKeyInputHome,
+-                    UiKeyInputSpecial::End => UIKeyInputEnd,
+-                    UiKeyInputSpecial::Delete => UIKeyInputDelete,
+-                    UiKeyInputSpecial::F1 => UIKeyInputF1,
+-                    UiKeyInputSpecial::F2 => UIKeyInputF2,
+-                    UiKeyInputSpecial::F3 => UIKeyInputF3,
+-                    UiKeyInputSpecial::F4 => UIKeyInputF4,
+-                    UiKeyInputSpecial::F5 => UIKeyInputF5,
+-                    UiKeyInputSpecial::F6 => UIKeyInputF6,
+-                    UiKeyInputSpecial::F7 => UIKeyInputF7,
+-                    UiKeyInputSpecial::F8 => UIKeyInputF8,
+-                    UiKeyInputSpecial::F9 => UIKeyInputF9,
+-                    UiKeyInputSpecial::F10 => UIKeyInputF10,
+-                    UiKeyInputSpecial::F11 => UIKeyInputF11,
+-                    UiKeyInputSpecial::F12 => UIKeyInputF12,
++                    UiKeyInputSpecial::Home => return newer(c"UIKeyInputHome"),
++                    UiKeyInputSpecial::End => return newer(c"UIKeyInputEnd"),
++                    UiKeyInputSpecial::Delete => return newer(c"UIKeyInputDelete"),
++                    UiKeyInputSpecial::F1 => return newer(c"UIKeyInputF1"),
++                    UiKeyInputSpecial::F2 => return newer(c"UIKeyInputF2"),
++                    UiKeyInputSpecial::F3 => return newer(c"UIKeyInputF3"),
++                    UiKeyInputSpecial::F4 => return newer(c"UIKeyInputF4"),
++                    UiKeyInputSpecial::F5 => return newer(c"UIKeyInputF5"),
++                    UiKeyInputSpecial::F6 => return newer(c"UIKeyInputF6"),
++                    UiKeyInputSpecial::F7 => return newer(c"UIKeyInputF7"),
++                    UiKeyInputSpecial::F8 => return newer(c"UIKeyInputF8"),
++                    UiKeyInputSpecial::F9 => return newer(c"UIKeyInputF9"),
++                    UiKeyInputSpecial::F10 => return newer(c"UIKeyInputF10"),
++                    UiKeyInputSpecial::F11 => return newer(c"UIKeyInputF11"),
++                    UiKeyInputSpecial::F12 => return newer(c"UIKeyInputF12"),
+                 }
+             };
+             ResolvedKeyInput::Static(constant)
+         }
+     }
+ }
++
++/// A `UIKeyInput*` constant newer than iOS 12. Where this iOS lacks it, an owned string with the
++/// same value (UIKit's value is the constant's own name), which an older UIKit simply never matches.
++#[cold]
++fn newer(name: &'static core::ffi::CStr) -> ResolvedKeyInput {
++    // SAFETY: every `name` passed here is a UIKit `NSString * const` key input constant.
++    match unsafe { crate::platform::apple_weak::constant::<NSString>(name) } {
++        Some(s) => ResolvedKeyInput::Static(s),
++        None => ResolvedKeyInput::Owned(NSString::from_str(name.to_str().unwrap_or_default())),
++    }
++}
+diff --git a/crates/rune/src/native_view/ios/focus.rs b/crates/rune/src/native_view/ios/focus.rs
+index eba18ae4e..4faa4506a 100644
+--- a/crates/rune/src/native_view/ios/focus.rs
++++ b/crates/rune/src/native_view/ios/focus.rs
+@@ -74,6 +74,11 @@ pub(super) extern "C" fn container_presses_began(
+                 if press.is_null() {
+                     continue;
+                 }
++                // `UIPress.key` is iOS 13.4+.
++                let has_key: bool = msg_send![&*press, respondsToSelector: objc2::sel!(key)];
++                if !has_key {
++                    continue;
++                }
+                 let key: *mut AnyObject = msg_send![&*press, key];
+                 if key.is_null() {
+                     continue;
+diff --git a/crates/rune/src/native_view/ios/mod.rs b/crates/rune/src/native_view/ios/mod.rs
+index 76d37dbe1..d7557bee8 100644
+--- a/crates/rune/src/native_view/ios/mod.rs
++++ b/crates/rune/src/native_view/ios/mod.rs
+@@ -41,11 +41,10 @@ const AUTORESIZE_WIDTH_HEIGHT: usize = 18;
+ #[link(name = "UIKit", kind = "framework")]
+ unsafe extern "C" {}
+ 
++// `kCACornerCurve*` and `-[CALayer setCornerCurve:]` are iOS 13+: looked up at run time, and an
++// older iOS keeps its circular corners.
+ #[link(name = "QuartzCore", kind = "framework")]
+-unsafe extern "C" {
+-    static kCACornerCurveContinuous: &'static AnyObject;
+-    static kCACornerCurveCircular: &'static AnyObject;
+-}
++unsafe extern "C" {}
+ 
+ #[inline]
+ fn cg_rect(r: [f64; 4]) -> CGRect {
+@@ -460,12 +459,14 @@ impl Backend {
+                 let layer: *mut AnyObject = msg_send![&**container, layer];
+                 if let Some(layer) = layer.as_ref() {
+                     let _: () = msg_send![layer, setCornerRadius: next.radius as CGFloat];
+-                    let curve: &AnyObject = if next.continuous {
+-                        kCACornerCurveContinuous
++                    let curve = crate::platform::apple_weak::constant::<AnyObject>(if next.continuous {
++                        c"kCACornerCurveContinuous"
+                     } else {
+-                        kCACornerCurveCircular
+-                    };
+-                    let _: () = msg_send![layer, setCornerCurve: curve];
++                        c"kCACornerCurveCircular"
++                    });
++                    if let Some(curve) = curve {
++                        let _: () = msg_send![layer, setCornerCurve: curve];
++                    }
+                     let _: () = msg_send![layer, setMasksToBounds: next.radius > 0.0];
+                 }
+             }
+diff --git a/crates/rune/src/platform.rs b/crates/rune/src/platform.rs
+index 6d9b72572..56400e14f 100644
+--- a/crates/rune/src/platform.rs
++++ b/crates/rune/src/platform.rs
+@@ -1,4 +1,6 @@
+ pub(crate) mod accent;
++#[cfg(target_vendor = "apple")]
++pub(crate) mod apple_weak;
+ #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+ pub(crate) mod activation;
+ pub(crate) mod app_icon;
+diff --git a/crates/rune/src/platform/apple_weak.rs b/crates/rune/src/platform/apple_weak.rs
+new file mode 100644
+index 000000000..2f13acc97
+--- /dev/null
++++ b/crates/rune/src/platform/apple_weak.rs
+@@ -0,0 +1,39 @@
++//! Run-time lookup of Apple framework symbols that are newer than the deployment target.
++//!
++//! Rune targets iOS 15, but an app built for an older iOS (Soundshed's iOS 12 build for the
++//! iPad mini 2) weak-links the frameworks so it can load there. A weak-linked symbol the OS lacks
++//! resolves to address 0: reading an `extern static` declared as `&'static NSString` then faults,
++//! and Rust assumes a static's address is never null, so an `is_null` check on it can be folded
++//! away. Looking the symbol up with `dlsym` gives an honest `None` instead.
++
++#![allow(unsafe_code)]
++
++use core::ffi::{CStr, c_char, c_void};
++
++unsafe extern "C" {
++    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
++}
++
++/// `RTLD_DEFAULT` on Apple platforms: search every image loaded in the process.
++const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
++
++/// The address of exported symbol `name`, or `None` when no loaded image exports it.
++pub(crate) fn symbol(name: &CStr) -> Option<*mut c_void> {
++    // SAFETY: `dlsym` with `RTLD_DEFAULT` and a NUL-terminated name only reads the loaded images.
++    let p = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
++    (!p.is_null()).then_some(p)
++}
++
++/// The object an exported constant such as `NSString * const UIKeyInputF1` points at, or `None`
++/// when this OS does not export it (or exports a nil value).
++///
++/// # Safety
++/// `name` must name a constant whose value is a pointer to a live, immutable `T` for the rest of
++/// the process (as Apple's `NSString * const` names and keys are).
++pub(crate) unsafe fn constant<T>(name: &CStr) -> Option<&'static T> {
++    let slot = symbol(name)? as *const *const T;
++    // SAFETY: the caller guarantees `name` is a pointer-sized constant holding a `*const T`.
++    let value = unsafe { *slot };
++    // SAFETY: the caller guarantees a non-null value stays valid and immutable for 'static.
++    (!value.is_null()).then(|| unsafe { &*value })
++}
+diff --git a/crates/rune/src/platform/ios/accessibility.rs b/crates/rune/src/platform/ios/accessibility.rs
+index f6228e9ea..fe4c6c9cc 100644
+--- a/crates/rune/src/platform/ios/accessibility.rs
++++ b/crates/rune/src/platform/ios/accessibility.rs
+@@ -55,8 +55,7 @@ unsafe extern "C" {
+     static UIAccessibilityDarkerSystemColorsStatusDidChangeNotification: &'static NSString;
+     static UIAccessibilityReduceTransparencyStatusDidChangeNotification: &'static NSString;
+     static UIAccessibilityBoldTextStatusDidChangeNotification: &'static NSString;
+-    static UIAccessibilityButtonShapesEnabledStatusDidChangeNotification: &'static NSString;
+-    static UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification: &'static NSString;
++    // Button Shapes (iOS 14) and Differentiate Without Color (iOS 13) are looked up at run time.
+     static UIAccessibilityInvertColorsStatusDidChangeNotification: &'static NSString;
+ 
+     fn UIAccessibilityIsVoiceOverRunning() -> Bool;
+@@ -757,14 +756,15 @@ pub(super) unsafe fn register_a11y_observers(
+         "UIAccessibilityVoiceOverStatusDidChangeNotification",
+         "UIAccessibilitySwitchControlStatusDidChangeNotification",
+     ];
+-    // SAFETY: immutable, non-null UIKit `NSNotificationName` globals (iOS 4..14; Rune targets 15+).
+-    let setting_names: [&NSString; 6] = unsafe { [
+-        UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
+-        UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+-        UIAccessibilityBoldTextStatusDidChangeNotification,
+-        UIAccessibilityButtonShapesEnabledStatusDidChangeNotification,
+-        UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification,
+-        UIAccessibilityInvertColorsStatusDidChangeNotification,
++    // SAFETY: immutable, non-null UIKit `NSNotificationName` globals (iOS 4..8); the iOS 13/14
++    // names are `None` on an older iOS and are then not observed.
++    let setting_names: [Option<&NSString>; 6] = unsafe { [
++        Some(UIAccessibilityDarkerSystemColorsStatusDidChangeNotification),
++        Some(UIAccessibilityReduceTransparencyStatusDidChangeNotification),
++        Some(UIAccessibilityBoldTextStatusDidChangeNotification),
++        crate::platform::apple_weak::constant(c"UIAccessibilityButtonShapesEnabledStatusDidChangeNotification"),
++        crate::platform::apple_weak::constant(c"UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification"),
++        Some(UIAccessibilityInvertColorsStatusDidChangeNotification),
+     ] };
+ 
+     let mut tokens = Vec::with_capacity(status_names.len() + setting_names.len());
+@@ -780,7 +780,7 @@ pub(super) unsafe fn register_a11y_observers(
+             )
+         });
+     }
+-    for ns_name in setting_names {
++    for ns_name in setting_names.into_iter().flatten() {
+         // SAFETY: `center` is a valid `NSNotificationCenter` and `slot` outlives observer block.
+         tokens.push(unsafe {
+             add_a11y_observer(
+diff --git a/crates/rune/src/platform/ios/files.rs b/crates/rune/src/platform/ios/files.rs
+index 602e86a30..3e6a554a5 100644
+--- a/crates/rune/src/platform/ios/files.rs
++++ b/crates/rune/src/platform/ios/files.rs
+@@ -454,6 +454,14 @@ pub(super) unsafe fn present_picker(
+                 (picker, None)
+             }
+             FileDialogKind::Save => {
++                // `initForExportingURLs:asCopy:` is iOS 14+.
++                let can_export: bool = msg_send![
++                    picker_cls,
++                    instancesRespondToSelector: objc2::sel!(initForExportingURLs:asCopy:)
++                ];
++                if !can_export {
++                    return Err(error_outcome("iOS document export needs iOS 14 or later"));
++                }
+                 let (dir, placeholder) = create_save_placeholder(&req.suggested_name)
+                     .map_err(error_outcome)?;
+                 let Some(path_str) = placeholder.to_str() else {
+@@ -483,7 +491,11 @@ pub(super) unsafe fn present_picker(
+             && !dir_str.is_empty()
+         {
+             let dir_url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(dir_str), true);
+-            let _: () = msg_send![&*picker, setDirectoryURL: &*dir_url];
++            // `directoryURL` is iOS 13+.
++            let has_dir: bool = msg_send![&*picker, respondsToSelector: objc2::sel!(setDirectoryURL:)];
++            if has_dir {
++                let _: () = msg_send![&*picker, setDirectoryURL: &*dir_url];
++            }
+         }
+ 
+         let delegate = DocumentPickerDelegate::new(
+diff --git a/crates/rune/src/platform/ios/presses.rs b/crates/rune/src/platform/ios/presses.rs
+index 6c48779d4..6ed6045d9 100644
+--- a/crates/rune/src/platform/ios/presses.rs
++++ b/crates/rune/src/platform/ios/presses.rs
+@@ -109,7 +109,10 @@ unsafe fn forward_presses(
+         // `UIPress.key` (`UIKey *`) is non-nil for hardware keyboard presses on iOS 13.4+ and nil
+         // for non-keyboard presses (remote D-pad/select/menu, game controller, hardware volume).
+         // SAFETY: each element of UIKit's presses set is a live `UIPress` on the main thread.
+-        let key_obj: *mut AnyObject = unsafe { msg_send![&*press, key] };
++        // `UIPress.key` is iOS 13.4+; an older iOS takes the press-type fallback.
++        let has_key: bool = unsafe { msg_send![&*press, respondsToSelector: objc2::sel!(key)] };
++        let key_obj: *mut AnyObject =
++            if has_key { unsafe { msg_send![&*press, key] } } else { core::ptr::null_mut() };
+         let raw = if key_obj.is_null() {
+             // SAFETY: `UIPress.type` is a standard main-thread `NSInteger` property.
+             let press_type: isize = unsafe { msg_send![&*press, type] };
+diff --git a/crates/rune/src/platform/ios/view/lifecycle.rs b/crates/rune/src/platform/ios/view/lifecycle.rs
+index 935a8ae79..db89b35a2 100644
+--- a/crates/rune/src/platform/ios/view/lifecycle.rs
++++ b/crates/rune/src/platform/ios/view/lifecycle.rs
+@@ -32,10 +32,10 @@ unsafe extern "C" {
+     static UIAccessibilityDarkerSystemColorsStatusDidChangeNotification: &'static NSString;
+     static UIAccessibilityReduceTransparencyStatusDidChangeNotification: &'static NSString;
+     static UIAccessibilityBoldTextStatusDidChangeNotification: &'static NSString;
+-    static UIAccessibilityButtonShapesEnabledStatusDidChangeNotification: &'static NSString;
+-    static UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification: &'static NSString;
+     static UIAccessibilityInvertColorsStatusDidChangeNotification: &'static NSString;
+-    static UILargeContentViewerInteractionEnabledStatusDidChangeNotification: &'static NSString;
++    // Button Shapes (iOS 14), Differentiate Without Color and the Large Content Viewer (iOS 13)
++    // are looked up at run time (`apple_weak`), so a build for an older iOS can still register
++    // the rest.
+ }
+ 
+ /// Reads the live iOS Reduce Motion setting (`UIAccessibilityIsReduceMotionEnabled`).
+@@ -268,13 +268,19 @@ pub(super) unsafe fn register_observers(
+             LifecycleNotification::BoldTextChanged => unsafe {
+                 UIAccessibilityBoldTextStatusDidChangeNotification
+             },
+-            // SAFETY: immutable UIKit `NSNotificationName` global (iOS 14.0+).
+-            LifecycleNotification::ButtonShapesChanged => unsafe {
+-                UIAccessibilityButtonShapesEnabledStatusDidChangeNotification
++            // SAFETY: an immutable UIKit `NSNotificationName` global (iOS 14.0+); none before.
++            LifecycleNotification::ButtonShapesChanged => match unsafe {
++                crate::platform::apple_weak::constant::<NSString>(c"UIAccessibilityButtonShapesEnabledStatusDidChangeNotification")
++            } {
++                Some(n) => n,
++                None => continue,
+             },
+-            // SAFETY: immutable UIKit `NSNotificationName` global (iOS 13.0+).
+-            LifecycleNotification::DifferentiateWithoutColorChanged => unsafe {
+-                UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification
++            // SAFETY: an immutable UIKit `NSNotificationName` global (iOS 13.0+); none before.
++            LifecycleNotification::DifferentiateWithoutColorChanged => match unsafe {
++                crate::platform::apple_weak::constant::<NSString>(c"UIAccessibilityShouldDifferentiateWithoutColorDidChangeNotification")
++            } {
++                Some(n) => n,
++                None => continue,
+             },
+             // SAFETY: immutable UIKit `NSNotificationName` global (iOS 4.0+).
+             LifecycleNotification::InvertColorsChanged => unsafe {
+@@ -289,9 +295,12 @@ pub(super) unsafe fn register_observers(
+             LifecycleNotification::SystemClockChanged => unsafe {
+                 NSSystemClockDidChangeNotification
+             },
+-            // SAFETY: immutable UIKit `NSNotificationName` global (iOS 13.0+).
+-            LifecycleNotification::LargeContentViewerEnabledChanged => unsafe {
+-                UILargeContentViewerInteractionEnabledStatusDidChangeNotification
++            // SAFETY: an immutable UIKit `NSNotificationName` global (iOS 13.0+); none before.
++            LifecycleNotification::LargeContentViewerEnabledChanged => match unsafe {
++                crate::platform::apple_weak::constant::<NSString>(c"UILargeContentViewerInteractionEnabledStatusDidChangeNotification")
++            } {
++                Some(n) => n,
++                None => continue,
+             },
+             _ => {
+                 ns_name_owned = NSString::from_str(name);
+diff --git a/crates/rune/src/platform/network/apple.rs b/crates/rune/src/platform/network/apple.rs
+index 32c2f29b4..1c8469c15 100644
+--- a/crates/rune/src/platform/network/apple.rs
++++ b/crates/rune/src/platform/network/apple.rs
+@@ -35,7 +35,7 @@ unsafe extern "C" {
+ 
+     fn nw_path_get_status(path: *mut c_void) -> i32;
+     fn nw_path_is_expensive(path: *mut c_void) -> bool;
+-    fn nw_path_is_constrained(path: *mut c_void) -> bool;
++    // `nw_path_is_constrained` (iOS 13, macOS 10.15) is looked up at run time (`is_constrained`).
+     fn nw_path_uses_interface_type(path: *mut c_void, interface_type: i32) -> bool;
+ }
+ 
+@@ -81,7 +81,7 @@ impl AppleNetworkWatch {
+                     (
+                         nw_path_get_status(path),
+                         nw_path_is_expensive(path),
+-                        nw_path_is_constrained(path),
++                        is_constrained(path),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIFI),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_CELLULAR),
+                         nw_path_uses_interface_type(path, NW_INTERFACE_TYPE_WIRED),
+@@ -144,3 +144,19 @@ impl Drop for AppleNetworkWatch {
+         }
+     }
+ }
++
++/// Low Data Mode (`nw_path_is_constrained`), or `false` on an OS without it.
++///
++/// # Safety
++/// `path` must be a live `nw_path_t`.
++unsafe fn is_constrained(path: *mut c_void) -> bool {
++    static F: std::sync::OnceLock<Option<unsafe extern "C" fn(*mut c_void) -> bool>> =
++        std::sync::OnceLock::new();
++    let f = F.get_or_init(|| {
++        // SAFETY: `nw_path_is_constrained` has the signature `bool (nw_path_t)`.
++        crate::platform::apple_weak::symbol(c"nw_path_is_constrained")
++            .map(|p| unsafe { core::mem::transmute::<*mut c_void, unsafe extern "C" fn(*mut c_void) -> bool>(p) })
++    });
++    // SAFETY: the caller guarantees `path` is a live `nw_path_t`.
++    f.is_some_and(|f| unsafe { f(path) })
++}
+diff --git a/crates/rune/src/platform/preferences.rs b/crates/rune/src/platform/preferences.rs
+index 760c67d8d..c657a3ab8 100644
+--- a/crates/rune/src/platform/preferences.rs
++++ b/crates/rune/src/platform/preferences.rs
+@@ -158,6 +158,15 @@ pub(crate) fn double_click_interval() -> f64 {
+     CACHED_DOUBLE_CLICK.get_or_init_notifying(read_double_click_fallback, redraw_fallback_windows)
+ }
+ 
++/// Calls a no-argument UIKit `BOOL` function that this iOS may not have (`false` when it doesn't).
++#[cfg(target_os = "ios")]
++fn ios_bool_fn(name: &core::ffi::CStr) -> bool {
++    let Some(f) = crate::platform::apple_weak::symbol(name) else { return false };
++    // SAFETY: every name passed here is a UIKit `BOOL (void)` function; `f` is its address.
++    let f: extern "C" fn() -> objc2::runtime::Bool = unsafe { core::mem::transmute(f) };
++    f().as_bool()
++}
++
+ #[cfg(target_os = "ios")]
+ #[link(name = "UIKit", kind = "framework")]
+ unsafe extern "C" {
+@@ -165,8 +174,8 @@ unsafe extern "C" {
+     fn UIAccessibilityDarkerSystemColorsEnabled() -> objc2::runtime::Bool;
+     fn UIAccessibilityIsReduceTransparencyEnabled() -> objc2::runtime::Bool;
+     fn UIAccessibilityIsBoldTextEnabled() -> objc2::runtime::Bool;
+-    fn UIAccessibilityButtonShapesEnabled() -> objc2::runtime::Bool;
+-    fn UIAccessibilityShouldDifferentiateWithoutColor() -> objc2::runtime::Bool;
++    // `UIAccessibilityButtonShapesEnabled` (iOS 14) and `UIAccessibilityShouldDifferentiateWithoutColor`
++    // (iOS 13) are looked up at run time (`ios_bool_fn`), so an older iOS reads them as off.
+     fn UIAccessibilityIsInvertColorsEnabled() -> objc2::runtime::Bool;
+ }
+ 
+@@ -305,8 +314,7 @@ pub(crate) fn button_shapes() -> bool {
+     if let Some(v) = test_overrides::button_shapes() { return v; }
+     #[cfg(target_os = "ios")]
+     {
+-        // SAFETY: `UIAccessibilityButtonShapesEnabled` is a standard UIKit C function (iOS 14+).
+-        unsafe { UIAccessibilityButtonShapesEnabled().as_bool() }
++        ios_bool_fn(c"UIAccessibilityButtonShapesEnabled")
+     }
+     #[cfg(target_os = "macos")]
+     {
+@@ -341,8 +349,7 @@ pub(crate) fn differentiate_without_color() -> bool {
+     if let Some(v) = test_overrides::differentiate_without_color() { return v; }
+     #[cfg(target_os = "ios")]
+     {
+-        // SAFETY: `UIAccessibilityShouldDifferentiateWithoutColor` is a standard UIKit C function (iOS 13+).
+-        unsafe { UIAccessibilityShouldDifferentiateWithoutColor().as_bool() }
++        ios_bool_fn(c"UIAccessibilityShouldDifferentiateWithoutColor")
+     }
+     #[cfg(target_os = "macos")]
+     {
+diff --git a/vendor/wgpu-hal/src/metal/adapter.rs b/vendor/wgpu-hal/src/metal/adapter.rs
+index 2e2093378..f9058f19a 100644
+--- a/vendor/wgpu-hal/src/metal/adapter.rs
++++ b/vendor/wgpu-hal/src/metal/adapter.rs
+@@ -1579,6 +1579,7 @@ impl super::CapabilitiesQuery {
+             timestamp_query_support: self.timestamp_query_support,
+             supports_memoryless_storage: self.supports_memoryless_storage,
+             mesh_shaders: self.mesh_shaders,
++            base_vertex_first_instance_drawing: self.base_vertex_first_instance_drawing,
+         }
+     }
+ 
+diff --git a/vendor/wgpu-hal/src/metal/command.rs b/vendor/wgpu-hal/src/metal/command.rs
+index ba41a6312..d6c04a420 100644
+--- a/vendor/wgpu-hal/src/metal/command.rs
++++ b/vendor/wgpu-hal/src/metal/command.rs
+@@ -41,6 +41,8 @@ impl Default for super::CommandState {
+             stage_infos: Default::default(),
+             storage_buffer_length_map: Default::default(),
+             vertex_buffer_size_map: Default::default(),
++            vertex_buffer_offsets: Default::default(),
++            vertex_steps: Arc::from([]),
+             immediates: Vec::new(),
+             pending_timer_queries: Vec::new(),
+         }
+@@ -429,9 +431,42 @@ impl super::CommandEncoder {
+ }
+ 
+ impl super::CommandState {
++    /// Moves the bound stepped vertex buffers to where a draw with `base_vertex` and
++    /// `first_instance` starts reading them, or back (`restore`), for GPUs without base vertex
++    /// and base instance (see [`super::VertexStep`]).
++    fn shift_vertex_buffers(&self, base_vertex: i32, first_instance: u32, restore: bool) {
++        let Some(encoder) = self.render.as_ref() else {
++            return;
++        };
++        for step in self.vertex_steps.iter() {
++            let Some(&base) = self.vertex_buffer_offsets.get(&step.buffer_index) else {
++                continue;
++            };
++            let shift = if step.per_instance {
++                i64::from(first_instance) * step.stride as i64
++            } else {
++                i64::from(base_vertex) * step.stride as i64
++            };
++            if shift == 0 {
++                continue;
++            }
++            let offset = if restore { base as i64 } else { base as i64 + shift };
++            if offset < 0 {
++                continue;
++            }
++            // SAFETY: `buffer_index` holds a buffer bound in this pass; the new offset stays
++            // within the range the caller's draw reads, which wgpu-core validated.
++            unsafe {
++                encoder.setVertexBufferOffset_atIndex(offset as usize, step.buffer_index as usize)
++            };
++        }
++    }
++
+     fn reset(&mut self) {
+         self.storage_buffer_length_map.clear();
+         self.vertex_buffer_size_map.clear();
++        self.vertex_buffer_offsets.clear();
++        self.vertex_steps = Arc::from([]);
+         self.stage_infos.vs.clear();
+         self.stage_infos.fs.clear();
+         self.stage_infos.cs.clear();
+@@ -1274,6 +1309,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
+ 
+     unsafe fn set_render_pipeline(&mut self, pipeline: &super::RenderPipeline) {
+         self.state.raw_primitive_type = pipeline.raw_primitive_type;
++        self.state.vertex_steps = Arc::clone(&pipeline.vertex_steps);
+         match pipeline.vs_info {
+             Some(ref info) => self.state.stage_infos.vs.assign_from(info),
+             None => self.state.stage_infos.vs.clear(),
+@@ -1421,6 +1457,10 @@ impl crate::CommandEncoder for super::CommandEncoder {
+             )
+         };
+ 
++        self.state
++            .vertex_buffer_offsets
++            .insert(buffer_index, binding.offset);
++
+         let buffer_size = binding.resolve_size();
+         if buffer_size > 0 {
+             self.state.vertex_buffer_size_map.insert(
+@@ -1489,7 +1529,19 @@ impl crate::CommandEncoder for super::CommandEncoder {
+         instance_count: u32,
+     ) {
+         let encoder = self.state.render.as_ref().unwrap();
+-        if first_instance != 0 {
++        if first_instance != 0 && !self.shared.private_caps.base_vertex_first_instance_drawing {
++            self.state.shift_vertex_buffers(0, first_instance, false);
++            let encoder = self.state.render.as_ref().unwrap();
++            unsafe {
++                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
++                    self.state.raw_primitive_type,
++                    first_vertex as _,
++                    vertex_count as _,
++                    instance_count as _,
++                )
++            };
++            self.state.shift_vertex_buffers(0, first_instance, true);
++        } else if first_instance != 0 {
+             unsafe {
+                 encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                     self.state.raw_primitive_type,
+@@ -1530,7 +1582,24 @@ impl crate::CommandEncoder for super::CommandEncoder {
+         let encoder = self.state.render.as_ref().unwrap();
+         let index = self.state.index.as_ref().unwrap();
+         let offset = (index.offset + index.stride * first_index as wgt::BufferAddress) as usize;
+-        if base_vertex != 0 || first_instance != 0 {
++        if (base_vertex != 0 || first_instance != 0)
++            && !self.shared.private_caps.base_vertex_first_instance_drawing
++        {
++            let (raw_type, buffer) = (index.raw_type, index.buffer_ptr);
++            self.state.shift_vertex_buffers(base_vertex, first_instance, false);
++            let encoder = self.state.render.as_ref().unwrap();
++            unsafe {
++                encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount(
++                    self.state.raw_primitive_type,
++                    index_count as _,
++                    raw_type,
++                    buffer.as_ref(),
++                    offset,
++                    instance_count as _,
++                )
++            };
++            self.state.shift_vertex_buffers(base_vertex, first_instance, true);
++        } else if base_vertex != 0 || first_instance != 0 {
+             unsafe {
+                 encoder.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferOffset_instanceCount_baseVertex_baseInstance(
+                     self.state.raw_primitive_type,
+diff --git a/vendor/wgpu-hal/src/metal/device.rs b/vendor/wgpu-hal/src/metal/device.rs
+index fd9428d03..d1d202fa8 100644
+--- a/vendor/wgpu-hal/src/metal/device.rs
++++ b/vendor/wgpu-hal/src/metal/device.rs
+@@ -1502,6 +1502,7 @@ impl crate::Device for super::Device {
+             let vs_info;
+             let ts_info;
+             let ms_info;
++            let mut vertex_steps = Vec::new();
+ 
+             // Create the pipeline descriptor and do vertex/mesh pipeline specific setup
+             let descriptor = match desc.vertex_processor {
+@@ -1628,6 +1629,11 @@ impl crate::Device for super::Device {
+                             } else {
+                                 unsafe { buffer_desc.setStride(vb.array_stride as _) };
+                                 buffer_desc.setStepFunction(conv::map_step_mode(vb.step_mode));
++                                vertex_steps.push(super::VertexStep {
++                                    buffer_index: buffer_index as u32,
++                                    stride: vb.array_stride,
++                                    per_instance: vb.step_mode == wgt::VertexStepMode::Instance,
++                                });
+                             }
+ 
+                             for at in vb.attributes {
+@@ -1878,6 +1884,7 @@ impl crate::Device for super::Device {
+ 
+             Ok(super::RenderPipeline {
+                 raw,
++                vertex_steps: vertex_steps.into(),
+                 vs_info,
+                 fs_info,
+                 ts_info,
+diff --git a/vendor/wgpu-hal/src/metal/mod.rs b/vendor/wgpu-hal/src/metal/mod.rs
+index f764e30fc..8d553eec9 100644
+--- a/vendor/wgpu-hal/src/metal/mod.rs
++++ b/vendor/wgpu-hal/src/metal/mod.rs
+@@ -344,6 +344,8 @@ struct PrivateCapabilities {
+     timestamp_query_support: TimestampQuerySupport,
+     supports_memoryless_storage: bool,
+     mesh_shaders: bool,
++    /// Draws can take a base vertex and base instance (not Apple GPU families 1 and 2).
++    base_vertex_first_instance_drawing: bool,
+ }
+ 
+ #[derive(Debug)]
+@@ -1244,6 +1246,22 @@ pub struct RenderPipeline {
+         Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+         wgt::DepthBiasState,
+     )>,
++    /// The stepped vertex buffers, for drawing with a base vertex or first instance on GPUs that
++    /// can't (see [`VertexStep`]).
++    vertex_steps: Arc<[VertexStep]>,
++}
++
++/// A vertex buffer that steps per vertex or per instance: its Metal buffer index and stride.
++///
++/// Apple GPU families 1 and 2 (A7, A8) have no base vertex or base instance, and Metal throws
++/// `APINotSupported` for draws that pass one. There the encoder moves these buffers' offsets by
++/// the base times the stride for the draw instead, which reads the same data (but leaves the
++/// shader's `vertex_index`/`instance_index` counting from zero).
++#[derive(Clone, Copy, Debug)]
++struct VertexStep {
++    buffer_index: u32,
++    stride: u64,
++    per_instance: bool,
+ }
+ 
+ #[cfg(send_sync)]
+@@ -1420,6 +1438,11 @@ struct CommandState {
+ 
+     vertex_buffer_size_map: FastHashMap<u32, wgt::BufferSize>,
+ 
++    /// Offsets of the bound vertex buffers, by Metal buffer index, and the current pipeline's
++    /// stepped buffers: for emulating base vertex and first instance (see [`VertexStep`]).
++    vertex_buffer_offsets: FastHashMap<u32, wgt::BufferAddress>,
++    vertex_steps: Arc<[VertexStep]>,
++
+     immediates: Vec<u32>,
+ 
+     /// Timer query that should be executed when the next pass starts.

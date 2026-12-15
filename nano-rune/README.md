@@ -164,6 +164,27 @@ SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovisi
    Info.plist whose scene manifest names Rune's `RuneIosSceneDelegate`. Without that entry the
    app launches to a black screen.
 
+**iOS 12 (iPad mini 2 and its generation):** `nano-rune/ios/build.sh device legacy` builds with a 12.0
+minimum in trees of its own (`build-device-legacy`, `target/ios-legacy`, `out/device-legacy`). The
+core gets `std::filesystem` built in (`ios/cmake/IosFilesystemBackDeploy.cmake`). The Info.plist has
+no scene manifest, so Rune opens its own `UIWindow` (iOS 12 has no scenes), and `build.rs` weak-links
+the Apple frameworks, because Rune imports symbols from iOS 13–15. Rune itself targets iOS 15, so
+the legacy build compiles a patched copy of the pinned Rune revision instead
+(`ios/build-rune-ios12`, fetched and patched by the script, passed to cargo as a command-line
+`[patch]`, with `Cargo.lock` restored afterwards). `ios/patches/rune-ios12.patch` looks up the iOS
+13+ constants and functions at run time (a weak-linked constant that iOS 12 lacks reads as a null
+pointer and crashes), and checks `respondsToSelector:` before the newer selectors it found unguarded
+(`UIPress.key`, `setCornerCurve:`, the iOS 14 save picker). Missing features (Button Shapes, Low Data
+Mode, F-keys, continuous corners) read as off. The patch also covers Rune's vendored `wgpu-hal`: the
+A7 and A8 can't draw from a base vertex or first instance (Metal throws `APINotSupported`), so its
+Metal backend moves the vertex buffer offsets for those draws instead. A shader that reads
+`instance_index` still counts from zero there. When the Rune rev in `Cargo.toml` changes, the patch
+may need refreshing: edit the copy (`git add -N` any new file), then save it with
+`git -C nano-rune/ios/build-rune-ios12 diff > nano-rune/ios/patches/rune-ios12.patch` before the next
+legacy build, which resets a copy that doesn't match the patch. Install with
+`ios-deploy --id <udid> --bundle "nano-rune/ios/out/device-legacy/Soundshed Nano Rune.app"`.
+This is best effort: code that reaches an iOS 13+ API the patch doesn't cover still fails there.
+
 The profile lives in the app container (`$HOME/Library/Soundshed Guitar`). Audio is the bridge's
 silent pump: there is no device I/O on iOS yet, so this build is for UI work. The shell pads its
 frame by `Cx::safe_area()` to stay clear of the status bar and home indicator.

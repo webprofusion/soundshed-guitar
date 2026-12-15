@@ -2,7 +2,7 @@
 # nano-rune/ios/build.sh — build the Rust Rune UI (Soundshed Nano Rune) as an iOS / iPadOS app,
 # and optionally install and launch it in the Simulator.
 #
-# Usage: nano-rune/ios/build.sh [sim|device] [debug|release] [run] [reconfigure]
+# Usage: nano-rune/ios/build.sh [sim|device] [debug|release] [run] [reconfigure] [legacy]
 #
 #   sim | device     The Simulator (default) or an iPhone/iPad (arm64). A device build is signed
 #                    with SSG_IOS_SIGN_ID (a codesign identity, e.g. "Apple Development: …") and
@@ -11,6 +11,12 @@
 #   run              After a Simulator build, boot one if none is running (SSG_IOS_SIMULATOR is
 #                    its UDID; an iPad by default), install the app and launch it.
 #   reconfigure      Re-run CMake's configure step for the engine before building.
+#   legacy           Build for iOS 12 (the iPad mini 2 and its generation), in trees of its own
+#                    (build-<platform>-legacy, target/ios-legacy, out/<platform>-legacy): the
+#                    core gets std::filesystem built in (ios/cmake/IosFilesystemBackDeploy.cmake)
+#                    and the Info.plist has no scene manifest, so Rune opens its own UIWindow.
+#                    Install on an iOS 12 device with ios-deploy (devicectl cannot reach one):
+#                      ios-deploy --id <udid> --bundle "<path to .app>"
 #
 # Three parts:
 #   1. nano-rune/ios (CMake, Ninja): the core and libsoundshed_rune_bridge.dylib, in
@@ -33,6 +39,7 @@ PLATFORM=sim
 CONFIG=Release
 RUN=false
 RECONFIGURE=false
+LEGACY=false
 
 for arg in "$@"; do
     case "$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')" in
@@ -42,8 +49,9 @@ for arg in "$@"; do
         release) CONFIG=Release ;;
         run) RUN=true ;;
         reconfigure) RECONFIGURE=true ;;
+        legacy) LEGACY=true ;;
         -h|--help)
-            sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -63,6 +71,11 @@ APP_NAME="Soundshed Nano Rune"
 EXE_NAME="soundshed-nano-rune"
 BUNDLE_ID="com.soundshed.nanorune"
 MIN_IOS="15.0"
+VARIANT="$PLATFORM"
+if [[ "$LEGACY" == true ]]; then
+    MIN_IOS="12.0"
+    VARIANT="${PLATFORM}-legacy"
+fi
 VERSION="$(cat "${REPO_ROOT}/juce/VERSION" 2>/dev/null || echo "0.1.0")"
 
 if [[ "$PLATFORM" == sim ]]; then
@@ -81,8 +94,48 @@ else
     RUST_TARGET=aarch64-apple-ios
 fi
 
-BUILD_DIR="${SCRIPT_DIR}/build-${PLATFORM}"
-OUT_DIR="${SCRIPT_DIR}/out/${PLATFORM}"
+BUILD_DIR="${SCRIPT_DIR}/build-${VARIANT}"
+OUT_DIR="${SCRIPT_DIR}/out/${VARIANT}"
+# A change of deployment target rebuilds every crate, so the legacy build keeps its own tree.
+CARGO_TARGET_DIR_ARGS=()
+CARGO_TARGET_ROOT="${RUNE_DIR}/target"
+if [[ "$LEGACY" == true ]]; then
+    CARGO_TARGET_ROOT="${RUNE_DIR}/target/ios-legacy"
+    CARGO_TARGET_DIR_ARGS=(--target-dir "$CARGO_TARGET_ROOT")
+fi
+# Rune itself targets iOS 15. The legacy build uses a copy of the pinned Rune revision with
+# ios/patches/rune-ios12.patch applied (iOS 13+ symbols looked up at run time, newer selectors
+# checked first), patched in on the command line so Cargo.toml and other builds are unchanged.
+RUNE_REV="$(sed -n 's/^rune = .*rev = "\([0-9a-f]*\)".*/\1/p' "${RUNE_DIR}/Cargo.toml")"
+RUNE_PATCH="${SCRIPT_DIR}/patches/rune-ios12.patch"
+RUNE_COPY="${SCRIPT_DIR}/build-rune-ios12"
+CARGO_PATCH_ARGS=()
+if [[ "$LEGACY" == true ]]; then
+    [[ -n "$RUNE_REV" ]] || { echo "✗ No Rune rev found in nano-rune/Cargo.toml" >&2; exit 1; }
+    if [[ ! -d "${RUNE_COPY}/.git" ]]; then
+        echo "▶ Fetching Rune ${RUNE_REV:0:9} for the iOS 12 patch…"
+        git init -q "$RUNE_COPY"
+        git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
+        git -C "$RUNE_COPY" checkout -q FETCH_HEAD
+    fi
+    # Re-applied only when the copy isn't at this rev with this patch, so Cargo's fingerprints
+    # (file times) survive between builds.
+    if [[ "$(git -C "$RUNE_COPY" rev-parse HEAD)" != "$RUNE_REV" ]] \
+        || ! git -C "$RUNE_COPY" apply --reverse --check "$RUNE_PATCH" 2>/dev/null; then
+        echo "▶ Applying the iOS 12 patch to Rune…"
+        if [[ "$(git -C "$RUNE_COPY" rev-parse HEAD)" != "$RUNE_REV" ]]; then
+            git -C "$RUNE_COPY" fetch -q --depth 1 https://github.com/anomalyco/rune "$RUNE_REV"
+        fi
+        git -C "$RUNE_COPY" reset -q --hard "$RUNE_REV"
+        git -C "$RUNE_COPY" clean -qfd
+        git -C "$RUNE_COPY" apply "$RUNE_PATCH"
+    fi
+    # wgpu-hal too: its Metal backend gets base vertex / first instance emulation for the A7/A8.
+    CARGO_PATCH_ARGS=(
+        --config "patch.\"https://github.com/anomalyco/rune\".rune.path=\"${RUNE_COPY}/crates/rune\""
+        --config "patch.crates-io.wgpu-hal.path=\"${RUNE_COPY}/vendor/wgpu-hal\""
+    )
+fi
 APP_PATH="${OUT_DIR}/${APP_NAME}.app"
 CARGO_PROFILE_DIR=release
 CARGO_PROFILE_ARGS=(--release)
@@ -91,7 +144,7 @@ if [[ "$CONFIG" == Debug ]]; then
     CARGO_PROFILE_ARGS=()
 fi
 
-echo "═══ Soundshed Nano Rune for iOS: ${PLATFORM} ${CONFIG} (${ARCH}, ${RUST_TARGET})"
+echo "═══ Soundshed Nano Rune for iOS: ${VARIANT} ${CONFIG} (${ARCH}, ${RUST_TARGET}, iOS ${MIN_IOS}+)"
 
 # ── 1. Engine: core + bridge ──────────────────────────────────────────────────
 if [[ "$RECONFIGURE" == true || ! -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
@@ -115,8 +168,16 @@ if ! rustup target list --installed | grep -qx "$RUST_TARGET"; then
 fi
 echo "▶ Building the Rust UI…"
 export IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS"
-(cd "$RUNE_DIR" && cargo build "${CARGO_PROFILE_ARGS[@]+"${CARGO_PROFILE_ARGS[@]}"}" --target "$RUST_TARGET" --bin "$EXE_NAME")
-EXE="${RUNE_DIR}/target/${RUST_TARGET}/${CARGO_PROFILE_DIR}/${EXE_NAME}"
+if [[ "$LEGACY" == true ]]; then
+    # The patch moves Rune's crates from git to a path in Cargo.lock: keep the checked-in one.
+    LOCK_BACKUP="$(mktemp)"
+    cp "${RUNE_DIR}/Cargo.lock" "$LOCK_BACKUP"
+    trap 'cp "$LOCK_BACKUP" "${RUNE_DIR}/Cargo.lock"; rm -f "$LOCK_BACKUP"' EXIT
+fi
+(cd "$RUNE_DIR" && cargo "${CARGO_PATCH_ARGS[@]+"${CARGO_PATCH_ARGS[@]}"}" build \
+    "${CARGO_PROFILE_ARGS[@]+"${CARGO_PROFILE_ARGS[@]}"}" \
+    "${CARGO_TARGET_DIR_ARGS[@]+"${CARGO_TARGET_DIR_ARGS[@]}"}" --target "$RUST_TARGET" --bin "$EXE_NAME")
+EXE="${CARGO_TARGET_ROOT}/${RUST_TARGET}/${CARGO_PROFILE_DIR}/${EXE_NAME}"
 [[ -f "$EXE" ]] || { echo "✗ Executable not built: $EXE" >&2; exit 1; }
 
 # ── 3. The app bundle ─────────────────────────────────────────────────────────
@@ -139,6 +200,28 @@ rm -rf "${APP_PATH}/ui/assets/amps" "${APP_PATH}/ui/assets/ir"
 
 DEVICE_FAMILY_SIM="iphonesimulator"
 [[ "$PLATFORM" == device ]] && DEVICE_FAMILY_SIM="iphoneos"
+# Rune's UIKit host (rune/IOS.md) attaches its RuneView from the scene delegate the manifest
+# names; without it on iOS 13+ UIKit makes a default scene with no view in it and the app stays
+# black. iOS 12 has no scenes: there Rune opens its own UIWindow, which it does only when the
+# manifest is absent.
+SCENE_MANIFEST=""
+if [[ "$LEGACY" != true ]]; then
+    SCENE_MANIFEST='    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key><false/>
+        <key>UISceneConfigurations</key>
+        <dict>
+            <key>UIWindowSceneSessionRoleApplication</key>
+            <array>
+                <dict>
+                    <key>UISceneConfigurationName</key><string>Default Configuration</string>
+                    <key>UISceneDelegateClassName</key><string>RuneIosSceneDelegate</string>
+                </dict>
+            </array>
+        </dict>
+    </dict>
+'
+fi
 cat > "${APP_PATH}/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -160,23 +243,7 @@ cat > "${APP_PATH}/Info.plist" <<PLIST
     <!-- A launch screen entry, or iOS runs the app letterboxed at a legacy size. -->
     <key>UILaunchScreen</key><dict/>
     <key>UIRequiresFullScreen</key><true/>
-    <!-- Rune's UIKit host (rune/IOS.md) attaches its RuneView from this scene delegate; without
-         it UIKit makes a default scene with no view in it and the app stays black. -->
-    <key>UIApplicationSceneManifest</key>
-    <dict>
-        <key>UIApplicationSupportsMultipleScenes</key><false/>
-        <key>UISceneConfigurations</key>
-        <dict>
-            <key>UIWindowSceneSessionRoleApplication</key>
-            <array>
-                <dict>
-                    <key>UISceneConfigurationName</key><string>Default Configuration</string>
-                    <key>UISceneDelegateClassName</key><string>RuneIosSceneDelegate</string>
-                </dict>
-            </array>
-        </dict>
-    </dict>
-    <!-- 120 Hz on ProMotion iPhones (Rune's CADisplayLink asks for it). -->
+${SCENE_MANIFEST}    <!-- 120 Hz on ProMotion iPhones (Rune's CADisplayLink asks for it). -->
     <key>CADisableMinimumFrameDurationOnPhone</key><true/>
     <key>UISupportedInterfaceOrientations</key>
     <array>
