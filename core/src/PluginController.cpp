@@ -36,6 +36,8 @@
 #include "controller/RiffRecorder.h"
 #include "controller/Tone3000OAuthService.h"
 #include "controller/RemoteContentService.h"
+#include "controller/UiBackendBlendLayout.h"
+#include "controller/UiBackendService.h"
 #include "controller/internal/ControllerUtils.h"
 #include "controller/internal/SettingsKeys.h"
 #include "dsp/EffectRegistry.h"
@@ -295,6 +297,7 @@ PluginController::PluginController(IPluginHost& host) : mHost(host)
         [this]() -> bool { return mHost.IsStandalone(); },
     });
     mRemoteContent->RegisterMessageHandlers(mMessageHandlers);
+    InitUiBackendServices();
     mHostStateRelay = std::make_unique<HostStateRelay>(mHost);
 }
 

@@ -66,6 +66,7 @@ set(TEST_SOURCES
     HostRestoreThreadTests.cpp
     HostStateThreadTests.cpp
     UiViewStateTests.cpp
+    UiBackendServiceTests.cpp
     IdenticalInputFoldTests.cpp
     OtherInputDetectorTests.cpp
     IRBuildOnPrepareTests.cpp

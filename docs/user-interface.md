@@ -1527,6 +1527,37 @@ eq → bridge → state would otherwise close a cycle.
   default on), included in `JAM_PANEL_FEATURE_IDS` so the Jam panel experience as a
   whole still shows if only this section is enabled.
 
+## Shared Thin-UI Backend Services (`UiBackendService` & `UiBackendBlendLayoutService`)
+
+To keep WebView, Nano Q, and Rust Rune thin and prevent business-logic drift, shared non-visual workflows run in `core/src/controller/UiBackendService.cpp` and `core/src/controller/UiBackendBlendLayout.cpp`:
+
+| Message | Direction | Purpose |
+|---------|-----------|---------|
+| `validatePreset` | UI → Engine | Validates a preset JSON object (or active preset) via `PresetInspect`. |
+| `presetValidationResult` | Engine → UI | Returns `{ valid, errors[], json }`. |
+| `cleanupPreset` | UI → Engine | Strips unknown/blank fields and normalizes legacy resource refs via `PresetInspect`. |
+| `presetCleanupResult` | Engine → UI | Returns `{ cleaned, removedKeys[], normalizedAliases, removedGlobalEq, report[] }`. |
+| `duplicatePreset` | UI → Engine | Duplicates any stored preset by ID onto disk with a new UUID and optional folder. |
+| `presetDuplicated` | Engine → UI | Confirms `{ sourcePresetId, presetId, name, folderId }`. |
+| `getResourceTagFacets` | UI → Engine | Computes tag counts across `ResourceLibrary` + `LocalResourceIndex` and near-duplicate merge suggestions. |
+| `resourceTagFacets` | Engine → UI | Returns `{ resourceType, tags[], mergeSuggestions[] }`. |
+| `saveResourceFilter` | UI → Engine | Validates and persists a named filter under `resources.savedFilters`. |
+| `deleteResourceFilter` | UI → Engine | Removes a saved filter by ID from `resources.savedFilters`. |
+| `deleteResourceGroup` | UI → Engine | Deletes unused resources in a group/pack while keeping in-use entries. |
+| `resourceGroupDeleted` | Engine → UI | Reports `{ deletedCount, skippedInUseCount, skippedNames[] }`. |
+| `armControlMidiLearn` | UI → Engine | Resolves/creates global or per-preset automation slot, enforces slot limits, and arms MIDI learn. |
+| `midiLearnArmed` | Engine → UI | Confirms `{ slotId, address, scope }` armed for MIDI learn. |
+| `clearControlMidiLearn` | UI → Engine | Clears a control's MIDI mapping and removes empty per-preset slots. |
+| `practiceProjectAction` | UI → Engine | Unified Practice Tool CRUD (`save`, `recall`, `delete`, `addLink`, `removeLink`, `jumpBack`, `resetEq`). |
+| `scaleGuideProgressionAction` | UI → Engine | Saves or deletes custom user progressions under `scaleGuide.progressions`. |
+| `getCollectionUsage` | UI → Engine | Computes usage counts across stored presets, scenes, active preset, and layout rules. |
+| `collectionUsage` | Engine → UI | Returns `{ blends, composites, layouts }` usage maps (`inUse`, `count`, `usedBy[]`). |
+| `blendToolAction` | UI → Engine | Runs backend blend tools (`matchLevels`, `validate`, `inferParams`). |
+| `blendToolResult` | Engine → UI | Returns the result payload for the requested blend tool action. |
+| `layoutPreferenceAction` | UI → Engine | Lists, sets, deletes, or resolves `ui.layoutPreferences` rules with keyword suggestions. |
+| `layoutPreferenceResult` | Engine → UI | Returns `{ action, rules[], resolvedLayoutId?, activeRule?, sourceNote?, suggestedKeywords? }`. |
+| `patchEffectLayout` | UI → Engine | Merge-safe layout save preserving unedited fields (`overlays`, `textLabels`, `shadows`, etc.). |
+
 ## Performance Targets
 
 | Metric | Target |

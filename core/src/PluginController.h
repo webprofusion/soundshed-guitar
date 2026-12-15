@@ -71,6 +71,8 @@ class PracticeToolService;
 class LooperService;
 class Tone3000OAuthService;
 class RemoteContentService;
+class UiBackendService;
+class UiBackendBlendLayoutService;
 
 namespace looper_render
 {
@@ -1462,7 +1464,10 @@ class PluginController
     /// The looper's message-thread half (LooperService.h): answers the looper messages itself.
     std::unique_ptr<LooperService> mLooper;
     std::unique_ptr<Tone3000OAuthService> mTone3000OAuth;
+    void InitUiBackendServices();
     std::unique_ptr<RemoteContentService> mRemoteContent;
+    std::unique_ptr<UiBackendService> mUiBackend;
+    std::unique_ptr<UiBackendBlendLayoutService> mUiBackendBlendLayout;
     std::unique_ptr<HostStateRelay> mHostStateRelay;
     /// Idle-tick divider for the practice tool's transport updates.
     int mPracticeToolUpdateCounter = 0;

@@ -1960,6 +1960,132 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             state.set_toast("Custom layout imported");
             true
         }
+        "presetValidationResult" => {
+            let valid = m.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+            let errors = m
+                .get("errors")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            let pretty = m
+                .get("json")
+                .and_then(|v| serde_json::to_string_pretty(v).ok())
+                .unwrap_or_default();
+            state.ext.preset_validation = Some((valid, errors, pretty));
+            true
+        }
+        "presetCleanupResult" => {
+            state.ext.preset_cleanup_report = m
+                .get("report")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            if let Some(pretty) = m.get("cleaned").and_then(|v| serde_json::to_string_pretty(v).ok()) {
+                state.ext.preset_validation = Some((true, Vec::new(), pretty));
+            }
+            if let Some(first) = state.ext.preset_cleanup_report.first() {
+                state.set_toast(first.clone());
+            }
+            true
+        }
+        "presetDuplicated" => {
+            let name = m.get("name").and_then(|v| v.as_str()).unwrap_or("Preset");
+            state.set_toast(format!("Duplicated: {name}"));
+            true
+        }
+        "resourceTagFacets" => {
+            state.ext.resource_tag_facets = m
+                .get("tags")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| {
+                            Some((
+                                x.get("tag")?.as_str()?.to_string(),
+                                x.get("count").and_then(|c| c.as_i64()).unwrap_or(0),
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            state.ext.resource_tag_merges = m
+                .get("mergeSuggestions")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| {
+                            let canonical = x.get("canonical")?.as_str()?.to_string();
+                            let variants = x
+                                .get("variants")?
+                                .as_array()?
+                                .iter()
+                                .filter_map(|v| {
+                                    Some((
+                                        v.get("tag")?.as_str()?.to_string(),
+                                        v.get("count").and_then(|c| c.as_i64()).unwrap_or(0),
+                                    ))
+                                })
+                                .collect();
+                            Some((canonical, variants))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            true
+        }
+        "resourceGroupDeleted" => {
+            let del = m.get("deletedCount").and_then(|v| v.as_i64()).unwrap_or(0);
+            let skipped = m.get("skippedInUseCount").and_then(|v| v.as_i64()).unwrap_or(0);
+            if skipped > 0 {
+                state.set_toast(format!("Deleted {del} unused resource(s); {skipped} in use kept"));
+            } else {
+                state.set_toast(format!("Deleted {del} unused resource(s)"));
+            }
+            true
+        }
+        "midiLearnArmed" => {
+            if let Some(sid) = m.get("slotId").and_then(|v| v.as_str()) {
+                state.ext.automation.midi_learn_slot_id = sid.to_string();
+            }
+            true
+        }
+        "collectionUsage" => {
+            state.ext.collection_usage.clear();
+            for (kind, key) in [("blend", "blends"), ("composite", "composites"), ("layout", "layouts")] {
+                if let Some(obj) = m.get(key).and_then(|v| v.as_object()) {
+                    for (id, u) in obj {
+                        let in_use = u.get("inUse").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let count = u.get("count").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let used_by = u
+                            .get("usedBy")
+                            .and_then(|v| v.as_array())
+                            .map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect())
+                            .unwrap_or_default();
+                        state.ext.collection_usage.insert(format!("{kind}:{id}"), (in_use, count, used_by));
+                    }
+                }
+            }
+            true
+        }
+        "blendToolResult" => {
+            state.ext.blend_tool_result = Some(m.clone());
+            true
+        }
+        "layoutPreferenceResult" => {
+            if let Some(arr) = m.get("rules").and_then(|v| v.as_array()) {
+                state.ext.layout_preference_rules = arr.clone();
+            }
+            if let Some(lid) = m.get("resolvedLayoutId").and_then(|v| v.as_str()) {
+                let note = m.get("sourceNote").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let kws = m
+                    .get("suggestedKeywords")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                state.ext.resolved_layout_pref = Some((lid.to_string(), note, kws));
+            }
+            true
+        }
         "layoutExportSaved" | "blendExportSaved" | "debugSnapshotWritten" => {
             let p = m.get("path").and_then(|v| v.as_str()).unwrap_or("Saved");
             state.set_toast(format!("Saved: {p}"));
@@ -4563,6 +4689,99 @@ impl ProtocolClient {
 
     pub fn delete_composite_definition(&self, id: &str) {
         self.send("deleteCompositeDefinition", json!({ "id": id }));
+    }
+
+    // ── Thin-UI shared backend actions (UiBackendService & UiBackendBlendLayoutService) ──
+    pub fn validate_preset(&self, preset: Option<Value>) {
+        let payload = match preset {
+            Some(p) => json!({ "preset": p }),
+            None => json!({}),
+        };
+        self.send("validatePreset", payload);
+    }
+
+    pub fn cleanup_preset(&self, preset: Option<Value>) {
+        let payload = match preset {
+            Some(p) => json!({ "preset": p }),
+            None => json!({}),
+        };
+        self.send("cleanupPreset", payload);
+    }
+
+    pub fn duplicate_preset(&self, preset_id: &str, name: Option<&str>, folder_id: Option<&str>) {
+        let mut p = json!({ "presetId": preset_id });
+        if let Some(n) = name {
+            p["name"] = json!(n);
+        }
+        if let Some(f) = folder_id {
+            p["folderId"] = json!(f);
+        }
+        self.send("duplicatePreset", p);
+    }
+
+    pub fn get_resource_tag_facets(&self, resource_type: &str) {
+        self.send("getResourceTagFacets", json!({ "resourceType": resource_type }));
+    }
+
+    pub fn save_resource_filter(&self, filter: Value) {
+        self.send("saveResourceFilter", json!({ "filter": filter }));
+    }
+
+    pub fn delete_resource_filter(&self, id: &str) {
+        self.send("deleteResourceFilter", json!({ "id": id }));
+    }
+
+    pub fn delete_resource_group(&self, tone_id: &str, resource_ids: &[String]) {
+        self.send("deleteResourceGroup", json!({ "toneId": tone_id, "resourceIds": resource_ids }));
+    }
+
+    pub fn arm_control_midi_learn(&self, address: &str, scope: &str, node_id: Option<&str>, label: &str, mode: Option<i32>) {
+        let mut p = json!({ "address": address, "scope": scope, "label": label });
+        if let Some(nid) = node_id {
+            p["nodeId"] = json!(nid);
+        }
+        if let Some(m) = mode {
+            p["mode"] = json!(m);
+        }
+        self.send("armControlMidiLearn", p);
+    }
+
+    pub fn clear_control_midi_learn(&self, address: &str, scope: &str, node_id: Option<&str>) {
+        let mut p = json!({ "address": address, "scope": scope });
+        if let Some(nid) = node_id {
+            p["nodeId"] = json!(nid);
+        }
+        self.send("clearControlMidiLearn", p);
+    }
+
+    pub fn practice_project_action(&self, payload: Value) {
+        self.send("practiceProjectAction", payload);
+    }
+
+    pub fn scale_guide_progression_action(&self, payload: Value) {
+        self.send("scaleGuideProgressionAction", payload);
+    }
+
+    pub fn get_collection_usage(&self) {
+        self.send("getCollectionUsage", json!({}));
+    }
+
+    pub fn blend_tool_action(&self, payload: Value) {
+        self.send("blendToolAction", payload);
+    }
+
+    pub fn layout_preference_action(&self, payload: Value) {
+        self.send("layoutPreferenceAction", payload);
+    }
+
+    pub fn patch_effect_layout(&self, effect_type: &str, layout_id: &str, blend_id: Option<&str>, layout_patch: Value) {
+        let mut p = json!({ "effectType": effect_type, "layoutId": layout_id, "layout": layout_patch });
+        if let Some(b) = blend_id {
+            if !b.is_empty() {
+                p["blendId"] = json!(b);
+            }
+        }
+        self.send("patchEffectLayout", p);
     }
 
     pub fn save_active_as_composite(

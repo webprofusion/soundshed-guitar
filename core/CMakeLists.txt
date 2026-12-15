@@ -643,6 +643,12 @@ set(GUITARFX_CORE_SOURCES
     src/controller/Tone3000OAuthService.cpp
     src/controller/RemoteContentService.h
     src/controller/RemoteContentService.cpp
+    src/controller/UiBackendService.h
+    src/controller/UiBackendService.cpp
+    src/controller/UiBackendAutomationPractice.cpp
+    src/controller/UiBackendBlendLayout.h
+    src/controller/UiBackendBlendLayout.cpp
+    src/controller/PluginControllerUiBackend.cpp
     src/controller/GateLearnService.h
     src/controller/GateLearnService.cpp
     src/controller/TelemetryPublisher.h
@@ -870,6 +876,8 @@ set(GUITARFX_CORE_SOURCES
     src/presets/PresetTypes.h
     src/presets/PresetTypes.cpp
     src/presets/PresetTypesJson.h
+    src/presets/PresetInspect.h
+    src/presets/PresetInspect.cpp
     src/presets/PresetStorage.h
     src/presets/PresetStorage.cpp
     src/presets/CompositePresetTypes.h

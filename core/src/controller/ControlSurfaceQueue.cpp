@@ -164,10 +164,12 @@ void ControlSurfaceQueue::PublishMidiLog()
 
     for (const auto& event : events)
     {
+        const int channel0 = static_cast<int>(event.status & 0x0F);
         nlohmann::json logMsg;
         logMsg["type"] = "midiLog";
         logMsg["midiType"] = MidiTypeName(event);
-        logMsg["channel"] = event.status & 0x0F;
+        logMsg["channel"] = channel0;
+        logMsg["channelLabel"] = std::to_string(channel0 + 1);
         logMsg["data1"] = static_cast<int>(event.data1);
         logMsg["data2"] = static_cast<int>(event.data2);
         mSendMessage(logMsg.dump());

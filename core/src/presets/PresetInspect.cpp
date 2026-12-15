@@ -1,4 +1,4 @@
-#include "uiclient/PresetInspect.h"
+#include "presets/PresetInspect.h"
 
 #include "dsp/FiniteCheck.h"
 #include "presets/PresetStorage.h"
@@ -10,7 +10,7 @@
 #include <set>
 #include <string_view>
 
-namespace guitarfx::uiclient
+namespace guitarfx
 {
 namespace
 {
@@ -484,4 +484,4 @@ std::string FormatPeakDb(std::optional<double> peakDb)
     std::snprintf(text, sizeof(text), "%.1f dBFS", *peakDb);
     return text;
 }
-} // namespace guitarfx::uiclient
+} // namespace guitarfx
