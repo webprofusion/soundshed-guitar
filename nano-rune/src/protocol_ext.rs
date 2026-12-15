@@ -209,7 +209,11 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         if let Some(sr) = settings.get("demoAudio.renderSampleRate").and_then(|v| v.as_i64()) {
             state.demo_render_sample_rate = sr as i32;
         }
-        if let Some(bfavs) = settings.get("jam.youtubeFavorites").and_then(|v| v.as_array()) {
+        let bfavs_opt = settings
+            .get("jam.favorites")
+            .and_then(|v| v.as_array())
+            .or_else(|| settings.get("jam.youtubeFavorites").and_then(|v| v.as_array()));
+        if let Some(bfavs) = bfavs_opt {
             state.ext.backing_favorites = bfavs
                 .iter()
                 .filter_map(|it| {
@@ -226,7 +230,7 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         sync_settings_to_ext(settings, state);
     }
     if let Some(blends) = m.get("blendLibrary").and_then(|v| v.as_array()) {
-        state.ext.blends = parse_blend_library(blends);
+        state.ext.blends = parse_blend_library(blends, &state.resources);
     }
     if let Some(comps) = m.get("compositeLibrary").and_then(|v| v.as_array()) {
         state.ext.composites = parse_composite_library(comps);
@@ -728,6 +732,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         // ── Tuner ────────────────────────────────────────────────────────
         "tunerStarted" => {
             state.ext.tuner.active = true;
+            state.ext.pending_tuner_modal = Some(true);
             if let Some(rf) = m.get("referenceFrequency").and_then(|v| v.as_f64()) {
                 state.ext.tuner.reference_hz = rf;
                 state.ext.tuner.intonation.reference_hz = rf;
@@ -740,6 +745,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         "tunerStopped" => {
             state.ext.tuner.active = false;
             state.ext.tuner.detected = false;
+            state.ext.pending_tuner_modal = Some(false);
             true
         }
         "tunerLiveModeChanged" => {
@@ -759,6 +765,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             let raw_cents = m.get("centOffset").and_then(|v| v.as_f64()).unwrap_or(0.0);
             let detected = m.get("detected").and_then(|v| v.as_bool()).unwrap_or(false);
             let freq = m.get("frequency").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let conf = m.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.0);
             let level_db = m.get("levelDb").and_then(|v| v.as_f64());
             let new_note = m.get("noteName").and_then(|v| v.as_str()).unwrap_or("--");
 
@@ -768,26 +775,44 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             if detected {
                 if state.ext.tuner.note_name != new_note {
                     state.ext.tuner_cent_history.clear();
+                    state.ext.tuner_freq_history.clear();
+                    state.ext.tuner_conf_history.clear();
                 }
                 state.ext.tuner_cent_history.push(raw_cents);
+                state.ext.tuner_freq_history.push(freq);
+                state.ext.tuner_conf_history.push(conf);
                 if state.ext.tuner_cent_history.len() > 6 {
                     state.ext.tuner_cent_history.remove(0);
+                    state.ext.tuner_freq_history.remove(0);
+                    state.ext.tuner_conf_history.remove(0);
                 }
             } else {
                 state.ext.tuner_cent_history.clear();
+                state.ext.tuner_freq_history.clear();
+                state.ext.tuner_conf_history.clear();
             }
             let smooth_cents = if state.ext.tuner_cent_history.is_empty() {
                 raw_cents
             } else {
                 state.ext.tuner_cent_history.iter().sum::<f64>() / state.ext.tuner_cent_history.len() as f64
             };
+            let smooth_freq = if state.ext.tuner_freq_history.is_empty() {
+                freq
+            } else {
+                state.ext.tuner_freq_history.iter().sum::<f64>() / state.ext.tuner_freq_history.len() as f64
+            };
+            let smooth_conf = if state.ext.tuner_conf_history.is_empty() {
+                conf
+            } else {
+                state.ext.tuner_conf_history.iter().sum::<f64>() / state.ext.tuner_conf_history.len() as f64
+            };
             let t = &mut state.ext.tuner;
             t.detected = detected;
             t.note_name = new_note.to_string();
             t.octave = m.get("octave").and_then(|v| v.as_i64()).unwrap_or(4) as i32;
-            t.frequency = freq;
+            t.frequency = smooth_freq;
             t.cent_offset = smooth_cents;
-            t.confidence = m.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            t.confidence = smooth_conf;
             t.level_db = level_db.unwrap_or(-120.0);
             let mut chroma_copy = [0.0f32; 12];
             let mut has_chroma = false;
@@ -1806,7 +1831,7 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                 apply_ui_settings_obj(ui, state);
             }
             if let Some(blends) = m.get("blendLibrary").and_then(|v| v.as_array()) {
-                state.ext.blends = parse_blend_library(blends);
+                state.ext.blends = parse_blend_library(blends, &state.resources);
             }
             if let Some(ce) = m.get("customEffectLibrary").and_then(|v| v.as_array()) {
                 state.ext.custom_effects = parse_custom_effect_library(ce);
@@ -1917,6 +1942,21 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             true
         }
         "layoutImported" => {
+            if let Some(lv) = m.get("layout").filter(|v| v.is_object()) {
+                let et = m
+                    .get("effectType")
+                    .or_else(|| lv.get("effectType"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let lid = m
+                    .get("layoutId")
+                    .or_else(|| lv.get("layoutId"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                state.ext.pending_imported_layout = Some((et, lid, lv.clone()));
+            }
             state.set_toast("Custom layout imported");
             true
         }
@@ -2471,8 +2511,18 @@ fn apply_riff_library_obj(lib: &serde_json::Map<String, Value>, out: &mut RiffLi
                     title: rv.get("title").and_then(|x| x.as_str()).unwrap_or("Untitled Riff").to_string(),
                     favorite: rv.get("favorite").and_then(|x| x.as_bool()).unwrap_or(false),
                     used: rv.get("used").and_then(|x| x.as_bool()).unwrap_or(false),
-                    song_title: rv.get("songTitle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    song_title: rv
+                        .get("usedSongTitle")
+                        .or_else(|| rv.get("songTitle"))
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
                     notes: rv.get("notes").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    categories: rv
+                        .get("categories")
+                        .and_then(|x| x.as_array())
+                        .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                        .unwrap_or_default(),
                     tags: rv
                         .get("tags")
                         .and_then(|x| x.as_array())
@@ -4454,18 +4504,45 @@ impl ProtocolClient {
                 })
             })
             .collect();
-        self.send(
-            "saveBlendDefinition",
-            json!({
-                "blend": {
-                    "id": blend.id,
-                    "name": blend.name,
-                    "mode": blend.mode,
-                    "axis": blend.axis,
-                    "modelMappings": mappings,
+        let models: Vec<String> = if !blend.models.is_empty() {
+            blend.models.clone()
+        } else {
+            blend.model_mappings.iter().map(|m| m.resource_id.clone()).filter(|s| !s.is_empty()).collect()
+        };
+        let mut parameters = blend.parameters.clone();
+        if parameters.is_empty() {
+            for m in &blend.model_mappings {
+                for k in m.parameters.keys() {
+                    if !parameters.contains(k) {
+                        parameters.push(k.clone());
+                    }
                 }
-            }),
-        );
+                if !m.parameter_id.is_empty() && !parameters.contains(&m.parameter_id) {
+                    parameters.push(m.parameter_id.clone());
+                }
+            }
+        }
+        let blend_mode = if blend.mode.is_empty() { "interpolate" } else { blend.mode.as_str() };
+        let mut obj = json!({
+            "id": blend.id,
+            "name": blend.name,
+            "blendMode": blend_mode,
+            "mode": blend_mode,
+            "axis": blend.axis,
+            "parameters": parameters,
+            "models": models,
+            "modelMappings": mappings,
+        });
+        if !blend.category.is_empty() {
+            obj["category"] = json!(blend.category);
+        }
+        if !blend.tone_group_id.is_empty() {
+            obj["toneGroupId"] = json!(blend.tone_group_id);
+        }
+        if !blend.tone_group_title.is_empty() {
+            obj["toneGroupTitle"] = json!(blend.tone_group_title);
+        }
+        self.send("saveBlendDefinition", json!({ "blend": obj }));
     }
 
     pub fn delete_blend_definition(&self, blend_id: &str) {
@@ -4744,6 +4821,8 @@ impl ProtocolClient {
         } else {
             let api_sort = match sort {
                 "popular" => "downloads-all-time",
+                "downloads-weekly" => "trending",
+                "relevance" => "best-match",
                 s => s,
             };
             let api_gear = match category {
@@ -4758,7 +4837,7 @@ impl ProtocolClient {
                 u.push_str(&format!("&query={}", url_encode(query.trim())));
             }
             if !creator_clean.is_empty() {
-                u.push_str(&format!("&creator={}", url_encode(creator_clean)));
+                u.push_str(&format!("&creators={}", url_encode(creator_clean)));
             } else if !api_gear.is_empty() && api_gear != "all" {
                 u.push_str(&format!("&gear={}", url_encode(api_gear)));
             }
@@ -4777,7 +4856,7 @@ impl ProtocolClient {
         let creator = tone.creator.trim().trim_start_matches('@');
         if !creator.is_empty() && !creator.eq_ignore_ascii_case("Tone3000") {
             let url = format!(
-                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&creator={}",
+                "{TONE3000_API}/tones/search?page=1&page_size=12&sort=downloads-all-time&creators={}",
                 url_encode(creator)
             );
             self.http_get(&format!("t3k-row:creator:{tid}"), &url, "{}", false);
@@ -4985,7 +5064,11 @@ fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut C
     }
 }
 
-fn parse_blend_library(arr: &[Value]) -> Vec<BlendDefinition> {
+fn parse_blend_library(
+    arr: &[Value],
+    resources: &std::collections::HashMap<String, Vec<crate::model::LibraryResource>>,
+) -> Vec<BlendDefinition> {
+    let nam_list = resources.get("nam");
     arr.iter()
         .filter_map(|bv| {
             let id = bv.get("id").and_then(|x| x.as_str())?.to_string();
@@ -5003,9 +5086,26 @@ fn parse_blend_library(arr: &[Value]) -> Vec<BlendDefinition> {
                                     }
                                 }
                             }
+                            let rid = mv
+                                .get("id")
+                                .or_else(|| mv.get("resourceId"))
+                                .and_then(|x| x.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            let name = mv
+                                .get("name")
+                                .and_then(|x| x.as_str())
+                                .filter(|s| !s.is_empty())
+                                .map(String::from)
+                                .or_else(|| {
+                                    nam_list.and_then(|list| {
+                                        list.iter().find(|r| r.id == rid).map(|r| r.name.clone())
+                                    })
+                                })
+                                .unwrap_or_else(|| if rid.is_empty() { "Model".to_string() } else { rid.clone() });
                             BlendModelMapping {
-                                resource_id: mv.get("id").or_else(|| mv.get("resourceId")).and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                name: mv.get("name").and_then(|x| x.as_str()).unwrap_or("Model").to_string(),
+                                resource_id: rid,
+                                name,
                                 parameter_id: mv.get("parameterId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                                 parameter_value: mv.get("parameterValue").and_then(|x| x.as_f64()).unwrap_or(0.0),
                                 parameters: params,
@@ -5015,12 +5115,32 @@ fn parse_blend_library(arr: &[Value]) -> Vec<BlendDefinition> {
                         .collect()
                 })
                 .unwrap_or_default();
+            let parameters = bv
+                .get("parameters")
+                .and_then(|x| x.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default();
+            let models = bv
+                .get("models")
+                .and_then(|x| x.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                .unwrap_or_default();
             Some(BlendDefinition {
                 id,
                 name: bv.get("name").and_then(|x| x.as_str()).unwrap_or("Blend").to_string(),
-                mode: bv.get("mode").and_then(|x| x.as_str()).unwrap_or("interpolate").to_string(),
+                category: bv.get("category").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                mode: bv
+                    .get("blendMode")
+                    .or_else(|| bv.get("mode"))
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("interpolate")
+                    .to_string(),
                 axis: bv.get("axis").and_then(|x| x.as_str()).unwrap_or("params").to_string(),
                 factory: bv.get("factory").and_then(|x| x.as_bool()).unwrap_or(false),
+                parameters,
+                models,
+                tone_group_id: bv.get("toneGroupId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                tone_group_title: bv.get("toneGroupTitle").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 model_mappings: mappings,
             })
         })

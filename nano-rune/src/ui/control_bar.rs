@@ -440,7 +440,13 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 false,
                 if s.client.active_preset_dirty && !save_disabled { TbLook::Unsaved } else { TbLook::Flat },
                 save_disabled,
-                |s| s.proto.save_preset(&s.client),
+                |s| {
+                    if s.client.active_preset_created {
+                        open_save_modal(s, false);
+                    } else {
+                        s.proto.save_preset(&s.client);
+                    }
+                },
             )
             .help("Save preset"),
         )
@@ -569,6 +575,10 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 let open = !s.global_eq_open;
                 s.close_all_popovers();
                 s.global_eq_open = open;
+                if open {
+                    s.proto.watch_spectrum("post", "global_eq");
+                    s.last_spectrum_watch_key = "post::global_eq".to_string();
+                }
             },
         ));
 
@@ -1155,18 +1165,19 @@ pub fn build_controls_sheet_overlay(s: &AppState, theme: &Theme) -> El {
 /// Global 4-band EQ modal dialog (live interactive EQ plot + full Freq / Gain / Q / Reset controls wired to `setGlobalChainParam`).
 pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
     let gc = &s.client.global_chain;
-    let specs: [(&str, &str, &str, &str, f64, f64, f64); 4] = [
-        ("Low", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0),
-        ("Low-Mid", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0),
-        ("High-Mid", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0),
-        ("High", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 6000.0),
+    let specs: [(&str, &str, &str, &str, f64, f64, f64, f64); 4] = [
+        ("Low", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0, 0.707),
+        ("Low-Mid", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0, 1.0),
+        ("High-Mid", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0, 1.0),
+        ("High", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 8000.0, 0.707),
     ];
     let mut bands_row = row().w_full().justify_around().gap(10.0);
     for (idx, band) in gc.eq_bands.iter().enumerate() {
-        let (lbl, gk, fk, qk, fmin, fmax, fdef) = specs[idx];
+        let (lbl, gk, fk, qk, fmin, fmax, fdef, qdef) = specs[idx];
         let f_norm = ((band.freq_hz.max(fmin) / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
         let f_def_norm = ((fdef / fmin).ln() / (fmax / fmin).ln()).clamp(0.0, 1.0) as f32;
         let q_norm = ((band.q - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
+        let q_def_norm = ((qdef - 0.1) / 9.9).clamp(0.0, 1.0) as f32;
         let freq_txt = if band.freq_hz >= 1000.0 {
             format!("{:.1}kHz", band.freq_hz / 1000.0)
         } else {
@@ -1224,7 +1235,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                 theme,
                 26.0,
                 q_norm,
-                0.09,
+                q_def_norm,
                 "Q",
                 &format!("{:.2}", band.q),
                 format!("{:.2}", band.q),
@@ -1308,7 +1319,7 @@ pub fn build_global_eq_overlay(s: &AppState, theme: &Theme) -> El {
                         ("eq.lowGain", "eq.lowFreq", "eq.lowQ", 100.0, 0.707),
                         ("eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 400.0, 1.0),
                         ("eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 2000.0, 1.0),
-                        ("eq.highGain", "eq.highFreq", "eq.highQ", 6000.0, 0.707),
+                        ("eq.highGain", "eq.highFreq", "eq.highQ", 8000.0, 0.707),
                     ];
                     for (i, (gk, fk, qk, f, q)) in defaults.iter().enumerate() {
                         s.client.global_chain.eq_bands[i].gain_db = 0.0;
@@ -1369,17 +1380,15 @@ fn find_folder_for_preset(folders: &[crate::model_ext::PresetFolder], pid: &str)
 }
 
 pub fn open_save_modal(s: &mut AppState, save_as: bool) {
+    let pending_after = s.after_save_action.take();
     s.close_all_popovers();
+    s.after_save_action = pending_after;
     s.save_preset_as_mode = save_as;
     s.save_preset_tab = 0;
     s.save_preset_folder_open = false;
-    s.save_preset_designed_peak = None;
+    s.save_preset_designed_peak = s.client.active_preset.as_ref().and_then(|p| p.designed_peak_input_dbfs);
     if let Some(p) = &s.client.active_preset {
-        let name = if save_as {
-            format!("{} (Copy)", p.name)
-        } else {
-            p.name.clone()
-        };
+        let name = p.name.clone();
         let tag_list: Vec<String> = if !p.tags.is_empty() {
             p.tags.clone()
         } else {
@@ -1576,7 +1585,13 @@ fn commit_save_preset_modal(s: &mut AppState) {
     }
     let mut tags: Vec<String> = tag_set.into_iter().collect();
     tags.sort();
-    let mode = if s.save_preset_as_mode { "save-as" } else { "overwrite" };
+    let mode = if s.save_preset_as_mode {
+        "save-as"
+    } else if s.client.active_preset_created {
+        "save-new"
+    } else {
+        "overwrite"
+    };
     let pid = s.client.active_preset_id.clone();
     let fid = s.save_preset_folder_id.clone();
     let peak = s.save_preset_designed_peak;
@@ -1584,17 +1599,28 @@ fn commit_save_preset_modal(s: &mut AppState) {
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;
-    if let Some(act) = s.after_save_action.take() {
-        s.execute_preset_action(act);
-    }
+    // Wait for engine `presetSaved` confirmation (handled in AppState::poll_engine) before
+    // executing `after_save_action` so navigation never races ahead of saving.
 }
 
 /// Save / Edit Preset Details modal (`save-preset-modal.html`):
 /// Details / Advanced tabs, Folder selector, Preset Name/Category/Description,
 /// selectable Tag Chips (`STANDARD_TAGS` + custom tags), and Input Peak Level.
 pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
-    let heading = if s.save_preset_as_mode { "Save Preset As" } else { "Overwrite Preset" };
-    let confirm_lbl = if s.save_preset_as_mode { "Save New Preset" } else { "Overwrite Preset" };
+    let heading = if s.save_preset_as_mode {
+        "Save Preset As"
+    } else if s.client.active_preset_created {
+        "Save Preset"
+    } else {
+        "Overwrite Preset"
+    };
+    let confirm_lbl = if s.save_preset_as_mode {
+        "Save New Preset"
+    } else if s.client.active_preset_created {
+        "Save Preset"
+    } else {
+        "Overwrite Preset"
+    };
     let field = |label: &str, input: El| {
         col()
             .w_full()
@@ -1867,7 +1893,13 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(tag_grid)
         .child(custom_tag_row);
 
-    let live_peak = s.client.telemetry.input.peak_db;
+    let live_peak = s
+        .client
+        .ext
+        .raw_input_peak_hold
+        .filter(|(_, t)| t.elapsed().as_secs_f64() < 10.0)
+        .map(|(p, _)| p)
+        .unwrap_or(s.client.telemetry.input.peak_db);
     let peak_row = row()
         .w_full()
         .px(10.0)
@@ -1884,11 +1916,11 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text("INPUT PEAK LEVEL").font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
                 .child(
                     text(format!(
-                        "Live: {:.1} dBFS  ·  Designed: {}",
-                        live_peak,
+                        "Raw Input Peak (10s): {}  ·  Designed: {}",
+                        if live_peak <= -80.0 { "—".to_string() } else { format!("{live_peak:.1} dBFS") },
                         s.save_preset_designed_peak
                             .map(|p| format!("{p:.1} dBFS"))
-                            .unwrap_or_else(|| "Auto".to_string())
+                            .unwrap_or_else(|| "—".to_string())
                     ))
                     .font(theme.ui_font(11.0, 500.0))
                     .color(theme.modal_text()),
@@ -2295,17 +2327,21 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("pdet/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export"), None, 26.0, 10.5, false, move |s| {
                     s.proto.export_preset_archive(&[pid_exp.clone()], &title_exp);
                 }))
-                .child(skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, {
-                    let cat_dup = category.to_string();
-                    let desc_dup = description.to_string();
-                    let tags_dup = tags.clone();
-                    let folder_dup = find_folder_for_preset(&s.client.ext.preset_folders, &pid_dup);
-                    move |s| {
-                        let dup_name = format!("{title_dup} (Copy)");
-                        s.proto.save_preset_detailed(&pid_dup, &dup_name, &cat_dup, &desc_dup, &tags_dup, &folder_dup, "save-as", None);
-                        s.client.set_toast(format!("Duplicated as '{dup_name}'"));
-                    }
-                }))
+                .child(if pid_dup == s.client.active_preset_id {
+                    skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, {
+                        let cat_dup = category.to_string();
+                        let desc_dup = description.to_string();
+                        let tags_dup = tags.clone();
+                        let folder_dup = find_folder_for_preset(&s.client.ext.preset_folders, &pid_dup);
+                        move |s| {
+                            let dup_name = format!("{title_dup} (Copy)");
+                            s.proto.save_preset_detailed(&pid_dup, &dup_name, &cat_dup, &desc_dup, &tags_dup, &folder_dup, "save-as", None);
+                            s.client.set_toast(format!("Duplicated as '{dup_name}'"));
+                        }
+                    })
+                } else {
+                    el()
+                })
                 .child(if !is_factory {
                     let title_del = title.clone();
                     skinned_button("pdet/del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Delete"), None, 26.0, 10.5, false, move |s| {
@@ -2866,6 +2902,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .child(rows)
             .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some("Train Input Level…"), None, 28.0, 11.5, false, |s| {
                 s.input_levelling_flyout_open = false;
+                s.input_levelling_name = rune::TextEdit::new("");
                 s.input_levelling_modal_open = true;
                 s.proto.send("startInputLevellingTraining", json!({}));
             }));
@@ -2942,15 +2979,34 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .justify_end()
                 .gap(8.0)
+                .child(skinned_button("ilm/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.5, false, |s| {
+                    s.input_levelling_modal_open = false;
+                    s.proto.send("stopInputLevellingTraining", json!({}));
+                }))
                 .child(skinned_button("ilm/reset", theme, &s.assets, ButtonLook::Edged, None, Some("Reset Peak Hold"), None, 28.0, 11.5, false, |s| {
                     s.proto.send("resetInputLevellingTraining", json!({}));
                 }))
-                .child(skinned_button("ilm/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Profile"), None, 28.0, 11.5, s.input_levelling_name.text.trim().is_empty(), |s| {
-                    let name = s.input_levelling_name.text.trim().to_string();
-                    s.proto.send("saveInputLevellingProfile", json!({ "name": name, "description": "" }));
-                    s.proto.send("stopInputLevellingTraining", json!({}));
-                    s.input_levelling_modal_open = false;
-                })),
+                .child(skinned_button(
+                    "ilm/save",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-save"),
+                    Some("Save Profile"),
+                    None,
+                    28.0,
+                    11.5,
+                    s.input_levelling_name.text.trim().is_empty()
+                        || il.clipped
+                        || !il.captured_peak_dbfs.is_finite()
+                        || il.captured_peak_dbfs <= -90.0,
+                    |s| {
+                        let name = s.input_levelling_name.text.trim().to_string();
+                        s.proto.send("saveInputLevellingProfile", json!({ "name": name, "description": "" }));
+                        s.proto.send("stopInputLevellingTraining", json!({}));
+                        s.input_levelling_modal_open = false;
+                    },
+                )),
         );
 
     el().key("il-mod/backdrop")
@@ -3000,9 +3056,21 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     };
 
     let is_swell = gc.gate_mode >= 1;
-    // Log taper for Swell time (50..3000 ms, default 800 ms) matching NoiseGateEffect.h
-    let swell_min = 50.0_f64;
-    let swell_max = 3000.0_f64;
+    // Read Noise Gate parameter specs dynamically from the engine catalog (fallback to NoiseGateEffect.h).
+    let gate_spec = |key: &str, fb_min: f64, fb_max: f64, fb_def: f64| -> (f64, f64, f64) {
+        s.client
+            .find_effect_type(crate::model_ext::GUID_DYNAMICS_GATE)
+            .and_then(|e| e.parameters.iter().find(|p| p.key == key))
+            .map(|p| (p.min_value, p.max_value, p.default_value))
+            .unwrap_or((fb_min, fb_max, fb_def))
+    };
+    let (swell_min, swell_max, swell_def) = gate_spec("swell", 50.0, 4000.0, 800.0);
+    let (thr_min, thr_max, thr_def) = gate_spec("threshold", -80.0, 0.0, -60.0);
+    let (att_min, att_max, att_def) = gate_spec("attack", 0.1, 50.0, 1.0);
+    let (hold_min, hold_max, hold_def) = gate_spec("hold", 0.0, 500.0, 50.0);
+    let (rel_min, rel_max, rel_def) = gate_spec("release", 1.0, 500.0, 50.0);
+    let (hyst_min, hyst_max, hyst_def) = gate_spec("hysteresis", 0.0, 24.0, 4.0);
+    let (rng_min, rng_max, rng_def) = gate_spec("range", -90.0, 0.0, -90.0);
     let swell_to_norm = |ms: f64| -> f32 {
         let clamped = ms.clamp(swell_min, swell_max);
         ((clamped.ln() - swell_min.ln()) / (swell_max.ln() - swell_min.ln())).clamp(0.0, 1.0) as f32
@@ -3144,7 +3212,7 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         theme,
                         32.0,
                         swell_to_norm(gc.gate_swell_ms),
-                        swell_to_norm(800.0),
+                        swell_to_norm(swell_def),
                         "SWELL",
                         &format!("{:.0}ms", gc.gate_swell_ms),
                         format!("{:.0}", gc.gate_swell_ms),
@@ -3154,8 +3222,8 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                             s.client.global_chain.gate_swell_ms = ms;
                             s.proto.set_global_chain_param("gate.swell", json!(ms));
                         },
-                        |s, v| {
-                            let ms = v.clamp(50.0, 3000.0).round();
+                        move |s, v| {
+                            let ms = v.clamp(swell_min, swell_max).round();
                             s.client.global_chain.gate_swell_ms = ms;
                             s.proto.set_global_chain_param("gate.swell", json!(ms));
                         },
@@ -3172,19 +3240,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/thresh",
                     theme,
                     34.0,
-                    ((gc.gate_threshold_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
-                    0.25,
+                    ((gc.gate_threshold_db - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((thr_def - thr_min) / (thr_max - thr_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "THRESHOLD",
                     &format!("{:.0} dB", gc.gate_threshold_db),
                     format!("{:.0}", gc.gate_threshold_db),
                     None,
-                    |s, norm| {
-                        let db = ((norm as f64) * 80.0 - 80.0).clamp(-80.0, 0.0);
+                    move |s, norm| {
+                        let db = (thr_min + (norm as f64) * (thr_max - thr_min)).clamp(thr_min, thr_max);
                         s.client.global_chain.gate_threshold_db = db;
                         s.proto.set_global_chain_param("gate.threshold", json!(db));
                     },
-                    |s, v| {
-                        let db = v.clamp(-80.0, 0.0);
+                    move |s, v| {
+                        let db = v.clamp(thr_min, thr_max);
                         s.client.global_chain.gate_threshold_db = db;
                         s.proto.set_global_chain_param("gate.threshold", json!(db));
                     },
@@ -3194,19 +3262,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/attack",
                     theme,
                     32.0,
-                    ((gc.gate_attack_ms - 0.1) / 49.9).clamp(0.0, 1.0) as f32,
-                    0.04,
+                    ((gc.gate_attack_ms - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((att_def - att_min) / (att_max - att_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "ATTACK",
                     &format!("{:.1}ms", gc.gate_attack_ms),
                     format!("{:.1}", gc.gate_attack_ms),
                     None,
-                    |s, norm| {
-                        let ms = 0.1 + (norm as f64) * 49.9;
+                    move |s, norm| {
+                        let ms = (att_min + (norm as f64) * (att_max - att_min)).clamp(att_min, att_max);
                         s.client.global_chain.gate_attack_ms = ms;
                         s.proto.set_global_chain_param("gate.attack", json!(ms));
                     },
-                    |s, v| {
-                        let ms = v.clamp(0.1, 50.0);
+                    move |s, v| {
+                        let ms = v.clamp(att_min, att_max);
                         s.client.global_chain.gate_attack_ms = ms;
                         s.proto.set_global_chain_param("gate.attack", json!(ms));
                     },
@@ -3216,19 +3284,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/hold",
                     theme,
                     32.0,
-                    (gc.gate_hold_ms / 200.0).clamp(0.0, 1.0) as f32,
-                    0.25,
+                    ((gc.gate_hold_ms - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((hold_def - hold_min) / (hold_max - hold_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "HOLD",
                     &format!("{:.0}ms", gc.gate_hold_ms),
                     format!("{:.0}", gc.gate_hold_ms),
                     None,
-                    |s, norm| {
-                        let ms = (norm as f64) * 200.0;
+                    move |s, norm| {
+                        let ms = (hold_min + (norm as f64) * (hold_max - hold_min)).clamp(hold_min, hold_max);
                         s.client.global_chain.gate_hold_ms = ms;
                         s.proto.set_global_chain_param("gate.hold", json!(ms));
                     },
-                    |s, v| {
-                        let ms = v.clamp(0.0, 200.0);
+                    move |s, v| {
+                        let ms = v.clamp(hold_min, hold_max);
                         s.client.global_chain.gate_hold_ms = ms;
                         s.proto.set_global_chain_param("gate.hold", json!(ms));
                     },
@@ -3238,19 +3306,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/rel",
                     theme,
                     32.0,
-                    ((gc.gate_release_ms - 10.0) / 490.0).clamp(0.0, 1.0) as f32,
-                    0.22,
+                    ((gc.gate_release_ms - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((rel_def - rel_min) / (rel_max - rel_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "RELEASE",
                     &format!("{:.0}ms", gc.gate_release_ms),
                     format!("{:.0}", gc.gate_release_ms),
                     None,
-                    |s, norm| {
-                        let ms = 10.0 + (norm as f64) * 490.0;
+                    move |s, norm| {
+                        let ms = (rel_min + (norm as f64) * (rel_max - rel_min)).clamp(rel_min, rel_max);
                         s.client.global_chain.gate_release_ms = ms;
                         s.proto.set_global_chain_param("gate.release", json!(ms));
                     },
-                    |s, v| {
-                        let ms = v.clamp(10.0, 500.0);
+                    move |s, v| {
+                        let ms = v.clamp(rel_min, rel_max);
                         s.client.global_chain.gate_release_ms = ms;
                         s.proto.set_global_chain_param("gate.release", json!(ms));
                     },
@@ -3267,19 +3335,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/hyst",
                     theme,
                     30.0,
-                    (gc.gate_hysteresis_db / 18.0).clamp(0.0, 1.0) as f32,
-                    4.0 / 18.0,
+                    ((gc.gate_hysteresis_db - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((hyst_def - hyst_min) / (hyst_max - hyst_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "HYSTERESIS",
                     &format!("{:.1}dB", gc.gate_hysteresis_db),
                     format!("{:.1}", gc.gate_hysteresis_db),
                     None,
-                    |s, norm| {
-                        let db = (norm as f64) * 18.0;
+                    move |s, norm| {
+                        let db = (hyst_min + (norm as f64) * (hyst_max - hyst_min)).clamp(hyst_min, hyst_max);
                         s.client.global_chain.gate_hysteresis_db = db;
                         s.proto.set_global_chain_param("gate.hysteresis", json!(db));
                     },
-                    |s, v| {
-                        let db = v.clamp(0.0, 18.0);
+                    move |s, v| {
+                        let db = v.clamp(hyst_min, hyst_max);
                         s.client.global_chain.gate_hysteresis_db = db;
                         s.proto.set_global_chain_param("gate.hysteresis", json!(db));
                     },
@@ -3289,19 +3357,19 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     "gf/range",
                     theme,
                     30.0,
-                    ((gc.gate_range_db + 80.0) / 80.0).clamp(0.0, 1.0) as f32,
-                    0.0,
+                    ((gc.gate_range_db - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
+                    ((rng_def - rng_min) / (rng_max - rng_min).max(1e-6)).clamp(0.0, 1.0) as f32,
                     "RANGE",
                     &format!("{:.0}dB", gc.gate_range_db),
                     format!("{:.0}", gc.gate_range_db),
                     None,
-                    |s, norm| {
-                        let db = (norm as f64) * 80.0 - 80.0;
+                    move |s, norm| {
+                        let db = (rng_min + (norm as f64) * (rng_max - rng_min)).clamp(rng_min, rng_max);
                         s.client.global_chain.gate_range_db = db;
                         s.proto.set_global_chain_param("gate.range", json!(db));
                     },
-                    |s, v| {
-                        let db = v.clamp(-80.0, 0.0);
+                    move |s, v| {
+                        let db = v.clamp(rng_min, rng_max);
                         s.client.global_chain.gate_range_db = db;
                         s.proto.set_global_chain_param("gate.range", json!(db));
                     },
@@ -3342,7 +3410,7 @@ const OUTPUT_STATUS_AVAILABLE: &[(&str, &str, &str)] = &[
 
 const OUTPUT_STATUS_DEFAULTS: &[&str] = &["dspLoad", "dspPeak", "latency", "peak", "rms"];
 
-fn output_status_shown_items(s: &AppState) -> Vec<String> {
+pub fn output_status_shown_items(s: &AppState) -> Vec<String> {
     if let Some(arr) = s.client.ext.app_settings.get("ui.outputStatus.items").and_then(|v| v.as_array()) {
         let mut out = Vec::new();
         for v in arr {
@@ -3379,7 +3447,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         match id {
             "peak" => if o.peak_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.peak_db) },
             "rms" => if o.rms_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.rms_db) },
-            "headroom" => format!("{:.1} dB", (-o.peak_db).max(0.0)),
+            "headroom" => format!("{:.1} dB", -o.peak_db),
             "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
             "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
             "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),

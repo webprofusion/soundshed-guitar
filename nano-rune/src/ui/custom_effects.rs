@@ -630,28 +630,59 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
             )
             .child(wave_stage);
 
-        // Cross-Correlation Match Strip (`ia.match_by_offset`)
+        // Cross-Correlation Match Strip (`ia.match_by_offset`) — signed correlation across -10..+10 ms, interactive scrub
         if ia.match_by_offset.len() >= 4 {
-            let mh = 22.0_f32;
+            let mh = 28.0_f32;
+            let mid_y = mh * 0.5;
             let mut msh = Shape::new().view_box(w, mh);
+            msh = msh.line([0.0, mid_y], [w, mid_y], 1.0, LineCap::Butt, theme.plot_grid());
             let n = ia.match_by_offset.len();
             let bw = (w / n as f32).max(1.0);
             for (i, &score) in ia.match_by_offset.iter().enumerate() {
-                let s_norm = score.clamp(0.0, 1.0);
-                let c = mix(theme.error(), theme.success(), s_norm);
+                let s_clamped = score.clamp(-1.0, 1.0);
+                let c = if s_clamped >= 0.0 { theme.success() } else { theme.error() };
                 let x = i as f32 * bw + bw * 0.5;
-                msh = msh.line([x, mh], [x, mh * (1.0 - s_norm)], bw.max(1.2), LineCap::Butt, set_alpha(c, 0.78));
+                let y_end = mid_y - s_clamped * (mid_y - 2.0);
+                msh = msh.line([x, mid_y], [x, y_end], bw.max(1.2), LineCap::Butt, set_alpha(c, 0.8));
             }
-            // Current offset cursor
-            let cur_t = ((offset_ms + 5.0) / 10.0).clamp(0.0, 1.0) as f32;
+            // Aligned optimal offset marker (dashed accent)
+            let aligned_t = ((aligned_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
+            let ax = aligned_t * w;
+            msh = msh.line([ax, 0.0], [ax, mh], 1.5, LineCap::Butt, set_alpha(theme.accent(), 0.75));
+            // Current offset cursor (-10..+10 ms)
+            let cur_t = ((offset_ms + 10.0) / 20.0).clamp(0.0, 1.0) as f32;
             let cx = cur_t * w;
             msh = msh.line([cx, 0.0], [cx, mh], 2.0, LineCap::Butt, Color::WHITE);
+            let nid_ms = node.id.clone();
+            let strip = el()
+                .key("ira/match-strip")
+                .w_full()
+                .h(mh)
+                .radius(4.0)
+                .fill(theme.input())
+                .cursor(Cursor::ResizeEw)
+                .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
+                    let sw = s.dynamic_widths.get("ir_align_wave").copied().unwrap_or(520.0).max(200.0);
+                    let px = match drag.phase {
+                        Phase::Down => {
+                            drag.data = drag.x;
+                            drag.x
+                        }
+                        Phase::Move => drag.data + drag.dx,
+                        Phase::Up => return,
+                    };
+                    let t = (px / sw).clamp(0.0, 1.0) as f64;
+                    let ms = ((t * 20.0 - 10.0) * 100.0).round() / 100.0;
+                    s.proto.set_node_param(&mut s.client, &nid_ms, "slotBOffset", ms.clamp(-10.0, 10.0));
+                    s.request_response_if_needed();
+                })
+                .child(canvas(msh).w_full().h(mh));
             align_card = align_card.child(
                 col()
                     .w_full()
                     .gap(2.0)
-                    .child(text("PHASE CORRELATION BY OFFSET").font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.text_muted()))
-                    .child(el().w_full().h(mh).radius(4.0).fill(theme.input()).child(canvas(msh).w_full().h(mh))),
+                    .child(text("PHASE CORRELATION BY OFFSET (-10..+10 ms · drag to align)").font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.text_muted()))
+                    .child(strip),
             );
         }
 
@@ -1382,7 +1413,11 @@ fn build_multiband_plot(s: &AppState, node: &GraphNode, theme: &Theme, is_dist: 
         let enabled = node.param(&format!("enable{}", i + 1), 1.0) >= 0.5;
         let solo = node.param(&format!("solo{}", i + 1), 0.0) >= 0.5;
         let gr_str = if mb.gr_db.abs() > 0.2 {
-            format!("-{:.1} dB", mb.gr_db.abs())
+            if is_dist {
+                format!("+{:.1} dB", mb.gr_db.abs())
+            } else {
+                format!("-{:.1} dB", mb.gr_db.abs())
+            }
         } else {
             String::new()
         };
@@ -1605,9 +1640,9 @@ fn build_signal_analyzer_panel(s: &AppState, _node: &GraphNode, theme: &Theme) -
 
 fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
     let az_deg = node.param("azimuth", 0.0);
-    let dist = node.param("distance", 1.0).clamp(0.2, 10.0);
+    let dist = node.param("distance", 1.5).clamp(0.2, 10.0);
     let elev_deg = node.param("elevation", 0.0).clamp(-90.0, 90.0);
-    let speaker_mode = node.param("mode", 0.0) >= 0.5;
+    let speaker_mode = node.param("listenMode", 0.0) >= 0.5;
     let sp = &s.client.ext.spatial;
 
     let sz = 188.0_f32;
@@ -1695,7 +1730,7 @@ fn build_spatial_3d_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                 Phase::Down => {
                     if d.clicks >= 2 {
                         s.proto.set_node_param(&mut s.client, &nid, "azimuth", 0.0);
-                        s.proto.set_node_param(&mut s.client, &nid, "distance", 1.0);
+                        s.proto.set_node_param(&mut s.client, &nid, "distance", 1.5);
                         s.spatial_drag_start = None;
                         d.data = -1.0;
                     } else {
@@ -1986,12 +2021,12 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
                     .grow(1.0)
                     .min_w(0.0),
             )
-            .child(toggle_switch(&format!("mx/m/{}/{port}", node.id), theme, !muted, false, move |s| {
+            .child(toggle_switch(&format!("mx/m/{}/{port}", node.id), theme, muted, false, move |s| {
                 s.proto.set_node_param(&mut s.client, &nid3, &mk, if muted { 0.0 } else { 1.0 });
             }))
             .child(
-                el().w(40.0).child(
-                    text(if muted { "Muted" } else { "Active" })
+                el().w(44.0).child(
+                    text(if muted { "Muted" } else { "Mute" })
                         .font(theme.ui_font(9.5, 500.0))
                         .color(if muted { theme.error() } else { theme.text_muted() }),
                 ),
@@ -2352,13 +2387,18 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
                 .child(mode_btn("snap", "Snap"))
                 .child(if s.client.ext.feature_enabled("blendTools") {
                     skinned_button("nb/edit", theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit Blend"), None, 24.0, 10.0, false, move |s| {
-                        let draft = blend_for_edit.clone().unwrap_or_else(|| BlendDefinition {
-                            id: format!("blend-{}", s.client.ext.blends.len() + 1),
-                            name: "New NAM Blend".to_string(),
-                            mode: "interpolate".to_string(),
-                            axis: "params".to_string(),
-                            factory: false,
-                            model_mappings: Vec::new(),
+                        let draft = blend_for_edit.clone().unwrap_or_else(|| {
+                            let ts = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(1);
+                            BlendDefinition {
+                                id: format!("blend-{ts}"),
+                                name: "New NAM Blend".to_string(),
+                                mode: "interpolate".to_string(),
+                                axis: "params".to_string(),
+                                ..Default::default()
+                            }
                         });
                         s.blend_editor_name = rune::TextEdit::new(&draft.name);
                         s.blend_editor_draft = draft;

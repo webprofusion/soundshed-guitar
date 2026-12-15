@@ -1599,16 +1599,25 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 .child(text(format!("{} · {} nodes · {} exposed params", comp.category, comp.node_count, comp.exposed_params.len())).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
                         )
                         .child(skinned_button(&format!("col/cedit/{}", comp.id), theme, &s.assets, ButtonLook::Primary, Some("ui-edit"), Some("Edit"), None, 24.0, 10.0, false, move |s| {
+                            s.pending_composite_edit_id = Some(cid1.clone());
                             s.proto.open_composite_for_edit(&cid1);
-                            crate::ui::designers::open_composite_editor_for_active(s, &cid1);
+                            s.page = Page::Chain;
                         }))
                         .child(skinned_button(&format!("col/cclone/{}", comp.id), theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Clone"), None, 24.0, 10.0, false, move |s| {
                             s.proto.clone_composite(&cid2);
                             s.page = Page::Chain;
                         }))
-                        .child(skinned_button(&format!("col/cdel/{}", comp.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
-                            s.proto.delete_composite_definition(&cid3);
-                        })),
+                        .child({
+                            let cname = comp.name.clone();
+                            skinned_button(&format!("col/cdel/{}", comp.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                                s.ask_confirm(
+                                    "Delete Composite Effect?",
+                                    format!("Delete composite \"{cname}\"? This cannot be undone."),
+                                    "Delete",
+                                    crate::app_state::ConfirmAction::DeleteComposite(cid3.clone()),
+                                );
+                            })
+                        }),
                 );
             }
             if s.client.ext.composites.is_empty() {
@@ -1664,8 +1673,14 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                             s.blend_editor_open = true;
                         }))
                         .child(if !b.factory {
+                            let bname = b.name.clone();
                             skinned_button(&format!("col/bdel/{}", b.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
-                                s.proto.delete_blend_definition(&bid_del);
+                                s.ask_confirm(
+                                    "Delete NAM Blend?",
+                                    format!("Delete NAM blend \"{bname}\"? This cannot be undone."),
+                                    "Delete",
+                                    crate::app_state::ConfirmAction::DeleteBlend(bid_del.clone()),
+                                );
                             })
                         } else {
                             el()
@@ -1683,13 +1698,16 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                     .gap(10.0)
                     .child(
                         row().gap(8.0).child(skinned_button("col/b-new", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("New NAM Blend"), None, 26.0, 10.5, false, |s| {
+                            let ts = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(1);
                             s.blend_editor_draft = crate::model_ext::BlendDefinition {
-                                id: format!("blend-{}", s.client.ext.blends.len() + 1),
+                                id: format!("blend-{ts}"),
                                 name: "New NAM Blend".to_string(),
                                 mode: "interpolate".to_string(),
                                 axis: "params".to_string(),
-                                factory: false,
-                                model_mappings: Vec::new(),
+                                ..Default::default()
                             };
                             s.blend_editor_name = rune::TextEdit::new("New NAM Blend");
                             s.blend_editor_open = true;
@@ -1732,8 +1750,15 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 crate::ui::designers::open_layout_designer_for(s, &et, &bid, &lid, &nm);
                             }))
                             .child(if !is_fac {
+                                let bid_del = entry.layout.blend_id.clone();
+                                let nm_del = entry.layout.name.clone();
                                 skinned_button(&format!("col/ldel/{lk}/{lid_del}"), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
-                                    s.proto.delete_effect_layout(&et_del, &lid_del);
+                                    s.ask_confirm(
+                                        "Delete Layout?",
+                                        format!("Delete custom layout \"{nm_del}\"? This cannot be undone."),
+                                        "Delete",
+                                        crate::app_state::ConfirmAction::DeleteLayout(et_del.clone(), lid_del.clone(), bid_del.clone()),
+                                    );
                                 })
                             } else {
                                 el()
@@ -1790,9 +1815,17 @@ fn build_collections_tab(s: &AppState, theme: &Theme) -> El {
                                 .child(text(ce.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.text()).truncate())
                                 .child(text(format!("{} · {}", ce.category, ce.description)).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted()).truncate()),
                         )
-                        .child(skinned_button(&format!("col/wdel/{}", ce.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
-                            s.proto.delete_custom_effect_entry(&id_del);
-                        })),
+                        .child({
+                            let cname = ce.name.clone();
+                            skinned_button(&format!("col/wdel/{}", ce.id), theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), None, Some(24.0), 24.0, 10.0, false, move |s| {
+                                s.ask_confirm(
+                                    "Delete Custom WASM Effect?",
+                                    format!("Delete custom effect \"{cname}\"? This cannot be undone."),
+                                    "Delete",
+                                    crate::app_state::ConfirmAction::DeleteCustomEffect(id_del.clone()),
+                                );
+                            })
+                        }),
                 );
             }
             if s.client.ext.custom_effects.is_empty() {

@@ -135,9 +135,9 @@ fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext::BackingTr
         .ext
         .backing_favorites
         .iter()
-        .map(|f| json!({ "videoId": f.video_id, "title": f.title, "channel": f.channel, "thumbnailUrl": f.thumbnail_url }))
+        .map(|f| json!({ "videoId": f.video_id, "title": f.title, "channelTitle": f.channel, "thumbnailUrl": f.thumbnail_url }))
         .collect();
-    s.proto.set_app_setting(&mut s.client, "jam.youtubeFavorites", json!(fav_json));
+    s.proto.set_app_setting(&mut s.client, "jam.favorites", json!(fav_json));
 }
 
 fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) -> El {
@@ -1548,7 +1548,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
         let looper_ok = s.client.ext.feature_enabled("looper") && s.client.ext.looper.available;
         let rid_edit = r.id.clone();
         let song_edit = r.song_title.clone();
-        let cat_edit = r.tags.join(", ");
+        let cat_edit = r.categories.join(", ");
         let pid_edit = r.preset_id.clone();
         let rtitle_del = r.title.clone();
         let rate = s.jam_riff_export_rate;
@@ -1577,11 +1577,19 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         s.client.set_toast("Sent riff to Looper");
                     }
                     1 => {
-                        s.proto.send("exportRiffTake", json!({ "takeId": tid_exp, "mode": "rendered", "sampleRate": rate }));
+                        let mut p = json!({ "takeId": tid_exp, "mode": "rendered" });
+                        if rate > 0 {
+                            p["renderSampleRate"] = json!(rate);
+                        }
+                        s.proto.send("exportRiffTake", p);
                         s.client.set_toast("Exporting rendered WAV…");
                     }
                     2 => {
-                        s.proto.send("exportRiffTake", json!({ "takeId": tid_exp, "mode": "di", "sampleRate": rate }));
+                        let mut p = json!({ "takeId": tid_exp, "mode": "di" });
+                        if rate > 0 {
+                            p["renderSampleRate"] = json!(rate);
+                        }
+                        s.proto.send("exportRiffTake", p);
                         s.client.set_toast("Exporting DI WAV…");
                     }
                     3 => {
@@ -2409,10 +2417,16 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .fill(theme.surface())
                         .border(1.0, theme.border())
                         .child(text("SMART METRONOME").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
-                        .child(toggle_switch("pt/sm-on", theme, sm.enabled, !sm.valid, |s| {
-                            let en = !s.client.ext.practice.smart_metro.enabled;
-                            s.proto.practice_cmd("setPracticeToolSmartMetronome", json!({ "enabled": en }));
-                        }))
+                        .child(
+                            toggle_switch("pt/sm-on", theme, sm.enabled, false, |s| {
+                                if !s.client.ext.practice.smart_metro.valid {
+                                    return;
+                                }
+                                let en = !s.client.ext.practice.smart_metro.enabled;
+                                s.proto.practice_cmd("setPracticeToolSmartMetronome", json!({ "enabled": en }));
+                            })
+                            .opacity(if sm.valid { 1.0 } else { 0.45 }),
+                        )
                         .child(text(bpm_readout).font(theme.ui_font(11.0, 600.0)).color(if sm.valid { theme.accent() } else { theme.text_muted() }))
                         .child(skinned_button("pt/sm-half", theme, &s.assets, ButtonLook::Tool, None, Some("÷2"), None, 22.0, 9.5, !sm.valid, |s| {
                             s.proto.practice_cmd("setPracticeToolSmartMetronome", json!({ "halfTime": true }));
@@ -2520,7 +2534,9 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
             stems_col.child(stems_rows)
         }
         _ => {
-            // Editable Practice Links (Add / Open / Remove, persisted to practiceTool.links)
+            // Per-project Practice Links stored inside `practiceTool.projects[].links` (synced with WebView/Nano Q)
+            let proj_links = crate::practice_projects::selected_project_links(s);
+            let has_proj = !s.pt_project_sel.is_empty();
             let mut lcol = col().w_full().gap(8.0).child(
                 row()
                     .w_full()
@@ -2548,7 +2564,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 .on_edit(|s: &mut AppState| &mut s.jam_practice_link_url),
                         ),
                     )
-                    .child(skinned_button("pt/lnk-add", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("Add Link"), None, 26.0, 10.0, s.jam_practice_link_url.text.trim().is_empty(), |s| {
+                    .child(skinned_button("pt/lnk-add", theme, &s.assets, ButtonLook::Primary, Some("ui-plus"), Some("Add Link"), None, 26.0, 10.0, !has_proj || s.jam_practice_link_url.text.trim().is_empty(), |s| {
                         let raw_url = s.jam_practice_link_url.text.trim().to_string();
                         if !raw_url.is_empty() {
                             let url = if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
@@ -2558,15 +2574,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             };
                             let title = s.jam_practice_link_title.text.trim().to_string();
                             let title = if title.is_empty() { url.clone() } else { title };
-                            s.client.ext.practice.links.push((title, url));
+                            s.add_practice_project_link(title, url);
                             s.jam_practice_link_title = rune::TextEdit::new("");
                             s.jam_practice_link_url = rune::TextEdit::new("");
-                            s.proto.save_practice_links(&mut s.client);
                         }
                     })),
             );
-            for (i, (t, u)) in pt.links.iter().enumerate() {
+            for (i, (lid, t, u)) in proj_links.iter().enumerate() {
                 let u_open = u.clone();
+                let lid_rm = lid.clone();
                 lcol = lcol.child(
                     row()
                         .key(format!("pt/lnk/{i}"))
@@ -2585,15 +2601,14 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         )
                         .child(skinned_button(&format!("pt/lnk-open/{i}"), theme, &s.assets, ButtonLook::Edged, None, Some("Open ↗"), None, 22.0, 10.0, false, move |s| s.proto.open_url(&u_open)))
                         .child(skinned_button(&format!("pt/lnk-rm/{i}"), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
-                            if i < s.client.ext.practice.links.len() {
-                                s.client.ext.practice.links.remove(i);
-                                s.proto.save_practice_links(&mut s.client);
-                            }
+                            s.remove_practice_project_link(&lid_rm);
                         })),
                 );
             }
-            if pt.links.is_empty() {
-                lcol = lcol.child(text("Pin reference videos, chord charts, or lesson URLs for this practice session.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()));
+            if !has_proj {
+                lcol = lcol.child(text("Save or select a Practice Project above to attach reference links.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()));
+            } else if proj_links.is_empty() {
+                lcol = lcol.child(text("Pin reference videos, chord charts, or lesson URLs for this project.").font(theme.ui_font(11.0, 400.0)).color(theme.text_muted()));
             }
             lcol
         }
@@ -2969,7 +2984,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
             }
         }
         let x = (t as f32) * eq_w;
-        let y = (((15.0 - db.clamp(-15.0, 15.0)) / 30.0) as f32) * eq_h;
+        let y = (((12.0 - db.clamp(-12.0, 12.0)) / 24.0) as f32) * eq_h;
         eq_pts.push([x, y]);
     }
     if eq_pts.len() >= 2 {
@@ -3006,6 +3021,8 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.practice.eq_bands_db = [0.0; 4];
                     s.client.ext.practice.eq_freqs = [100.0, 400.0, 2000.0, 8000.0];
                     s.client.ext.practice.eq_qs = [0.707, 1.0, 1.0, 0.707];
+                    s.client.ext.practice.eq_low_shape = 0;
+                    s.client.ext.practice.eq_high_shape = 0;
                     s.proto.send_practice_eq(&s.client.ext.practice);
                 }))
                 .child(skinned_button("pteq/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
@@ -3131,7 +3148,9 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(text(if is_editing { "Edit & Trim Riff" } else { "Record New Riff" }).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
-                .child(skinned_button("rcap/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| s.jam_riff_capture_open = false)),
+                .child(skinned_button("rcap/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
+                    s.close_all_popovers();
+                })),
         )
         .child(
             row()
@@ -3333,7 +3352,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             "notes": notes,
                             "favorite": fav,
                             "used": used,
-                            "songTitle": song,
+                            "usedSongTitle": song,
                             "tempoBpm": cap.tempo_bpm,
                             "timeSigNum": cap.time_sig_num,
                             "timeSigDen": cap.time_sig_den,
@@ -3348,7 +3367,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             "notes": notes,
                             "favorite": fav,
                             "used": used,
-                            "songTitle": song,
+                            "usedSongTitle": song,
                             "tempoBpm": cap.tempo_bpm,
                             "timeSigNum": cap.time_sig_num,
                             "timeSigDen": cap.time_sig_den,
@@ -3360,7 +3379,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             "trimEndRatio": cap.end_ratio,
                         }));
                     }
-                    s.jam_riff_capture_open = false;
+                    s.close_all_popovers();
                 })),
         );
 
@@ -3370,6 +3389,6 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.jam_riff_capture_open = false)
+        .on_press(|s: &mut AppState| s.close_all_popovers())
         .child(card)
 }

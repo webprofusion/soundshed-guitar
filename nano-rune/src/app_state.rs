@@ -76,6 +76,10 @@ pub enum ConfirmAction {
     DeleteLooperProject(String),
     DeleteCommunityItem(String),
     DeleteBlend(String),
+    DeleteComposite(String),
+    DeleteLayout(String, String, String), // (effect_type, layout_id, blend_id)
+    DeleteCustomEffect(String),
+    DeleteEffectPreset(String, String), // (effect_type, preset_id)
     DeleteInputLevellingProfile(String),
 }
 
@@ -453,6 +457,8 @@ pub struct AppState {
     pub layout_designer_undo: Vec<Vec<(String, f32, f32, String)>>,
     pub layout_designer_redo: Vec<Vec<(String, f32, f32, String)>>,
     pub layout_designer_snap_grid: bool,
+    pub layout_designer_base_json: Option<serde_json::Value>,
+    pub pending_composite_edit_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -812,6 +818,8 @@ impl AppState {
             layout_designer_undo: Vec::new(),
             layout_designer_redo: Vec::new(),
             layout_designer_snap_grid: true,
+            layout_designer_base_json: None,
+            pending_composite_edit_id: None,
         };
         // Back where the user was, from the state the startup pump brought; done here, before a
         // headless scene sets its own page, so a scene always shows what it names.
@@ -1079,8 +1087,24 @@ impl AppState {
                 self.proto.ts_delete_item(&self.client, &id);
             }
             ConfirmAction::DeleteBlend(id) => {
-                self.proto.send("deleteBlendDefinition", serde_json::json!({ "id": id }));
+                self.proto.delete_blend_definition(&id);
                 self.client.ext.blends.retain(|b| b.id != id);
+            }
+            ConfirmAction::DeleteComposite(id) => {
+                self.proto.delete_composite_definition(&id);
+            }
+            ConfirmAction::DeleteLayout(et, lid, bid) => {
+                let mut payload = serde_json::json!({ "effectType": et, "layoutId": lid });
+                if !bid.is_empty() {
+                    payload["blendId"] = serde_json::json!(bid);
+                }
+                self.proto.send("deleteLayout", payload);
+            }
+            ConfirmAction::DeleteCustomEffect(id) => {
+                self.proto.delete_custom_effect_entry(&id);
+            }
+            ConfirmAction::DeleteEffectPreset(et, pid) => {
+                self.proto.delete_effect_preset(&et, &pid);
             }
             ConfirmAction::DeleteInputLevellingProfile(id) => {
                 self.proto.send("deleteInputLevellingProfile", serde_json::json!({ "id": id }));
@@ -1107,11 +1131,15 @@ impl AppState {
         let was_tuner = self.tuner_modal_open;
         let was_out_status = self.output_status_flyout_open;
         let was_riff_modal = self.jam_riff_capture_open;
+        let was_il_modal = self.input_levelling_modal_open;
         self.preset_chooser_open = false;
         self.new_preset_menu_open = false;
         self.preset_extra_menu_open = false;
         self.save_preset_modal_open = false;
+        self.after_save_action = None;
         self.save_preset_folder_open = false;
+        self.looper_projects_open = false;
+        self.looper_options_open = false;
         self.layout_picker_open = false;
         self.editing_knob = None;
         self.confirm_delete_preset_id = None;
@@ -1130,6 +1158,9 @@ impl AppState {
         self.global_eq_open = false;
         self.input_levelling_flyout_open = false;
         self.input_levelling_modal_open = false;
+        if was_il_modal {
+            self.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+        }
         self.input_mode_flyout_open = false;
         self.gate_settings_flyout_open = false;
         self.output_status_flyout_open = false;
@@ -1634,6 +1665,27 @@ impl AppState {
             }
             should_repaint = true;
         }
+        // Host/MIDI-triggered Tuner open/close (`tunerStarted` / `tunerStopped`)
+        if let Some(open) = self.client.ext.pending_tuner_modal.take() {
+            if self.tuner_modal_open != open {
+                self.tuner_modal_open = open;
+                should_repaint = true;
+            }
+        }
+        // Imported custom layout (`layoutImported`)
+        if let Some((et, lid, lv)) = self.client.ext.pending_imported_layout.take() {
+            crate::ui::designers::load_imported_layout_into_designer(self, &et, &lid, lv);
+            should_repaint = true;
+        }
+        // Deferred Composite Editor open after `openCompositeForEdit` completes
+        if let Some(target_id) = self.pending_composite_edit_id.clone() {
+            if self.client.ext.composite_edit.active && self.client.ext.composite_edit.composite_id == target_id {
+                self.pending_composite_edit_id = None;
+                self.page = Page::Chain;
+                crate::ui::designers::open_composite_editor_for_active(self, &target_id);
+                should_repaint = true;
+            }
+        }
 
         if self.sync_ui_view_state() {
             should_repaint = true;
@@ -1797,7 +1849,10 @@ impl AppState {
                 self.proto.watch_loudness("preset", &self.selected_node_id);
             }
             if self.output_status_flyout_open {
-                self.proto.watch_loudness("output", "");
+                let items = crate::ui::control_bar::output_status_shown_items(self);
+                if items.iter().any(|k| matches!(k.as_str(), "momentary" | "shortTerm" | "integrated")) {
+                    self.proto.watch_loudness("output", "");
+                }
             }
             if self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings {
                 self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));

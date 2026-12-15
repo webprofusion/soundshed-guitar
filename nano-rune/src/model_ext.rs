@@ -968,6 +968,7 @@ pub struct RiffItem {
     pub used: bool,
     pub song_title: String,
     pub notes: String,
+    pub categories: Vec<String>,
     pub tags: Vec<String>,
     pub tempo_bpm: f64,
     pub time_sig_num: i32,
@@ -1624,9 +1625,14 @@ pub struct BlendModelMapping {
 pub struct BlendDefinition {
     pub id: String,
     pub name: String,
+    pub category: String,
     pub mode: String, // "interpolate" | "snap"
     pub axis: String, // "params" | "sweep"
     pub factory: bool,
+    pub parameters: Vec<String>,
+    pub models: Vec<String>,
+    pub tone_group_id: String,
+    pub tone_group_title: String,
     pub model_mappings: Vec<BlendModelMapping>,
 }
 
@@ -1924,6 +1930,11 @@ pub struct ExtendedState {
     pub visualizer_bg_fade: f64,
     pub inspected_preset: Option<crate::model::Preset>,
     pub tuner_cent_history: Vec<f64>,
+    pub tuner_freq_history: Vec<f64>,
+    pub tuner_conf_history: Vec<f64>,
+    pub pending_tuner_modal: Option<bool>,
+    pub pending_imported_layout: Option<(String, String, serde_json::Value)>,
+    pub raw_input_peak_hold: Option<(f64, Instant)>,
     pub mixer: MultiRigMixerState,
     pub tuner: TunerState,
     pub metronome: MetronomeState,
@@ -2063,6 +2074,11 @@ impl Default for ExtendedState {
             visualizer_bg_fade: 0.30,
             inspected_preset: None,
             tuner_cent_history: Vec::new(),
+            tuner_freq_history: Vec::new(),
+            tuner_conf_history: Vec::new(),
+            pending_tuner_modal: None,
+            pending_imported_layout: None,
+            raw_input_peak_hold: None,
             mixer: MultiRigMixerState::default(),
             tuner: TunerState::default(),
             metronome: MetronomeState::default(),

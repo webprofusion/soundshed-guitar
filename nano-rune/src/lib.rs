@@ -139,6 +139,27 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                 s.confirm_modal = None;
                 return true;
             }
+            if s.midi_add_target_open {
+                s.midi_add_target_open = false;
+                return true;
+            }
+            if s.save_preset_folder_open {
+                s.save_preset_folder_open = false;
+                return true;
+            }
+            if s.input_levelling_modal_open {
+                s.input_levelling_modal_open = false;
+                s.proto.send("stopInputLevellingTraining", serde_json::json!({}));
+                return true;
+            }
+            if s.looper_projects_open {
+                s.looper_projects_open = false;
+                return true;
+            }
+            if s.looper_options_open {
+                s.looper_options_open = false;
+                return true;
+            }
             if s.command_palette_open {
                 s.command_palette_open = false;
                 return true;
@@ -153,6 +174,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             let any_open = s.is_heavy_modal_open()
                 || s.theme_flyout_open
+                || s.new_preset_menu_open
+                || s.preset_extra_menu_open
+                || s.effect_presets_menu_open
+                || s.jam_riff_capture_open
                 || s.input_mode_flyout_open
                 || s.input_levelling_flyout_open
                 || s.gate_settings_flyout_open
@@ -171,6 +196,10 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
                 || s.sg_setup_open;
             if any_open {
                 s.close_all_popovers();
+                return true;
+            }
+            if s.page == model::Page::Tones && s.tones_tab == 2 && s.client.ext.t3k_selected_tone.is_some() {
+                s.client.ext.t3k_selected_tone = None;
                 return true;
             }
             if s.page == model::Page::Settings {

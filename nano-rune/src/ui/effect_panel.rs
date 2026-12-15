@@ -356,7 +356,7 @@ fn build_effect_header(
     } else if reading.peak_db > -60.0 {
         theme.success()
     } else {
-        theme.error() // classic glowing amp pilot LED when powered on
+        set_alpha(theme.accent(), 0.7)
     };
 
     let nid_toggle = node.id.clone();
@@ -919,14 +919,14 @@ fn build_splitter_controls(s: &AppState, node: &GraphNode, theme: &Theme) -> El 
         .map(|p| {
             let out_edges: Vec<&GraphEdge> = p.graph.edges.iter().filter(|e| e.from == node.id).collect();
             let cnt = out_edges.len().max(2) as i32;
-            let mut max_occ = 2i32;
+            let mut occ_count = 0i32;
             for e in &out_edges {
                 let is_empty_direct = p.graph.find_node(&e.to).is_some_and(|n| is_mixer_type(&n.node_type));
                 if !is_empty_direct {
-                    max_occ = max_occ.max(e.from_port + 1);
+                    occ_count += 1;
                 }
             }
-            (cnt, max_occ)
+            (cnt, occ_count.max(2))
         })
         .unwrap_or((2, 2));
 
@@ -2051,12 +2051,13 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
         let params = ep.parameters.clone();
         let order = ep.parameter_order.clone();
         let known: Vec<String> = info.parameters.iter().map(|p| p.key.clone()).collect();
-        let is_user = ep.source == "custom";
+        let is_user = ep.source == "custom" || ep.source == "user";
         // User and factory-pack presets are applied by the engine, which holds what they restore
         // (models, IRs, hosted plugin state), as the WebView's applyStoredEffectPreset.
-        let engine_applies = is_user || ep.source == "user" || ep.source == "factoryPack";
+        let engine_applies = is_user || ep.source == "factoryPack";
         let et_del = node.node_type.clone();
         let epid_del = ep.id.clone();
+        let ep_name_del = ep.name.clone();
         let mut r = row()
             .key(format!("ep/{}", ep.id))
             .w_full()
@@ -2102,7 +2103,12 @@ pub fn build_effect_presets_overlay(s: &AppState, theme: &Theme) -> El {
             );
         if is_user {
             r = r.child(skinned_button(&format!("ep/del/{}", ep.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(20.0), 20.0, 10.0, false, move |s| {
-                s.proto.delete_effect_preset(&et_del, &epid_del);
+                s.ask_confirm(
+                    "Delete Effect Preset?",
+                    format!("Delete \"{ep_name_del}\"? This cannot be undone."),
+                    "Delete",
+                    crate::app_state::ConfirmAction::DeleteEffectPreset(et_del.clone(), epid_del.clone()),
+                );
             }));
         }
         list = list.child(r);

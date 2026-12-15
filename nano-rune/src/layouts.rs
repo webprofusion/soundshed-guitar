@@ -13,6 +13,7 @@ pub const STANDARD_LAYOUT_ID: &str = "__standard__";
 pub struct LayoutImageStrip {
     pub image_id: String,
     pub frames: usize,
+    pub columns: usize,
     pub orientation: String, // "vertical" | "horizontal"
 }
 
@@ -24,6 +25,7 @@ pub struct LayoutKnobImage {
     pub strip: Option<LayoutImageStrip>,
     pub start_angle: f32,
     pub end_angle: f32,
+    pub clip: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -165,6 +167,7 @@ pub struct EffectLayout {
     pub switch_image: Option<LayoutSwitchImage>,
     pub scaling: LayoutScaling,
     pub thumbnail_data_url: String,
+    pub raw_json: Value,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -245,30 +248,54 @@ fn parse_strip(v: &Value) -> Option<LayoutImageStrip> {
     if image_id.is_empty() {
         return None;
     }
-    Some(LayoutImageStrip {
-        image_id,
-        frames: v.get("frames").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize,
-        orientation: v
-            .get("orientation")
-            .and_then(|x| x.as_str())
-            .unwrap_or("vertical")
-            .to_string(),
-    })
+    let frames = v.get("frames").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
+    let columns = v.get("columns").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
+    let orientation = v
+        .get("orientation")
+        .and_then(|x| x.as_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| if columns >= frames && frames > 1 { "horizontal".to_string() } else { "vertical".to_string() });
+    Some(LayoutImageStrip { image_id, frames, columns, orientation })
 }
 
 fn parse_knob_image(v: &Value) -> Option<LayoutKnobImage> {
     let image_id = v.get("imageId").and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let strip = v.get("strip").and_then(parse_strip);
+    let mode = v.get("mode").and_then(|x| x.as_str()).unwrap_or("");
+    let strip = v.get("strip").and_then(parse_strip).or_else(|| {
+        if mode.eq_ignore_ascii_case("filmstrip") && !image_id.is_empty() {
+            let frames = v.get("frames").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
+            let columns = v.get("columns").and_then(|x| x.as_u64()).unwrap_or(1).max(1) as usize;
+            let orientation = if columns >= frames && frames > 1 {
+                "horizontal".to_string()
+            } else {
+                "vertical".to_string()
+            };
+            Some(LayoutImageStrip { image_id: image_id.clone(), frames, columns, orientation })
+        } else {
+            None
+        }
+    });
     if image_id.is_empty() && strip.is_none() {
         return None;
     }
+    let start_angle = v
+        .get("minAngle")
+        .or_else(|| v.get("startAngle"))
+        .and_then(|x| x.as_f64())
+        .unwrap_or(-135.0) as f32;
+    let end_angle = v
+        .get("maxAngle")
+        .or_else(|| v.get("endAngle"))
+        .and_then(|x| x.as_f64())
+        .unwrap_or(135.0) as f32;
     Some(LayoutKnobImage {
         image_id,
         base_image_id: v.get("baseImageId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         glare_image_id: v.get("glareImageId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         strip,
-        start_angle: v.get("startAngle").and_then(|x| x.as_f64()).unwrap_or(-135.0) as f32,
-        end_angle: v.get("endAngle").and_then(|x| x.as_f64()).unwrap_or(135.0) as f32,
+        start_angle,
+        end_angle,
+        clip: v.get("clip").and_then(|x| x.as_bool()).unwrap_or(false),
     })
 }
 
@@ -461,7 +488,7 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                             background_opacity: st
                                 .and_then(|s| s.get("backgroundOpacity"))
                                 .and_then(|x| x.as_f64())
-                                .unwrap_or(0.0) as f32,
+                                .unwrap_or(0.25) as f32,
                             border_color: st
                                 .and_then(|s| s.get("borderColor"))
                                 .and_then(|x| x.as_str())
@@ -566,6 +593,7 @@ pub fn parse_layout_library(val: &Value) -> LayoutLibrary {
                     switch_image,
                     scaling,
                     thumbnail_data_url: lv.get("thumbnailDataUrl").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+                    raw_json: lv.clone(),
                 };
 
                 entries.push(LayoutLibraryEntry {
@@ -715,6 +743,40 @@ pub fn compute_layout_scale(
     let min_s = if scaling.min_scale > 0.0 { scaling.min_scale } else { 0.25 };
     let max_s = if scaling.max_scale > 0.0 { scaling.max_scale } else { 1.0 };
     let scale = raw.clamp(min_s, max_s.max(min_s));
-    let centred = scaling.align != "left";
+    let centred = scaling.align != "left" && scaling.align != "start";
     (scale, centred)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_filmstrip_knob_min_max_angles_and_start_align() {
+        let ki = parse_knob_image(&json!({
+            "mode": "filmstrip",
+            "imageId": "knob-sheet",
+            "frames": 64,
+            "columns": 8,
+            "minAngle": -150.0,
+            "maxAngle": 150.0,
+            "clip": true
+        }))
+        .unwrap();
+        let strip = ki.strip.as_ref().unwrap();
+        assert_eq!(strip.image_id, "knob-sheet");
+        assert_eq!(strip.frames, 64);
+        assert_eq!(strip.columns, 8);
+        assert_eq!(ki.start_angle, -150.0);
+        assert_eq!(ki.end_angle, 150.0);
+        assert!(ki.clip);
+
+        let (_, centred_start) = compute_layout_scale(500.0, 300.0, 800.0, 500.0, &LayoutScaling {
+            mode: "fit-width".into(),
+            min_scale: 0.5,
+            max_scale: 1.0,
+            align: "start".into(),
+        });
+        assert!(!centred_start);
+    }
 }

@@ -49,6 +49,36 @@ pub fn list(s: &AppState) -> Vec<ProjectSummary> {
         .collect()
 }
 
+/// Links stored on the currently selected practice project (`practiceTool.projects[].links`).
+pub fn selected_project_links(s: &AppState) -> Vec<(String, String, String)> {
+    if s.pt_project_sel.is_empty() {
+        return Vec::new();
+    }
+    stored(s)
+        .into_iter()
+        .find(|p| str_of(p, "id") == s.pt_project_sel)
+        .and_then(|p| p.get("links").and_then(|v| v.as_array()).cloned())
+        .map(|arr| {
+            arr.into_iter()
+                .filter_map(|v| {
+                    let url = v.get("url").and_then(|x| x.as_str())?.trim().to_string();
+                    if url.is_empty() {
+                        return None;
+                    }
+                    let id = v.get("id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let title = v
+                        .get("title")
+                        .and_then(|x| x.as_str())
+                        .filter(|t| !t.trim().is_empty())
+                        .map(String::from)
+                        .unwrap_or_else(|| url.clone());
+                    Some((id, title, url))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn eq_json(pt: &PracticeToolState) -> Value {
     let mut params = serde_json::Map::new();
     for i in 0..4 {
@@ -172,6 +202,52 @@ impl AppState {
         }
     }
 
+    pub fn add_practice_project_link(&mut self, title: String, url: String) {
+        if self.pt_project_sel.is_empty() {
+            return;
+        }
+        let mut projects = stored(self);
+        let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
+            return;
+        };
+        let id = format!(
+            "ptlink-{:x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        );
+        let arr = proj
+            .as_object_mut()
+            .map(|o| {
+                o.entry("links")
+                    .or_insert_with(|| Value::Array(Vec::new()))
+            })
+            .and_then(|v| v.as_array_mut());
+        if let Some(links) = arr {
+            if links.len() >= 30 {
+                self.client.set_toast("Link limit reached (30)");
+                return;
+            }
+            links.push(json!({ "id": id, "title": title, "url": url }));
+            self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        }
+    }
+
+    pub fn remove_practice_project_link(&mut self, link_id: &str) {
+        if self.pt_project_sel.is_empty() {
+            return;
+        }
+        let mut projects = stored(self);
+        let Some(proj) = projects.iter_mut().find(|p| str_of(p, "id") == self.pt_project_sel) else {
+            return;
+        };
+        if let Some(links) = proj.get_mut("links").and_then(|v| v.as_array_mut()) {
+            links.retain(|v| v.get("id").and_then(|x| x.as_str()) != Some(link_id));
+            self.proto.set_app_setting(&mut self.client, PROJECTS_KEY, Value::Array(projects));
+        }
+    }
+
     /// Called every poll: applies a pending recall once its track is the loaded one.
     pub fn apply_pending_practice_project(&mut self) {
         // A newly opened track (not a recall) suggests its title as the project name and clears
@@ -269,6 +345,23 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_links_persist_on_the_selected_project() {
+        let mut s = AppState::for_tests();
+        loaded(&mut s, "C:/Music/song.wav");
+        s.pt_project_name = rune::TextEdit::new("Solo Study");
+        s.save_practice_project();
+        assert!(!s.pt_project_sel.is_empty());
+        s.add_practice_project_link("Lesson".into(), "https://example.com/lesson".into());
+        let links = selected_project_links(&s);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].1, "Lesson");
+        assert_eq!(links[0].2, "https://example.com/lesson");
+        let link_id = links[0].0.clone();
+        s.remove_practice_project_link(&link_id);
+        assert!(selected_project_links(&s).is_empty());
+    }
 
     fn loaded(s: &mut AppState, path: &str) {
         let pt = &mut s.client.ext.practice;

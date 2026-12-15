@@ -20,13 +20,19 @@ use std::f32::consts::PI;
 fn strip_frame_uv(strip: &LayoutImageStrip, frame_idx: usize) -> [f32; 4] {
     let frames = strip.frames.max(1);
     let idx = frame_idx.min(frames - 1);
-    if strip.orientation.eq_ignore_ascii_case("horizontal") {
-        let fw = 1.0 / frames as f32;
-        [idx as f32 * fw, 0.0, fw, 1.0]
+    let cols = if strip.columns > 1 {
+        strip.columns.min(frames)
+    } else if strip.orientation.eq_ignore_ascii_case("horizontal") {
+        frames
     } else {
-        let fh = 1.0 / frames as f32;
-        [0.0, idx as f32 * fh, 1.0, fh]
-    }
+        1
+    };
+    let rows = (frames + cols - 1) / cols;
+    let col = idx % cols;
+    let row = idx / cols;
+    let fw = 1.0 / cols as f32;
+    let fh = 1.0 / rows.max(1) as f32;
+    [col as f32 * fw, row as f32 * fh, fw, fh]
 }
 
 pub fn parse_css_color(raw: &str) -> Option<Color> {
@@ -209,6 +215,11 @@ pub fn build_custom_layout_view(
             ov_el = ov_el.radius(rad).clip_rounded(rad);
         }
         if visible {
+            if let Some(c) = parse_css_color(&ov.background_color) {
+                if ov.background_opacity > 0.005 {
+                    ov_el = ov_el.fill(set_alpha(c, ov.background_opacity.clamp(0.0, 1.0)));
+                }
+            }
             if !ov.image_id.is_empty() {
                 if let Some(abs_path) = s.proto.resolve_layout_image(&ov.image_id) {
                     if let Some(px) = s.assets.image_abs_sized(&abs_path, 600.0) {
@@ -217,12 +228,8 @@ pub fn build_custom_layout_view(
                             "stretch" => SurfaceFit::Fill,
                             _ => SurfaceFit::Fit,
                         };
-                        ov_el = ov_el.pixels_fit(&px, fit);
+                        ov_el = ov_el.child(el().absolute(0.0, 0.0).size(ow, oh).pixels_fit(&px, fit));
                     }
-                }
-            } else if let Some(c) = parse_css_color(&ov.background_color) {
-                if ov.background_opacity > 0.005 {
-                    ov_el = ov_el.fill(set_alpha(c, ov.background_opacity.clamp(0.0, 1.0)));
                 }
             }
             if ov.border_width > 0.0 {
@@ -717,7 +724,11 @@ fn build_layout_control(
                             let start_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 { ki.start_angle } else { -135.0 };
                             let end_deg = if (ki.end_angle - ki.start_angle).abs() > 1.0 { ki.end_angle } else { 135.0 };
                             let rad = (start_deg + norm.clamp(0.0, 1.0) * (end_deg - start_deg)) * PI / 180.0;
-                            dial = dial.child(el().absolute(0.0, 0.0).size(diam, diam).pixels_fit(&px, SurfaceFit::Fit).rotate(rad));
+                            let mut face = el().absolute(0.0, 0.0).size(diam, diam).pixels_fit(&px, SurfaceFit::Fit).rotate(rad);
+                            if ki.clip {
+                                face = face.radius(diam * 0.5).clip_rounded(diam * 0.5);
+                            }
+                            dial = dial.child(face);
                             rendered_face = true;
                         }
                     }

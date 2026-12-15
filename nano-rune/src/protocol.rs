@@ -276,9 +276,25 @@ impl ProtocolClient {
                 protocol_ext::apply_extended_message(msg_type, m, state)
             }
             "sld" => {
+                if let Some(arr) = m.get("r").and_then(|v| v.as_array()) {
+                    let raw_in = parse_level_tuple(arr, 0, false);
+                    let now = std::time::Instant::now();
+                    let next = match state.ext.raw_input_peak_hold {
+                        Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
+                            if raw_in.peak_db > prev {
+                                (raw_in.peak_db, now)
+                            } else {
+                                (prev, started)
+                            }
+                        }
+                        _ => (raw_in.peak_db, now),
+                    };
+                    state.ext.raw_input_peak_hold = Some(next);
+                    state.ext.dsp_perf.input_raw_peak_10s = next.0;
+                }
                 if let Some(arr) = m.get("i").and_then(|v| v.as_array()) {
                     state.telemetry.input = parse_level_tuple(arr, 0, false);
-                    if state.telemetry.input.peak_db > state.ext.dsp_perf.input_raw_peak_10s {
+                    if state.ext.raw_input_peak_hold.is_none() && state.telemetry.input.peak_db > state.ext.dsp_perf.input_raw_peak_10s {
                         state.ext.dsp_perf.input_raw_peak_10s = state.telemetry.input.peak_db;
                     }
                     if state.telemetry.input.clipped {
@@ -1284,28 +1300,32 @@ impl ProtocolClient {
             .as_ref()
             .map(|p| p.name.as_str())
             .unwrap_or("Preset");
-        let sel = &state.active_demo_clip_id;
-        if let Some(take_id) = sel.strip_prefix("riff:") {
-            self.send(
-                "renderDemoAudio",
-                json!({
-                    "takeId": take_id,
-                    "title": preset_name,
-                    "suggestedName": format!("{preset_name}-demo.wav"),
-                    "renderSampleRate": state.demo_render_sample_rate,
-                }),
-            );
+        let sel = if state.active_demo_clip_id.is_empty() {
+            state
+                .demo_clips
+                .first()
+                .map(|c| c.id.clone())
+                .unwrap_or_else(|| "di-riff-01".to_string())
         } else {
-            self.send(
-                "renderDemoAudio",
-                json!({
-                    "clipId": sel,
-                    "title": preset_name,
-                    "suggestedName": format!("{preset_name}-demo.wav"),
-                    "renderSampleRate": state.demo_render_sample_rate,
-                }),
-            );
+            state.active_demo_clip_id.clone()
+        };
+        let mut payload = if let Some(take_id) = sel.strip_prefix("riff:") {
+            json!({
+                "takeId": take_id,
+                "title": preset_name,
+                "suggestedName": format!("{preset_name}-demo.wav"),
+            })
+        } else {
+            json!({
+                "clipId": sel,
+                "title": preset_name,
+                "suggestedName": format!("{preset_name}-demo.wav"),
+            })
+        };
+        if state.demo_render_sample_rate > 0 {
+            payload["renderSampleRate"] = json!(state.demo_render_sample_rate);
         }
+        self.send("renderDemoAudio", payload);
     }
 
     pub fn toggle_metronome(&self, state: &mut ClientState) {

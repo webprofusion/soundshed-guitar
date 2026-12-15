@@ -226,7 +226,14 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 let open = !s.tuner_modal_open;
                 s.close_all_popovers();
                 s.tuner_modal_open = open;
-                s.proto.tuner_action(if open { "start" } else { "stop" }, json!({}));
+                if open {
+                    let rf = s.client.ext.tuner.reference_hz;
+                    let lm = s.client.ext.tuner.live_mode;
+                    s.proto.tuner_action("start", json!({ "referenceFrequency": rf }));
+                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
+                } else {
+                    s.proto.tuner_action("stop", json!({}));
+                }
             })
             .help("Tuner"),
         )
@@ -235,6 +242,12 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
                 let open = !s.midi_modal_open;
                 s.close_all_popovers();
                 s.midi_modal_open = open;
+                if open {
+                    s.proto.send("getAutomation", json!({}));
+                    if s.client.ext.automation.midi_log_enabled {
+                        s.proto.send("setMidiLogEnabled", json!({ "enabled": true }));
+                    }
+                }
             })
             .help("MIDI & automation"),
         );
@@ -270,19 +283,34 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
         );
     }
 
+    let metro_editable = s.client.ext.metronome.editable;
     let tempo_group = row()
         .center_y()
         .gap(6.0)
-        .child(ft_text_btn("ft/bpm", s, theme, None, &format!("{:.1} BPM", s.client.ext.metronome.bpm), s.bpm_popover_open, |s| {
-            let open = !s.bpm_popover_open;
-            s.close_all_popovers();
-            s.bpm_popover_open = open;
-        }).help("Set BPM"))
-        .child(ft_text_btn("ft/tap", s, theme, None, "TAP", false, |s| {
-            if let Some(bpm) = s.client.ext.metronome.record_tap() {
-                s.proto.set_metronome_bpm(&mut s.client, bpm);
-            }
-        }).help("Tap tempo"))
+        .child(
+            ft_text_btn("ft/bpm", s, theme, None, &format!("{:.1} BPM", s.client.ext.metronome.bpm), s.bpm_popover_open, |s| {
+                if !s.client.ext.metronome.editable {
+                    return;
+                }
+                let open = !s.bpm_popover_open;
+                s.close_all_popovers();
+                s.bpm_popover_open = open;
+            })
+            .opacity(if metro_editable { 1.0 } else { 0.45 })
+            .help("Set BPM"),
+        )
+        .child(
+            ft_text_btn("ft/tap", s, theme, None, "TAP", false, |s| {
+                if !s.client.ext.metronome.editable {
+                    return;
+                }
+                if let Some(bpm) = s.client.ext.metronome.record_tap() {
+                    s.proto.set_metronome_bpm(&mut s.client, bpm);
+                }
+            })
+            .opacity(if metro_editable { 1.0 } else { 0.45 })
+            .help("Tap tempo"),
+        )
         .child(
             ft_icon_btn("ft/metro-modal", s, theme, "ui-metronome", s.metronome_modal_open, false, None, |s| {
                 let open = !s.metronome_modal_open;
@@ -292,7 +320,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help("Metronome"),
         )
         .child(
-            ft_icon_btn("ft/metro-click", s, theme, if s.client.metronome_enabled { "ui-stop" } else { "ui-play" }, s.client.metronome_enabled, false, None, |s| {
+            ft_icon_btn("ft/metro-click", s, theme, if s.client.metronome_enabled { "ui-stop" } else { "ui-play" }, s.client.metronome_enabled, !metro_editable, None, |s| {
                 s.proto.toggle_metronome(&mut s.client)
             })
             .help(if s.client.metronome_enabled { "Stop metronome" } else { "Start metronome" }),
@@ -943,8 +971,19 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 || p.tags.iter().any(|t| t.to_lowercase().contains(&query))
         })
         .collect();
-    // A to Z by name, as the WebView's chooser lists them.
-    filtered.sort_by_cached_key(|p| p.name.to_lowercase());
+    // Preserve MRU order in Recents; sort A–Z by name everywhere else (matches presets/filter.ts).
+    if s.preset_chooser_folder == "__recents__" {
+        filtered.sort_by_key(|p| {
+            s.client
+                .ext
+                .preset_recents
+                .iter()
+                .position(|r| r == &p.id)
+                .unwrap_or(usize::MAX)
+        });
+    } else {
+        filtered.sort_by_cached_key(|p| p.name.to_lowercase());
+    }
 
     let chip = |label: &'static str, f: PresetFilter| {
         let active = effective == f;
@@ -1052,7 +1091,15 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_submit(|s: &mut AppState, _tx| {
                             let name = s.preset_new_folder_name.text.trim().to_string();
                             if !name.is_empty() {
-                                s.proto.create_preset_folder(&name, "");
+                                let parent = if s.preset_chooser_folder.is_empty()
+                                    || s.preset_chooser_folder == "__recents__"
+                                    || s.preset_chooser_folder == "__favorites__"
+                                {
+                                    ""
+                                } else {
+                                    s.preset_chooser_folder.as_str()
+                                };
+                                s.proto.create_preset_folder(&name, parent);
                                 s.preset_new_folder_name = rune::TextEdit::new("");
                             }
                         }),
@@ -1061,7 +1108,15 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         .child(skinned_button("pc/add-fld", theme, &s.assets, ButtonLook::Tool, Some("ui-plus"), None, Some(24.0), 24.0, 11.0, s.preset_new_folder_name.text.trim().is_empty(), |s| {
             let name = s.preset_new_folder_name.text.trim().to_string();
             if !name.is_empty() {
-                s.proto.create_preset_folder(&name, "");
+                let parent = if s.preset_chooser_folder.is_empty()
+                    || s.preset_chooser_folder == "__recents__"
+                    || s.preset_chooser_folder == "__favorites__"
+                {
+                    ""
+                } else {
+                    s.preset_chooser_folder.as_str()
+                };
+                s.proto.create_preset_folder(&name, parent);
                 s.preset_new_folder_name = rune::TextEdit::new("");
             }
         }));
@@ -1228,6 +1283,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .child(if s.client.ext.feature_enabled("multiRig") {
                             skinned_button(&format!("pc/mix/{}", p.id), theme, &s.assets, if in_mixer { ButtonLook::Active } else { ButtonLook::Edged }, if in_mixer { Some("ui-check") } else { None }, Some(if in_mixer { "In Mixer" } else { "+ Mixer" }), None, 22.0, 10.0, false, move |s| {
                                 if in_mixer {
+                                    s.proto.remove_active_preset_from_mixer(&pid_mix);
                                     return;
                                 }
                                 s.proto.add_active_preset_to_mixer(&pid_mix);

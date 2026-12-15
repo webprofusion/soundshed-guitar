@@ -77,11 +77,14 @@ pub fn open_layout_designer_for(
                 .iter()
                 .map(|c| (c.param_key.clone(), c.x, c.y, c.control_type.clone()))
                 .collect();
+            s.layout_designer_base_json = if l.raw_json.is_object() { Some(l.raw_json.clone()) } else { None };
             s.layout_designer_open = true;
             s.proto.send("requestLayoutImages", json!({}));
             return;
         }
     }
+
+    s.layout_designer_base_json = None;
 
     s.layout_designer_id = format!(
         "layout-{}",
@@ -664,51 +667,191 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
 
 // ── 3. Custom Effect Layout Designer Modal ─────────────────────────────────────
 
-fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
-    let mut bgs = vec![json!({
-        "layerIndex": 0,
-        "type": "color",
-        "value": s.layout_designer_bg_hex.text.trim(),
-        "opacity": 1.0,
-    })];
-    if !s.layout_designer_bg_image_id.is_empty() {
-        bgs.push(json!({
-            "layerIndex": 1,
-            "type": "image",
-            "value": s.layout_designer_bg_image_id,
-            "size": "cover",
-            "opacity": 1.0,
-        }));
+pub fn load_imported_layout_into_designer(
+    s: &mut AppState,
+    effect_type: &str,
+    layout_id: &str,
+    lv: serde_json::Value,
+) {
+    let et = if !effect_type.is_empty() {
+        effect_type.to_string()
+    } else {
+        lv.get("effectType").and_then(|x| x.as_str()).unwrap_or("").to_string()
+    };
+    let bid = lv.get("blendId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let lid = if !layout_id.is_empty() {
+        layout_id.to_string()
+    } else {
+        lv.get("layoutId")
+            .and_then(|x| x.as_str())
+            .filter(|x| !x.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| {
+                format!(
+                    "layout-{}",
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(1)
+                )
+            })
+    };
+    let name = lv.get("name").and_then(|x| x.as_str()).unwrap_or("Imported Layout").to_string();
+    let w = lv.get("dimensions").and_then(|d| d.get("width")).and_then(|x| x.as_f64()).unwrap_or(560.0) as f32;
+    let h = lv.get("dimensions").and_then(|d| d.get("height")).and_then(|x| x.as_f64()).unwrap_or(300.0) as f32;
+    let use_def = lv.get("useDefaultControls").and_then(|x| x.as_bool()).unwrap_or(false);
+    let mut bg_hex = "#181B22".to_string();
+    let mut bg_img = String::new();
+    if let Some(bgs) = lv.get("backgrounds").and_then(|x| x.as_array()) {
+        for b in bgs {
+            match b.get("type").and_then(|x| x.as_str()).unwrap_or("") {
+                "color" => {
+                    if let Some(v) = b.get("value").and_then(|x| x.as_str()) {
+                        if !v.is_empty() {
+                            bg_hex = v.to_string();
+                        }
+                    }
+                }
+                "image" => {
+                    if let Some(v) = b.get("value").and_then(|x| x.as_str()) {
+                        if !v.is_empty() && bg_img.is_empty() {
+                            bg_img = v.to_string();
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
     }
-    let controls: Vec<serde_json::Value> = s
+    let mut controls = Vec::new();
+    if let Some(arr) = lv.get("controls").and_then(|x| x.as_array()) {
+        for c in arr {
+            let pk = c.get("paramKey").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let kind = c.get("type").and_then(|x| x.as_str()).unwrap_or("knob").to_string();
+            let x = c.get("position").and_then(|p| p.get("x")).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            let y = c.get("position").and_then(|p| p.get("y")).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+            if !pk.is_empty() {
+                controls.push((pk, x, y, kind));
+            }
+        }
+    }
+    // Persist immediately so imported layouts appear in library right away, and load into designer if open.
+    if !et.is_empty() {
+        let mut to_save = lv.clone();
+        if let Some(obj) = to_save.as_object_mut() {
+            obj.insert("effectType".into(), json!(et));
+            obj.insert("layoutId".into(), json!(lid));
+        }
+        s.proto.save_effect_layout(&et, &bid, &lid, to_save);
+    }
+    if s.layout_designer_open {
+        s.layout_designer_effect_type = et;
+        s.layout_designer_blend_id = bid;
+        s.layout_designer_id = lid;
+        s.layout_designer_name = TextEdit::new(&name);
+        s.layout_designer_w = w.clamp(200.0, 4096.0);
+        s.layout_designer_h = h.clamp(150.0, 4096.0);
+        s.layout_designer_use_default = use_def;
+        s.layout_designer_bg_hex = TextEdit::new(&bg_hex);
+        s.layout_designer_bg_image_id = bg_img;
+        s.layout_designer_controls = controls;
+        s.layout_designer_base_json = Some(lv);
+        s.layout_designer_selected_idx = None;
+    }
+}
+
+fn build_designer_layout_json(s: &AppState) -> serde_json::Value {
+    // Patch onto original layout JSON when editing so overlays, textLabels, per-control styles,
+    // knob/switch/slider images, shadows, scaling, and containerTheme are preserved losslessly.
+    let mut root = s
+        .layout_designer_base_json
+        .clone()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| {
+            json!({
+                "version": 1,
+                "gridSize": 8,
+                "overlays": [],
+                "textLabels": [],
+                "scaling": { "mode": "fit-width", "minScale": 0.5, "maxScale": 1.5 },
+            })
+        });
+
+    let mut bgs: Vec<serde_json::Value> = root
+        .get("backgrounds")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let hex_val = s.layout_designer_bg_hex.text.trim();
+    if let Some(bg_c) = bgs.iter_mut().find(|b| b.get("type").and_then(|x| x.as_str()) == Some("color")) {
+        bg_c["value"] = json!(hex_val);
+    } else if !hex_val.is_empty() {
+        bgs.insert(0, json!({ "layerIndex": 0, "type": "color", "value": hex_val, "opacity": 1.0 }));
+    }
+    if !s.layout_designer_bg_image_id.is_empty() {
+        if let Some(bg_i) = bgs.iter_mut().find(|b| b.get("type").and_then(|x| x.as_str()) == Some("image")) {
+            bg_i["value"] = json!(s.layout_designer_bg_image_id);
+        } else {
+            bgs.push(json!({
+                "layerIndex": bgs.len(),
+                "type": "image",
+                "value": s.layout_designer_bg_image_id,
+                "size": "cover",
+                "opacity": 1.0,
+            }));
+        }
+    } else {
+        bgs.retain(|b| b.get("type").and_then(|x| x.as_str()) != Some("image"));
+    }
+
+    let existing_controls: Vec<serde_json::Value> = root
+        .get("controls")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut used_existing = vec![false; existing_controls.len()];
+    let mut controls: Vec<serde_json::Value> = s
         .layout_designer_controls
         .iter()
         .map(|(pk, x, y, kind)| {
-            json!({
-                "paramKey": pk,
-                "bindingType": "parameter",
-                "type": kind,
-                "position": { "x": *x, "y": *y },
-                "size": { "width": 52, "height": 52 },
-                "style": { "labelPosition": "bottom", "showValue": true }
-            })
+            if let Some((idx, orig)) = existing_controls.iter().enumerate().find(|(i, c)| {
+                !used_existing[*i] && c.get("paramKey").and_then(|v| v.as_str()) == Some(pk.as_str())
+            }) {
+                used_existing[idx] = true;
+                let mut patched = orig.clone();
+                patched["type"] = json!(kind);
+                patched["position"] = json!({ "x": *x, "y": *y });
+                patched
+            } else {
+                json!({
+                    "paramKey": pk,
+                    "bindingType": "parameter",
+                    "type": kind,
+                    "position": { "x": *x, "y": *y },
+                    "size": { "width": 52, "height": 52 },
+                    "style": { "labelPosition": "bottom", "showValue": true }
+                })
+            }
         })
         .collect();
-    json!({
-        "effectType": s.layout_designer_effect_type,
-        "blendId": s.layout_designer_blend_id,
-        "layoutId": s.layout_designer_id,
-        "version": 1,
-        "name": s.layout_designer_name.text.trim(),
-        "dimensions": { "width": s.layout_designer_w, "height": s.layout_designer_h },
-        "gridSize": 8,
-        "useDefaultControls": s.layout_designer_use_default,
-        "backgrounds": bgs,
-        "controls": controls,
-        "overlays": [],
-        "textLabels": [],
-        "scaling": { "mode": "fit-width", "minScale": 0.5, "maxScale": 1.5 },
-    })
+    // Preserve non-parameter (e.g. resource selector) controls that aren't edited in the simple canvas list
+    for (idx, orig) in existing_controls.into_iter().enumerate() {
+        if !used_existing[idx] && orig.get("bindingType").and_then(|v| v.as_str()) == Some("resource") {
+            controls.push(orig);
+        }
+    }
+
+    if let Some(obj) = root.as_object_mut() {
+        obj.insert("effectType".into(), json!(s.layout_designer_effect_type));
+        obj.insert("blendId".into(), json!(s.layout_designer_blend_id));
+        obj.insert("layoutId".into(), json!(s.layout_designer_id));
+        obj.insert("name".into(), json!(s.layout_designer_name.text.trim()));
+        obj.insert("dimensions".into(), json!({ "width": s.layout_designer_w, "height": s.layout_designer_h }));
+        obj.insert("useDefaultControls".into(), json!(s.layout_designer_use_default));
+        obj.insert("backgrounds".into(), json!(bgs));
+        obj.insert("controls".into(), json!(controls));
+    }
+    root
 }
 
 fn push_ld_undo(s: &mut AppState) {

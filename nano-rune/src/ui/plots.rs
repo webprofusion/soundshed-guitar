@@ -329,7 +329,7 @@ fn build_eq_response_card(
         sh = sh.line([x, EQ_PAD], [x, plot_h - EQ_PAD], 1.0, LineCap::Butt, grid_col);
     }
     // dB horizontal grid lines
-    for db in [-18.0, -9.0, 0.0, 9.0, 18.0] {
+    for db in [-12.0, -6.0, 0.0, 6.0, 12.0] {
         let y = db_to_y_pad(db, range_db, EQ_PAD, inner_h);
         let col = if db == 0.0 {
             set_alpha(theme.text_muted(), 0.35)
@@ -674,13 +674,13 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
     let plot_h = 136.0_f32;
     let inner_w = (plot_w - EQ_PAD * 2.0).max(40.0);
     let inner_h = (plot_h - EQ_PAD * 2.0).max(40.0);
-    let range_db = 18.0_f64;
+    let range_db = 12.0_f64;
 
-    let specs: [(&str, &str, &str, &str, f64, f64, f64, BandKind); 4] = [
-        ("L", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0, shape_to_low_kind(gc.eq_low_shape)),
-        ("LM", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0, BandKind::Peak),
-        ("HM", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0, BandKind::Peak),
-        ("H", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 6000.0, shape_to_high_kind(gc.eq_high_shape)),
+    let specs: [(&str, &str, &str, &str, f64, f64, f64, f64, BandKind); 4] = [
+        ("L", "eq.lowGain", "eq.lowFreq", "eq.lowQ", 20.0, 500.0, 100.0, 0.707, shape_to_low_kind(gc.eq_low_shape)),
+        ("LM", "eq.lowMidGain", "eq.lowMidFreq", "eq.lowMidQ", 100.0, 2000.0, 400.0, 1.0, BandKind::Peak),
+        ("HM", "eq.highMidGain", "eq.highMidFreq", "eq.highMidQ", 500.0, 8000.0, 2000.0, 1.0, BandKind::Peak),
+        ("H", "eq.highGain", "eq.highFreq", "eq.highQ", 2000.0, 16000.0, 8000.0, 0.707, shape_to_high_kind(gc.eq_high_shape)),
     ];
 
     let grid_col = theme.plot_grid();
@@ -692,7 +692,7 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
         let x = freq_to_x_pad(f, EQ_PAD, inner_w);
         sh = sh.line([x, EQ_PAD], [x, plot_h - EQ_PAD], 1.0, LineCap::Butt, grid_col);
     }
-    for db in [-18.0, -9.0, 0.0, 9.0, 18.0] {
+    for db in [-12.0, -6.0, 0.0, 6.0, 12.0] {
         let y = db_to_y_pad(db, range_db, EQ_PAD, inner_h);
         sh = sh.line(
             [EQ_PAD, y],
@@ -732,7 +732,7 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
         let f = x_to_freq_pad(x, EQ_PAD, inner_w);
         let mut db = 0.0;
         for (idx, b) in gc.eq_bands.iter().enumerate() {
-            db += eval_band_db(f, b.freq_hz, b.gain_db, b.q, specs[idx].7);
+            db += eval_band_db(f, b.freq_hz, b.gain_db, b.q, specs[idx].8);
         }
         pts.push([x, db_to_y_pad(db, range_db, EQ_PAD, inner_h)]);
     }
@@ -771,7 +771,7 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
     plot_box = apply_control_box(plot_box, &theme.skin.plot, None);
 
     for (idx, b) in gc.eq_bands.iter().enumerate() {
-        let (lbl, gk, fk, qk, fmin, fmax, fdef, _) = specs[idx];
+        let (lbl, gk, fk, qk, fmin, fmax, fdef, qdef, _) = specs[idx];
         let hx = freq_to_x_pad(b.freq_hz, EQ_PAD, inner_w);
         let hy = db_to_y_pad(b.gain_db, range_db, EQ_PAD, inner_h);
         let hcol = argb(EQ_BAND_COLORS[idx % EQ_BAND_COLORS.len()]);
@@ -823,10 +823,10 @@ pub fn build_global_eq_plot(s: &AppState, theme: &Theme) -> El {
                     if drag.clicks >= 2 {
                         s.client.global_chain.eq_bands[idx].freq_hz = fdef;
                         s.client.global_chain.eq_bands[idx].gain_db = 0.0;
-                        s.client.global_chain.eq_bands[idx].q = 1.0;
+                        s.client.global_chain.eq_bands[idx].q = qdef;
                         s.proto.set_global_chain_param(fk, json!(fdef));
                         s.proto.set_global_chain_param(gk, json!(0.0));
-                        s.proto.set_global_chain_param(qk, json!(1.0));
+                        s.proto.set_global_chain_param(qk, json!(qdef));
                         s.eq_drag_start = None;
                         drag.data = -1.0;
                     } else {
