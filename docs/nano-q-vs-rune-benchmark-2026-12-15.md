@@ -1,6 +1,7 @@
 # Nano Q and Rune: performance benchmark
 
-2026-12-15, at fdb28cf6.
+2026-12-15, at fdb28cf6. The Rune host was fixed later that day in 306ec350: see
+[After the host fix](#after-the-host-fix). The rest of this page describes both UIs before it.
 
 ## Result
 
@@ -102,6 +103,31 @@ would avoid that.
 **Nano Q while playing.** It paints 46 times a second and covers 11.6 windows' worth of area each second.
 The moving light on the signal cables is part of that. Rune redraws about 21 times a second and only
 tints the cables, so some of its advantage is that it draws less.
+
+## After the host fix
+
+`RuneUiEditor` now draws a frame only after input, an engine message, a resize or a repaint, while
+something is animating, or when a Rune timer is due. Measured the same way, through the real host and
+without the emulation:
+
+| Rune | Before | After |
+|---|---|---|
+| Idle: CPU / GPU | 99.7% / 4.3% | 9.5% / 1.3% |
+| Audio playing: CPU / GPU | 99.5% / 6% | 12% / 2.4% |
+| Scrolling a 36-preset folder: CPU / frame rate | 99.5% / 60 fps | 61-65% / 57 fps |
+| Knob drag to screen, p50 / p95 | 68 / 85 ms | 18 / 35 ms |
+| Live resize, layouts per second | 7 | 21 |
+| Message thread delay at idle, p50 / p95 | 10.8 / 27.8 ms | 0.1 / 1-2 ms |
+
+These are from two rounds. A third was lost because the app was closed early in it. The log shows a normal
+close and no crash, but what closed it was not recorded. Seven repeats of the same steps stayed open.
+
+Dragging a knob still shows 99% of a core, because drawing at 60 fps waits in the driver as before.
+At idle Rune draws about 20 frames a second, one for each batch of engine messages.
+
+Checked in the running app: notifications time out, hover and page changes draw, a minimised window draws
+nothing, and it is correct again when restored. Not checked: a silent engine, since it sends about 22
+messages a second even with no audio device.
 
 ## Limits
 
