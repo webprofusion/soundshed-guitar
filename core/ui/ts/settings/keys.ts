@@ -99,17 +99,9 @@ export const ZOOM_MAX = 2.0;
 
 export const ZOOM_DEFAULT = 1.0;
 
-export const ZOOM_LEVEL_OPTIONS = [
-  0.75,
-  0.9,
-  1.0,
-  1.1,
-  1.25,
-  1.35,
-  1.5,
-  1.75,
-  2.0,
-];
+import { SHARED_ZOOM_LEVELS } from "../generated/uiShared.js";
+
+export const ZOOM_LEVEL_OPTIONS = [...SHARED_ZOOM_LEVELS];
 
 export const UPDATE_CHECK_ENABLED_SETTING = "app.updateCheckEnabled";
 

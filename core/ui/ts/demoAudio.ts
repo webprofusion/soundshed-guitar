@@ -8,6 +8,7 @@ import type { DemoClip } from "./types.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { escapeHtml } from "./utils.js";
+import { SHARED_RIFF_SAMPLE_RATES } from "./generated/uiShared.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -18,15 +19,10 @@ let openDemoActionsMenu: HTMLElement | null = null;
 
 const DEMO_AUDIO_SELECTED_ID_SETTING = "demoAudio.selectedId";
 const DEMO_AUDIO_RENDER_SAMPLE_RATE_SETTING = "demoAudio.renderSampleRate";
-const DEMO_RENDER_SAMPLE_RATE_OPTIONS = [
-  { value: 0, label: "Device rate" },
-  { value: 44100, label: "44.1 kHz" },
-  { value: 48000, label: "48 kHz" },
-  { value: 88200, label: "88.2 kHz" },
-  { value: 96000, label: "96 kHz" },
-  { value: 176400, label: "176.4 kHz" },
-  { value: 192000, label: "192 kHz" },
-] as const;
+const DEMO_RENDER_SAMPLE_RATE_OPTIONS = SHARED_RIFF_SAMPLE_RATES.map((value) => ({
+  value,
+  label: value === 0 ? "Device rate" : `${value / 1000} kHz`,
+}));
 
 type DemoAudioSource =
   | { id: string; title: string; kind: "builtin" }

@@ -580,6 +580,28 @@ class UiCommands
     void RenameInputLevellingProfile(const std::string& id, const std::string& name, const std::string& description);
     void DeleteInputLevellingProfile(const std::string& id);
 
+    // ── Shared thin-UI C++ backend services (UiBackendService, BlendLayout, Remote) ──
+    void ValidatePreset(const std::optional<nlohmann::json>& preset = std::nullopt);
+    void CleanupPreset(const std::optional<nlohmann::json>& preset = std::nullopt);
+    void DuplicatePreset(const std::string& presetId, const std::string& name = {}, const std::string& folderId = {});
+    void GetResourceTagFacets(const std::string& resourceType = {});
+    void SaveResourceFilter(const nlohmann::json& filter);
+    void DeleteResourceFilter(const std::string& id);
+    void DeleteResourceGroup(const std::string& toneId, const std::vector<std::string>& resourceIds = {});
+    void ArmControlMidiLearn(const std::string& address, const std::string& scope, const std::string& nodeId = {},
+                             const std::string& label = {}, std::optional<int> mode = std::nullopt);
+    void ClearControlMidiLearn(const std::string& address, const std::string& scope, const std::string& nodeId = {});
+    void PracticeProjectAction(const nlohmann::json& payload);
+    void ScaleGuideProgressionAction(const nlohmann::json& payload);
+    void GetCollectionUsage();
+    void BlendToolAction(const nlohmann::json& payload);
+    void LayoutPreferenceAction(const nlohmann::json& payload);
+    void PatchEffectLayout(const std::string& effectType, const std::string& layoutId, const nlohmann::json& patch,
+                           const std::string& blendId = {});
+    void ToneSharingAction(const nlohmann::json& payload);
+    void Tone3000Action(const nlohmann::json& payload);
+    void JamBackingAction(const nlohmann::json& payload);
+
   private:
     UiClient& mClient;
 };

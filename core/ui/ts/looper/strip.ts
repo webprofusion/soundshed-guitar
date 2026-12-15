@@ -7,6 +7,7 @@
 
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
+import { SHARED_LOOPER_LIMITS } from "../generated/uiShared.js";
 import { renderLooperLayers, updateLooperLayerControls } from "./layers.js";
 import {
   getLivePeaks,
@@ -55,8 +56,8 @@ function option(value: number | string, label: string, current: number | string)
 function renderOptions(status: LooperStatus): string {
   const s = status.settings;
   const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? "None" : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
-  const maxSeconds = [30, 60, 120, 300].map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
-  const budgetOptions = [128, 256, 512, 1024, 2048].map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
+  const maxSeconds = SHARED_LOOPER_LIMITS.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
+  const budgetOptions = SHARED_LOOPER_LIMITS.memoryBudgetOptions.map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
   const after = option("play", "Play", s.afterRecord) + option("overdub", "Overdub", s.afterRecord);
   const click = `<input type="checkbox" data-looper-option="clickWhileRecording"${s.clickWhileRecording ? " checked" : ""} />`;
   const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="Double-click to reset to 100%" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;

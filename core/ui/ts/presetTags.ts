@@ -1,25 +1,13 @@
+import { SHARED_STANDARD_PRESET_TAGS } from "./generated/uiShared.js";
 import { escapeHtml } from "./utils.js";
 /**
  * Canonical tag vocabulary offered wherever the user can tag a preset or a
  * Multi-Rig mix: the Save Preset modal, the Save Multi-Rig modal, the Tone
- * Sharing publish modal, and the preset library's tag filter bar. Keep this
- * list as the single source of truth — each picker used to hardcode its own
- * (slightly different) copy in markup, which let them drift out of sync.
+ * Sharing publish modal, and the preset library's tag filter bar. Generated
+ * from `core/ui/data/ui-shared.json` so WebView, Nano Q, and Rust Rune share
+ * one single source of truth.
  */
-export const STANDARD_TAGS: readonly string[] = [
-  "ambient",
-  "atmospheric",
-  "bass",
-  "clean",
-  "crunch",
-  "dual-amp",
-  "high-gain",
-  "lead",
-  "live",
-  "rhythm",
-  "stereo",
-  "studio",
-];
+export const STANDARD_TAGS: readonly string[] = SHARED_STANDARD_PRESET_TAGS;
 
 /**
  * Fills a tag-picker container with one button per tag, using the given
