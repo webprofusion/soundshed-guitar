@@ -482,7 +482,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_view.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_view);
                         } else {
+                            let iid_f = item_for_view.id.clone();
                             s.client.ext.community_item_detail = Some(item_for_view.clone());
+                            s.client.ext.community_item_detail_preset = None;
+                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
                         }
                     })
                     .help(if is_pack { "Open pack" } else { "View preset details" }),
@@ -598,7 +601,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_click.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
+                            let iid_f = item_for_click.id.clone();
                             s.client.ext.community_item_detail = Some(item_for_click.clone());
+                            s.client.ext.community_item_detail_preset = None;
+                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
                         }
                     })
                     .child(el().w(4.0).h_full().fill(accent))
@@ -697,7 +703,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                         if item_for_click.kind.eq_ignore_ascii_case("pack") {
                             s.proto.ts_fetch_pack_detail(&mut s.client, &item_for_click);
                         } else {
+                            let iid_f = item_for_click.id.clone();
                             s.client.ext.community_item_detail = Some(item_for_click.clone());
+                            s.client.ext.community_item_detail_preset = None;
+                            s.proto.tone_sharing_action(json!({ "action": "fetchItemDetail", "itemId": iid_f }));
                         }
                     })
                     // Subtle deterministic top accent bar (--tone-card-accent)
@@ -3103,12 +3112,15 @@ pub fn open_publish_modal(s: &mut AppState) {
         s.ts_publish_title = rune::TextEdit::new(&p.name);
         s.ts_publish_desc = rune::TextEdit::new(&p.description);
         s.ts_publish_tags = rune::TextEdit::new(&p.tags.join(", "));
+        s.ts_publish_selected_tags = p.tags.clone();
     } else {
         s.ts_publish_title = rune::TextEdit::new(&s.client.preset_title());
         s.ts_publish_desc = rune::TextEdit::new("");
         s.ts_publish_tags = rune::TextEdit::new("");
+        s.ts_publish_selected_tags.clear();
     }
     s.client.ext.community_publish = crate::model_ext::ToneSharingPublishState::default();
+    s.proto.tone_sharing_action(json!({ "action": "getConsent" }));
     s.ts_publish_modal_open = true;
 }
 
@@ -3158,6 +3170,10 @@ pub fn build_ts_auth_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .gap(8.0)
                     .child(skinned_button("tsa/back", theme, &s.assets, ButtonLook::Edged, None, Some("Back"), None, 28.0, 11.0, busy, |s| {
                         s.client.ext.community_auth_step = "email".to_string();
+                    }))
+                    .child(skinned_button("tsa/resend", theme, &s.assets, ButtonLook::Edged, None, Some("Re-Send Code"), None, 28.0, 11.0, busy, |s| {
+                        let email = s.ts_auth_email.text.clone();
+                        s.proto.ts_auth_start(&mut s.client, &email);
                     }))
                     .child(skinned_button("tsa/verify", theme, &s.assets, ButtonLook::Primary, None, Some(if busy { "Verifying…" } else { "Verify & Sign In" }), None, 28.0, 11.0, busy || s.ts_auth_code.text.trim().is_empty(), |s| {
                         let email = s.ts_auth_email.text.clone();
@@ -3314,18 +3330,59 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 )),
         )
         .child(
-            col().w_full().gap(4.0)
-                .child(text("TAGS (COMMA-SEPARATED)").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
-                .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                    text_input(&s.ts_publish_tags, theme.ui_font(11.5, 400.0))
-                        .label("Tags")
-                        .placeholder("metal, high-gain, lead", theme.modal_text_muted())
+            col().w_full().gap(5.0)
+                .child(text("TAGS").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                .child({
+                    let mut chips = row().w_full().gap(5.0).wrap();
+                    for tg in &s.assets.shared.standard_preset_tags {
+                        let on = s.ts_publish_selected_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
+                        let tg_c = tg.clone();
+                        chips = chips.child(skinned_button(
+                            &format!("tsp/tag/{tg}"),
+                            theme,
+                            &s.assets,
+                            if on { ButtonLook::Active } else { ButtonLook::Edged },
+                            None,
+                            Some(tg.as_str()),
+                            None,
+                            24.0,
+                            10.0,
+                            false,
+                            move |s| {
+                                if s.ts_publish_selected_tags.iter().any(|t| t.eq_ignore_ascii_case(&tg_c)) {
+                                    s.ts_publish_selected_tags.retain(|t| !t.eq_ignore_ascii_case(&tg_c));
+                                } else {
+                                    s.ts_publish_selected_tags.push(tg_c.clone());
+                                }
+                            },
+                        ));
+                    }
+                    chips
+                }),
+        )
+        .child(if s.client.ext.community_consent_accepted == Some(false) {
+            row()
+                .w_full()
+                .px(10.0)
+                .py(8.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(set_alpha(theme.warning(), 0.14))
+                .border(1.0, theme.warning())
+                .child(
+                    text("Publishing shares your preset under CC-0 public domain terms. Accept once to publish.")
+                        .font(theme.ui_font(10.5, 500.0))
                         .color(theme.modal_text())
                         .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.ts_publish_tags),
-                )),
-        )
+                        .min_w(0.0),
+                )
+                .child(skinned_button("tsp/consent", theme, &s.assets, ButtonLook::Primary, None, Some("Accept CC-0"), None, 26.0, 10.0, false, |s| {
+                    s.proto.tone_sharing_action(json!({ "action": "acceptConsent" }));
+                }))
+        } else {
+            el()
+        })
         .child(status_banner)
         .child(
             row()
@@ -3335,19 +3392,27 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("tsp/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| {
                     s.ts_publish_modal_open = false;
                 }))
-                .child(skinned_button("tsp/go", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some(if busy { "Publishing…" } else { "Publish Now" }), None, 28.0, 11.0, busy || s.ts_publish_title.text.trim().is_empty(), |s| {
-                    let pid = s.client.active_preset_id.clone();
-                    let title = s.ts_publish_title.text.trim().to_string();
-                    let desc = s.ts_publish_desc.text.trim().to_string();
-                    let tags: Vec<String> = s
-                        .ts_publish_tags
-                        .text
-                        .split(',')
-                        .map(|t| t.trim().to_string())
-                        .filter(|t| !t.is_empty())
-                        .collect();
-                    s.proto.ts_begin_publish(&mut s.client, &pid, &title, &desc, tags);
-                })),
+                .child(skinned_button(
+                    "tsp/go",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Primary,
+                    Some("ui-share"),
+                    Some(if busy { "Publishing…" } else { "Publish Now" }),
+                    None,
+                    28.0,
+                    11.0,
+                    busy
+                        || s.ts_publish_title.text.trim().is_empty()
+                        || s.client.ext.community_consent_accepted == Some(false),
+                    |s| {
+                        let pid = s.client.active_preset_id.clone();
+                        let title = s.ts_publish_title.text.trim().to_string();
+                        let desc = s.ts_publish_desc.text.trim().to_string();
+                        let tags = s.ts_publish_selected_tags.clone();
+                        s.proto.ts_begin_publish(&mut s.client, &pid, &title, &desc, tags);
+                    },
+                )),
         );
 
     el().key("ts-pub/backdrop")
@@ -3538,6 +3603,55 @@ pub fn build_ts_item_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
             text("No description provided.").font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_muted())
         })
         .child(if !item.tags.is_empty() { tags_row } else { el() })
+        .child(if let Some(preset_val) = &s.client.ext.community_item_detail_preset {
+            let nodes = preset_val
+                .get("nodes")
+                .and_then(|v| v.as_array())
+                .map(|a| a.as_slice())
+                .unwrap_or(&[]);
+            let scenes = preset_val
+                .get("scenes")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0);
+            let mut chain_row = row().w_full().gap(5.0).wrap();
+            for n in nodes {
+                let lbl = n
+                    .get("label")
+                    .or_else(|| n.get("name"))
+                    .or_else(|| n.get("type"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Effect");
+                let enabled = n.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+                chain_row = chain_row.child(
+                    el().px(7.0)
+                        .py(3.0)
+                        .radius(5.0)
+                        .fill(if enabled { theme.modal_bg_raised() } else { set_alpha(theme.text(), 0.04) })
+                        .border(1.0, theme.modal_border())
+                        .child(
+                            text(lbl)
+                                .font(theme.ui_font(10.0, if enabled { 600.0 } else { 400.0 }))
+                                .color(if enabled { theme.modal_text() } else { theme.modal_text_muted() }),
+                        ),
+                );
+            }
+            col()
+                .w_full()
+                .gap(5.0)
+                .child(
+                    text(if scenes > 0 {
+                        format!("SIGNAL CHAIN ({} effects · {} scenes)", nodes.len(), scenes)
+                    } else {
+                        format!("SIGNAL CHAIN ({} effects)", nodes.len())
+                    })
+                    .font(theme.ui_font(9.0, 700.0).tracking(0.6))
+                    .color(theme.modal_text_muted()),
+                )
+                .child(chain_row)
+        } else {
+            el()
+        })
         .child(
             row()
                 .w_full()

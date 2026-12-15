@@ -2088,6 +2088,30 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
         }
         "toneSharingResult" => {
             state.ext.last_tone_sharing_result = Some(m.clone());
+            let action = m.get("action").and_then(|v| v.as_str()).unwrap_or("");
+            let ok = m.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+            if ok {
+                match action {
+                    "getConsent" => {
+                        let accepted = m
+                            .get("data")
+                            .and_then(|d| d.get("accepted").or_else(|| d.get("consented")))
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        state.ext.community_consent_accepted = Some(accepted);
+                    }
+                    "acceptConsent" => {
+                        state.ext.community_consent_accepted = Some(true);
+                        state.set_toast("Community sharing terms accepted");
+                    }
+                    "fetchItemDetail" => {
+                        if let Some(p) = m.get("preset").filter(|v| v.is_object()) {
+                            state.ext.community_item_detail_preset = Some(p.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
             if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
                 state.set_toast(err);
             }

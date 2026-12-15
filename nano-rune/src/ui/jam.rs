@@ -5,7 +5,7 @@ use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
 use crate::theme::{Theme, argb, set_alpha};
 use crate::ui::widgets::{
     ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob_editable, segmented, skinned_button,
-    toggle_switch,
+    tag_pill_input, toggle_switch,
 };
 use rune::{
     Color, Cursor, Drag, El, LineCap, Phase, ScrollSpec, Shape, SurfaceFit, Tx, canvas, col, el, row, spacer,
@@ -679,18 +679,79 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
             .filter(|(_, n)| !n.to_lowercase().contains("arpeggio"))
             .cloned()
             .collect();
-        bar = bar.child(label("Scale")).child(catalog_dd("sg/scale", scales, &sg.scale, 244.0, |s, id| {
-            s.client.ext.scale_guide.scale = id;
+        let cur_lbl = scales
+            .iter()
+            .find(|(id, _)| id == &sg.scale)
+            .map(|(_, n)| n.clone())
+            .unwrap_or_else(|| sg.scale.clone());
+        let scale_group = |name: &str| -> &'static str {
+            let l = name.to_lowercase();
+            if l.contains("pentatonic") || l.contains("blues") {
+                "Pentatonic & Blues"
+            } else if l.contains("ionian")
+                || l.contains("dorian")
+                || l.contains("phrygian")
+                || l.contains("lydian")
+                || l.contains("mixolydian")
+                || l.contains("aeolian")
+                || l.contains("locrian")
+            {
+                "Modes"
+            } else if l.contains("harmonic") || l.contains("melodic") {
+                "Harmonic & Melodic"
+            } else if l == "major" || l == "natural minor" || l == "minor" {
+                "Common"
+            } else {
+                "Other Scales"
+            }
+        };
+        let groups = ["Common", "Pentatonic & Blues", "Modes", "Harmonic & Melodic", "Other Scales"];
+        let mut items: Vec<DropdownItem> = Vec::new();
+        let mut idx_to_id: Vec<Option<String>> = Vec::new();
+        for g in groups {
+            let members: Vec<&(String, String)> = scales.iter().filter(|(_, n)| scale_group(n) == g).collect();
+            if members.is_empty() {
+                continue;
+            }
+            items.push(DropdownItem::header(g));
+            idx_to_id.push(None);
+            for (id, n) in members {
+                items.push(DropdownItem::new(n.clone(), id == &sg.scale));
+                idx_to_id.push(Some(id.clone()));
+            }
+        }
+        bar = bar.child(label("Scale")).child(dropdown("sg/scale", s, theme, &cur_lbl, Some(244.0), 32.0, items, move |s, i| {
+            if let Some(Some(id)) = idx_to_id.get(i) {
+                s.client.ext.scale_guide.scale = id.clone();
+                sg_commit(s);
+            }
         }));
     } else {
         let mut progs: Vec<(String, String)> = sg.progressions.clone();
         if !progs.iter().any(|(id, _)| id.is_empty()) {
             progs.insert(0, (String::new(), "None".to_string()));
         }
-        bar = bar.child(label("Play")).child(catalog_dd("sg/progression", progs, &sg.progression, 220.0, |s, id| {
-            s.client.ext.scale_guide.progression = id;
-            s.client.ext.scale_guide.progression_step = 0;
-        }));
+        bar = bar
+            .child(label("Play"))
+            .child(catalog_dd("sg/progression", progs, &sg.progression, 220.0, |s, id| {
+                s.client.ext.scale_guide.progression = id;
+                s.client.ext.scale_guide.progression_step = 0;
+            }))
+            .child(skinned_button(
+                "sg/custom-prog-btn",
+                theme,
+                &s.assets,
+                if s.sg_custom_prog_open { ButtonLook::Active } else { ButtonLook::Edged },
+                Some("ui-plus"),
+                Some("Custom"),
+                None,
+                32.0,
+                10.5,
+                false,
+                |s| {
+                    s.sg_custom_prog_open = !s.sg_custom_prog_open;
+                },
+            ));
         if single_chord {
             bar = bar.child(label("Chord")).child(catalog_dd("sg/chord", sg.chords.clone(), &sg.chord, 200.0, |s, id| {
                 s.client.ext.scale_guide.chord = id;
@@ -1285,6 +1346,80 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
     if !sg.progression_chords.is_empty() {
         page = page.child(steps_row);
     }
+    if !scale_mode && s.sg_custom_prog_open {
+        let custom_card = row()
+            .w_full()
+            .px(10.0)
+            .py(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(8.0)
+            .fill(theme.card())
+            .border(1.0, theme.border())
+            .child(
+                row().w(160.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
+                    text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0))
+                        .label("Progression name")
+                        .placeholder("Progression name…", theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_name),
+                ),
+            )
+            .child(
+                row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
+                    text_input(&s.sg_custom_prog_chords, theme.ui_font(11.0, 400.0))
+                        .label("Roman numeral chords")
+                        .placeholder("Chords (e.g. I, V, vi, IV)…", theme.text_muted())
+                        .color(theme.text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_chords),
+                ),
+            )
+            .child(skinned_button(
+                "sg/custom-prog-save",
+                theme,
+                &s.assets,
+                ButtonLook::Primary,
+                Some("ui-save"),
+                Some("Save"),
+                None,
+                28.0,
+                10.5,
+                s.sg_custom_prog_name.text.trim().is_empty() || s.sg_custom_prog_chords.text.trim().is_empty(),
+                |s| {
+                    let name = s.sg_custom_prog_name.text.trim().to_string();
+                    let chords: Vec<String> = s
+                        .sg_custom_prog_chords
+                        .text
+                        .split(|c: char| c == ',' || c == '-' || c.is_whitespace())
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                        .collect();
+                    s.proto.scale_guide_progression_action(json!({
+                        "action": "save",
+                        "name": name,
+                        "chords": chords,
+                    }));
+                    s.sg_custom_prog_name = rune::TextEdit::new("");
+                    s.sg_custom_prog_chords = rune::TextEdit::new("");
+                    s.sg_custom_prog_open = false;
+                },
+            ))
+            .child(if sg.progression.starts_with("custom:") {
+                let del_id = sg.progression.clone();
+                skinned_button("sg/custom-prog-del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete Current"), None, 28.0, 10.5, false, move |s| {
+                    s.proto.scale_guide_progression_action(json!({ "action": "delete", "id": del_id }));
+                    s.client.ext.scale_guide.progression.clear();
+                    sg_commit(s);
+                })
+            } else {
+                el()
+            });
+        page = page.child(custom_card);
+    }
     page.child(neck_bar).child(fretboard).child(summary_card)
 }
 
@@ -1674,7 +1809,12 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.riffs.capture.editing_riff_id = rid_edit.clone();
                             s.client.ext.riffs.capture.editing_take_id = tid_edit.clone();
                             s.jam_riff_save_title = rune::TextEdit::new(&title_edit);
-                            s.riff_save_tags = rune::TextEdit::new(&tags_edit);
+                            s.riff_save_tags = rune::TextEdit::new("");
+                            s.riff_save_tag_list = tags_edit
+                                .split(',')
+                                .map(|x| x.trim().to_string())
+                                .filter(|x| !x.is_empty())
+                                .collect();
                             s.riff_save_notes = rune::TextEdit::new(&notes_edit);
                             s.jam_riff_edit_categories = rune::TextEdit::new(&cat_edit);
                             s.jam_riff_edit_favorite = fav;
@@ -1759,7 +1899,9 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.riffs.capture.editing_take_id.clear();
                             s.jam_riff_save_title = rune::TextEdit::new("New Riff");
                             s.riff_save_tags = rune::TextEdit::new("");
+                            s.riff_save_tag_list.clear();
                             s.riff_save_notes = rune::TextEdit::new("");
+                            s.jam_riff_edit_preset_id.clear();
                             s.jam_riff_capture_open = true;
                         })
                         .child(icon_el(&s.assets, "ui-dot", 9.0, theme.error()))
@@ -3277,33 +3419,80 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         .on_edit(|s: &mut AppState| &mut s.jam_riff_save_title),
                 ),
         )
+        .child({
+            let mut sug: Vec<String> = vec![
+                "riff".to_string(),
+                "solo".to_string(),
+                "clean".to_string(),
+                "heavy".to_string(),
+                "acoustic".to_string(),
+                "blues".to_string(),
+                "metal".to_string(),
+                "groove".to_string(),
+            ];
+            for r in &s.client.ext.riffs.riffs {
+                for t in &r.tags {
+                    if !sug.iter().any(|x| x.eq_ignore_ascii_case(t)) {
+                        sug.push(t.clone());
+                    }
+                }
+            }
+            tag_pill_input(
+                "rcap/tags",
+                theme,
+                &s.assets,
+                &s.riff_save_tag_list,
+                &sug,
+                &s.riff_save_tags,
+                "Add tag & press Enter…",
+                |s| &mut s.riff_save_tags,
+                |s, tag| {
+                    if !s.riff_save_tag_list.iter().any(|t| t.eq_ignore_ascii_case(&tag)) {
+                        s.riff_save_tag_list.push(tag);
+                    }
+                },
+                |s, tag| {
+                    s.riff_save_tag_list.retain(|t| !t.eq_ignore_ascii_case(&tag));
+                },
+            )
+        })
         .child(
+            row().w_full().h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                text_input(&s.riff_save_notes, theme.ui_font(11.0, 400.0))
+                    .label("Riff notes")
+                    .placeholder("Notes…", theme.modal_text_muted())
+                    .color(theme.modal_text())
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .on_edit(|s: &mut AppState| &mut s.riff_save_notes),
+            ),
+        )
+        .child(if !s.jam_riff_edit_preset_id.is_empty() {
+            let pid_link = s.jam_riff_edit_preset_id.clone();
+            let pname = s
+                .client
+                .preset_list
+                .iter()
+                .find(|p| p.id == pid_link)
+                .map(|p| p.name.clone())
+                .unwrap_or_else(|| pid_link.clone());
             row()
                 .w_full()
-                .gap(6.0)
-                .child(
-                    row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.riff_save_tags, theme.ui_font(11.0, 400.0))
-                            .label("Riff tags")
-                            .placeholder("Tags (comma-separated)…", theme.modal_text_muted())
-                            .color(theme.modal_text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.riff_save_tags),
-                    ),
-                )
-                .child(
-                    row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
-                        text_input(&s.riff_save_notes, theme.ui_font(11.0, 400.0))
-                            .label("Riff notes")
-                            .placeholder("Notes…", theme.modal_text_muted())
-                            .color(theme.modal_text())
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .on_edit(|s: &mut AppState| &mut s.riff_save_notes),
-                    ),
-                ),
-        )
+                .px(8.0)
+                .py(5.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .child(text(format!("Linked preset: {pname}")).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_secondary()).grow(1.0).min_w(0.0).truncate())
+                .child(skinned_button("rcap/load-preset", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Load Preset"), None, 22.0, 9.5, false, move |s| {
+                    s.proto.load_preset(&pid_link);
+                    s.client.set_toast(format!("Loaded preset '{pname}'"));
+                }))
+        } else {
+            el()
+        })
         .child(
             row()
                 .w_full()
@@ -3345,7 +3534,12 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(8.0)
                 .child(skinned_button("rcap/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some(if is_editing { "Update Riff" } else { "Save Riff" }), None, 28.0, 11.5, !c.has_audio, move |s| {
                     let title = s.jam_riff_save_title.text.trim().to_string();
-                    let tags: Vec<String> = s.riff_save_tags.text.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+                    let mut tags = s.riff_save_tag_list.clone();
+                    for extra in s.riff_save_tags.text.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()) {
+                        if !tags.iter().any(|t| t.eq_ignore_ascii_case(extra)) {
+                            tags.push(extra.to_string());
+                        }
+                    }
                     let cats: Vec<String> = s.jam_riff_edit_categories.text.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
                     let notes = s.riff_save_notes.text.trim().to_string();
                     let song = s.jam_riff_edit_song.text.trim().to_string();

@@ -1026,7 +1026,12 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 PresetFilter::User => p.source != "factory",
             }
         })
-        .filter(|p| s.preset_chooser_tag.is_empty() || p.tags.iter().any(|t| t.eq_ignore_ascii_case(&s.preset_chooser_tag)))
+        .filter(|p| {
+            s.preset_chooser_tags.is_empty()
+                || s.preset_chooser_tags
+                    .iter()
+                    .all(|sel| p.tags.iter().any(|t| t.eq_ignore_ascii_case(sel)))
+        })
         .filter(|p| {
             query.is_empty()
                 || p.name.to_lowercase().contains(&query)
@@ -1522,17 +1527,21 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .gap(8.0)
                 .child(pc_pill("pc/tab-p", theme, "Presets", s.preset_chooser_tab == 0, |s| s.preset_chooser_tab = 0))
-                .child(pc_pill("pc/tab-mr", theme, "Multi-Rig", s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1))
+                .child(if s.client.ext.feature_enabled("multiRig") {
+                    pc_pill("pc/tab-mr", theme, "Multi-Rig", s.preset_chooser_tab == 1, |s| s.preset_chooser_tab = 1)
+                } else {
+                    el()
+                })
                 .child(search_box.grow(1.0).min_w(0.0))
-                .child(chip("All", PresetFilter::All))
-                .child(chip("User", PresetFilter::User))
-                .child(if factory_on { chip("Factory", PresetFilter::Factory) } else { el() })
+                .child(if s.preset_chooser_tab == 0 { chip("All", PresetFilter::All) } else { el() })
+                .child(if s.preset_chooser_tab == 0 { chip("User", PresetFilter::User) } else { el() })
+                .child(if s.preset_chooser_tab == 0 && factory_on { chip("Factory", PresetFilter::Factory) } else { el() })
                 .child(skinned_button("pc/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.5, false, |s| s.preset_chooser_open = false)),
         )
         .child(if s.preset_chooser_tab == 0 {
             let mut tags = row().w_full().gap(4.0).center_y().wrap();
             for tg in &s.assets.shared.standard_preset_tags {
-                let on = s.preset_chooser_tag.eq_ignore_ascii_case(tg);
+                let on = s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
                 let tg_owned = tg.clone();
                 tags = tags.child(
                     row()
@@ -1548,11 +1557,22 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         .hover_fill(set_alpha(theme.modal_text(), 0.06))
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut AppState| {
-                            s.preset_chooser_tag = if on { String::new() } else { tg_owned.clone() };
+                            let lower = tg_owned.to_lowercase();
+                            if s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(&lower)) {
+                                s.preset_chooser_tags.retain(|t| !t.eq_ignore_ascii_case(&lower));
+                            } else {
+                                s.preset_chooser_tags.insert(lower);
+                            }
                             s.preset_chooser_page = 0;
                         })
                         .child(text(tg.clone()).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
                 );
+            }
+            if !s.preset_chooser_tags.is_empty() {
+                tags = tags.child(skinned_button("pc/tag-clear", theme, &s.assets, ButtonLook::Plain, None, Some("Clear"), None, 22.0, 10.0, false, |s| {
+                    s.preset_chooser_tags.clear();
+                    s.preset_chooser_page = 0;
+                }));
             }
             tags
         } else {

@@ -2478,7 +2478,45 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(text(format!("Installed version: v{} ({} {})", ai.version, ai.os, ai.cpu)).font(theme.ui_font(11.0, 500.0)).color(theme.modal_text_muted()))
-        .child(
+        .child({
+            let raw_notes = if ai.update_notes.is_empty() {
+                "A newer version of Soundshed Guitar is available to download."
+            } else {
+                ai.update_notes.as_str()
+            };
+            let mut notes_col = col().w_full().gap(4.0);
+            for line in raw_notes.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    notes_col = notes_col.child(el().h(4.0));
+                } else if let Some(h) = trimmed.strip_prefix("### ").or_else(|| trimmed.strip_prefix("## ")).or_else(|| trimmed.strip_prefix("# ")) {
+                    notes_col = notes_col.child(
+                        text(h.trim())
+                            .font(theme.ui_font(12.0, 700.0))
+                            .color(theme.modal_text()),
+                    );
+                } else if let Some(b) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
+                    notes_col = notes_col.child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .child(text("•").font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
+                            .child(
+                                text(b.trim())
+                                    .font(theme.ui_font(11.0, 400.0))
+                                    .color(theme.modal_text_secondary())
+                                    .grow(1.0)
+                                    .min_w(0.0),
+                            ),
+                    );
+                } else {
+                    notes_col = notes_col.child(
+                        text(trimmed)
+                            .font(theme.ui_font(11.5, 400.0))
+                            .color(theme.modal_text_secondary()),
+                    );
+                }
+            }
             col()
                 .w_full()
                 .grow(1.0)
@@ -2489,8 +2527,8 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .fill(theme.input())
                 .border(1.0, theme.modal_border())
                 .scroll(ScrollSpec::default())
-                .child(text(if ai.update_notes.is_empty() { "A newer version of Soundshed Guitar is available to download." } else { ai.update_notes.as_str() }).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary())),
-        )
+                .child(notes_col)
+        })
         .child(
             row()
                 .w_full()
@@ -2499,10 +2537,14 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("upd/later", theme, &s.assets, ButtonLook::Edged, None, Some("Later"), None, 28.0, 11.0, false, |s| {
                     s.update_modal_open = false;
                 }))
-                .child(skinned_button("upd/dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Download Update"), None, 28.0, 11.0, url.is_empty(), move |s| {
-                    s.proto.open_url(&url);
-                    s.update_modal_open = false;
-                })),
+                .child(if !url.is_empty() {
+                    skinned_button("upd/dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Download Update"), None, 28.0, 11.0, false, move |s| {
+                        s.proto.open_url(&url);
+                        s.update_modal_open = false;
+                    })
+                } else {
+                    el()
+                }),
         );
 
     el().key("upd-modal/backdrop")
