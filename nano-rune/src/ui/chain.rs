@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, DropdownItem};
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
 use crate::layouts::{parse_preference_rules, resolve_layout_for_node};
 use crate::model::*;
@@ -10,7 +10,7 @@ use crate::theme::{
     Theme, apply_control_box, argb, backdrop_layers, branch_colour, color_to_argb,
     node_class_accent, saturate, set_alpha,
 };
-use crate::ui::widgets::{ButtonLook, dressed, icon_el, rotary_knob_editable, skinned_button};
+use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, rotary_knob_editable, skinned_button};
 use rune::{
     Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
     text, text_input,
@@ -2478,11 +2478,24 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             s.client.ext.mixer.slots.entry(pid4.clone()).or_default().solo = next;
                             s.proto.send("setPresetSolo", json!({ "presetId": pid4, "solo": next }));
                         }))
-                        .child(skinned_button(&format!("mr/in/{pid}"), theme, &s.assets, ButtonLook::Edged, None, Some(match cur_in.as_str() { "input1" => "In 1", "input2" => "In 2", _ => "All" }), None, 22.0, 9.5, false, move |s| {
-                            let next = match cur_in.as_str() { "all" => "input1", "input1" => "input2", _ => "all" };
-                            s.client.ext.mixer.slots.entry(pid5.clone()).or_default().input_source = next.to_string();
-                            s.proto.send("setPresetInputSource", json!({ "presetId": pid5, "inputSource": next }));
-                        })),
+                        .child({
+                            let in_opts = [("all", "All"), ("input1", "In 1"), ("input2", "In 2")];
+                            let cur_lbl = in_opts.iter().find(|(v, _)| *v == cur_in.as_str()).map(|(_, l)| *l).unwrap_or("All");
+                            dropdown(
+                                &format!("mr/in/{pid}"),
+                                s,
+                                theme,
+                                cur_lbl,
+                                Some(64.0),
+                                22.0,
+                                in_opts.iter().map(|(v, l)| DropdownItem::new(*l, *v == cur_in.as_str())).collect(),
+                                move |s, idx| {
+                                    let next = in_opts.get(idx).map(|(v, _)| *v).unwrap_or("all");
+                                    s.client.ext.mixer.slots.entry(pid5.clone()).or_default().input_source = next.to_string();
+                                    s.proto.send("setPresetInputSource", json!({ "presetId": pid5, "inputSource": next }));
+                                },
+                            )
+                        }),
                 ),
         );
     }

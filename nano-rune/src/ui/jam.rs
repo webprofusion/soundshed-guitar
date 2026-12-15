@@ -130,14 +130,13 @@ fn toggle_backing_favorite(s: &mut AppState, video: &crate::model_ext::BackingTr
     } else {
         s.client.ext.backing_favorites.push(video.clone());
     }
-    let fav_json: Vec<_> = s
-        .client
-        .ext
-        .backing_favorites
-        .iter()
-        .map(|f| json!({ "videoId": f.video_id, "title": f.title, "channelTitle": f.channel, "thumbnailUrl": f.thumbnail_url }))
-        .collect();
-    s.proto.set_app_setting(&mut s.client, "jam.favorites", json!(fav_json));
+    s.proto.jam_backing_action(json!({
+        "action": "toggleFavorite",
+        "videoId": video.video_id,
+        "title": video.title,
+        "channelTitle": video.channel,
+        "thumbnailUrl": video.thumbnail_url,
+    }));
 }
 
 fn build_backing_tracks_section(s: &AppState, theme: &Theme, favs_only: bool) -> El {
@@ -3034,7 +3033,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.practice.eq_qs = [0.707, 1.0, 1.0, 0.707];
                     s.client.ext.practice.eq_low_shape = 0;
                     s.client.ext.practice.eq_high_shape = 0;
-                    s.proto.send_practice_eq(&s.client.ext.practice);
+                    s.proto.practice_project_action(json!({ "action": "resetEq" }));
                 }))
                 .child(skinned_button("pteq/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.practice_eq_modal_open = false;

@@ -1260,20 +1260,21 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             );
 
                         if has_midi {
+                            let mode_opts = ["Absolute", "Relative", "Toggle", "Pickup"];
                             srow = srow
-                                .child(skinned_button(
+                                .child(dropdown(
                                     &format!("midi/mode/{}", slot.slot_id),
+                                    s,
                                     theme,
-                                    &s.assets,
-                                    ButtonLook::Tool,
-                                    None,
-                                    Some(midi_mode_label(cur_mode)),
-                                    None,
-                                    22.0,
-                                    9.5,
-                                    false,
-                                    move |s| {
-                                        let next_m = (cur_mode + 1) % 4;
+                                    midi_mode_label(cur_mode),
+                                    Some(82.0),
+                                    24.0,
+                                    mode_opts
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(i, l)| DropdownItem::new(*l, cur_mode == i as i32))
+                                        .collect(),
+                                    move |s, next_m| {
                                         let mut payload = json!({
                                             "slotId": sid_mode,
                                             "label": lbl_mode,
@@ -1282,7 +1283,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                                                 "eventType": ev_type,
                                                 "channel": ev_ch,
                                                 "controller": ev_cc,
-                                                "mode": next_m,
+                                                "mode": next_m as i32,
                                             },
                                         });
                                         if !sel_mode.is_empty() {
@@ -1713,7 +1714,7 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
         }
         1 => {
             let mut list = col().w_full().gap(4.0);
-            for slot in &auto.slots {
+            for slot in auto.slots.iter().filter(|sl| sl.preset_id.is_empty()) {
                 let sid = slot.slot_id.clone();
                 let sid_clr = slot.slot_id.clone();
                 let lbl_clr = slot.label.clone();

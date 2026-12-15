@@ -1,9 +1,11 @@
 #![allow(dead_code)]
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, DropdownItem};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, h_slider, icon_el, pill_tab, segmented, skinned_button, toggle_switch};
+use crate::ui::widgets::{
+    ButtonLook, dropdown, h_slider, icon_el, pill_tab, segmented, skinned_button, toggle_switch,
+};
 use rune::{
     Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, SurfaceFit, canvas, col, el, row, spacer,
     text, text_input,
@@ -402,31 +404,40 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                     })),
             );
         } else {
-            // Audio Driver Type chips
+            // Audio Driver Type dropdown
             if ad.device_types.len() > 1 {
-                let mut drv_row = row().w_full().gap(6.0).center_y().wrap();
-                drv_row = drv_row.child(text("AUDIO DRIVER").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0));
-                for dt in &ad.device_types {
-                    let active = ad.device_type == *dt;
-                    let dt_c = dt.clone();
-                    drv_row = drv_row.child(skinned_button(
-                        &format!("set/ad-drv/{dt}"),
-                        theme,
-                        &s.assets,
-                        if active { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some(dt),
-                        None,
-                        26.0,
-                        10.5,
-                        false,
-                        move |s| {
-                            s.audio_dropdown_open = None;
-                            s.proto.audio_device_action("setDeviceType", json!({ "deviceType": dt_c }));
-                        },
-                    ));
-                }
-                dev_card = dev_card.child(drv_row);
+                let dts = ad.device_types.clone();
+                let cur_dt = if ad.device_type.is_empty() {
+                    dts.first().cloned().unwrap_or_default()
+                } else {
+                    ad.device_type.clone()
+                };
+                let dt_items: Vec<DropdownItem> = dts
+                    .iter()
+                    .map(|dt| DropdownItem::new(dt.clone(), *dt == cur_dt))
+                    .collect();
+                dev_card = dev_card.child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("AUDIO DRIVER").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
+                        .child(dropdown(
+                            "set/ad-drv-dd",
+                            s,
+                            theme,
+                            &cur_dt,
+                            Some(240.0),
+                            28.0,
+                            dt_items,
+                            move |s, i| {
+                                if let Some(dt_c) = dts.get(i) {
+                                    s.audio_dropdown_open = None;
+                                    s.proto.audio_device_action("setDeviceType", json!({ "deviceType": dt_c }));
+                                }
+                            },
+                        )),
+                );
             }
 
             // Output / Linked Device expandable dropdown picker + Test Tone
@@ -697,69 +708,80 @@ fn build_audio_midi_tab(s: &AppState, theme: &Theme) -> El {
                 dev_card = dev_card.child(outch_block);
             }
 
-            // Sample Rate & Buffer Size chips (uncapped + wrapped + ms latency + hints)
+            // Sample Rate & Buffer Size dropdowns (matching WebView `<select>`)
             if !ad.sample_rates.is_empty() {
-                let mut sr_chips = row().grow(1.0).min_w(0.0).gap(6.0).center_y().wrap();
-                for &sr in &ad.sample_rates {
-                    let active = (ad.sample_rate - sr).abs() < 1.0;
-                    sr_chips = sr_chips.child(skinned_button(
-                        &format!("set/ad-sr/{sr:.0}"),
-                        theme,
-                        &s.assets,
-                        if active { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some(&format!("{:.1} kHz", sr / 1000.0)),
-                        None,
-                        24.0,
-                        10.0,
-                        ad.sample_rates.len() <= 1,
-                        move |s| s.proto.audio_device_action("setSampleRate", json!({ "sampleRate": sr })),
-                    ));
-                }
+                let srs = ad.sample_rates.clone();
+                let sr_lbl = format!("{:.1} kHz", ad.sample_rate / 1000.0);
+                let sr_items: Vec<DropdownItem> = srs
+                    .iter()
+                    .map(|&sr| {
+                        DropdownItem::new(format!("{:.1} kHz", sr / 1000.0), (ad.sample_rate - sr).abs() < 1.0)
+                            .disabled(srs.len() <= 1)
+                    })
+                    .collect();
                 let mut sr_col = col().w_full().gap(3.0).child(
                     row()
                         .w_full()
-                        .gap(6.0)
+                        .gap(8.0)
                         .center_y()
                         .child(text("SAMPLE RATE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
-                        .child(sr_chips),
+                        .child(dropdown(
+                            "set/ad-sr-dd",
+                            s,
+                            theme,
+                            &sr_lbl,
+                            Some(180.0),
+                            28.0,
+                            sr_items,
+                            move |s, i| {
+                                if let Some(&sr) = srs.get(i) {
+                                    s.proto.audio_device_action("setSampleRate", json!({ "sampleRate": sr }));
+                                }
+                            },
+                        )),
                 );
                 if !ad.sample_rate_hint.is_empty() {
-                    sr_col = sr_col.child(text(ad.sample_rate_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(136.0));
+                    sr_col = sr_col.child(text(ad.sample_rate_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(138.0));
                 }
                 dev_card = dev_card.child(sr_col);
             }
 
             if !ad.buffer_sizes.is_empty() {
                 let sr_cur = ad.sample_rate.max(48000.0);
-                let mut bs_chips = row().grow(1.0).min_w(0.0).gap(6.0).center_y().wrap();
-                for &bs in &ad.buffer_sizes {
-                    let active = ad.buffer_size == bs;
-                    let ms = (bs as f64 / sr_cur) * 1000.0;
-                    bs_chips = bs_chips.child(skinned_button(
-                        &format!("set/ad-bs/{bs}"),
-                        theme,
-                        &s.assets,
-                        if active { ButtonLook::Active } else { ButtonLook::Edged },
-                        None,
-                        Some(&format!("{bs} ({ms:.1}ms)")),
-                        None,
-                        24.0,
-                        10.0,
-                        ad.buffer_sizes.len() <= 1,
-                        move |s| s.proto.audio_device_action("setBufferSize", json!({ "bufferSize": bs })),
-                    ));
-                }
+                let bss = ad.buffer_sizes.clone();
+                let cur_ms = (ad.buffer_size as f64 / sr_cur) * 1000.0;
+                let bs_lbl = format!("{} samples ({cur_ms:.1} ms)", ad.buffer_size);
+                let bs_items: Vec<DropdownItem> = bss
+                    .iter()
+                    .map(|&bs| {
+                        let ms = (bs as f64 / sr_cur) * 1000.0;
+                        DropdownItem::new(format!("{bs} samples ({ms:.1} ms)"), ad.buffer_size == bs)
+                            .disabled(bss.len() <= 1)
+                    })
+                    .collect();
                 let mut bs_col = col().w_full().gap(3.0).child(
                     row()
                         .w_full()
-                        .gap(6.0)
+                        .gap(8.0)
                         .center_y()
                         .child(text("BUFFER SIZE").font(theme.ui_font(10.0, 700.0)).color(theme.text_muted()).w(130.0))
-                        .child(bs_chips),
+                        .child(dropdown(
+                            "set/ad-bs-dd",
+                            s,
+                            theme,
+                            &bs_lbl,
+                            Some(220.0),
+                            28.0,
+                            bs_items,
+                            move |s, i| {
+                                if let Some(&bs) = bss.get(i) {
+                                    s.proto.audio_device_action("setBufferSize", json!({ "bufferSize": bs }));
+                                }
+                            },
+                        )),
                 );
                 if !ad.buffer_size_hint.is_empty() {
-                    bs_col = bs_col.child(text(ad.buffer_size_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(136.0));
+                    bs_col = bs_col.child(text(ad.buffer_size_hint.as_str()).font(theme.ui_font(9.5, 400.0)).color(theme.text_muted()).pl(138.0));
                 }
                 dev_card = dev_card.child(bs_col);
             }
