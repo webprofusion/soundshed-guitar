@@ -648,6 +648,10 @@ set(GUITARFX_CORE_SOURCES
     src/controller/UiBackendAutomationPractice.cpp
     src/controller/UiBackendBlendLayout.h
     src/controller/UiBackendBlendLayout.cpp
+    src/controller/ToneSharingBackendService.h
+    src/controller/ToneSharingBackendService.cpp
+    src/controller/RemoteDiscoveryBackendService.h
+    src/controller/RemoteDiscoveryBackendService.cpp
     src/controller/PluginControllerUiBackend.cpp
     src/controller/GateLearnService.h
     src/controller/GateLearnService.cpp

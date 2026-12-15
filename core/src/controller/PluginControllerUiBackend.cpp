@@ -5,7 +5,10 @@
 
 #include "PluginController.h"
 
+#include "BundledApiKeys.h"
 #include "controller/PracticeToolService.h"
+#include "controller/RemoteDiscoveryBackendService.h"
+#include "controller/ToneSharingBackendService.h"
 #include "controller/UiBackendBlendLayout.h"
 #include "controller/UiBackendService.h"
 
@@ -157,5 +160,33 @@ void PluginController::InitUiBackendServices()
         [this](const nlohmann::json& payload) { HandleSaveEffectLayoutRequest(payload); },
     });
     mUiBackendBlendLayout->RegisterMessageHandlers(mMessageHandlers);
+
+    auto runOnMain = [this](std::function<void()> fn) {
+        std::weak_ptr<const bool> alive = mAliveForPostedTasks;
+        mHost.RunOnMainThread([alive = std::move(alive), fn = std::move(fn)]() mutable {
+            if (!alive.expired() && fn)
+            {
+                fn();
+            }
+        });
+    };
+
+    mToneSharingBackend = std::make_unique<ToneSharingBackendService>(ToneSharingBackendService::Callbacks{
+        runOnMain,
+        sendToUI,
+        readSetting,
+        writeSetting,
+    });
+    mToneSharingBackend->RegisterMessageHandlers(mMessageHandlers);
+
+    mRemoteDiscoveryBackend = std::make_unique<RemoteDiscoveryBackendService>(RemoteDiscoveryBackendService::Callbacks{
+        runOnMain,
+        sendToUI,
+        readSetting,
+        writeSetting,
+        []() -> std::string { return controller_detail::kBundledJamYouTubeApiKey; },
+        []() -> std::string { return controller_detail::kBundledTone3000PublishableKey; },
+    });
+    mRemoteDiscoveryBackend->RegisterMessageHandlers(mMessageHandlers);
 }
 } // namespace guitarfx

@@ -2086,6 +2086,27 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             }
             true
         }
+        "toneSharingResult" => {
+            state.ext.last_tone_sharing_result = Some(m.clone());
+            if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                state.set_toast(err);
+            }
+            true
+        }
+        "tone3000Result" => {
+            state.ext.last_tone3000_result = Some(m.clone());
+            if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                state.set_toast(err);
+            }
+            true
+        }
+        "jamBackingResult" => {
+            state.ext.last_jam_backing_result = Some(m.clone());
+            if let Some(err) = m.get("error").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                state.set_toast(err);
+            }
+            true
+        }
         "layoutExportSaved" | "blendExportSaved" | "debugSnapshotWritten" => {
             let p = m.get("path").and_then(|v| v.as_str()).unwrap_or("Saved");
             state.set_toast(format!("Saved: {p}"));
@@ -4782,6 +4803,19 @@ impl ProtocolClient {
             }
         }
         self.send("patchEffectLayout", p);
+    }
+
+    // ── Thin-UI shared remote backend actions (ToneSharing / Tone3000 / Jam Backing) ──
+    pub fn tone_sharing_action(&self, payload: Value) {
+        self.send("toneSharingAction", payload);
+    }
+
+    pub fn tone3000_action(&self, payload: Value) {
+        self.send("tone3000Action", payload);
+    }
+
+    pub fn jam_backing_action(&self, payload: Value) {
+        self.send("jamBackingAction", payload);
     }
 
     pub fn save_active_as_composite(

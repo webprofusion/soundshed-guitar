@@ -1557,6 +1557,12 @@ To keep WebView, Nano Q, and Rust Rune thin and prevent business-logic drift, sh
 | `layoutPreferenceAction` | UI → Engine | Lists, sets, deletes, or resolves `ui.layoutPreferences` rules with keyword suggestions. |
 | `layoutPreferenceResult` | Engine → UI | Returns `{ action, rules[], resolvedLayoutId?, activeRule?, sourceNote?, suggestedKeywords? }`. |
 | `patchEffectLayout` | UI → Engine | Merge-safe layout save preserving unedited fields (`overlays`, `textLabels`, `shadows`, etc.). |
+| `toneSharingAction` | UI → Engine | Dispatches backend Tone Sharing API requests (`fetchFeed`, `auth*`, `getProfile`/`updateProfile`, `getConsent`/`acceptConsent`, `fetchItemDetail`, `fetchPackDetail`, `savePack`/`deletePack`/`publishPack`, `toggleFavorite`, `rateItem`, `adminModerate`). |
+| `toneSharingResult` | Engine → UI | Returns `{ action, ok, status, data?, error? }` for `toneSharingAction`. |
+| `tone3000Action` | UI → Engine | Dispatches backend TONE3000 proxy/OAuth API requests (`discover`, `search`, `favorites`, `getToneModels`, `creatorTones`, `similarTones`, `toggleFavorite`). |
+| `tone3000Result` | Engine → UI | Returns `{ action, ok, status, data?, error? }` for `tone3000Action`. |
+| `jamBackingAction` | UI → Engine | Dispatches backend YouTube backing track search (`search`) and canonical `jam.favorites` mutations (`toggleFavorite`, `removeFavorite`). |
+| `jamBackingResult` | Engine → UI | Returns `{ action, ok, items?, favorites?, nextPageToken?, error? }` for `jamBackingAction`. |
 
 ## Performance Targets
 

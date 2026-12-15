@@ -73,6 +73,8 @@ class Tone3000OAuthService;
 class RemoteContentService;
 class UiBackendService;
 class UiBackendBlendLayoutService;
+class ToneSharingBackendService;
+class RemoteDiscoveryBackendService;
 
 namespace looper_render
 {
@@ -1468,6 +1470,8 @@ class PluginController
     std::unique_ptr<RemoteContentService> mRemoteContent;
     std::unique_ptr<UiBackendService> mUiBackend;
     std::unique_ptr<UiBackendBlendLayoutService> mUiBackendBlendLayout;
+    std::unique_ptr<ToneSharingBackendService> mToneSharingBackend;
+    std::unique_ptr<RemoteDiscoveryBackendService> mRemoteDiscoveryBackend;
     std::unique_ptr<HostStateRelay> mHostStateRelay;
     /// Idle-tick divider for the practice tool's transport updates.
     int mPracticeToolUpdateCounter = 0;
