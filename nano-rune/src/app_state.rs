@@ -83,6 +83,7 @@ pub enum ConfirmAction {
     DeleteInputLevellingProfile(String),
     Noop,
     RenamePresetFolder(String),
+    DeleteMultiRigPreset(String),
 }
 
 #[derive(Clone, Debug)]
@@ -965,6 +966,7 @@ impl AppState {
             || self.tones_lib_editing_id.is_some()
             || self.tuner_ref_editing
             || self.metronome_bpm_editing
+            || self.bpm_popover_open
             || self.midi_add_target_open
             || self.preset_details_id.is_some()
             || self.looper_projects_open
@@ -1258,6 +1260,9 @@ impl AppState {
                     self.proto.fetch_tone3000_models(t);
                 }
                 self.client.set_toast("Downloading missing models…");
+            }
+            ConfirmAction::DeleteMultiRigPreset(id) => {
+                self.proto.send("removeCompositePreset", serde_json::json!({ "id": id }));
             }
             ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
         }

@@ -563,6 +563,38 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
                     s.proto.set_metronome_bpm(&mut s.client, b);
                 })),
         )
+        .child(
+            row()
+                .w_full()
+                .gap(6.0)
+                .center_y()
+                .child(
+                    el().grow(1.0)
+                        .h(26.0)
+                        .px(8.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.modal_border())
+                        .child(
+                            text_input(&s.metronome_bpm_edit, theme.ui_font(11.5, 600.0))
+                                .placeholder(&format!("{bpm:.1}"), theme.modal_text_muted())
+                                .color(theme.modal_text())
+                                .w_full()
+                                .on_edit(|s: &mut AppState| &mut s.metronome_bpm_edit)
+                                .on_submit(|s: &mut AppState, _tx| {
+                                    if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>() {
+                                        s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                                    }
+                                }),
+                        ),
+                )
+                .child(skinned_button("bpm/set", theme, &s.assets, ButtonLook::Edged, None, Some("Set"), None, 26.0, 10.0, s.metronome_bpm_edit.text.trim().is_empty(), |s| {
+                    if let Ok(v) = s.metronome_bpm_edit.text.trim().parse::<f64>() {
+                        s.proto.set_metronome_bpm(&mut s.client, v.clamp(20.0, 300.0));
+                    }
+                })),
+        )
         .child(skinned_button("bpm/open-metro", theme, &s.assets, ButtonLook::Edged, Some("ui-metronome"), Some("Metronome Settings…"), None, 26.0, 11.0, false, |s| {
             s.bpm_popover_open = false;
             s.metronome_modal_open = true;
@@ -1093,7 +1125,54 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let mut flat = Vec::new();
         append_folder_tree_rows(&s.client.ext.preset_folders, 0, &mut flat);
         for (fid, fname, fcount, fdepth) in flat {
-            folder_tree = folder_tree.child(make_folder_row(fid, fname, fcount, fdepth));
+            let is_user_fld = !fid.starts_with("factory::") && !fid.starts_with("__");
+            let mut r = make_folder_row(fid.clone(), fname.clone(), fcount, fdepth);
+            if is_user_fld {
+                let fid_ren = fid.clone();
+                let fname_ren = fname.clone();
+                let fid_del = fid.clone();
+                let fname_del = fname.clone();
+                r = r
+                    .child(
+                        el().key(format!("pc/fld-ren/{fid}"))
+                            .size(18.0, 18.0)
+                            .center()
+                            .radius(4.0)
+                            .hover_fill(set_alpha(theme.modal_text(), 0.12))
+                            .cursor(Cursor::Pointer)
+                            .help("Rename folder")
+                            .on_press(move |s: &mut AppState| {
+                                s.ask_prompt(
+                                    "Rename Folder",
+                                    format!("Enter a new name for \"{fname_ren}\":"),
+                                    "Folder name…",
+                                    &fname_ren,
+                                    "Rename",
+                                    crate::app_state::ConfirmAction::RenamePresetFolder(fid_ren.clone()),
+                                );
+                            })
+                            .child(icon_el(&s.assets, "ui-pencil", 9.0, theme.modal_text_muted())),
+                    )
+                    .child(
+                        el().key(format!("pc/fld-del/{fid}"))
+                            .size(18.0, 18.0)
+                            .center()
+                            .radius(4.0)
+                            .hover_fill(set_alpha(theme.error(), 0.18))
+                            .cursor(Cursor::Pointer)
+                            .help("Delete folder")
+                            .on_press(move |s: &mut AppState| {
+                                s.ask_confirm(
+                                    "Delete Folder?",
+                                    format!("Delete folder \"{fname_del}\"? Presets inside will remain in All Presets."),
+                                    "Delete",
+                                    crate::app_state::ConfirmAction::DeleteFolder(fid_del.clone()),
+                                );
+                            })
+                            .child(icon_el(&s.assets, "ui-trash", 9.0, theme.modal_text_muted())),
+                    );
+            }
+            folder_tree = folder_tree.child(r);
         }
     }
 
@@ -1190,9 +1269,11 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     })),
             );
         }
-        for (cid, cname) in &s.client.ext.mixer.composite_presets {
+        let mr_q = s.preset_search.text.trim().to_ascii_lowercase();
+        for (cid, cname) in s.client.ext.mixer.composite_presets.iter().filter(|(_, n)| mr_q.is_empty() || n.to_ascii_lowercase().contains(&mr_q)) {
             let cid1 = cid.clone();
             let cid2 = cid.clone();
+            let cname_del = cname.clone();
             mr_list = mr_list.child(
                 row()
                     .key(format!("pc/mr/{cid}"))
@@ -1210,7 +1291,12 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                         s.request_preset_action(PendingPresetAction::LoadComposite(cid1.clone()));
                     }))
                     .child(skinned_button(&format!("pc/mr-del/{cid}"), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(24.0), 24.0, 11.0, false, move |s| {
-                        s.proto.send("removeCompositePreset", json!({ "id": cid2 }));
+                        s.ask_confirm(
+                            "Delete Multi-Rig Mix?",
+                            format!("Permanently delete Multi-Rig mix \"{cname_del}\"?"),
+                            "Delete",
+                            crate::app_state::ConfirmAction::DeleteMultiRigPreset(cid2.clone()),
+                        );
                     })),
             );
         }

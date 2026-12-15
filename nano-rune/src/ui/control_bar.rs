@@ -1929,7 +1929,10 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .gap(6.0)
         .child(skinned_button("sp/tab-details", theme, &s.assets, if s.save_preset_tab == 0 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Details"), None, 24.0, 10.5, false, |s| s.save_preset_tab = 0))
-        .child(skinned_button("sp/tab-adv", theme, &s.assets, if s.save_preset_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Advanced"), None, 24.0, 10.5, false, |s| s.save_preset_tab = 1));
+        .child(skinned_button("sp/tab-adv", theme, &s.assets, if s.save_preset_tab == 1 { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Advanced"), None, 24.0, 10.5, false, |s| {
+            s.save_preset_tab = 1;
+            s.proto.validate_preset(None);
+        }));
 
     let tab_body = if s.save_preset_tab == 0 {
         col()
@@ -1972,7 +1975,16 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
             .child(tags_section)
             .child(peak_row)
     } else {
-        let json_preview = if let Some(p) = &s.client.active_preset {
+        let (val_ok, val_errs, backend_json) = s
+            .client
+            .ext
+            .preset_validation
+            .as_ref()
+            .map(|(ok, errs, js)| (Some(*ok), errs.clone(), js.clone()))
+            .unwrap_or((None, Vec::new(), String::new()));
+        let json_preview = if !backend_json.is_empty() {
+            backend_json
+        } else if let Some(p) = &s.client.active_preset {
             let summary = json!({
                 "id": p.id,
                 "name": s.save_preset_name.text.trim(),
@@ -1980,32 +1992,85 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 "folderId": s.save_preset_folder_id,
                 "tags": s.save_preset_selected_tags.iter().collect::<Vec<_>>(),
                 "scenes": p.scenes.len(),
-                "nodes": p.graph.nodes.iter().map(|n| json!({
-                    "id": n.id,
-                    "type": n.node_type,
-                    "enabled": n.enabled,
-                    "params": n.params.len(),
-                })).collect::<Vec<_>>(),
+                "nodes": p.graph.nodes.len(),
             });
             serde_json::to_string_pretty(&summary).unwrap_or_default()
         } else {
             "{}".to_string()
         };
-        col()
+        let mut adv = col()
             .w_full()
             .gap(8.0)
-            .child(text("PRESET SNAPSHOT").font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
             .child(
-                col()
+                row()
                     .w_full()
-                    .h(260.0)
-                    .padding(10.0)
+                    .gap(6.0)
+                    .center_y()
+                    .child(text("PRESET VALIDATION & JSON").font(theme.ui_font(10.0, 700.0).tracking(0.6)).color(theme.modal_text_secondary()))
+                    .child(spacer())
+                    .child(skinned_button("sp/validate", theme, &s.assets, ButtonLook::Edged, Some("ui-check"), Some("Validate"), None, 24.0, 10.0, false, |s| {
+                        s.proto.validate_preset(None);
+                    }))
+                    .child(skinned_button("sp/cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some("Clean Up"), None, 24.0, 10.0, false, |s| {
+                        s.proto.cleanup_preset(None);
+                    })),
+            );
+        if let Some(ok) = val_ok {
+            if ok {
+                adv = adv.child(
+                    row()
+                        .w_full()
+                        .px(8.0)
+                        .py(5.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(6.0)
+                        .fill(set_alpha(theme.success(), 0.14))
+                        .border(1.0, set_alpha(theme.success(), 0.45))
+                        .child(icon_el(&s.assets, "ui-check", 11.0, theme.success()))
+                        .child(text("Preset JSON is valid.").font(theme.ui_font(10.5, 600.0)).color(theme.success())),
+                );
+            } else {
+                let mut err_col = col()
+                    .w_full()
+                    .padding(8.0)
+                    .gap(3.0)
                     .radius(6.0)
-                    .fill(theme.input())
+                    .fill(set_alpha(theme.error(), 0.14))
+                    .border(1.0, set_alpha(theme.error(), 0.5));
+                for e in &val_errs {
+                    err_col = err_col.child(text(format!("• {e}")).font(theme.ui_font(10.5, 500.0)).color(theme.error()).wrap());
+                }
+                adv = adv.child(err_col);
+            }
+        }
+        if !s.client.ext.preset_cleanup_report.is_empty() {
+            adv = adv.child(
+                el().w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .radius(6.0)
+                    .fill(theme.modal_bg_raised())
                     .border(1.0, theme.modal_border())
-                    .scroll(ScrollSpec::default())
-                    .child(text(json_preview).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_secondary())),
-            )
+                    .child(
+                        text(s.client.ext.preset_cleanup_report.join(" · "))
+                            .font(theme.ui_font(10.0, 500.0))
+                            .color(theme.modal_text_secondary())
+                            .wrap(),
+                    ),
+            );
+        }
+        adv.child(
+            col()
+                .w_full()
+                .h(220.0)
+                .padding(10.0)
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .scroll(ScrollSpec::default())
+                .child(text(json_preview).font(theme.ui_font(10.5, 400.0)).color(theme.modal_text_secondary())),
+        )
     };
 
     let card = col()
@@ -2247,6 +2312,8 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let title_dup = title.clone();
     let pid_del = pid.clone();
 
+    let is_fav = s.client.favorite_preset_ids.contains(pid);
+    let pid_fav = pid.clone();
     let mut card = col()
         .key("pdet/card")
         .w(560.0)
@@ -2264,6 +2331,21 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .gap(8.0)
                 .child(text(title.as_str()).font(theme.title_font(15.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                .child(skinned_button(
+                    "pdet/fav",
+                    theme,
+                    &s.assets,
+                    if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
+                    Some(if is_fav { "ui-heart-filled" } else { "ui-heart" }),
+                    None,
+                    Some(26.0),
+                    26.0,
+                    12.5,
+                    false,
+                    move |s| {
+                        s.proto.set_preset_favorite(&mut s.client, &pid_fav, !is_fav);
+                    },
+                ))
                 .child(
                     el().px(7.0)
                         .py(2.0)
@@ -2322,24 +2404,17 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("pdet/export", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Export"), None, 26.0, 10.5, false, move |s| {
                     s.proto.export_preset_archive(&[pid_exp.clone()], &title_exp);
                 }))
-                .child(if pid_dup == s.client.active_preset_id {
-                    skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, {
-                        let cat_dup = category.to_string();
-                        let desc_dup = description.to_string();
-                        let tags_dup = tags.clone();
-                        let folder_dup = find_folder_for_preset(&s.client.ext.preset_folders, &pid_dup);
-                        move |s| {
-                            let dup_name = format!("{title_dup} (Copy)");
-                            s.proto.save_preset_detailed(&pid_dup, &dup_name, &cat_dup, &desc_dup, &tags_dup, &folder_dup, "save-as", None);
-                            s.client.set_toast(format!("Duplicated as '{dup_name}'"));
-                        }
-                    })
-                } else {
-                    el()
-                })
+                .child(skinned_button("pdet/dup", theme, &s.assets, ButtonLook::Edged, Some("ui-copy"), Some("Duplicate"), None, 26.0, 10.5, false, {
+                    let folder_dup = find_folder_for_preset(&s.client.ext.preset_folders, &pid_dup);
+                    move |s| {
+                        let dup_name = format!("{title_dup} (Copy)");
+                        let fld = if folder_dup.is_empty() { None } else { Some(folder_dup.as_str()) };
+                        s.proto.duplicate_preset(&pid_dup, Some(&dup_name), fld);
+                    }
+                }))
                 .child(if !is_factory {
                     let title_del = title.clone();
-                    skinned_button("pdet/del", theme, &s.assets, ButtonLook::Unsaved, Some("ui-trash"), Some("Delete"), None, 26.0, 10.5, false, move |s| {
+                    skinned_button("pdet/del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete"), None, 26.0, 10.5, false, move |s| {
                         s.ask_confirm(
                             "Delete Preset?",
                             format!("Permanently delete \"{title_del}\"? This cannot be undone."),
@@ -2351,6 +2426,9 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     el()
                 })
                 .child(spacer())
+                .child(skinned_button("pdet/demo-rep", theme, &s.assets, if s.client.demo_repeat { ButtonLook::Active } else { ButtonLook::Tool }, Some("ui-repeat"), None, Some(26.0), 26.0, 11.0, false, |s| {
+                    s.client.demo_repeat = !s.client.demo_repeat;
+                }))
                 .child(skinned_button("pdet/audition", theme, &s.assets, ButtonLook::Edged, Some(if s.client.demo_playing { "ui-stop" } else { "ui-play" }), Some(if s.client.demo_playing { "Stop Demo" } else { "Demo" }), None, 26.0, 10.5, false, |s| {
                     s.proto.toggle_demo_play(&mut s.client);
                 }))
@@ -3526,11 +3604,43 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     if !unshown.is_empty() {
-        let add_keys: Vec<String> = unshown.iter().map(|(k, _)| (*k).to_string()).collect();
-        let add_items: Vec<DropdownItem> = unshown
+        let mut add_items: Vec<DropdownItem> = Vec::new();
+        let mut add_keys: Vec<Option<String>> = Vec::new();
+        let groups: [(&str, &[&str]); 3] = [
+            ("Level", &["peak", "rms", "headroom", "crest"]),
+            ("Loudness", &["momentary", "shortTerm", "integrated", "truePeak"]),
+            ("Engine & Latency", &["dspLoad", "latency", "sampleRate", "blockSize", "channels"]),
+        ];
+        let mut placed: Vec<&str> = Vec::new();
+        for (gname, gkeys) in groups {
+            let group_entries: Vec<(&str, &str)> = unshown
+                .iter()
+                .copied()
+                .filter(|(k, _)| gkeys.contains(k))
+                .collect();
+            if !group_entries.is_empty() {
+                add_items.push(DropdownItem::header(gname));
+                add_keys.push(None);
+                for (k, lbl) in group_entries {
+                    add_items.push(DropdownItem::new(lbl, false));
+                    add_keys.push(Some(k.to_string()));
+                    placed.push(k);
+                }
+            }
+        }
+        let rest: Vec<(&str, &str)> = unshown
             .iter()
-            .map(|(_, lbl)| DropdownItem::new(*lbl, false))
+            .copied()
+            .filter(|(k, _)| !placed.contains(k))
             .collect();
+        if !rest.is_empty() {
+            add_items.push(DropdownItem::header("Other"));
+            add_keys.push(None);
+            for (k, lbl) in rest {
+                add_items.push(DropdownItem::new(lbl, false));
+                add_keys.push(Some(k.to_string()));
+            }
+        }
         tile_els.push(
             el().w(0.0)
                 .grow(1.0)
@@ -3544,7 +3654,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     46.0,
                     add_items,
                     move |s, idx| {
-                        if let Some(key) = add_keys.get(idx) {
+                        if let Some(Some(key)) = add_keys.get(idx) {
                             let mut next = output_status_shown_items(s);
                             if !next.iter().any(|x| x == key) {
                                 next.push(key.clone());
