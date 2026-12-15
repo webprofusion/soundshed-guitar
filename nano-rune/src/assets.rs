@@ -216,6 +216,12 @@ pub fn resolve_ui_asset_root() -> PathBuf {
             return p;
         }
     }
+    // An app bundle (nano-rune/ios/build.sh) carries the UI's files in `ui/` beside the executable.
+    if let Some(bundled) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("ui"))) {
+        if bundled.join("data/effect-presentation.json").exists() {
+            return bundled;
+        }
+    }
     let candidates = [
         PathBuf::from("core/ui"),
         PathBuf::from("../core/ui"),

@@ -240,7 +240,7 @@ pub struct EngineBridge {
 impl EngineBridge {
     pub fn load(profile_dir: Option<&str>, asset_root: &Path) -> Result<Self, String> {
         let dll_path = find_bridge_dll()
-            .ok_or_else(|| "soundshed_rune_bridge.dll not found".to_string())?;
+            .ok_or_else(|| "soundshed_rune_bridge library not found".to_string())?;
         unsafe {
             let lib = Library::new(&dll_path)
                 .map_err(|e| format!("failed to load {}: {e}", dll_path.display()))?;
@@ -413,7 +413,8 @@ fn find_bridge_dll() -> Option<PathBuf> {
     }
     let dll_name = if cfg!(target_os = "windows") {
         "soundshed_rune_bridge.dll"
-    } else if cfg!(target_os = "macos") {
+    } else if cfg!(target_vendor = "apple") {
+        // macOS and iOS alike (on iOS, target_os is "ios", not "macos").
         "libsoundshed_rune_bridge.dylib"
     } else {
         "libsoundshed_rune_bridge.so"
@@ -423,6 +424,8 @@ fn find_bridge_dll() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join(dll_name));
+            // An iOS app bundle (nano-rune/ios/build.sh) keeps the bridge in Frameworks/.
+            candidates.push(dir.join("Frameworks").join(dll_name));
         }
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
