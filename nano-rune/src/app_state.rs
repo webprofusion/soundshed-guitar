@@ -81,6 +81,8 @@ pub enum ConfirmAction {
     DeleteCustomEffect(String),
     DeleteEffectPreset(String, String), // (effect_type, preset_id)
     DeleteInputLevellingProfile(String),
+    Noop,
+    RenamePresetFolder(String),
 }
 
 #[derive(Clone, Debug)]
@@ -89,6 +91,9 @@ pub struct ConfirmModalState {
     pub message: String,
     pub confirm_label: String,
     pub action: ConfirmAction,
+    pub danger: bool,
+    pub alert_only: bool,
+    pub prompt: Option<(String, TextEdit)>,
 }
 
 #[derive(Clone, Debug)]
@@ -119,14 +124,46 @@ pub struct DropdownItem {
     pub label: String,
     pub header: bool,
     pub selected: bool,
+    pub disabled: bool,
+    pub icon: Option<String>,
+    pub subtitle: Option<String>,
 }
 
 impl DropdownItem {
     pub fn new(label: impl Into<String>, selected: bool) -> Self {
-        Self { label: label.into(), header: false, selected }
+        Self {
+            label: label.into(),
+            header: false,
+            selected,
+            disabled: false,
+            icon: None,
+            subtitle: None,
+        }
     }
     pub fn header(label: impl Into<String>) -> Self {
-        Self { label: label.into(), header: true, selected: false }
+        Self {
+            label: label.into(),
+            header: true,
+            selected: false,
+            disabled: false,
+            icon: None,
+            subtitle: None,
+        }
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+    pub fn with_subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+    pub fn is_pickable(&self) -> bool {
+        !self.header && !self.disabled
     }
 }
 
@@ -136,7 +173,64 @@ pub struct DropdownMenu {
     pub key: String,
     pub anchor: [f32; 4],
     pub items: Vec<DropdownItem>,
+    pub highlighted: Option<usize>,
     pub on_pick: std::rc::Rc<dyn Fn(&mut AppState, usize)>,
+}
+
+impl DropdownMenu {
+    pub fn initial_highlight(items: &[DropdownItem]) -> Option<usize> {
+        items
+            .iter()
+            .position(|it| it.selected && it.is_pickable())
+            .or_else(|| items.iter().position(|it| it.is_pickable()))
+    }
+
+    pub fn move_highlight(&mut self, delta: isize) {
+        let pickable: Vec<usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, it)| it.is_pickable().then_some(i))
+            .collect();
+        if pickable.is_empty() {
+            self.highlighted = None;
+            return;
+        }
+        let cur_pos = self.highlighted.and_then(|h| pickable.iter().position(|&i| i == h));
+        let next_pos = match cur_pos {
+            Some(pos) => ((pos as isize + delta).rem_euclid(pickable.len() as isize)) as usize,
+            None => if delta >= 0 { 0 } else { pickable.len() - 1 },
+        };
+        self.highlighted = Some(pickable[next_pos]);
+    }
+
+    pub fn jump_first(&mut self) {
+        self.highlighted = self.items.iter().position(|it| it.is_pickable());
+    }
+
+    pub fn jump_last(&mut self) {
+        self.highlighted = self.items.iter().rposition(|it| it.is_pickable());
+    }
+
+    pub fn jump_typeahead(&mut self, ch: char) -> bool {
+        let lower = ch.to_ascii_lowercase();
+        let n = self.items.len();
+        if n == 0 {
+            return false;
+        }
+        let start = self.highlighted.map(|h| (h + 1) % n).unwrap_or(0);
+        for offset in 0..n {
+            let idx = (start + offset) % n;
+            let it = &self.items[idx];
+            if it.is_pickable()
+                && it.label.chars().next().is_some_and(|c| c.to_ascii_lowercase() == lower)
+            {
+                self.highlighted = Some(idx);
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// Top-level application state owned by Rune's `Runtime<AppState>`.
@@ -872,6 +966,10 @@ impl AppState {
             || self.tuner_ref_editing
             || self.metronome_bpm_editing
             || self.midi_add_target_open
+            || self.preset_details_id.is_some()
+            || self.looper_projects_open
+            || self.confirm_modal.as_ref().is_some_and(|c| c.prompt.is_some())
+            || matches!(self.page, Page::Tones | Page::Jam | Page::Settings)
     }
 
     /// Tells the user about models and IRs the active preset needs and the library lacks, once each,
@@ -987,11 +1085,49 @@ impl AppState {
     }
 
     pub fn ask_confirm(&mut self, title: impl Into<String>, message: impl Into<String>, confirm_label: impl Into<String>, action: ConfirmAction) {
+        let lbl = confirm_label.into();
+        let lower = lbl.to_ascii_lowercase();
+        let danger = lower.contains("delete") || lower.contains("remove") || lower.contains("clear");
+        self.confirm_modal = Some(ConfirmModalState {
+            title: title.into(),
+            message: message.into(),
+            confirm_label: lbl,
+            action,
+            danger,
+            alert_only: false,
+            prompt: None,
+        });
+    }
+
+    pub fn ask_alert(&mut self, title: impl Into<String>, message: impl Into<String>) {
+        self.confirm_modal = Some(ConfirmModalState {
+            title: title.into(),
+            message: message.into(),
+            confirm_label: "OK".to_string(),
+            action: ConfirmAction::Noop,
+            danger: false,
+            alert_only: true,
+            prompt: None,
+        });
+    }
+
+    pub fn ask_prompt(
+        &mut self,
+        title: impl Into<String>,
+        message: impl Into<String>,
+        placeholder: impl Into<String>,
+        initial: &str,
+        confirm_label: impl Into<String>,
+        action: ConfirmAction,
+    ) {
         self.confirm_modal = Some(ConfirmModalState {
             title: title.into(),
             message: message.into(),
             confirm_label: confirm_label.into(),
             action,
+            danger: false,
+            alert_only: false,
+            prompt: Some((placeholder.into(), TextEdit::new(initial))),
         });
     }
 
@@ -1123,6 +1259,19 @@ impl AppState {
                 }
                 self.client.set_toast("Downloading missing models…");
             }
+            ConfirmAction::Noop | ConfirmAction::RenamePresetFolder(_) => {}
+        }
+    }
+
+    pub fn execute_confirm_action_with_text(&mut self, action: ConfirmAction, input: &str) {
+        match action {
+            ConfirmAction::RenamePresetFolder(folder_id) => {
+                let name = input.trim();
+                if !name.is_empty() {
+                    self.proto.rename_preset_folder(&folder_id, name);
+                }
+            }
+            other => self.execute_confirm_action(other),
         }
     }
 
@@ -2360,6 +2509,39 @@ mod saved_rune_view_tests {
         assert_eq!(SavedRuneView::from_view_state(&serde_json::json!({ "native": {} })), None);
         // Settings is never restored as the page: the page behind it is saved instead.
         assert_eq!(page_from_key("settings"), None);
+    }
+
+    #[test]
+    fn dropdown_keyboard_nav_skips_headers_and_disabled() {
+        let items = vec![
+            DropdownItem::header("Group A"),
+            DropdownItem::new("Alpha", false),
+            DropdownItem::new("Beta", false).disabled(true),
+            DropdownItem::header("Group B"),
+            DropdownItem::new("Gamma", true),
+            DropdownItem::new("Delta", false),
+        ];
+        let mut dd = DropdownMenu {
+            key: "test".to_string(),
+            anchor: [0.0; 4],
+            highlighted: DropdownMenu::initial_highlight(&items),
+            items,
+            on_pick: std::rc::Rc::new(|_, _| {}),
+        };
+        assert_eq!(dd.highlighted, Some(4));
+        dd.move_highlight(1);
+        assert_eq!(dd.highlighted, Some(5));
+        dd.move_highlight(1);
+        assert_eq!(dd.highlighted, Some(1));
+        dd.move_highlight(1);
+        assert_eq!(dd.highlighted, Some(4));
+        dd.jump_first();
+        assert_eq!(dd.highlighted, Some(1));
+        dd.jump_last();
+        assert_eq!(dd.highlighted, Some(5));
+        assert!(dd.jump_typeahead('g'));
+        assert_eq!(dd.highlighted, Some(4));
+        assert!(!dd.jump_typeahead('b'));
     }
 }
 

@@ -69,6 +69,7 @@ pub enum ButtonLook {
     Primary,
     Active,
     Unsaved,
+    Danger,
 }
 
 /// Skinned button matching Nano Q's `IconButton` + `KeySkin` across all 8 themes.
@@ -97,7 +98,7 @@ where
         ButtonLook::Primary | ButtonLook::Accent => {
             Some((&theme.skin.keys.primary, &theme.skin.backdrops.key_primary))
         }
-        ButtonLook::Unsaved => None,
+        ButtonLook::Unsaved | ButtonLook::Danger => None,
     };
 
     let mut btn = row()
@@ -113,6 +114,7 @@ where
 
     let ink = match look {
         ButtonLook::Unsaved => theme.preset_unsaved_ink(),
+        ButtonLook::Danger => theme.error(),
         ButtonLook::Primary | ButtonLook::Accent => {
             if let Some((ks, _)) = skin_key {
                 if ks.drawn && visible(ks.ink) {
@@ -199,6 +201,13 @@ where
                     .radius(6.0)
                     .fill(set_alpha(theme.preset_unsaved_border(), 0.16))
                     .border(1.0, theme.preset_unsaved_border());
+            }
+            ButtonLook::Danger => {
+                btn = btn
+                    .radius(6.0)
+                    .fill(set_alpha(theme.error(), 0.14))
+                    .border(1.0, set_alpha(theme.error(), 0.65))
+                    .hover_fill(set_alpha(theme.error(), 0.24));
             }
         }
     }
@@ -1043,7 +1052,7 @@ where
     let k_layout = key.to_string();
     let k_press = key.to_string();
     let pick: Rc<dyn Fn(&mut AppState, usize)> = Rc::new(on_pick);
-    let disabled = items.iter().all(|it| it.header);
+    let disabled = items.iter().all(|it| !it.is_pickable());
     let mut trig = row()
         .key(key)
         .role("combobox")
@@ -1087,10 +1096,12 @@ where
                 .get(&k_press)
                 .copied()
                 .unwrap_or([s.viewport[0] * 0.5 - 100.0, s.viewport[1] * 0.4, 200.0, 28.0]);
+            let highlighted = DropdownMenu::initial_highlight(&items);
             s.dropdown = Some(DropdownMenu {
                 key: k_press.clone(),
                 anchor,
                 items: items.clone(),
+                highlighted,
                 on_pick: pick.clone(),
             });
         })
@@ -1102,8 +1113,25 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         return el();
     };
     let [ax, ay, aw, ah] = dd.anchor;
-    let width = aw.max(160.0).min((s.viewport[0] - 16.0).max(160.0));
-    let content_h: f32 = dd.items.iter().map(|it| if it.header { 24.0 } else { 28.0 }).sum::<f32>() + 10.0;
+    let est_label_w = dd
+        .items
+        .iter()
+        .map(|it| {
+            let main = it.label.chars().count() as f32 * 7.2 + 44.0 + if it.icon.is_some() { 22.0 } else { 0.0 };
+            let sub = it.subtitle.as_ref().map(|sub| sub.chars().count() as f32 * 6.0 + 36.0).unwrap_or(0.0);
+            main.max(sub)
+        })
+        .fold(0.0_f32, f32::max);
+    let width = aw
+        .max(160.0)
+        .max(est_label_w.min(420.0))
+        .min((s.viewport[0] - 16.0).max(160.0));
+    let content_h: f32 = dd
+        .items
+        .iter()
+        .map(|it| if it.header { 24.0 } else if it.subtitle.is_some() { 40.0 } else { 28.0 })
+        .sum::<f32>()
+        + 10.0;
     let below = s.viewport[1] - (ay + ah) - 10.0;
     let above = ay - 10.0;
     let cap = 380.0_f32;
@@ -1127,39 +1155,77 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
             );
             continue;
         }
-        let f = dd.on_pick.clone();
-        list = list.child(
-            row()
-                .key(format!("dd/{}/{idx}", dd.key))
-                .role("option")
+        let highlighted = dd.highlighted == Some(idx);
+        let row_h = if it.subtitle.is_some() { 40.0 } else { 28.0 };
+        let fill_col = if it.selected {
+            theme.accent_tint()
+        } else if highlighted {
+            set_alpha(theme.modal_text(), 0.10)
+        } else {
+            Color::TRANSPARENT
+        };
+        let mut r = row()
+            .key(format!("dd/{}/{idx}", dd.key))
+            .role("option")
+            .w_full()
+            .h(row_h)
+            .px(10.0)
+            .gap(8.0)
+            .center_y()
+            .radius(5.0)
+            .fill(fill_col);
+        if let Some(ic) = &it.icon {
+            r = r.child(icon_el(
+                &s.assets,
+                ic,
+                13.0,
+                if it.selected { theme.accent() } else { theme.modal_text_secondary() },
+            ));
+        }
+        let label_el = if let Some(sub) = &it.subtitle {
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(1.0)
+                .child(
+                    text(it.label.as_str())
+                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 500.0 }))
+                        .color(if it.selected { theme.accent() } else { theme.modal_text() })
+                        .truncate(),
+                )
+                .child(
+                    text(sub.as_str())
+                        .font(theme.ui_font(10.0, 400.0))
+                        .color(theme.modal_text_muted())
+                        .truncate(),
+                )
+        } else {
+            text(it.label.as_str())
+                .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 400.0 }))
+                .color(if it.selected { theme.accent() } else { theme.modal_text() })
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate()
+        };
+        r = r.child(label_el).child(if it.selected {
+            icon_el(&s.assets, "ui-check", 11.0, theme.accent())
+        } else {
+            el().size(11.0, 11.0)
+        });
+        if it.disabled {
+            r = r.opacity(0.42).disabled(true);
+        } else {
+            let f = dd.on_pick.clone();
+            r = r
                 .focusable(true)
-                .w_full()
-                .h(28.0)
-                .px(10.0)
-                .gap(8.0)
-                .center_y()
-                .radius(5.0)
-                .fill(if it.selected { theme.accent_tint() } else { Color::TRANSPARENT })
                 .hover_fill(set_alpha(theme.modal_text(), 0.08))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
                     s.dropdown = None;
                     f(s, idx);
-                })
-                .child(
-                    text(it.label.as_str())
-                        .font(theme.ui_font(12.0, if it.selected { 600.0 } else { 400.0 }))
-                        .color(if it.selected { theme.accent() } else { theme.modal_text() })
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .truncate(),
-                )
-                .child(if it.selected {
-                    icon_el(&s.assets, "ui-check", 11.0, theme.accent())
-                } else {
-                    el().size(11.0, 11.0)
-                }),
-        );
+                });
+        }
+        list = list.child(r);
     }
 
     let card = col()
@@ -1179,6 +1245,185 @@ pub fn build_dropdown_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .on_press(|s: &mut AppState| s.dropdown = None)
         .child(card.absolute(x, y))
+}
+
+/// Records an element's screen bounds under `anchor_key` in `s.anchor_rects` without forcing a redraw.
+pub fn record_anchor(el_in: El, anchor_key: &str) -> El {
+    let k = anchor_key.to_string();
+    el_in.on_layout_tx(move |s: &mut AppState, r, tx: &mut Tx| {
+        s.anchor_rects.insert(k.clone(), r);
+        tx.live_only();
+    })
+}
+
+/// Computes a clamped `(x, y)` position for a popover of size `(card_w, card_h)` anchored to
+/// `anchor_key` (falling back to `(fallback_x, fallback_y)` if not yet measured).
+pub fn anchored_popover_pos(
+    s: &AppState,
+    anchor_key: &str,
+    card_w: f32,
+    card_h: f32,
+    prefer_above: bool,
+    fallback_x: f32,
+    fallback_y: f32,
+) -> (f32, f32) {
+    let max_x = (s.viewport[0] - card_w - 8.0).max(8.0);
+    let max_y = (s.viewport[1] - card_h - 8.0).max(8.0);
+    let Some(&[ax, ay, aw, ah]) = s.anchor_rects.get(anchor_key) else {
+        return (fallback_x.clamp(8.0, max_x), fallback_y.clamp(8.0, max_y));
+    };
+    let x = if ax + card_w <= s.viewport[0] - 8.0 {
+        ax.max(8.0)
+    } else {
+        (ax + aw - card_w).clamp(8.0, max_x)
+    };
+    let below_y = ay + ah + 6.0;
+    let above_y = ay - card_h - 6.0;
+    let y = if prefer_above {
+        if above_y >= 8.0 { above_y } else { below_y.clamp(8.0, max_y) }
+    } else if below_y + card_h <= s.viewport[1] - 8.0 {
+        below_y
+    } else if above_y >= 8.0 {
+        above_y
+    } else {
+        below_y.clamp(8.0, max_y)
+    };
+    (x, y)
+}
+
+/// Reusable Tag Pill Input: removable tag chips, comma/Enter text input, and clickable suggestions.
+pub fn tag_pill_input<FEdit, FAdd, FRemove>(
+    key: &str,
+    theme: &Theme,
+    assets: &Assets,
+    tags: &[String],
+    suggestions: &[String],
+    input_state: &TextEdit,
+    placeholder: &str,
+    on_edit: FEdit,
+    on_add: FAdd,
+    on_remove: FRemove,
+) -> El
+where
+    FEdit: Fn(&mut AppState) -> &mut TextEdit + 'static,
+    FAdd: Fn(&mut AppState, String) + 'static,
+    FRemove: Fn(&mut AppState, String) + 'static,
+{
+    let add_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_add);
+    let rem_rc: Rc<dyn Fn(&mut AppState, String)> = Rc::new(on_remove);
+
+    let mut chips = row().w_full().gap(5.0).wrap();
+    for tg in tags {
+        let t_rem = tg.clone();
+        let rem = rem_rc.clone();
+        chips = chips.child(
+            row()
+                .key(format!("{key}/chip/{tg}"))
+                .h(22.0)
+                .px(8.0)
+                .gap(5.0)
+                .center_y()
+                .radius(11.0)
+                .fill(theme.accent_tint())
+                .border(1.0, theme.accent())
+                .child(text(tg.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
+                .child(
+                    el().size(14.0, 14.0)
+                        .center()
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| rem(s, t_rem.clone()))
+                        .child(icon_el(assets, "ui-close", 8.0, theme.accent())),
+                ),
+        );
+    }
+
+    let add_submit = add_rc.clone();
+    let add_btn_cb = add_rc.clone();
+    let cur_txt = input_state.text.clone();
+    let cur_txt_btn = cur_txt.clone();
+    let input_row = row()
+        .w_full()
+        .gap(6.0)
+        .center_y()
+        .child(
+            el().grow(1.0)
+                .h(28.0)
+                .px(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text_input(input_state, theme.ui_font(11.5, 400.0))
+                        .placeholder(placeholder, theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .w_full()
+                        .on_edit(on_edit)
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            let val = cur_txt.trim().to_string();
+                            if !val.is_empty() {
+                                add_submit(s, val);
+                            }
+                        }),
+                ),
+        )
+        .child(skinned_button(
+            &format!("{key}/add"),
+            theme,
+            assets,
+            ButtonLook::Edged,
+            Some("ui-plus"),
+            Some("Add"),
+            None,
+            28.0,
+            10.0,
+            input_state.text.trim().is_empty(),
+            move |s| {
+                let val = cur_txt_btn.trim().to_string();
+                if !val.is_empty() {
+                    add_btn_cb(s, val);
+                }
+            },
+        ));
+
+    let q = input_state.text.trim().to_ascii_lowercase();
+    let avail_sugg: Vec<&String> = suggestions
+        .iter()
+        .filter(|sg| !tags.iter().any(|t| t.eq_ignore_ascii_case(sg)))
+        .filter(|sg| q.is_empty() || sg.to_ascii_lowercase().contains(&q))
+        .take(12)
+        .collect();
+
+    let mut out = col().w_full().gap(6.0);
+    if !tags.is_empty() {
+        out = out.child(chips);
+    }
+    out = out.child(input_row);
+    if !avail_sugg.is_empty() {
+        let mut srow = row().w_full().gap(4.0).wrap();
+        for sg in avail_sugg {
+            let sg_add = sg.clone();
+            let add_c = add_rc.clone();
+            srow = srow.child(
+                row()
+                    .key(format!("{key}/sugg/{sg}"))
+                    .role("button")
+                    .focusable(true)
+                    .h(21.0)
+                    .px(7.0)
+                    .center()
+                    .radius(10.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| add_c(s, sg_add.clone()))
+                    .child(text(format!("+ {sg}")).font(theme.ui_font(10.0, 500.0)).color(theme.modal_text_secondary())),
+            );
+        }
+        out = out.child(srow);
+    }
+    out
 }
 
 /// Segmented control (the WebView's `.sg-segmented`): joined cells, the active one tinted.

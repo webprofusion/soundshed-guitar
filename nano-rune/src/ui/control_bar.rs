@@ -4,8 +4,9 @@ use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
 use crate::ui::plots;
 use crate::ui::widgets::{
-    ButtonLook, dressed, dropdown, icon_el, icon_rect_el, level_meter, mini_toggle_switch,
-    rotary_knob_editable, segmented, skinned_button, toggle_switch, with_midi_learn,
+    ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter,
+    mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button,
+    toggle_switch, with_midi_learn,
 };
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
 use serde_json::json;
@@ -182,26 +183,29 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             58.0,
         ))
         .child(
-            row()
-                .key("ctrl/in-cal-btn")
-                .size(18.0, 18.0)
-                .center()
-                .radius(9.0)
-                .fill(set_alpha(theme.text(), 0.07))
-                .hover_fill(set_alpha(theme.text(), 0.14))
-                .cursor(Cursor::Pointer)
-                .on_press(|s: &mut AppState| {
-                    let open = !s.input_levelling_flyout_open;
-                    s.close_all_popovers();
-                    s.input_levelling_flyout_open = open;
-                })
-                .help("Input levelling")
-                .child(icon_el(
-                    &s.assets,
-                    "ui-chevron-down",
-                    9.0,
-                    if !s.client.ext.input_levelling.active_id.is_empty() { theme.accent() } else { theme.text_secondary() },
-                )),
+            record_anchor(
+                row()
+                    .key("ctrl/in-cal-btn")
+                    .size(18.0, 18.0)
+                    .center()
+                    .radius(9.0)
+                    .fill(set_alpha(theme.text(), 0.07))
+                    .hover_fill(set_alpha(theme.text(), 0.14))
+                    .cursor(Cursor::Pointer)
+                    .on_press(|s: &mut AppState| {
+                        let open = !s.input_levelling_flyout_open;
+                        s.close_all_popovers();
+                        s.input_levelling_flyout_open = open;
+                    })
+                    .help("Input levelling")
+                    .child(icon_el(
+                        &s.assets,
+                        "ui-chevron-down",
+                        9.0,
+                        if !s.client.ext.input_levelling.active_id.is_empty() { theme.accent() } else { theme.text_secondary() },
+                    )),
+                "anchor/in-levelling",
+            ),
         );
 
     let im = &s.client.ext.input_mode;
@@ -334,7 +338,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                         "Global · Gate Threshold".to_string(),
                     ),
                 )
-                .child(
+                .child(record_anchor(
                     el().key("ctrl/gate-more")
                         .role("button")
                         .focusable(true)
@@ -352,7 +356,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             s.gate_settings_flyout_open = open;
                         })
                         .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-                ),
+                    "anchor/gate-cfg",
+                )),
         );
 
     let transpose_cell = rotary_knob_editable(
@@ -402,14 +407,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let toolbar = row()
         .center_y()
         .gap(6.0)
-        .child(
+        .child(record_anchor(
             tb_btn("tb/new", s, theme, Some("ui-new"), None, true, TbLook::Boxed(s.new_preset_menu_open), false, |s| {
                 let open = !s.new_preset_menu_open;
                 s.close_all_popovers();
                 s.new_preset_menu_open = open;
             })
             .help("New preset"),
-        )
+            "anchor/tb-new",
+        ))
         .child(
             tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, TbLook::Boxed(false), save_disabled, |s| open_save_modal(s, false))
                 .help("Edit preset details"),
@@ -475,14 +481,15 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(if s.client.ext.feature_enabled("toneSharing") { vdiv() } else { el() })
-        .child(
+        .child(record_anchor(
             tb_btn("tb/more", s, theme, Some("ui-more"), None, true, TbLook::Boxed(s.preset_extra_menu_open), false, |s| {
                 let open = !s.preset_extra_menu_open;
                 s.close_all_popovers();
                 s.preset_extra_menu_open = open;
             })
             .help("More preset actions"),
-        );
+            "anchor/tb-more",
+        ));
 
     let selector_row = row()
         .w_full()
@@ -674,7 +681,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                         s.proto.set_output_muted(&mut s.client, m);
                     },
                 ))
-                .child(
+                .child(record_anchor(
                     el().key("ctrl/out-status")
                         .role("button")
                         .focusable(true)
@@ -694,7 +701,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             }
                         })
                         .child(icon_el(&s.assets, "ui-chevron-down", 8.0, theme.text_muted())),
-                ),
+                    "anchor/out-status",
+                )),
         );
 
     let right_group = row()
@@ -1438,12 +1446,13 @@ pub fn build_new_preset_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .child(item("np/basic", "Basic Signal Chain", "Starter amp & cabinet rig", "basic"));
 
     let x = ((s.viewport[0] - 230.0) * 0.5 - 120.0).max(16.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-new", 230.0, 140.0, false, x, 86.0);
     el().key("new-preset-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.new_preset_menu_open = false)
-        .child(card.absolute(x, 86.0))
+        .child(card.absolute(ax, ay))
 }
 
 /// `⋯` Extra Preset Actions dropdown (`Save As`, `Export preset`, `Import preset`, `Delete preset`).
@@ -1532,12 +1541,13 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         })));
 
     let x = ((s.viewport[0] - 210.0) * 0.5 + 160.0).min(s.viewport[0] - 224.0).max(16.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/tb-more", 218.0, 280.0, false, x, 86.0);
     el().key("preset-extra/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.preset_extra_menu_open = false)
-        .child(card.absolute(x, 86.0))
+        .child(card.absolute(ax, ay))
 }
 
 fn flatten_folders(
@@ -2893,12 +2903,13 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             }));
     }
 
+    let (ax, ay) = anchored_popover_pos(s, "anchor/in-levelling", 340.0, 320.0, false, 16.0, 152.0);
     el().key("il/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.input_levelling_flyout_open = false)
-        .child(card.absolute(16.0, 152.0))
+        .child(card.absolute(ax, ay))
 }
 
 /// Train Input Level modal (`user-input-calibration-modal.html`).
@@ -3372,12 +3383,13 @@ pub fn build_gate_settings_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 ),
         );
 
+    let (ax, ay) = anchored_popover_pos(s, "anchor/gate-cfg", 344.0, 380.0, false, 112.0, 152.0);
     el().key("gate-fly/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.gate_settings_flyout_open = false)
-        .child(card.absolute(112.0, 152.0))
+        .child(card.absolute(ax, ay))
 }
 
 const OUTPUT_STATUS_AVAILABLE: &[(&str, &str, &str)] = &[
@@ -3593,6 +3605,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         .child(tiles_grid);
 
     let x = (s.viewport[0] - 372.0).max(16.0);
+    let (ax, ay) = anchored_popover_pos(s, "anchor/out-status", 360.0, 320.0, false, x, 152.0);
     el().key("out-stat/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -3601,7 +3614,7 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             s.output_status_flyout_open = false;
             s.proto.stop_loudness_watch(1);
         })
-        .child(card.absolute(x, 152.0))
+        .child(card.absolute(ax, ay))
 }
 
 fn metric_tile(label: &str, value: &str, theme: &Theme) -> El {

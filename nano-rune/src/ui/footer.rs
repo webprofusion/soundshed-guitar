@@ -3,7 +3,10 @@
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
-use crate::ui::widgets::{ButtonLook, dressed, dropdown, icon_el, segmented, skinned_button};
+use crate::ui::widgets::{
+    ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented,
+    skinned_button,
+};
 use rune::{Color, Cursor, El, ScrollSpec, SurfaceFit, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
@@ -201,14 +204,15 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             })
             .help("Repeat demo audio"),
         )
-        .child(
+        .child(record_anchor(
             ft_icon_btn("ft/demo-more", s, theme, "ui-more", s.demo_clip_menu_open, false, None, |s| {
                 let open = !s.demo_clip_menu_open;
                 s.close_all_popovers();
                 s.demo_clip_menu_open = open;
             })
             .help("Demo audio actions"),
-        );
+            "anchor/demo-more",
+        ));
 
     // Tools: icon buttons, centred (labels hide below the group's 330 px, as at 1280 wide).
     let mut tools_group = row()
@@ -287,7 +291,7 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
     let tempo_group = row()
         .center_y()
         .gap(6.0)
-        .child(
+        .child(record_anchor(
             ft_text_btn("ft/bpm", s, theme, None, &format!("{:.1} BPM", s.client.ext.metronome.bpm), s.bpm_popover_open, |s| {
                 if !s.client.ext.metronome.editable {
                     return;
@@ -298,7 +302,8 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             })
             .opacity(if metro_editable { 1.0 } else { 0.45 })
             .help("Set BPM"),
-        )
+            "anchor/bpm",
+        ))
         .child(
             ft_text_btn("ft/tap", s, theme, None, "TAP", false, |s| {
                 if !s.client.ext.metronome.editable {
@@ -326,12 +331,15 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help(if s.client.metronome_enabled { "Stop metronome" } else { "Start metronome" }),
         );
 
-    let view_group = ft_text_btn("ft/theme", s, theme, Some("ui-theme"), "Theme", s.theme_flyout_open, |s| {
-        let open = !s.theme_flyout_open;
-        s.close_all_popovers();
-        s.theme_flyout_open = open;
-    })
-    .help("Theme and zoom");
+    let view_group = record_anchor(
+        ft_text_btn("ft/theme", s, theme, Some("ui-theme"), "Theme", s.theme_flyout_open, |s| {
+            let open = !s.theme_flyout_open;
+            s.close_all_popovers();
+            s.theme_flyout_open = open;
+        })
+        .help("Theme and zoom"),
+        "anchor/theme",
+    );
 
     // `.footer-group { flex: 1 1 0 }` with a hairline and 16 px before each group.
     let group = |content: El, align: u8| {
@@ -479,22 +487,25 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             false,
             |s| s.proto.toggle_metronome(&mut s.client),
         ))
-        .child(skinned_button(
-            "cft/options",
-            theme,
-            &s.assets,
-            if s.options_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
-            None,
-            Some("OPTIONS"),
-            None,
-            24.0,
-            11.0,
-            false,
-            |s| {
-                let open = !s.options_sheet_open;
-                s.close_all_popovers();
-                s.options_sheet_open = open;
-            },
+        .child(record_anchor(
+            skinned_button(
+                "cft/options",
+                theme,
+                &s.assets,
+                if s.options_sheet_open { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some("OPTIONS"),
+                None,
+                24.0,
+                11.0,
+                false,
+                |s| {
+                    let open = !s.options_sheet_open;
+                    s.close_all_popovers();
+                    s.options_sheet_open = open;
+                },
+            ),
+            "anchor/options",
         ));
 
     dressed(
@@ -557,8 +568,7 @@ pub fn build_bpm_popover_overlay(s: &AppState, theme: &Theme) -> El {
             s.metronome_modal_open = true;
         }));
 
-    let x = (s.viewport[0] - 360.0).max(16.0);
-    let y = (s.viewport[1] - 156.0).max(40.0);
+    let (x, y) = anchored_popover_pos(s, "anchor/bpm", 240.0, 128.0, true, (s.viewport[0] - 360.0).max(16.0), (s.viewport[1] - 156.0).max(40.0));
     el().key("bpm-pop/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
@@ -722,13 +732,14 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let x = (s.viewport[0] - 556.0).max(12.0);
     let y = (s.viewport[1] - if show_app_ui { 420.0 } else { 350.0 }).max(40.0);
 
+    let (tx, ty) = anchored_popover_pos(s, "anchor/theme", 548.0, if show_app_ui { 410.0 } else { 340.0 }, true, x, y);
     el().key("theme-flyout/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .fill(argb(0x44000000))
         .on_press(|s: &mut AppState| s.theme_flyout_open = false)
-        .child(card.absolute(x, y))
+        .child(card.absolute(tx, ty))
 }
 
 /// Demo audio actions popover (`demoAudio.ts` `footer-demo-audio-actions-menu`): the render
@@ -788,12 +799,13 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
+    let (dx, dy) = anchored_popover_pos(s, "anchor/demo-more", 220.0, 130.0, true, 300.0, (s.viewport[1] - FOOTER_H - 150.0).max(40.0));
     el().key("demo-menu/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .on_press(|s: &mut AppState| s.demo_clip_menu_open = false)
-        .child(card.absolute(300.0, (s.viewport[1] - FOOTER_H - 150.0).max(40.0)))
+        .child(card.absolute(dx, dy))
 }
 
 /// Compact Options sheet.
@@ -898,13 +910,14 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
     let x = (s.viewport[0] - 376.0).max(12.0);
     let y = (s.viewport[1] - 270.0).max(40.0);
 
+    let (ox, oy) = anchored_popover_pos(s, "anchor/options", 360.0, 290.0, true, x, y);
     el().key("options/backdrop")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
         .fill(argb(0x44000000))
         .on_press(|s: &mut AppState| s.options_sheet_open = false)
-        .child(card.absolute(x, y))
+        .child(card.absolute(ox, oy))
 }
 
 /// WebView Preset Library Popover (`preset-library-popover.html`):

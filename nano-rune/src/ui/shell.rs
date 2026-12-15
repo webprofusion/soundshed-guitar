@@ -693,8 +693,9 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         return el().size(0.0, 0.0);
     };
     let action = cm.action.clone();
-    let card = col()
-        .w(400.0)
+    let ok_look = if cm.danger { ButtonLook::Danger } else { ButtonLook::Primary };
+    let mut card = col()
+        .w(420.0)
         .max_w((s.viewport[0] - 32.0).max(280.0))
         .padding(20.0)
         .gap(14.0)
@@ -703,48 +704,110 @@ fn build_confirm_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border_medium())
         .shadow(10.0, 32.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
-        .child(text(cm.title.as_str()).font(theme.title_font(15.0)).color(theme.modal_text()))
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text(cm.title.as_str()).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button(
+                    "confirm/close",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(24.0),
+                    24.0,
+                    12.0,
+                    false,
+                    |s| s.confirm_modal = None,
+                )),
+        )
         .child(
             text(cm.message.as_str())
                 .font(theme.ui_font(12.0, 400.0))
                 .color(theme.modal_text_muted())
                 .wrap(),
-        )
-        .child(
-            row()
-                .w_full()
-                .justify_end()
-                .gap(8.0)
-                .child(skinned_button(
-                    "confirm/cancel",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Edged,
-                    None,
-                    Some("Cancel"),
-                    None,
-                    30.0,
-                    12.0,
-                    false,
-                    |s| s.confirm_modal = None,
-                ))
-                .child(skinned_button(
-                    "confirm/ok",
-                    theme,
-                    &s.assets,
-                    ButtonLook::Primary,
-                    None,
-                    Some(cm.confirm_label.as_str()),
-                    None,
-                    30.0,
-                    12.0,
-                    false,
-                    move |s| {
-                        s.confirm_modal = None;
-                        s.execute_confirm_action(action.clone());
-                    },
-                )),
         );
+
+    if let Some((ph, edit)) = &cm.prompt {
+        let act_sub = action.clone();
+        card = card.child(
+            el().w_full()
+                .h(32.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.accent())
+                .child(
+                    rune::text_input(edit, theme.ui_font(12.5, 400.0))
+                        .placeholder(ph.as_str(), theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .w_full()
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| {
+                            if let Some(m) = &mut s.confirm_modal {
+                                if let Some((_, ed)) = &mut m.prompt {
+                                    return ed;
+                                }
+                            }
+                            &mut s.knob_edit_dummy
+                        })
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            let val = s
+                                .confirm_modal
+                                .as_ref()
+                                .and_then(|m| m.prompt.as_ref())
+                                .map(|(_, ed)| ed.text.trim().to_string())
+                                .unwrap_or_default();
+                            s.confirm_modal = None;
+                            s.execute_confirm_action_with_text(act_sub.clone(), &val);
+                        }),
+                ),
+        );
+    }
+
+    let mut actions = row().w_full().justify_end().gap(8.0);
+    if !cm.alert_only {
+        actions = actions.child(skinned_button(
+            "confirm/cancel",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            None,
+            Some("Cancel"),
+            None,
+            30.0,
+            12.0,
+            false,
+            |s| s.confirm_modal = None,
+        ));
+    }
+    actions = actions.child(skinned_button(
+        "confirm/ok",
+        theme,
+        &s.assets,
+        ok_look,
+        None,
+        Some(cm.confirm_label.as_str()),
+        None,
+        30.0,
+        12.0,
+        false,
+        move |s| {
+            let val = s
+                .confirm_modal
+                .as_ref()
+                .and_then(|m| m.prompt.as_ref())
+                .map(|(_, ed)| ed.text.trim().to_string())
+                .unwrap_or_default();
+            s.confirm_modal = None;
+            s.execute_confirm_action_with_text(action.clone(), &val);
+        },
+    ));
+    card = card.child(actions);
 
     el().key("confirm-modal-backdrop")
         .absolute(0.0, 0.0)

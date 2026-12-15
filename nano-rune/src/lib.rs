@@ -102,6 +102,67 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
 
     let in_text = s.has_active_text_input();
 
+    // Keyboard navigation when a shared dropdown menu is open.
+    if s.dropdown.is_some() {
+        match &ev.key {
+            Key::Escape => {
+                s.dropdown = None;
+                return true;
+            }
+            Key::Down => {
+                if let Some(dd) = &mut s.dropdown {
+                    dd.move_highlight(1);
+                }
+                return true;
+            }
+            Key::Up => {
+                if let Some(dd) = &mut s.dropdown {
+                    dd.move_highlight(-1);
+                }
+                return true;
+            }
+            Key::Home => {
+                if let Some(dd) = &mut s.dropdown {
+                    dd.jump_first();
+                }
+                return true;
+            }
+            Key::End => {
+                if let Some(dd) = &mut s.dropdown {
+                    dd.jump_last();
+                }
+                return true;
+            }
+            Key::Enter => {
+                if let Some(dd) = s.dropdown.take() {
+                    if let Some(idx) = dd.highlighted {
+                        (dd.on_pick)(s, idx);
+                    }
+                }
+                return true;
+            }
+            Key::Text(t) if !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd && t.chars().count() == 1 => {
+                if let Some(ch) = t.chars().next() {
+                    if ch == ' ' {
+                        if let Some(dd) = s.dropdown.take() {
+                            if let Some(idx) = dd.highlighted {
+                                (dd.on_pick)(s, idx);
+                            }
+                        }
+                        return true;
+                    }
+                    if ch.is_alphanumeric() {
+                        if let Some(dd) = &mut s.dropdown {
+                            dd.jump_typeahead(ch);
+                        }
+                        return true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
     match &ev.key {
         Key::Escape => {
             // An open dropdown list or the Scale Guide setup closes first, leaving the modal under it.
