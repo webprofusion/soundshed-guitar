@@ -2,6 +2,8 @@ pub mod app_state;
 pub mod assets;
 pub mod bridge;
 pub mod chain_layout;
+// The JUCE-embedding C ABI (a desktop editor inside the plugin window); iOS runs the UI as its own app.
+#[cfg(not(target_os = "ios"))]
 pub mod embed_ffi;
 pub mod layouts;
 pub mod model;

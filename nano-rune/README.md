@@ -141,6 +141,33 @@ Scenes that wait on the network (Community feed, TONE3000, Backing Tracks) need 
 & $exe --scene tones-community --size 1280x820 --realtime --script D:\t\load.json --at 8 --snap D:\t\feed.png
 ```
 
+## Building & Running on iOS / iPadOS (macOS host with Xcode)
+
+```bash
+nano-rune/ios/build.sh run                 # Simulator, Release: build, install and launch
+nano-rune/ios/build.sh sim debug           # Simulator, Debug, build only
+SSG_IOS_SIGN_ID="Apple Development: …" SSG_IOS_PROFILE=<profile>.mobileprovision \
+    nano-rune/ios/build.sh device          # arm64 device build, signed
+```
+
+`nano-rune/ios/build.sh` does three things:
+
+1. `nano-rune/ios/CMakeLists.txt` (Ninja, `CMAKE_SYSTEM_NAME=iOS`) builds the core and
+   `libsoundshed_rune_bridge.dylib` in `nano-rune/ios/build-<sim|device>`: WASM effects off, as in
+   every iOS build. The first configure fetches the core's dependencies.
+2. `cargo` builds `soundshed-nano-rune` for `x86_64-apple-ios` (Intel Simulator),
+   `aarch64-apple-ios-sim` (Apple silicon Simulator) or `aarch64-apple-ios` (device). `embed_ffi`
+   (the JUCE embedding) is left out on iOS.
+3. The script assembles `nano-rune/ios/out/<sim|device>/Soundshed Nano Rune.app` (bundle id
+   `com.soundshed.nanorune`): the executable, the bridge in `Frameworks/` (where `find_bridge_dll`
+   looks), the UI's runtime files in `ui/` (where `resolve_ui_asset_root` looks), and an
+   Info.plist whose scene manifest names Rune's `RuneIosSceneDelegate`. Without that entry the
+   app launches to a black screen.
+
+The profile lives in the app container (`$HOME/Library/Soundshed Guitar`). Audio is the bridge's
+silent pump: there is no device I/O on iOS yet, so this build is for UI work. The shell pads its
+frame by `Cx::safe_area()` to stay clear of the status bar and home indicator.
+
 ## WebView Parity Review (2026-12-14)
 
 A screen-by-screen comparison of Rune against the WebView UI (`core/ui/`), each gap fixed in Rune and checked against the live engine through the bridge. Nano Q already had every behaviour Rune gained here.

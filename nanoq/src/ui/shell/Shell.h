@@ -147,6 +147,20 @@ struct SectionNav
     float sideWidth = 0.0f;         // explicit side-column width when alwaysTree is set in compact mode
 };
 
+/// What a library details panel is given besides what it shows (Shell::DetailsHooks).
+/// At namespace scope, not nested in Shell: Shell's declarations default it (`= {}`), and clang
+/// rejects a default argument that needs a nested struct's member initializers before the
+/// enclosing class is complete.
+struct ShellDetailsHooks
+{
+    std::function<void()> onOpenTone; // to its tone on the Tone 3000 tab, where that can be had
+    /// The list draws the panel again: a lookup started or ended, or All metadata was opened.
+    std::function<void()> redraw;
+    std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched;
+    std::function<void()> onEditTags; // "Edit tags" beside its tags, where the list has a tags dialog
+    bool usageTab = false;            // show the Details / Used by tabs (Models & IRs page)
+};
+
 class WebViewSlot;     // JamPage.cpp
 class PracticeTabSlot; // PracticeToolPage.cpp
 class ScaleNeck;       // ScaleGuideDraw.h
@@ -1369,16 +1383,8 @@ class Shell
     int mResourceBrowserT3FavInvalidation = 0;
     std::set<std::string> mResourceBrowserLookedUpHashes;
 
-    /// What a details panel is given besides what it shows.
-    struct DetailsHooks
-    {
-        std::function<void()> onOpenTone; // to its tone on the Tone 3000 tab, where that can be had
-        /// The list draws the panel again: a lookup started or ended, or All metadata was opened.
-        std::function<void()> redraw;
-        std::function<void(const std::string& resourceId, const std::string& toneId)> onMatched;
-        std::function<void()> onEditTags; // "Edit tags" beside its tags, where the list has a tags dialog
-        bool usageTab = false;            // show the Details / Used by tabs (Models & IRs page)
-    };
+    /// What a details panel is given besides what it shows (ShellDetailsHooks, above the class).
+    using DetailsHooks = ShellDetailsHooks;
 
     /// A library row's details under it: the curated facts first (its tone's picture, name, kind,
     /// path, size, what uses it, tags, then the capture's own), one Tone3000 action ("Open on

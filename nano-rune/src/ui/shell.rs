@@ -68,6 +68,18 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             .child(right_col)
     };
 
+    // Keep the frame clear of the iOS status bar, home indicator and rounded corners (zero on the
+    // desktop); the root's background still runs to the screen edges.
+    let [safe_top, safe_right, safe_bottom, safe_left] = cx.safe_area();
+    let frame = el()
+        .w_full()
+        .h_full()
+        .pt(safe_top)
+        .pr(safe_right)
+        .pb(safe_bottom)
+        .pl(safe_left)
+        .child(frame);
+
     let mut root = el()
         .key("root")
         .w_full()

@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# nano-rune/ios/build.sh — build the Rust Rune UI (Soundshed Nano Rune) as an iOS / iPadOS app,
+# and optionally install and launch it in the Simulator.
+#
+# Usage: nano-rune/ios/build.sh [sim|device] [debug|release] [run] [reconfigure]
+#
+#   sim | device     The Simulator (default) or an iPhone/iPad (arm64). A device build is signed
+#                    with SSG_IOS_SIGN_ID (a codesign identity, e.g. "Apple Development: …") and
+#                    needs SSG_IOS_PROFILE (a .mobileprovision for com.soundshed.nanorune).
+#   debug | release  Build configuration (default release: the DSP is unoptimised in debug).
+#   run              After a Simulator build, boot one if none is running (SSG_IOS_SIMULATOR is
+#                    its UDID; an iPad by default), install the app and launch it.
+#   reconfigure      Re-run CMake's configure step for the engine before building.
+#
+# Three parts:
+#   1. nano-rune/ios (CMake, Ninja): the core and libsoundshed_rune_bridge.dylib, in
+#      nano-rune/ios/build-<sim|device>.
+#   2. cargo: the soundshed-nano-rune executable for x86_64-apple-ios / aarch64-apple-ios-sim
+#      (the Simulator runs the host's architecture) or aarch64-apple-ios.
+#   3. The bundle, nano-rune/ios/out/<sim|device>/Soundshed Nano Rune.app: the executable, the
+#      bridge in Frameworks/, the UI's runtime files in ui/, an Info.plist; then signed.
+#
+# The engine's audio here is the bridge's silent pump (no device I/O on iOS yet): this build is
+# for working on the UI.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUNE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${RUNE_DIR}/.." && pwd)"
+
+PLATFORM=sim
+CONFIG=Release
+RUN=false
+RECONFIGURE=false
+
+for arg in "$@"; do
+    case "$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')" in
+        sim|simulator) PLATFORM=sim ;;
+        device|ios) PLATFORM=device ;;
+        debug) CONFIG=Debug ;;
+        release) CONFIG=Release ;;
+        run) RUN=true ;;
+        reconfigure) RECONFIGURE=true ;;
+        -h|--help)
+            sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            exit 0
+            ;;
+        *)
+            echo "Unknown argument: $arg (try --help)" >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ "$RUN" == true && "$PLATFORM" != sim ]]; then
+    echo "'run' installs into the Simulator only. For a device:" >&2
+    echo "  xcrun devicectl device install app --device <id> <path to .app>" >&2
+    exit 2
+fi
+
+APP_NAME="Soundshed Nano Rune"
+EXE_NAME="soundshed-nano-rune"
+BUNDLE_ID="com.soundshed.nanorune"
+MIN_IOS="15.0"
+VERSION="$(cat "${REPO_ROOT}/juce/VERSION" 2>/dev/null || echo "0.1.0")"
+
+if [[ "$PLATFORM" == sim ]]; then
+    SDK=iphonesimulator
+    HOST_ARCH="$(uname -m)"
+    if [[ "$HOST_ARCH" == arm64 ]]; then
+        ARCH=arm64
+        RUST_TARGET=aarch64-apple-ios-sim
+    else
+        ARCH=x86_64
+        RUST_TARGET=x86_64-apple-ios
+    fi
+else
+    SDK=iphoneos
+    ARCH=arm64
+    RUST_TARGET=aarch64-apple-ios
+fi
+
+BUILD_DIR="${SCRIPT_DIR}/build-${PLATFORM}"
+OUT_DIR="${SCRIPT_DIR}/out/${PLATFORM}"
+APP_PATH="${OUT_DIR}/${APP_NAME}.app"
+CARGO_PROFILE_DIR=release
+CARGO_PROFILE_ARGS=(--release)
+if [[ "$CONFIG" == Debug ]]; then
+    CARGO_PROFILE_DIR=debug
+    CARGO_PROFILE_ARGS=()
+fi
+
+echo "═══ Soundshed Nano Rune for iOS: ${PLATFORM} ${CONFIG} (${ARCH}, ${RUST_TARGET})"
+
+# ── 1. Engine: core + bridge ──────────────────────────────────────────────────
+if [[ "$RECONFIGURE" == true || ! -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
+    echo "▶ Configuring the engine (${BUILD_DIR#"$REPO_ROOT/"})…"
+    cmake -S "$SCRIPT_DIR" -B "$BUILD_DIR" -G Ninja \
+        -DCMAKE_SYSTEM_NAME=iOS \
+        -DCMAKE_OSX_SYSROOT="$SDK" \
+        -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_IOS" \
+        -DCMAKE_BUILD_TYPE="$CONFIG"
+fi
+echo "▶ Building the engine…"
+cmake --build "$BUILD_DIR" --target soundshed_rune_bridge
+BRIDGE_LIB="${BUILD_DIR}/libsoundshed_rune_bridge.dylib"
+[[ -f "$BRIDGE_LIB" ]] || { echo "✗ Bridge not built: $BRIDGE_LIB" >&2; exit 1; }
+
+# ── 2. The Rust UI ────────────────────────────────────────────────────────────
+if ! rustup target list --installed | grep -qx "$RUST_TARGET"; then
+    echo "▶ Adding Rust target ${RUST_TARGET}…"
+    rustup target add "$RUST_TARGET"
+fi
+echo "▶ Building the Rust UI…"
+export IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS"
+(cd "$RUNE_DIR" && cargo build "${CARGO_PROFILE_ARGS[@]+"${CARGO_PROFILE_ARGS[@]}"}" --target "$RUST_TARGET" --bin "$EXE_NAME")
+EXE="${RUNE_DIR}/target/${RUST_TARGET}/${CARGO_PROFILE_DIR}/${EXE_NAME}"
+[[ -f "$EXE" ]] || { echo "✗ Executable not built: $EXE" >&2; exit 1; }
+
+# ── 3. The app bundle ─────────────────────────────────────────────────────────
+echo "▶ Assembling ${APP_PATH#"$REPO_ROOT/"}…"
+rm -rf "$APP_PATH"
+mkdir -p "${APP_PATH}/Frameworks" "${APP_PATH}/ui"
+cp "$EXE" "${APP_PATH}/${EXE_NAME}"
+cp "$BRIDGE_LIB" "${APP_PATH}/Frameworks/"
+
+# The UI's runtime files only, as the desktop installers ship them (juce/packaging/prune-ui.sh):
+# the Rust UI reads data/, images/ and assets/, and the engine reads presets/, demo/, metronome/.
+UI_SRC="${REPO_ROOT}/core/ui"
+for item in assets css data demo images metronome presets index.html; do
+    if [[ -e "${UI_SRC}/${item}" ]]; then
+        cp -R "${UI_SRC}/${item}" "${APP_PATH}/ui/"
+    fi
+done
+# Large local model and IR collections stay out of the app, as in the Windows installer.
+rm -rf "${APP_PATH}/ui/assets/amps" "${APP_PATH}/ui/assets/ir"
+
+DEVICE_FAMILY_SIM="iphonesimulator"
+[[ "$PLATFORM" == device ]] && DEVICE_FAMILY_SIM="iphoneos"
+cat > "${APP_PATH}/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleDisplayName</key><string>Nano Rune</string>
+    <key>CFBundleExecutable</key><string>${EXE_NAME}</string>
+    <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>${APP_NAME}</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+    <key>CFBundleVersion</key><string>${VERSION}</string>
+    <key>CFBundleSupportedPlatforms</key><array><string>${DEVICE_FAMILY_SIM}</string></array>
+    <key>LSRequiresIPhoneOS</key><true/>
+    <key>MinimumOSVersion</key><string>${MIN_IOS}</string>
+    <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+    <!-- A launch screen entry, or iOS runs the app letterboxed at a legacy size. -->
+    <key>UILaunchScreen</key><dict/>
+    <key>UIRequiresFullScreen</key><true/>
+    <!-- Rune's UIKit host (rune/IOS.md) attaches its RuneView from this scene delegate; without
+         it UIKit makes a default scene with no view in it and the app stays black. -->
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key><false/>
+        <key>UISceneConfigurations</key>
+        <dict>
+            <key>UIWindowSceneSessionRoleApplication</key>
+            <array>
+                <dict>
+                    <key>UISceneConfigurationName</key><string>Default Configuration</string>
+                    <key>UISceneDelegateClassName</key><string>RuneIosSceneDelegate</string>
+                </dict>
+            </array>
+        </dict>
+    </dict>
+    <!-- 120 Hz on ProMotion iPhones (Rune's CADisplayLink asks for it). -->
+    <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    </array>
+    <key>NSMicrophoneUsageDescription</key><string>Soundshed processes your guitar's signal from the audio input.</string>
+</dict>
+</plist>
+PLIST
+printf 'APPL????' > "${APP_PATH}/PkgInfo"
+
+# ── Sign ──────────────────────────────────────────────────────────────────────
+if [[ "$PLATFORM" == sim ]]; then
+    codesign --force --sign - --timestamp=none "${APP_PATH}/Frameworks/libsoundshed_rune_bridge.dylib"
+    codesign --force --sign - --timestamp=none "$APP_PATH"
+else
+    : "${SSG_IOS_SIGN_ID:?A device build needs SSG_IOS_SIGN_ID (a codesign identity)}"
+    : "${SSG_IOS_PROFILE:?A device build needs SSG_IOS_PROFILE (a .mobileprovision for ${BUNDLE_ID})}"
+    cp "$SSG_IOS_PROFILE" "${APP_PATH}/embedded.mobileprovision"
+    ENTITLEMENTS="${OUT_DIR}/entitlements.plist"
+    security cms -D -i "$SSG_IOS_PROFILE" > "${OUT_DIR}/profile.plist"
+    /usr/libexec/PlistBuddy -x -c "Print :Entitlements" "${OUT_DIR}/profile.plist" > "$ENTITLEMENTS"
+    codesign --force --sign "$SSG_IOS_SIGN_ID" --timestamp=none "${APP_PATH}/Frameworks/libsoundshed_rune_bridge.dylib"
+    codesign --force --sign "$SSG_IOS_SIGN_ID" --timestamp=none --entitlements "$ENTITLEMENTS" "$APP_PATH"
+fi
+echo "  ✓ ${APP_PATH#"$REPO_ROOT/"} ($(du -sh "$APP_PATH" | cut -f1))"
+
+# ── Run in the Simulator ──────────────────────────────────────────────────────
+if [[ "$RUN" == true ]]; then
+    booted="$(xcrun simctl list devices booted | grep -Eo '\(([0-9A-F-]{36})\)' | head -n 1 | tr -d '()')" || true
+    if [[ -z "$booted" ]]; then
+        wanted="${SSG_IOS_SIMULATOR:-}"
+        if [[ -z "$wanted" ]]; then
+            wanted="$(xcrun simctl list devices available | grep -E '^\s+iPad' | head -n 1 | grep -Eo '\(([0-9A-F-]{36})\)' | tr -d '()')" || true
+        fi
+        if [[ -z "$wanted" ]]; then
+            echo "No Simulator to boot. Install a runtime with: xcodebuild -downloadPlatform iOS" >&2
+            exit 1
+        fi
+        echo "▶ Booting Simulator ${wanted}…"
+        xcrun simctl boot "$wanted"
+        open -a Simulator
+        booted="$wanted"
+    fi
+    echo "▶ Installing and launching in ${booted}…"
+    xcrun simctl install "$booted" "$APP_PATH"
+    xcrun simctl launch "$booted" "$BUNDLE_ID"
+fi
