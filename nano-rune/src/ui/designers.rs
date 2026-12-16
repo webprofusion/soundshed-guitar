@@ -7,6 +7,7 @@ use crate::model_ext::{
     BlendDefinition, BlendModelMapping, CompositeExposedParam, CompositeExposedResource,
 };
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui_shared;
 use crate::ui::widgets::{ButtonLook, h_slider, icon_el, skinned_button, toggle_switch};
 use crate::text_field::TextEdit;
 use rune::{Color, Cursor, Drag, El, Phase, ScrollSpec, SurfaceFit, Tx, col, el, row, spacer, text, text_input};
@@ -327,8 +328,8 @@ pub fn build_blend_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
     let mut axis_row = row().w_full().gap(4.0).center_y().wrap()
         .child(text(if is_sweep { "SWEEP ORDER:" } else { "COLUMNS:" }).font(theme.ui_font(9.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()));
     if !is_sweep {
-        for spec in &s.assets.shared.blend_param_specs {
-            let ax = spec.id.clone();
+        for spec in ui_shared::BLEND_PARAM_SPECS {
+            let ax = spec.id.to_string();
             let on = cols.contains(&ax);
             axis_row = axis_row.child(skinned_button(
                 &format!("be/ax/{ax}"),

@@ -2,12 +2,12 @@
 
 What the WebView UI (`core/ui/`), Nano Q (`nanoq/` with `core/src/uiclient/`) and the Rust Rune UI (`nano-rune/`) each keep their own copy of, where those copies have already drifted, and the order to share them in. It covers text (with localisation in mind), icons, settings and constants, and logic.
 
-This is a review of the source at `cd953467`, made by reading the code. Step 1 of the recommended order has been done since; the differences section says what changed. The rest describes `cd953467`.
+This is a review of the source at `cd953467`, made by reading the code. Steps 1 and 2 of the recommended order have been done since; the differences section and the `ui-shared.json` table say what changed. The rest describes `cd953467`.
 
 ## Summary
 
 - **The repo already has the right pattern.** Theme colours, control skins, effect icons and colours, and effect aliases each have one source, a generator and a check. Most of the work is to extend that pattern.
-- **The newest shared file is only partly connected.** `core/ui/data/ui-shared.json` is described as the one source for all three UIs, but Nano Q never reads it, the web reads about half of it, and two of its values disagreed with the engine (both fixed).
+- **The newest shared file was only partly connected.** `core/ui/data/ui-shared.json` was described as the one source for all three UIs, but Nano Q never read it, the web read about half of it, and two of its values disagreed with the engine. All three now use it.
 - **Text is the largest duplicate.** 465 of Nano Q's roughly 855 sentences are exact copies of web sentences. Up to 144 more are near copies with different wording.
 - **The shared icon folder has one reader.** `core/ui/images/icons/ui/` holds 71 icons that only Rune loads. Nano Q redraws 43 of them in C++, and 7 of those no longer match.
 - **Rune reimplements a library it could link.** The protocol client and view logic exist in `SoundshedUiClient` (C++, JUCE-free, about 44,000 lines) and again in Rust.
@@ -24,7 +24,7 @@ These came from copies drifting apart. All eight are fixed.
 | 4 | Rune's Features settings used different names and descriptions from the other two. | Rune uses the web's, and setting descriptions wrap. There are still four tables (step 4). |
 | 5 | Sample rate 0 read "Device rate" in the web and Nano Q, and "Auto" in Rune. | "Device rate" in Rune. |
 | 6 | Rune showed Nominal Operating Level. The web has it commented out and Nano Q has no such control. | Removed from Rune. |
-| 7 | The web's help said browsing Tone3000 favourites needs your own key. Favourites use the Tone3000 sign-in. | The web's help matches the shared file, but is still its own copy (step 2). |
+| 7 | The web's help said browsing Tone3000 favourites needs your own key. Favourites use the Tone3000 sign-in. | The web's help page is filled in from the shared file. |
 | 8 | The service was written both "Tone3000" and "TONE3000". | "Tone3000" in Rune's sentences, as in the other two. The logo's text and capitals headings stay "TONE3000". |
 
 `ui-shared.json` also gave the Practice Tool speed range as 0.5 to 1.5. It is now 0.25 to 2.0, as the engine and all three UIs use.
@@ -48,18 +48,23 @@ The Scale Guide row is the best model for logic: the engine works out the answer
 
 ### `ui-shared.json`, entry by entry
 
-| Entry | Web | Nano Q | Rune |
-| --- | --- | --- | --- |
-| `standardPresetTags` | Yes | Own copy (`ToneSharing.cpp:742`) | Yes |
-| `blendParamSpecs` | Yes | Own copy (`BlendMix.cpp:22`) | Partly: a second list in `custom_effects.rs:2634` |
-| `zoomLevels` | Yes | Own copy (`ThemeFlyout.cpp:33`) | Yes, plus a fallback copy in `assets.rs` |
-| `riffSampleRates` | Partly: `riff-save-modal.html:125` has its own | Two copies (`DemoClips.cpp:108`, `RiffEditHelpers.h:23`) | Yes, plus a fallback copy |
-| `looperLimits` | Partly: the threshold and align ranges are typed in `strip.ts` | Own copy (`LooperStrip.cpp`) | Yes, plus a fallback copy |
-| `looperNotices` | Own copy (`looper.ts:45`) | Own copy (`Looper.cpp:88`), one message reworded | Yes |
-| `practiceFaderSpecs` | Own copy (`faders.ts`) | Own copy (`PracticeTool.cpp:36`) | Own numbers; the loop names are loaded but unused |
-| `helpTopics` | Own copy in HTML | Own copy, mostly different on purpose | Yes |
+Since step 2, `tools/gen-ui-shared.mjs` writes this file out as code for each UI, and none of them keeps its own copy: `core/ui/ts/generated/uiShared.ts`, `core/src/uiclient/UiShared.generated.h` and `nano-rune/src/ui_shared.rs`.
 
-`npm run check:ui-shared` runs in `npm run verify` and, since step 1, in the CI workflow (`ui-checks.yml`).
+| Entry | Copies removed |
+| --- | --- |
+| `standardPresetTags` | Nano Q's |
+| `blendParamSpecs` | Nano Q's, and Rune's second list |
+| `zoomLevels`, `zoomRange` (new) | Nano Q's; the typed range in all three |
+| `renderSampleRates` (was `riffSampleRates`, now with labels) | Two in Nano Q, one in the web's riff editor, and Rune's label table |
+| `looperLimits` | Nano Q's, and the threshold, offset and bar limits typed in the web |
+| `looperNotices` | The web's and Nano Q's |
+| `practiceFaderSpecs` | The web's, Nano Q's and Rune's |
+| `loopNameTemplates` (was inside `practiceFaderSpecs`) | The web's and Nano Q's. Rune has no loop name suggestions yet |
+| `helpTopics` | The web page's, filled in by `assemble-html.js`, and Nano Q's |
+
+A help topic can have a `nanoqBody` where Nano Q's controls differ, or `only` to show it in one UI. `LooperServiceTests` holds the engine to the looper limits. The engine's own limits are still typed separately (step 4).
+
+`npm run check:ui-shared` checks all three generated files, in `npm run verify` and in the CI workflow (`ui-checks.yml`).
 
 ## Text
 
@@ -145,7 +150,7 @@ Recommendation:
 | Effect GUIDs in Rune | 23 literals in two files | Generate from `EffectGuids.h`, or add Rune to `check-protocol.mjs` |
 | Setting names only Rune uses | `ui.controlsCollapsed`, `ui.chainCollapsed`, `ui.signalPathHeight` | The web keeps the two collapsed states in browser storage. Decide whether they should follow the user between UIs |
 
-Build one generator, `tools/gen-ui-shared.mjs`, that writes TypeScript, a C++ header and a Rust file, all committed and all checked in CI. Today Rune parses a C++ header with a hand-written parser in `build.rs` (783 lines), and repeats the JSON's values as fallbacks in `assets.rs`. A generated Rust file replaces both.
+Extend the generator from step 2, `tools/gen-ui-shared.mjs`, which writes TypeScript, a C++ header and a Rust file, all committed and all checked in CI. Rune still parses the theme's C++ header with a hand-written parser in `build.rs` (783 lines); a generated Rust file could replace that too.
 
 Split the data by purpose (`settings.json`, `features.json`, `links.json`, `licences.json`, `strings/en.json`). One growing file would be hard to review.
 
@@ -174,14 +179,14 @@ Where logic must stay in each UI, use shared test cases: one JSON file of inputs
 
 - **Message names as constants.** There are 275 messages to the engine and 169 back, all written as plain strings, but `check-protocol.mjs` already catches a wrong one. Generating constants would touch well over a thousand places for little gain.
 - **Drawing and layout code.** The three toolkits are too different, and the theme generators already cover what can be shared.
-- **Help text that differs for a reason.** Use an override key.
+- **Help text that differs for a reason.** It is an override in the shared file.
 
 ## Recommended order
 
 Each step stands alone and can be merged separately.
 
 1. **Done: fix the differences above, and correct `ui-shared.json`.** Add `check:ui-shared` to `ui-checks.yml`.
-2. **Finish connecting what exists.** Make the generator write C++ and Rust, then move Nano Q and the rest of the web onto it. Delete the copies listed in the entry-by-entry table and the fallbacks in `assets.rs`.
+2. **Done: finish connecting what exists.** Make the generator write C++ and Rust, then move Nano Q and the rest of the web onto it. Delete the copies listed in the entry-by-entry table and the fallbacks in `assets.rs`.
 3. **Icons.** One folder, remove `ShellIcons.cpp`, fill in web icons at build time, add the check.
 4. **Settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
 5. **Text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.

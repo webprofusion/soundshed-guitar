@@ -15,6 +15,7 @@
 
 #include "uiclient/ClientState.h"
 #include "uiclient/UiClient.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <nlohmann/json.hpp>
 
@@ -36,9 +37,6 @@ inline constexpr double kMinLoopSpanSec = 0.25;
 inline constexpr double kDefaultNewLoopSec = 4.0;
 inline constexpr int kMaxProjects = 200;
 inline constexpr int kMaxLinks = 30;
-/// Song sections offered for a loop's name.
-inline const std::vector<std::string> kLoopNameTemplates = {"Intro", "Verse", "Pre-Chorus", "Chorus",   "Bridge",
-                                                            "Solo",  "Outro", "Turnaround", "Breakdown"};
 
 struct LoopSettings
 {
@@ -106,11 +104,7 @@ enum class Fader
     Pitch
 };
 
-struct FaderSpec
-{
-    const char* label;
-    double min, max, def;
-};
+using shared::FaderSpec;
 
 [[nodiscard]] const FaderSpec& SpecFor(Fader fader);
 /// A slider's place (0..1) for a value: each half scaled on its own, so the default sits in

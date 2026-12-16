@@ -245,7 +245,7 @@ struct InstalledEntry
 /// Where the signed-in account's profile is changed (PATCH, {"displayName", "bio"}).
 inline constexpr const char* kProfilePath = "/auth/profile";
 
-/// The tags a shared preset can carry (core/ui/ts/presetTags.ts), for the tag filter.
+/// The tags a shared preset can carry (shared::kStandardPresetTags), for the tag filter.
 [[nodiscard]] const std::vector<std::string>& StandardTags();
 
 /// What an install says when models it uses could not be downloaded, as the web's install.ts:

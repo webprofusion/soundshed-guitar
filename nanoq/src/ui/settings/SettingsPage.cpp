@@ -22,6 +22,7 @@
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/ParamFormat.h"
 #include "uiclient/Tone3000.h"
+#include "uiclient/UiShared.generated.h"
 #include "uiclient/VisualizerBackground.h"
 #include "util/PathEncoding.h"
 
@@ -40,7 +41,6 @@ constexpr const char* kNamSlimmableSizeSetting = "audio.nam.slimmableSize";
 constexpr const char* kNamOversamplingSetting = "audio.nam.oversampling";
 constexpr const char* kNamAntiAliasPhaseSetting = "audio.nam.antiAliasPhase";
 constexpr const char* kWebsite = "https://soundshed.com";
-constexpr const char* kGuides = "https://guitar.soundshed.com";
 constexpr float kLabelWidth = 230.0f; // the longest label, INTERFACE CALIBRATION LEVEL, on one line
 
 using frame::BoolSetting;
@@ -985,38 +985,20 @@ Ptr Shell::BuildSettingsPage()
     }
     case SettingsSection::Help: {
         heading("Help");
-        const auto topic = [&](const char* title, const char* text) {
-            beginCard(title);
-            describe(text);
-            endCard();
-        };
-        topic("Signal Path",
-              "Click a card to edit its effect, and drag it to move it, onto a cable or into a branch. The power "
-              "button bypasses an effect: it stays in the preset, faded, and is saved with it; Delete takes it out. "
-              "In the full layout, drag the bar under the chain up for icon tiles and down again for cards.");
-        topic("Presets and Scenes",
-              "Scenes are variations stored inside one preset, so switching between them does not reload it. "
-              "Multi-Rig runs two or more presets at once, as tabs over the chain with a Mix tab; saving the mix "
-              "stores it as a Multi-Rig preset.");
-        topic("Jam", "Backing tracks search YouTube and play in a player docked beside the results, which stays open "
-                     "across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the "
-                     "tempo, time signature, beat pattern and preset context stored alongside the audio.");
-        topic("Keys", "Ctrl+Z and Ctrl+Y undo and redo chain edits. Space bypasses the effect clicked last, or taps "
-                      "the tempo; Delete removes it, or clears the pad playing on the pads; F2 renames the scene; Esc "
-                      "closes a menu or dialog.");
-        topic("Library and Sharing",
-              "Tone3000 results come through the Soundshed API by default. Tones installed from tone sharing bring "
-              "the models they need with them, and you can publish presets and packs directly from the toolbar or "
-              "the Tones page.");
-        topic("Performance and Diagnostics",
-              "DSP load measures the audio thread against its block deadline, not the whole CPU, so it can sit near "
-              "100% while the machine reports a low overall load. In an effect's DSP readouts a blank figure means it "
-              "did not run in the last block (bypassed, or fed no signal) rather than a measured zero.");
 
-        beginCard("More Guides");
-        describe("Full walkthroughs and release notes are at guitar.soundshed.com.");
-        card.push_back(FixedHeight(40, button("guitar.soundshed.com", [&commands] { commands.OpenUrl(kGuides); })));
-        endCard();
+        for (const auto& topic : guitarfx::uiclient::shared::kHelpTopics)
+        {
+            beginCard(topic.title);
+            describe(topic.body);
+
+            if (topic.linkUrl[0] != '\0')
+            {
+                card.push_back(FixedHeight(
+                    40, button(topic.linkLabel, [&commands, url = topic.linkUrl] { commands.OpenUrl(url); })));
+            }
+
+            endCard();
+        }
 
         beginCard("About");
         const auto line = [&](const char* title, const std::string& value) {

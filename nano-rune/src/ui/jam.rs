@@ -3,6 +3,7 @@
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui_shared::{self, PRACTICE_BALANCE, PRACTICE_PITCH, PRACTICE_SPEED, PRACTICE_VOLUME};
 use crate::ui::widgets::{
     ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob_editable, segmented, skinned_button,
     tag_pill_input, toggle_switch,
@@ -17,9 +18,6 @@ fn fmt_mm_ss(sec: f64) -> String {
     let total = sec.max(0.0).floor() as u64;
     format!("{}:{:02}", total / 60, total % 60)
 }
-
-/// The Practice Tool volume fader's top, 150%, as `practiceTool/faders.ts` and `PracticeTool.cpp`.
-const PRACTICE_VOLUME_MAX: f64 = 1.5;
 
 const CHROMATIC: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -2188,20 +2186,10 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                 )
                 .child(spacer())
                 .child({
-                    let sr_opts: Vec<(i32, String)> = s
-                        .assets
-                        .shared
-                        .riff_sample_rates
-                        .iter()
-                        .map(|&r| (r, format!("Export: {}", crate::assets::SharedUiConfig::format_sample_rate(r))))
-                        .collect();
+                    let rates = ui_shared::RENDER_SAMPLE_RATES;
                     let cur_sr = s.jam_riff_export_rate;
-                    let cur_lbl = sr_opts
-                        .iter()
-                        .find(|(r, _)| *r == cur_sr)
-                        .map(|(_, l)| l.clone())
-                        .unwrap_or_else(|| "Export: Device rate".to_string());
-                    let sr_vals: Vec<i32> = sr_opts.iter().map(|(r, _)| *r).collect();
+                    let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
+                    let cur_lbl = format!("Export: {}", cur.label);
                     dropdown(
                         "riff/exp-sr",
                         s,
@@ -2209,9 +2197,9 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                         &cur_lbl,
                         Some(156.0),
                         28.0,
-                        sr_opts.iter().map(|(r, l)| DropdownItem::new(l.clone(), *r == cur_sr)).collect(),
+                        rates.iter().map(|r| DropdownItem::new(format!("Export: {}", r.label), r.value == cur.value)).collect(),
                         move |s, i| {
-                            s.jam_riff_export_rate = sr_vals.get(i).copied().unwrap_or(0);
+                            s.jam_riff_export_rate = rates.get(i).map_or(0, |r| r.value);
                         },
                     )
                 })
@@ -3217,14 +3205,14 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(text(format!("{} / {}", fmt_mm_ss(pt.position_sec), fmt_mm_ss(pt.duration_sec))).font(theme.ui_font(11.0, 600.0)).color(theme.text_secondary()))
                     .child(spacer())
                     .child(text("VOL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                    .child(h_slider("pt/vol", theme, 74.0, (pt.gain / PRACTICE_VOLUME_MAX).clamp(0.0, 1.0) as f32, (1.0 / PRACTICE_VOLUME_MAX) as f32, |s, n| {
-                        let g = (n as f64) * PRACTICE_VOLUME_MAX;
+                    .child(h_slider("pt/vol", theme, 74.0, PRACTICE_VOLUME.position(pt.gain), PRACTICE_VOLUME.position(PRACTICE_VOLUME.default), |s, n| {
+                        let g = PRACTICE_VOLUME.value_at(n);
                         s.client.ext.practice.gain = g;
                         s.proto.set_practice_tool_gain(g);
                     }))
                     .child(text("BAL").font(theme.ui_font(8.5, 700.0)).color(theme.text_muted()))
-                    .child(h_slider("pt/bal", theme, 64.0, ((pt.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32, 0.5, |s, n| {
-                        let b = (n as f64) * 2.0 - 1.0;
+                    .child(h_slider("pt/bal", theme, 64.0, PRACTICE_BALANCE.position(pt.balance), PRACTICE_BALANCE.position(PRACTICE_BALANCE.default), |s, n| {
+                        let b = PRACTICE_BALANCE.value_at(n);
                         s.client.ext.practice.balance = b;
                         s.proto.set_practice_tool_balance(b);
                     }))
@@ -3239,8 +3227,8 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .gap(6.0)
                     .wrap()
                     .child(text(format!("SPEED {:.0}%", pt.speed * 100.0)).font(theme.ui_font(9.5, 700.0)).color(theme.accent()))
-                    .child(h_slider("pt/spd-sl", theme, 120.0, ((pt.speed - 0.25) / 1.75).clamp(0.0, 1.0) as f32, (1.0 - 0.25) / 1.75, |s, n| {
-                        let r = ((0.25 + (n as f64) * 1.75) * 20.0).round() / 20.0;
+                    .child(h_slider("pt/spd-sl", theme, 120.0, PRACTICE_SPEED.position(pt.speed), PRACTICE_SPEED.position(PRACTICE_SPEED.default), |s, n| {
+                        let r = (PRACTICE_SPEED.value_at(n) * 20.0).round() / 20.0;
                         s.client.ext.practice.speed = r;
                         s.proto.practice_cmd("setPracticeToolSpeed", json!({ "ratio": r }));
                     }))
@@ -3251,20 +3239,20 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(spacer())
                     .child(text(format!("PITCH {:+.1}st", pt.pitch_st as f64 + s.pt_pitch_fine)).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
                     .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−1"), Some(24.0), 24.0, 10.0, false, |s| {
-                        let p = (s.client.ext.practice.pitch_st - 1).clamp(-12, 12);
+                        let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st - 1) as f64) as i32;
                         s.client.ext.practice.pitch_st = p;
-                        let total = (p as f64 + s.pt_pitch_fine).clamp(-12.0, 12.0);
+                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
                         s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
                     }))
                     .child(skinned_button("pt/pf-", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.0, false, |s| {
                         let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) - 0.1) * 10.0).round() / 10.0;
-                        let clamped = total.clamp(-12.0, 12.0);
+                        let clamped = PRACTICE_PITCH.clamp(total);
                         s.client.ext.practice.pitch_st = clamped.trunc() as i32;
                         s.pt_pitch_fine = clamped - clamped.trunc();
                         s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
                     }))
-                    .child(h_slider("pt/pitch-sl", theme, 86.0, (((pt.pitch_st as f64 + s.pt_pitch_fine) as f32 + 12.0) / 24.0).clamp(0.0, 1.0), 0.5, |s, n| {
-                        let p = ((n * 24.0) - 12.0).round() as i32;
+                    .child(h_slider("pt/pitch-sl", theme, 86.0, PRACTICE_PITCH.position(pt.pitch_st as f64 + s.pt_pitch_fine), PRACTICE_PITCH.position(PRACTICE_PITCH.default), |s, n| {
+                        let p = PRACTICE_PITCH.value_at(n).round() as i32;
                         s.pt_pitch_fine = 0.0;
                         if p != s.client.ext.practice.pitch_st {
                             s.client.ext.practice.pitch_st = p;
@@ -3273,15 +3261,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     }))
                     .child(skinned_button("pt/pf+", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.0, false, |s| {
                         let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) + 0.1) * 10.0).round() / 10.0;
-                        let clamped = total.clamp(-12.0, 12.0);
+                        let clamped = PRACTICE_PITCH.clamp(total);
                         s.client.ext.practice.pitch_st = clamped.trunc() as i32;
                         s.pt_pitch_fine = clamped - clamped.trunc();
                         s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
                     }))
                     .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, false, |s| {
-                        let p = (s.client.ext.practice.pitch_st + 1).clamp(-12, 12);
+                        let p = PRACTICE_PITCH.clamp((s.client.ext.practice.pitch_st + 1) as f64) as i32;
                         s.client.ext.practice.pitch_st = p;
-                        let total = (p as f64 + s.pt_pitch_fine).clamp(-12.0, 12.0);
+                        let total = PRACTICE_PITCH.clamp(p as f64 + s.pt_pitch_fine);
                         s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
                     })),
             )

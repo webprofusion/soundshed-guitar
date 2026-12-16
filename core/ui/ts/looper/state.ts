@@ -4,6 +4,8 @@
  * reads it. Nothing here touches the DOM.
  */
 
+import { SHARED_LOOPER_LIMITS } from "../generated/uiShared.js";
+
 export type LooperStateName =
   | "empty"
   | "countIn"
@@ -124,7 +126,7 @@ export const DEFAULT_LOOPER_SETTINGS: LooperSettings = {
   countInBars: 1,
   clickWhileRecording: true,
   afterRecord: "play",
-  armThresholdDb: -50,
+  armThresholdDb: SHARED_LOOPER_LIMITS.armThresholdDefault,
   alignOffsetMs: 0,
 };
 

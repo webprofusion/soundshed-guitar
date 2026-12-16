@@ -2,7 +2,7 @@
   "budget": 800,
   "allowed": {
     "ts/layoutDesigner.ts": 1981,
-    "ts/practiceTool.ts": 1268,
+    "ts/practiceTool.ts": 1259,
     "css/tone-sharing.css": 1225,
     "ts/presets/archive.ts": 1210,
     "ts/riffLibrary.ts": 1186,

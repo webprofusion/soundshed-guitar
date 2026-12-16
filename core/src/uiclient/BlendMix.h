@@ -7,6 +7,7 @@
 
 #include "presets/PresetTypes.h"
 #include "uiclient/ClientState.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <map>
 #include <optional>
@@ -15,14 +16,7 @@
 
 namespace guitarfx::uiclient
 {
-/// A blend parameter's name and scale (BLEND_PARAM_SPECS).
-struct BlendParamSpec
-{
-    const char* id;
-    const char* label;
-    double min;
-    double max;
-};
+using shared::BlendParamSpec;
 
 [[nodiscard]] const BlendParamSpec* FindBlendParamSpec(const std::string& paramId);
 /// A knob's value on its parameter's scale to the 0..1 the engine takes, and back. A negative

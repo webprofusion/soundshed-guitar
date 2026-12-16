@@ -27,20 +27,25 @@
  * And the themes' stylesheets, from ts/themes.ts: <!--#theme-palettes--> becomes the
  * sheets of the themes that are their own palette, <!--#theme-variants--> those of
  * the themes built on one, each theme's palette and then its skin.
+ *
+ * And the Help page's topics, from data/ui-shared.json: <!--#help-topics-->.
  */
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { helpTopicsHtml } = require('./shared-help.js');
 const { loadThemes } = require('./themes-manifest.js');
 
 const CSP_HASHES_PLACEHOLDER = '{{CSP_INLINE_SCRIPT_HASHES}}';
 const MODULE_PRELOADS_MARKER = '<!--#modulepreloads-->';
 const THEME_PALETTES_MARKER = '<!--#theme-palettes-->';
 const THEME_VARIANTS_MARKER = '<!--#theme-variants-->';
+const HELP_TOPICS_MARKER = '<!--#help-topics-->';
 
 const ROOT = __dirname.replace(/[\\/]scripts$/, '');
 const COMPONENTS_DIR = path.join(ROOT, 'ui-components');
+const SHARED_DATA = path.join(ROOT, 'data', 'ui-shared.json');
 const MODULE_ENTRY = path.join(ROOT, 'dist', 'main.js');
 const TEMPLATE_CANDIDATES = [
   path.join(ROOT, 'index.template.html'),
@@ -190,11 +195,16 @@ function applyThemeStylesheets(html, sheets = themeStylesheets()) {
     .replace(THEME_VARIANTS_MARKER, () => links(sheets.variants));
 }
 
+/** Replaces the Help page's marker with the shared help topics. */
+function applyHelpTopics(html, doc = JSON.parse(fs.readFileSync(SHARED_DATA, 'utf8'))) {
+  return html.replace(HELP_TOPICS_MARKER, () => helpTopicsHtml(doc));
+}
+
 /** The finished index.html text, from the template. */
 function assembleHtml() {
   const inputPath = findTemplate();
   const template = fs.readFileSync(inputPath, 'utf8');
-  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(processIncludes(template)))) };
+  return { inputPath, template, html: applyCspScriptHashes(applyModulePreloads(applyThemeStylesheets(applyHelpTopics(processIncludes(template))))) };
 }
 
 function main() {
@@ -209,6 +219,7 @@ function main() {
 module.exports = {
   assembleHtml,
   applyCspScriptHashes,
+  applyHelpTopics,
   applyModulePreloads,
   applyThemeStylesheets,
   themeStylesheets,

@@ -4,6 +4,7 @@ use crate::app_state::AppState;
 use crate::model::*;
 use crate::model_ext::*;
 use crate::theme::{Theme, apply_control_box, mix, set_alpha};
+use crate::ui_shared;
 use crate::ui::widgets::{
     ButtonLook, fill_circle, icon_el, param_knob, rotary_knob_editable,
     skinned_button, toggle_switch, with_midi_learn,
@@ -2631,21 +2632,6 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
 
 // ── 10. NAM Blend Panel (`signalPathBlend.ts`, `BlendMix.cpp`) ─────────────────
 
-const BLEND_PARAM_KEYS: &[(&str, &str)] = &[
-    ("gain", "Gain"),
-    ("drive", "Drive"),
-    ("contour", "Contour"),
-    ("bass", "Bass"),
-    ("middle", "Middle"),
-    ("treble", "Treble"),
-    ("presence", "Presence"),
-    ("tone", "Tone"),
-    ("level", "Level"),
-    ("custom_a", "Custom A"),
-    ("custom_b", "Custom B"),
-    ("custom_c", "Custom C"),
-];
-
 fn compute_blend_mix_readout(blend: &BlendDefinition, node: &GraphNode) -> String {
     if blend.model_mappings.is_empty() {
         return "No models in blend".to_string();
@@ -2868,7 +2854,8 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
         }
 
         let mut active_params: Vec<(&str, &str, Vec<f64>)> = Vec::new();
-        for &(pk, plbl) in BLEND_PARAM_KEYS {
+        for spec in ui_shared::BLEND_PARAM_SPECS {
+            let (pk, plbl) = (spec.id, spec.label);
             let mut ticks: Vec<f64> = b
                 .model_mappings
                 .iter()

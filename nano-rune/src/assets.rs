@@ -258,179 +258,10 @@ pub fn resolve_ui_asset_root() -> PathBuf {
     PathBuf::from("core/ui")
 }
 
-#[derive(Clone, Debug)]
-pub struct BlendParamSpecDef {
-    pub id: String,
-    pub label: String,
-    pub min: f64,
-    pub max: f64,
-}
-
-#[derive(Clone, Debug)]
-pub struct HelpTopicDef {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    pub link_url: String,
-    pub link_label: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct LooperLimitsDef {
-    pub max_seconds_options: Vec<i32>,
-    pub memory_budget_options: Vec<i32>,
-    pub arm_threshold_min: f64,
-    pub arm_threshold_max: f64,
-    pub arm_threshold_default: f64,
-    pub align_offset_min: i32,
-    pub align_offset_max: i32,
-    pub max_bars: i32,
-}
-
-/// Shared UI copy, tags, limits, and specs loaded from `core/ui/data/ui-shared.json`
-/// (single source of truth across WebView, Nano Q, and Rust Rune).
-#[derive(Clone, Debug)]
-pub struct SharedUiConfig {
-    pub standard_preset_tags: Vec<String>,
-    pub blend_param_specs: Vec<BlendParamSpecDef>,
-    pub zoom_levels: Vec<f32>,
-    pub riff_sample_rates: Vec<i32>,
-    pub looper_limits: LooperLimitsDef,
-    pub looper_notices: HashMap<String, String>,
-    pub loop_name_templates: Vec<String>,
-    pub help_topics: Vec<HelpTopicDef>,
-}
-
-const EMBEDDED_UI_SHARED_JSON: &str = include_str!("../../core/ui/data/ui-shared.json");
-
-impl SharedUiConfig {
-    pub fn load(path: &Path) -> Self {
-        let raw = std::fs::read_to_string(path).unwrap_or_else(|_| EMBEDDED_UI_SHARED_JSON.to_string());
-        let val: Value = serde_json::from_str(&raw)
-            .or_else(|_| serde_json::from_str(EMBEDDED_UI_SHARED_JSON))
-            .unwrap_or(Value::Null);
-        let str_vec = |k: &str| -> Vec<String> {
-            val.get(k)
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                .unwrap_or_default()
-        };
-        let blend_param_specs = val
-            .get("blendParamSpecs")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| {
-                        Some(BlendParamSpecDef {
-                            id: x.get("id")?.as_str()?.to_string(),
-                            label: x.get("label")?.as_str()?.to_string(),
-                            min: x.get("min").and_then(|v| v.as_f64()).unwrap_or(0.0),
-                            max: x.get("max").and_then(|v| v.as_f64()).unwrap_or(10.0),
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let zoom_levels = val
-            .get("zoomLevels")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect())
-            .unwrap_or_else(|| vec![0.75, 0.9, 1.0, 1.1, 1.25, 1.35, 1.5, 1.75, 2.0]);
-        let riff_sample_rates = val
-            .get("riffSampleRates")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_i64().map(|i| i as i32)).collect())
-            .unwrap_or_else(|| vec![0, 44100, 48000, 88200, 96000, 176400, 192000]);
-        let ll = val.get("looperLimits");
-        let looper_limits = LooperLimitsDef {
-            max_seconds_options: ll
-                .and_then(|v| v.get("maxSecondsOptions"))
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_i64().map(|i| i as i32)).collect())
-                .unwrap_or_else(|| vec![30, 60, 120, 300]),
-            memory_budget_options: ll
-                .and_then(|v| v.get("memoryBudgetOptions"))
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_i64().map(|i| i as i32)).collect())
-                .unwrap_or_else(|| vec![128, 256, 512, 1024, 2048]),
-            arm_threshold_min: ll.and_then(|v| v.get("armThresholdMin")).and_then(|v| v.as_f64()).unwrap_or(-80.0),
-            arm_threshold_max: ll.and_then(|v| v.get("armThresholdMax")).and_then(|v| v.as_f64()).unwrap_or(-12.0),
-            arm_threshold_default: ll.and_then(|v| v.get("armThresholdDefault")).and_then(|v| v.as_f64()).unwrap_or(-50.0),
-            align_offset_min: ll.and_then(|v| v.get("alignOffsetMin")).and_then(|v| v.as_i64()).unwrap_or(-50) as i32,
-            align_offset_max: ll.and_then(|v| v.get("alignOffsetMax")).and_then(|v| v.as_i64()).unwrap_or(50) as i32,
-            max_bars: ll.and_then(|v| v.get("maxBars")).and_then(|v| v.as_i64()).unwrap_or(64) as i32,
-        };
-        let mut looper_notices = HashMap::new();
-        if let Some(obj) = val.get("looperNotices").and_then(|v| v.as_object()) {
-            for (k, v) in obj {
-                if let Some(s) = v.as_str() {
-                    looper_notices.insert(k.clone(), s.to_string());
-                }
-            }
-        }
-        let loop_name_templates = val
-            .get("practiceFaderSpecs")
-            .and_then(|v| v.get("loopNameTemplates"))
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-            .unwrap_or_default();
-        let help_topics = val
-            .get("helpTopics")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| {
-                        Some(HelpTopicDef {
-                            id: x.get("id")?.as_str()?.to_string(),
-                            title: x.get("title")?.as_str()?.to_string(),
-                            body: x.get("body")?.as_str()?.to_string(),
-                            link_url: x.get("linkUrl").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                            link_label: x.get("linkLabel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        Self {
-            standard_preset_tags: str_vec("standardPresetTags"),
-            blend_param_specs,
-            zoom_levels,
-            riff_sample_rates,
-            looper_limits,
-            looper_notices,
-            loop_name_templates,
-            help_topics,
-        }
-    }
-
-    pub fn looper_notice_text(&self, code: &str) -> String {
-        if let Some(msg) = self.looper_notices.get(code) {
-            msg.clone()
-        } else {
-            code.to_string()
-        }
-    }
-
-    pub fn format_sample_rate(sr: i32) -> String {
-        match sr {
-            0 => "Device rate".to_string(),
-            44100 => "44.1 kHz".to_string(),
-            48000 => "48 kHz".to_string(),
-            88200 => "88.2 kHz".to_string(),
-            96000 => "96 kHz".to_string(),
-            176400 => "176.4 kHz".to_string(),
-            192000 => "192 kHz".to_string(),
-            n if n % 1000 == 0 => format!("{} kHz", n / 1000),
-            n => format!("{:.1} kHz", n as f64 / 1000.0),
-        }
-    }
-}
-
 /// Manages cached raster images (theme textures, equipment art, thumbnails) and SVG icons.
 pub struct Assets {
     pub root: PathBuf,
     pub presentation: EffectPresentation,
-    pub shared: SharedUiConfig,
     cache: ImageCache,
     images: RefCell<HashMap<String, Option<Image>>>,
     icons: RefCell<HashMap<String, Option<Image>>>,
@@ -443,12 +274,10 @@ pub struct Assets {
 impl Assets {
     pub fn new(root: PathBuf, waker: Waker) -> Self {
         let presentation = EffectPresentation::load(&root.join("data/effect-presentation.json"));
-        let shared = SharedUiConfig::load(&root.join("data/ui-shared.json"));
         let cache = ImageCache::new(waker);
         Self {
             root,
             presentation,
-            shared,
             cache,
             images: RefCell::new(HashMap::new()),
             icons: RefCell::new(HashMap::new()),
@@ -709,25 +538,6 @@ fn decode_base64_inline(s: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shared_ui_config_loads_canonical_data() {
-        let root = resolve_ui_asset_root();
-        let cfg = SharedUiConfig::load(&root.join("data/ui-shared.json"));
-        assert_eq!(cfg.standard_preset_tags.len(), 12);
-        assert!(cfg.standard_preset_tags.contains(&"high-gain".to_string()));
-        assert_eq!(cfg.blend_param_specs.len(), 12);
-        assert!(cfg.blend_param_specs.iter().any(|p| p.id == "custom_c"));
-        assert_eq!(cfg.zoom_levels.len(), 9);
-        assert!(cfg.zoom_levels.iter().any(|&z| (z - 1.35).abs() < 0.001));
-        assert_eq!(cfg.riff_sample_rates.len(), 7);
-        assert_eq!(cfg.looper_limits.max_bars, 64);
-        assert_eq!(cfg.looper_limits.max_seconds_options, vec![30, 60, 120, 300]);
-        assert_eq!(cfg.looper_limits.memory_budget_options, vec![128, 256, 512, 1024, 2048]);
-        assert_eq!(cfg.looper_notices.len(), 16);
-        assert!(cfg.looper_notice_text("tooShort").contains("Too short"));
-        assert_eq!(cfg.help_topics.len(), 6);
-    }
 
     #[test]
     fn all_referenced_ui_svgs_exist_in_shared_folder() {

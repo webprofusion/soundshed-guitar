@@ -8,7 +8,7 @@ import type { DemoClip } from "./types.js";
 import { Features, isFeatureEnabled } from "./featureFlags.js";
 import { getPlaySvg, getStopSvg } from "./iconAssets.js";
 import { escapeHtml } from "./utils.js";
-import { SHARED_RIFF_SAMPLE_RATES } from "./generated/uiShared.js";
+import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -19,10 +19,6 @@ let openDemoActionsMenu: HTMLElement | null = null;
 
 const DEMO_AUDIO_SELECTED_ID_SETTING = "demoAudio.selectedId";
 const DEMO_AUDIO_RENDER_SAMPLE_RATE_SETTING = "demoAudio.renderSampleRate";
-const DEMO_RENDER_SAMPLE_RATE_OPTIONS = SHARED_RIFF_SAMPLE_RATES.map((value) => ({
-  value,
-  label: value === 0 ? "Device rate" : `${value / 1000} kHz`,
-}));
 
 type DemoAudioSource =
   | { id: string; title: string; kind: "builtin" }
@@ -105,7 +101,7 @@ function normalizeDemoRenderSampleRate(value: unknown): number {
   }
 
   const rounded = Math.round(numericValue);
-  return DEMO_RENDER_SAMPLE_RATE_OPTIONS.some((option) => option.value === rounded) ? rounded : 0;
+  return SHARED_RENDER_SAMPLE_RATES.some((option) => option.value === rounded) ? rounded : 0;
 }
 
 function getDemoRenderSampleRate(): number {
@@ -114,12 +110,12 @@ function getDemoRenderSampleRate(): number {
 
 function formatDemoRenderSampleRate(sampleRate: number): string {
   const normalized = normalizeDemoRenderSampleRate(sampleRate);
-  return DEMO_RENDER_SAMPLE_RATE_OPTIONS.find((option) => option.value === normalized)?.label ?? "Device rate";
+  return SHARED_RENDER_SAMPLE_RATES.find((option) => option.value === normalized)?.label ?? SHARED_RENDER_SAMPLE_RATES[0].label;
 }
 
 function renderDemoRenderSampleRateOptions(): string {
   const selectedRate = getDemoRenderSampleRate();
-  return DEMO_RENDER_SAMPLE_RATE_OPTIONS
+  return SHARED_RENDER_SAMPLE_RATES
     .map((option) => `<option value="${option.value}"${option.value === selectedRate ? " selected" : ""}>${option.label}</option>`)
     .join("");
 }

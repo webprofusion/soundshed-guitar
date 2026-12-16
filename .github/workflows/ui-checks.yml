@@ -25,6 +25,8 @@ on:
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "tools/capture-native-controls.mjs"
       - "core/src/uiclient/ThemeControls.generated.h"
+      - "core/src/uiclient/UiShared.generated.h"
+      - "nano-rune/src/ui_shared.rs"
       - "core/src/dsp/effects/PickupSensing.generated.h"
       - "core/src/dsp/EffectGuids.h"
       - "core/src/uiclient/FeatureFlags.cpp"
@@ -46,6 +48,8 @@ on:
       - "core/src/uiclient/ThemeTokens.generated.h"
       - "tools/capture-native-controls.mjs"
       - "core/src/uiclient/ThemeControls.generated.h"
+      - "core/src/uiclient/UiShared.generated.h"
+      - "nano-rune/src/ui_shared.rs"
       - "core/src/dsp/effects/PickupSensing.generated.h"
       - "core/src/dsp/EffectGuids.h"
       - "core/src/uiclient/FeatureFlags.cpp"
@@ -106,7 +110,7 @@ jobs:
       - name: Pickup sensing table
         run: npm run check:pickup-sensing
 
-      # Tags, limits and help text the UIs share; the web module is generated from the JSON.
+      # Tags, limits and help text the UIs share; each UI's copy is generated from the JSON.
       - name: Shared UI data
         run: npm run check:ui-shared
 

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FEATURE_DEFINITIONS } from "../ts/featureFlags";
@@ -65,5 +66,25 @@ describe("shared values", () => {
     const limit = (name: string): number => Number(new RegExp(`${name} = ([\\d.]+);`).exec(support)?.[1]);
     expect(SHARED_PRACTICE_FADER_SPECS.speed.min).toBe(limit("kPracticeToolMinSpeed"));
     expect(SHARED_PRACTICE_FADER_SPECS.speed.max).toBe(limit("kPracticeToolMaxSpeed"));
+  });
+});
+
+describe("the Help page", () => {
+  const { assembleHtml } = createRequire(import.meta.url)("../scripts/assemble-html.js") as { assembleHtml: () => { html: string } };
+  const shared = JSON.parse(source("core/ui/data/ui-shared.json")) as {
+    helpTopics: { title: string; body: string; only?: string[]; linkUrl?: string }[];
+  };
+
+  it("shows the shared topics meant for the web, in order, with their links", () => {
+    document.body.innerHTML = new DOMParser().parseFromString(assembleHtml().html, "text/html")
+      .getElementById("equipment-tab-help")?.outerHTML ?? "";
+    const sections = [...document.querySelectorAll(".help-section")].map((section) => ({
+      title: section.querySelector("h3")?.textContent,
+      body: section.querySelector("p")?.textContent,
+      link: section.querySelector("a")?.getAttribute("href") ?? undefined,
+    }));
+    expect(sections).toEqual(shared.helpTopics
+      .filter((topic) => !topic.only || topic.only.includes("web"))
+      .map(({ title, body, linkUrl }) => ({ title, body, link: linkUrl })));
   });
 });

@@ -14,22 +14,6 @@
 
 namespace nanoq::ui::riff_edit_detail
 {
-struct RenderRateOption
-{
-    int rate;
-    const char* label;
-};
-
-inline constexpr std::array<RenderRateOption, 7> kRenderRates = {{
-    {0, "Device rate"},
-    {44100, "44.1 kHz"},
-    {48000, "48 kHz"},
-    {88200, "88.2 kHz"},
-    {96000, "96 kHz"},
-    {176400, "176.4 kHz"},
-    {192000, "192 kHz"},
-}};
-
 inline constexpr std::array<int, 4> kTimeSigDens = {2, 4, 8, 16};
 
 inline const std::vector<std::string>& DefaultCategories()

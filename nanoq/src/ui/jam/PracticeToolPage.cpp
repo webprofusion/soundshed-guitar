@@ -18,6 +18,7 @@
 #include "ui/performance/MetronomeWidgets.h"
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cmath>
@@ -2665,7 +2666,7 @@ void Shell::OpenPracticeLoopNames(el::rect anchor)
 
     std::vector<MenuItem> items;
 
-    for (const auto& base : practice::kLoopNameTemplates)
+    for (const auto& base : guitarfx::uiclient::shared::kLoopNameTemplates)
     {
         const auto name = practice::SuggestLoopTemplateName(base, names);
         items.push_back({name, false, false, [this, name] {

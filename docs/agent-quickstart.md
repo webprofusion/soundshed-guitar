@@ -238,6 +238,9 @@ merging, and verification of both saved data and the audio path.
   iPad and launches it. Mobile-only C++ goes behind `SOUNDSHED_MOBILE` (Android or iOS);
   keep `JUCE_ANDROID` for what really is Android-only (Oboe, `dlsym` entry, insets).
 - UI build: cd core/ui && npm run build
+- **Values and text all three UIs use** (preset tags, zoom levels, looper limits and notices, help topics) live in
+  `core/ui/data/ui-shared.json`. Edit that, then run `node tools/gen-ui-shared.mjs`, which writes the TypeScript, C++
+  and Rust copies. Don't type them into one UI.
 - **UI checks (run this before any UI change is done): cd core/ui && npm run verify**
   Runs typecheck, eslint, vitest, the import-cycle gate, the uiState write-ownership
   gate, the protocol check, the effect presentation check, the file-size budget and the

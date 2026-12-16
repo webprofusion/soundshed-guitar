@@ -4,6 +4,7 @@
 #include "presets/PresetTypes.h"
 #include "uiclient/ClientState.h"
 #include "uiclient/NodeLabels.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cctype>
@@ -739,8 +740,7 @@ std::string NormalizeHandle(const std::string& handle)
 
 const std::vector<std::string>& StandardTags()
 {
-    static const std::vector<std::string> tags = {"ambient",   "atmospheric", "bass", "clean",  "crunch", "dual-amp",
-                                                  "high-gain", "lead",        "live", "rhythm", "stereo", "studio"};
+    static const std::vector<std::string> tags(shared::kStandardPresetTags.begin(), shared::kStandardPresetTags.end());
     return tags;
 }
 

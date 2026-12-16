@@ -15,6 +15,7 @@
 
 #include "uiclient/Looper.h"
 #include "uiclient/Riffs.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +29,7 @@ namespace nanoq::ui
 {
 using guitarfx::uiclient::Topic;
 using namespace riff_edit_detail;
+namespace shared = guitarfx::uiclient::shared;
 
 void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
 {
@@ -272,7 +274,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         exportHint->Colour(mTheme.TextMuted());
         auto exportDiBtn = smallBtn("Export DI", 92.0f);
         auto exportRenderedBtn = smallBtn("Export Rendered", 122.0f);
-        auto rateBtn = smallBtn(kRenderRates[draft->renderRateIndex].label, 96.0f);
+        auto rateBtn = smallBtn(shared::kRenderSampleRates[draft->renderRateIndex].label, 96.0f);
 
         auto saveBtn =
             std::make_shared<Button>(mTheme, "Save Changes", std::function<void()>{}, Button::Style::Primary);
@@ -367,7 +369,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 exportHint->Set("Rendered uses active preset: " + presetName);
                 exportDiBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
                 exportRenderedBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
-                rateBtn->Set(kRenderRates[draft->renderRateIndex].label);
+                rateBtn->Set(shared::kRenderSampleRates[draft->renderRateIndex].label);
 
                 for (el::element* e : std::initializer_list<el::element*>{
                          wave.get(), startText.get(), summaryText.get(), endText.get(), previewBtn.get(),
@@ -596,7 +598,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         });
 
         rateBtn->OnClick([draft, sync] {
-            draft->renderRateIndex = (draft->renderRateIndex + 1) % kRenderRates.size();
+            draft->renderRateIndex = (draft->renderRateIndex + 1) % shared::kRenderSampleRates.size();
             sync();
         });
 
@@ -630,7 +632,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
             req.hasTrim = true;
             req.startRatio = draft->trimStart;
             req.endRatio = draft->trimEnd;
-            req.renderSampleRate = kRenderRates[draft->renderRateIndex].rate;
+            req.renderSampleRate = shared::kRenderSampleRates[draft->renderRateIndex].value;
             mSession.Commands().ExportRiffTake(req);
             sync();
         });

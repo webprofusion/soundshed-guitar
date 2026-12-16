@@ -751,7 +751,7 @@ impl Default for LooperState {
             after_record: "play".to_string(),
             count_in_bars: 0,
             click_while_recording: true,
-            arm_threshold_db: -50.0,
+            arm_threshold_db: crate::ui_shared::LOOPER_ARM_THRESHOLD_DEFAULT,
             level: 1.0,
             max_seconds: 120.0,
             align_offset_ms: 0.0,

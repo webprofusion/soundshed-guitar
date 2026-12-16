@@ -2739,7 +2739,7 @@ fn apply_ui_settings_obj(obj: &serde_json::Map<String, Value>, state: &mut Clien
         .or_else(|| obj.get("zoom"))
         .and_then(|x| x.as_f64());
     if let Some(zoom) = z {
-        state.zoom = (zoom as f32).clamp(0.5, 2.0);
+        state.zoom = (zoom as f32).clamp(crate::ui_shared::ZOOM_MIN, crate::ui_shared::ZOOM_MAX);
         changed = true;
     }
     if let Some(favs) = obj.get("fxFavorites").and_then(|v| v.as_array()) {
@@ -4038,7 +4038,7 @@ impl ProtocolClient {
     }
 
     pub fn set_ui_zoom(&self, state: &mut ClientState, zoom: f32) {
-        let z = zoom.clamp(0.5, 2.0);
+        let z = zoom.clamp(crate::ui_shared::ZOOM_MIN, crate::ui_shared::ZOOM_MAX);
         state.zoom = z;
         // Nano Q keeps its zoom in native.zoom; the top-level zoom is the WebView's own page zoom.
         self.patch_ui_settings(json!({ "native": { "zoom": z } }));

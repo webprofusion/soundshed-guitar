@@ -19,21 +19,6 @@ constexpr double kMappingEps = 1e-4;
 /// The engine leaves out a model asked for less than this share (BLEND_MIN_AUDIBLE_WEIGHT).
 constexpr double kMinAudibleWeight = 0.02;
 
-constexpr std::array<BlendParamSpec, 12> kSpecs{{
-    {"gain", "Gain", 0, 10},
-    {"drive", "Drive", 0, 10},
-    {"contour", "Contour", 0, 10},
-    {"treble", "Treble", 0, 10},
-    {"middle", "Middle", 0, 10},
-    {"bass", "Bass", 0, 10},
-    {"presence", "Presence", 0, 10},
-    {"tone", "Tone", 0, 10},
-    {"level", "Level", 0, 10},
-    {"custom_a", "Custom A", 0, 10},
-    {"custom_b", "Custom B", 0, 10},
-    {"custom_c", "Custom C", 0, 10},
-}};
-
 bool HasClose(const std::vector<double>& values, double value)
 {
     return std::any_of(values.begin(), values.end(), [value](double v) { return std::abs(v - value) <= kMappingEps; });
@@ -128,8 +113,9 @@ std::string ModelName(const ClientState& state, const std::string& modelId)
 
 const BlendParamSpec* FindBlendParamSpec(const std::string& paramId)
 {
-    const auto it = std::find_if(kSpecs.begin(), kSpecs.end(), [&paramId](const auto& s) { return paramId == s.id; });
-    return it != kSpecs.end() ? &*it : nullptr;
+    const auto& specs = shared::kBlendParamSpecs;
+    const auto it = std::find_if(specs.begin(), specs.end(), [&paramId](const auto& s) { return paramId == s.id; });
+    return it != specs.end() ? &*it : nullptr;
 }
 
 double NormalizeBlendValue(double value, const BlendParamSpec* spec)

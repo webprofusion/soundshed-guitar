@@ -33,9 +33,6 @@ constexpr BandKeys kBands[] = {{"lowGain", "lowFreq", "lowQ", "lowShape", 100.0,
                                {"highMidGain", "highMidFreq", "highMidQ", nullptr, 2000.0, 1.0},
                                {"highGain", "highFreq", "highQ", "highShape", 8000.0, 0.707}};
 
-constexpr FaderSpec kSpecs[] = {
-    {"Volume", 0.0, 1.5, 1.0}, {"Balance", -1.0, 1.0, 0.0}, {"Speed", 0.25, 2.0, 1.0}, {"Pitch", -12.0, 12.0, 0.0}};
-
 std::string Trim(const std::string& text)
 {
     const auto first = text.find_first_not_of(" \t\r\n");
@@ -121,7 +118,7 @@ std::optional<Link> ParseLink(const nlohmann::json& value)
 
 const FaderSpec& SpecFor(Fader fader)
 {
-    return kSpecs[static_cast<int>(fader)];
+    return shared::kPracticeFaders[static_cast<std::size_t>(fader)];
 }
 
 double FaderToSlider(Fader fader, double value)

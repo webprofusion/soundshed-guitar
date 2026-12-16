@@ -3,6 +3,7 @@
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
 use crate::model::{LevelReading, TelemetryState};
 use crate::theme::{Theme, apply_control_box, argb, backdrop_layers, set_alpha, visible};
+use crate::ui_shared;
 use crate::ui::plots;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, icon_rect_el, level_meter,
@@ -2038,8 +2039,8 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
 
     // Build selectable tag chip rows (explicit 4-per-row chunking to avoid Rune wrap-inside-scroll quirks)
-    let std_tags = &s.assets.shared.standard_preset_tags;
-    let mut all_tags: Vec<String> = std_tags.clone();
+    let std_tags = ui_shared::STANDARD_PRESET_TAGS;
+    let mut all_tags: Vec<String> = std_tags.iter().map(|t| t.to_string()).collect();
     let mut custom_tags: Vec<String> = s
         .save_preset_selected_tags
         .iter()

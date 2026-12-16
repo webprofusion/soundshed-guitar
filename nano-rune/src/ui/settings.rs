@@ -3,6 +3,7 @@
 use crate::app_state::{AppState, DropdownItem};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, argb, set_alpha};
+use crate::ui_shared;
 use crate::ui::widgets::{
     ButtonLook, dropdown, h_slider, icon_el, pill_tab, segmented, skinned_button, toggle_switch,
 };
@@ -2156,17 +2157,13 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
         ))
         .child({
             let mut topics_col = col().w_full().gap(8.0);
-            for pair in s.assets.shared.help_topics.chunks(2) {
+            for pair in ui_shared::HELP_TOPICS.chunks(2) {
                 let mut r = row().w_full().gap(8.0);
                 for topic in pair {
-                    let mut card = guide_card(&topic.title, &topic.body);
+                    let mut card = guide_card(topic.title, topic.body);
                     if !topic.link_url.is_empty() {
-                        let url = topic.link_url.clone();
-                        let lbl = if topic.link_label.is_empty() {
-                            topic.link_url.clone()
-                        } else {
-                            format!("Open {}", topic.link_label)
-                        };
+                        let url = topic.link_url;
+                        let lbl = format!("Open {}", topic.link_label);
                         card = card.child(row().child(skinned_button(
                             &format!("help/topic-link/{}", topic.id),
                             theme,
@@ -2178,7 +2175,7 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
                             24.0,
                             10.0,
                             false,
-                            move |s| s.proto.open_url(&url),
+                            move |s| s.proto.open_url(url),
                         )));
                     }
                     r = r.child(card);

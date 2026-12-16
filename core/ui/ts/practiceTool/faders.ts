@@ -9,6 +9,7 @@
  */
 
 import { setPracticeToolBalance, setPracticeToolGain, setPracticeToolPitch, setPracticeToolSpeed } from "../bridge.js";
+import { SHARED_PRACTICE_FADER_SPECS } from "../generated/uiShared.js";
 import type { PracticeToolLoopSettings, PracticeToolState } from "../types.js";
 
 const SPEED_PITCH_SEND_DEBOUNCE_MS = 80;
@@ -163,9 +164,7 @@ function parseBalanceText(text: string): number | null {
 const FADER_SPECS: Record<FaderId, FaderSpec> = {
   volume: {
     id: "volume",
-    min: 0,
-    max: 1.5,
-    default: 1,
+    ...SHARED_PRACTICE_FADER_SPECS.volume,
     format: (v) => `${Math.round(v * 100)}%`,
     parse: parsePercentText,
     getValue: (p) => p.gain,
@@ -174,9 +173,7 @@ const FADER_SPECS: Record<FaderId, FaderSpec> = {
   },
   balance: {
     id: "balance",
-    min: -1,
-    max: 1,
-    default: 0,
+    ...SHARED_PRACTICE_FADER_SPECS.balance,
     format: formatBalanceText,
     parse: parseBalanceText,
     getValue: (p) => p.balance,
@@ -185,9 +182,7 @@ const FADER_SPECS: Record<FaderId, FaderSpec> = {
   },
   speed: {
     id: "speed",
-    min: 0.25,
-    max: 2,
-    default: 1,
+    ...SHARED_PRACTICE_FADER_SPECS.speed,
     format: (v) => `${Math.round(v * 100)}%`,
     parse: parsePercentText,
     getValue: (p) => p.speed,
@@ -196,9 +191,7 @@ const FADER_SPECS: Record<FaderId, FaderSpec> = {
   },
   pitch: {
     id: "pitch",
-    min: -12,
-    max: 12,
-    default: 0,
+    ...SHARED_PRACTICE_FADER_SPECS.pitch,
     format: formatPitchText,
     parse: parseLeadingNumber,
     getValue: (p) => p.pitchSemitones,

@@ -17,10 +17,10 @@
 #include "IPluginHost.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/input/AccessBridge.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <optional>
 
 namespace nanoq::ui
@@ -28,11 +28,7 @@ namespace nanoq::ui
 namespace
 {
 namespace theme = guitarfx::uiclient::theme;
-
-// The web UI's choices (settings/keys.ts ZOOM_LEVEL_OPTIONS, ZOOM_MIN, ZOOM_MAX).
-constexpr float kZoomStops[] = {0.75f, 0.9f, 1.0f, 1.1f, 1.25f, 1.35f, 1.5f, 1.75f, 2.0f};
-constexpr float kZoomMin = 0.5f;
-constexpr float kZoomMax = 2.0f;
+namespace shared = guitarfx::uiclient::shared;
 
 // The flyout's measures (css/theme-flyout.css).
 constexpr float kFlyoutWidth = 432.0f;
@@ -79,7 +75,7 @@ constexpr const char* kBugReports = "https://github.com/webprofusion/soundshed-g
         return std::nullopt;
     }
 
-    return std::clamp(value, kZoomMin, kZoomMax);
+    return std::clamp(value, shared::kZoomMin, shared::kZoomMax);
 }
 
 [[nodiscard]] bool SameZoom(float a, float b)
@@ -501,9 +497,9 @@ Ptr Shell::BuildZoomPicker()
     button->onClick = [this, b = button.get()] {
         const int current = ZoomPercent(CurrentZoom());
         // The stop nearest the zoom is the one marked, as the web UI's select shows it.
-        float nearest = kZoomStops[0];
+        float nearest = shared::kZoomLevels.front();
 
-        for (const float stop : kZoomStops)
+        for (const float stop : shared::kZoomLevels)
         {
             if (std::abs(stop * 100.0f - static_cast<float>(current)) < std::abs(nearest * 100.0f - current))
             {
@@ -513,7 +509,7 @@ Ptr Shell::BuildZoomPicker()
 
         std::vector<MenuItem> items;
 
-        for (const float stop : kZoomStops)
+        for (const float stop : shared::kZoomLevels)
         {
             items.push_back({std::to_string(ZoomPercent(stop)) + "%", SameZoom(stop, nearest), false,
                              [this, stop] { SetZoom(stop); }});
@@ -536,7 +532,7 @@ void Shell::SetZoom(float zoom)
         return;
     }
 
-    zoom = std::clamp(zoom, kZoomMin, kZoomMax);
+    zoom = std::clamp(zoom, shared::kZoomMin, shared::kZoomMax);
     mZoomKnown = true;
     mZoomStored = zoom;
     ApplyZoom(zoom);
@@ -547,7 +543,7 @@ void Shell::StepZoom(int direction)
 {
     if (direction == 0)
     {
-        SetZoom(1.0f);
+        SetZoom(shared::kZoomDefault);
         return;
     }
 
@@ -556,13 +552,13 @@ void Shell::StepZoom(int direction)
 
     if (direction > 0)
     {
-        const auto* up = std::find_if(std::begin(kZoomStops), std::end(kZoomStops),
-                                      [current](float stop) { return stop > current + 0.001f; });
-        next = up != std::end(kZoomStops) ? *up : kZoomMax;
+        const auto up = std::find_if(shared::kZoomLevels.begin(), shared::kZoomLevels.end(),
+                                     [current](float stop) { return stop > current + 0.001f; });
+        next = up != shared::kZoomLevels.end() ? *up : shared::kZoomMax;
     }
     else
     {
-        for (const float stop : kZoomStops)
+        for (const float stop : shared::kZoomLevels)
         {
             if (stop < current - 0.001f)
             {
@@ -570,7 +566,7 @@ void Shell::StepZoom(int direction)
             }
         }
 
-        next = next == current ? kZoomMin : next;
+        next = next == current ? shared::kZoomMin : next;
     }
 
     SetZoom(next);

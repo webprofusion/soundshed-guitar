@@ -56,13 +56,14 @@ function option(value: number | string, label: string, current: number | string)
 function renderOptions(status: LooperStatus): string {
   const s = status.settings;
   const countIn = [0, 1, 2].map((n) => option(n, n === 0 ? "None" : `${n} bar${n > 1 ? "s" : ""}`, s.countInBars)).join("");
-  const maxSeconds = SHARED_LOOPER_LIMITS.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
-  const budgetOptions = SHARED_LOOPER_LIMITS.memoryBudgetOptions.map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
+  const limits = SHARED_LOOPER_LIMITS;
+  const maxSeconds = limits.maxSecondsOptions.map((n) => option(n, `${n} s`, s.maxSeconds)).join("");
+  const budgetOptions = limits.memoryBudgetOptions.map((n) => option(n, `${n} MB`, s.memoryBudgetMb)).join("");
   const after = option("play", "Play", s.afterRecord) + option("overdub", "Overdub", s.afterRecord);
   const click = `<input type="checkbox" data-looper-option="clickWhileRecording"${s.clickWhileRecording ? " checked" : ""} />`;
   const level = `<input type="range" min="0" max="2" step="0.01" value="${s.level}" data-looper-option="level" title="Double-click to reset to 100%" /><span class="looper-opt-val" data-looper-option-val="level">${Math.round(s.level * 100)}%</span>`;
-  const threshold = `<input type="range" min="-80" max="-12" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="Double-click to reset to -50 dB" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
-  const align = `<input type="number" min="-50" max="50" step="1" value="${s.alignOffsetMs}" data-looper-option="alignOffsetMs" />`;
+  const threshold = `<input type="range" min="${limits.armThresholdMin}" max="${limits.armThresholdMax}" step="1" value="${s.armThresholdDb}" data-looper-option="armThresholdDb" title="Double-click to reset to ${limits.armThresholdDefault} dB" /><span class="looper-opt-val" data-looper-option-val="armThresholdDb">${Math.round(s.armThresholdDb)} dB</span>`;
+  const align = `<input type="number" min="${limits.alignOffsetMin}" max="${limits.alignOffsetMax}" step="1" value="${s.alignOffsetMs}" data-looper-option="alignOffsetMs" />`;
   return `
     <details class="looper-options">
       <summary title="Looper options">Options</summary>

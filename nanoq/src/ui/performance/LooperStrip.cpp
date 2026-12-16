@@ -16,6 +16,7 @@
 
 #include "uiclient/FeatureFlags.h"
 #include "uiclient/Looper.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,8 @@
 
 namespace nanoq::ui
 {
+namespace shared = guitarfx::uiclient::shared;
+
 using frame::ToolButton;
 using guitarfx::uiclient::Topic;
 
@@ -372,8 +375,9 @@ Ptr Shell::BuildLooperStrip()
             const int n = s.bars;
             auto fewer =
                 segment("-", false, [this, n] { mSession.Commands().SetLooper({{"bars", std::max(1, n - 1)}}); });
-            auto more =
-                segment("+", false, [this, n] { mSession.Commands().SetLooper({{"bars", std::min(64, n + 1)}}); });
+            auto more = segment("+", false, [this, n] {
+                mSession.Commands().SetLooper({{"bars", std::min(shared::kLooperMaxBars, n + 1)}});
+            });
             fewer->MinWidth(26);
             more->MinWidth(26);
             fewer->AccessName("Fewer bars");
@@ -1208,7 +1212,8 @@ void Shell::OpenLooperOptions()
         auto count = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
         count->Alignment(HAlign::Centre);
         const auto step = [this](int by) {
-            mSession.Commands().SetLooper({{"bars", std::clamp(mState.looper.settings.bars + by, 1, 64)}});
+            mSession.Commands().SetLooper(
+                {{"bars", std::clamp(mState.looper.settings.bars + by, 1, shared::kLooperMaxBars)}});
         };
         auto fewer = std::make_shared<Button>(mTheme, "-", [step] { step(-1); }, Button::Style::Plain);
         auto more = std::make_shared<Button>(mTheme, "+", [step] { step(1); }, Button::Style::Plain);
@@ -1261,10 +1266,24 @@ void Shell::OpenLooperOptions()
     }
     choice("After a Bars take", {{"Play", "play"}, {"Overdub", "overdub"}}, "afterRecord",
            [s] { return nlohmann::json(s().afterRecord); });
-    choice("Longest loop", {{"30 s", 30}, {"60 s", 60}, {"120 s", 120}, {"300 s", 300}}, "maxSeconds",
-           [s] { return nlohmann::json(s().maxSeconds); });
-    choice("Memory limit", {{"128 MB", 128}, {"256 MB", 256}, {"512 MB", 512}, {"1 GB", 1024}, {"2 GB", 2048}},
-           "memoryBudgetMb", [s] { return nlohmann::json(s().memoryBudgetMb); });
+    {
+        std::vector<std::pair<std::string, nlohmann::json>> seconds;
+        std::vector<std::pair<std::string, nlohmann::json>> budgets;
+
+        for (const int n : shared::kLooperMaxSecondsOptions)
+        {
+            seconds.push_back({std::to_string(n) + " s", n});
+        }
+
+        for (const int mb : shared::kLooperMemoryBudgetOptions)
+        {
+            budgets.push_back({mb < 1024 ? std::to_string(mb) + " MB" : std::to_string(mb / 1024) + " GB", mb});
+        }
+
+        choice("Longest loop", std::move(seconds), "maxSeconds", [s] { return nlohmann::json(s().maxSeconds); });
+        choice("Memory limit", std::move(budgets), "memoryBudgetMb",
+               [s] { return nlohmann::json(s().memoryBudgetMb); });
+    }
     {
         auto levelText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
         levelText->Alignment(HAlign::Centre);
@@ -1288,7 +1307,8 @@ void Shell::OpenLooperOptions()
         auto thrText = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
         thrText->Alignment(HAlign::Centre);
         const auto stepThr = [this](double by) {
-            const double next = std::clamp(std::round(mState.looper.settings.armThresholdDb + by), -80.0, -12.0);
+            const double next = std::clamp(std::round(mState.looper.settings.armThresholdDb + by),
+                                           shared::kLooperArmThresholdMin, shared::kLooperArmThresholdMax);
             mSession.Commands().SetLooper({{"armThresholdDb", next}});
         };
         auto lower = std::make_shared<Button>(mTheme, "-", [stepThr] { stepThr(-2.0); }, Button::Style::Plain);
@@ -1307,7 +1327,8 @@ void Shell::OpenLooperOptions()
     auto offset = std::make_shared<Text>(mTheme, "", 12.0f, Weight::SemiBold);
     offset->Alignment(HAlign::Centre);
     const auto nudge = [this](double by) {
-        const double next = std::clamp(mState.looper.settings.alignOffsetMs + by, -50.0, 50.0);
+        const double next = std::clamp(mState.looper.settings.alignOffsetMs + by, shared::kLooperAlignOffsetMin,
+                                       shared::kLooperAlignOffsetMax);
         mSession.Commands().SetLooper({{"alignOffsetMs", next}});
     };
     auto earlier = std::make_shared<Button>(mTheme, "-", [nudge] { nudge(-1.0); }, Button::Style::Plain);

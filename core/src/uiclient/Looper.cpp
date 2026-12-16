@@ -4,6 +4,8 @@
 
 #include "uiclient/Looper.h"
 
+#include "uiclient/UiShared.generated.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -87,26 +89,10 @@ std::string LooperBarText(const LooperState& looper)
 
 std::string LooperNoticeText(const std::string& notice)
 {
-    static const std::map<std::string, std::string> kNotices{
-        {"disabled", "The looper is off. Turn it on in Settings, Features."},
-        {"noCapture", "The looper is still getting ready. Try again in a moment."},
-        {"tooLong",
-         "That many bars is longer than the longest loop. Choose fewer bars, or a longer loop in the looper's options."},
-        {"noSpare", "The next layer was not ready in time. Press again."},
-        {"noLayerFree", "A loop holds 16 layers at most. Remove or undo one first."},
-        {"noTempo", "Set a tempo in the metronome first."},
-        {"tooShort", "Too short to loop."},
-        {"memory", "The looper is out of memory. Remove or undo some layers, or raise its memory limit."},
-        {"unknownCommand", "The looper did not understand that press."},
-        {"nothingToSave", "There is no loop to save yet."},
-        {"saveFailed", "The loop could not be saved."},
-        {"loadFailed", "That loop could not be opened."},
-        {"exported", "Layer saved as a WAV file."},
-        {"exportFailed", "The layer could not be saved as a WAV file."},
-        {"retoneFailed", "That preset cannot be rendered offline."},
-        {"riffFailed", "That riff could not be read."}};
-    const auto it = kNotices.find(notice);
-    return it != kNotices.end() ? it->second : std::string{};
+    const auto& notices = shared::kLooperNotices;
+    const auto it =
+        std::find_if(notices.begin(), notices.end(), [&notice](const auto& known) { return notice == known.code; });
+    return it != notices.end() ? it->text : "";
 }
 
 bool LooperTaking(const std::string& state)

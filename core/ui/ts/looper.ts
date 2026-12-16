@@ -41,25 +41,7 @@ import {
 } from "./looper/state.js";
 import { renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
 import { showNotification } from "./notifications.js";
-
-const NOTICES: Record<string, string> = {
-  disabled: "The looper is off. Turn it on in Settings → User Interface → Features.",
-  noCapture: "The looper is still getting ready. Try again in a moment.",
-  tooLong: "That many bars is longer than the longest loop. Choose fewer bars, or a longer loop in the looper's options.",
-  noSpare: "The next layer was not ready in time. Press again.",
-  noLayerFree: "A loop holds 16 layers at most. Remove or undo one first.",
-  noTempo: "Set a tempo in the metronome first.",
-  tooShort: "Too short to loop.",
-  memory: "The looper is out of memory. Remove or undo some layers, or raise its memory limit.",
-  unknownCommand: "The looper did not understand that press.",
-  nothingToSave: "There is no loop to save yet.",
-  saveFailed: "The loop could not be saved.",
-  loadFailed: "That loop could not be opened.",
-  exported: "Layer saved as a WAV file.",
-  exportFailed: "The layer could not be saved as a WAV file.",
-  retoneFailed: "That preset cannot be rendered offline.",
-  riffFailed: "That riff could not be read.",
-};
+import { SHARED_LOOPER_LIMITS, SHARED_LOOPER_NOTICES } from "./generated/uiShared.js";
 
 let strip: HTMLElement | null = null;
 /** The footer's Loop button and the compact rail's Looper button. */
@@ -107,7 +89,7 @@ function render(full: boolean): void {
   }
 
   if (status?.notice && status.notice !== lastNotice) {
-    showNotification(NOTICES[status.notice] ?? status.notice, status.noticeDetail ?? "");
+    showNotification(SHARED_LOOPER_NOTICES[status.notice] ?? status.notice, status.noticeDetail ?? "");
   }
 
   lastNotice = status?.notice ?? "";
@@ -346,7 +328,7 @@ function handleClick(event: MouseEvent): void {
   const step = target.closest<HTMLElement>("[data-looper-bars]");
 
   if (step) {
-    const bars = Math.min(64, Math.max(1, status.settings.bars + Number(step.dataset.looperBars ?? 0)));
+    const bars = Math.min(SHARED_LOOPER_LIMITS.maxBars, Math.max(1, status.settings.bars + Number(step.dataset.looperBars ?? 0)));
     sendLooperSettings({ bars });
     return;
   }
@@ -460,7 +442,7 @@ function handleDblClick(event: MouseEvent): void {
     input.value = "1";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   } else if (input.dataset.looperOption === "armThresholdDb") {
-    input.value = "-50";
+    input.value = String(SHARED_LOOPER_LIMITS.armThresholdDefault);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }

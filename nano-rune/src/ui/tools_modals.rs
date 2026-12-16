@@ -6,6 +6,7 @@ use crate::model_ext::{
     intonation_advice, string_advice,
 };
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui_shared;
 use crate::ui::widgets::{
     ButtonLook, dropdown, fill_circle, h_slider, icon_el, rotary_knob, skinned_button, toggle_switch,
 };
@@ -2255,7 +2256,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             },
         ));
 
-    let max_bars = s.assets.shared.looper_limits.max_bars.max(1);
+    let max_bars = ui_shared::LOOPER_MAX_BARS;
     if l.length_mode == "bars" {
         let cur_bars = l.bars.clamp(1, max_bars);
         main_strip = main_strip.child(
@@ -2399,7 +2400,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
         .border(1.0, theme.border());
 
     if !l.notice.is_empty() {
-        let msg = s.assets.shared.looper_notice_text(&l.notice);
+        let msg = ui_shared::looper_notice(&l.notice);
         container = container.child(
             row()
                 .w_full()
@@ -2462,10 +2463,9 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
-        let ll = &s.assets.shared.looper_limits;
-        let arm_min = ll.arm_threshold_min;
-        let arm_max = ll.arm_threshold_max;
-        let arm_def = ll.arm_threshold_default;
+        let arm_min = ui_shared::LOOPER_ARM_THRESHOLD_MIN;
+        let arm_max = ui_shared::LOOPER_ARM_THRESHOLD_MAX;
+        let arm_def = ui_shared::LOOPER_ARM_THRESHOLD_DEFAULT;
         let arm_norm = ((l.arm_threshold_db - arm_min) / (arm_max - arm_min).max(1.0)).clamp(0.0, 1.0) as f32;
         let arm_def_norm = ((arm_def - arm_min) / (arm_max - arm_min).max(1.0)).clamp(0.0, 1.0) as f32;
         let arm_row = row()
@@ -2479,7 +2479,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             .child(text(format!("{:.0} dB", l.arm_threshold_db)).font(theme.ui_font(10.0, 600.0)).color(theme.text()));
 
         let mut max_row = row().gap(4.0).center_y();
-        for &sec in &ll.max_seconds_options {
+        for &sec in ui_shared::LOOPER_MAX_SECONDS_OPTIONS {
             let active = (l.max_seconds - sec as f64).abs() < 5.0;
             max_row = max_row.child(skinned_button(
                 &format!("loop/opt/max/{sec}"),
@@ -2499,7 +2499,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             ));
         }
         let mut mem_row = row().gap(4.0).center_y();
-        for &mb in &ll.memory_budget_options {
+        for &mb in ui_shared::LOOPER_MEMORY_BUDGET_OPTIONS {
             let active = (l.memory_budget_mb - mb as f64).abs() < 16.0;
             mem_row = mem_row.child(skinned_button(
                 &format!("loop/opt/mem/{mb}"),
@@ -2518,8 +2518,8 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
                 },
             ));
         }
-        let align_min = ll.align_offset_min as f64;
-        let align_max = ll.align_offset_max as f64;
+        let align_min = ui_shared::LOOPER_ALIGN_OFFSET_MIN;
+        let align_max = ui_shared::LOOPER_ALIGN_OFFSET_MAX;
 
         let opts_panel = col()
             .w_full()

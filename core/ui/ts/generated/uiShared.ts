@@ -8,12 +8,9 @@ export interface SharedBlendParamSpec {
   readonly max: number;
 }
 
-export interface SharedHelpTopic {
-  readonly id: string;
-  readonly title: string;
-  readonly body: string;
-  readonly linkUrl?: string;
-  readonly linkLabel?: string;
+export interface SharedSampleRate {
+  readonly value: number;
+  readonly label: string;
 }
 
 export const SHARED_STANDARD_PRESET_TAGS: readonly string[] = [
@@ -108,7 +105,43 @@ export const SHARED_BLEND_PARAM_SPECS: readonly SharedBlendParamSpec[] = [
 
 export const SHARED_ZOOM_LEVELS: readonly number[] = [0.75,0.9,1,1.1,1.25,1.35,1.5,1.75,2];
 
-export const SHARED_RIFF_SAMPLE_RATES: readonly number[] = [0,44100,48000,88200,96000,176400,192000];
+export const SHARED_ZOOM_RANGE = {
+  "min": 0.5,
+  "max": 2,
+  "default": 1
+} as const;
+
+/** 0 renders at the audio device's rate. */
+export const SHARED_RENDER_SAMPLE_RATES: readonly SharedSampleRate[] = [
+  {
+    "value": 0,
+    "label": "Device rate"
+  },
+  {
+    "value": 44100,
+    "label": "44.1 kHz"
+  },
+  {
+    "value": 48000,
+    "label": "48 kHz"
+  },
+  {
+    "value": 88200,
+    "label": "88.2 kHz"
+  },
+  {
+    "value": 96000,
+    "label": "96 kHz"
+  },
+  {
+    "value": 176400,
+    "label": "176.4 kHz"
+  },
+  {
+    "value": 192000,
+    "label": "192 kHz"
+  }
+];
 
 export const SHARED_LOOPER_LIMITS = {
   "maxSecondsOptions": [
@@ -175,51 +208,17 @@ export const SHARED_PRACTICE_FADER_SPECS = {
     "min": -12,
     "max": 12,
     "default": 0
-  },
-  "loopNameTemplates": [
-    "Intro",
-    "Verse",
-    "Pre-Chorus",
-    "Chorus",
-    "Bridge",
-    "Solo",
-    "Outro",
-    "Turnaround",
-    "Breakdown"
-  ]
+  }
 } as const;
 
-export const SHARED_HELP_TOPICS: readonly SharedHelpTopic[] = [
-  {
-    "id": "signal-path",
-    "title": "Signal Path",
-    "body": "Click a node to edit its parameters, drag it to reorder the chain. A bypassed node is dimmed and outlined but stays in the preset and is saved with it; deleting is what takes it out. The handle under the chain switches between the full and icon-only views — drag it, or double-click for full."
-  },
-  {
-    "id": "presets-and-scenes",
-    "title": "Presets and Scenes",
-    "body": "Scenes are variations stored inside one preset, so switching between them does not reload the preset. Add to Mixer runs two or more presets at once and opens a Mix tab in the signal path; saving from that tab stores the combination as a Multi-Rig preset, listed under the library's Multi-Rig tab."
-  },
-  {
-    "id": "jam",
-    "title": "Jam",
-    "body": "Backing tracks search YouTube and play in a floating window that stays open across the rest of the app. Riff captures are written as measure-aligned DI WAV takes, with the tempo, time signature, beat pattern and preset context stored alongside the audio."
-  },
-  {
-    "id": "library-and-sharing",
-    "title": "Library and Sharing",
-    "body": "Tone3000 results come through the Soundshed API by default; browsing your own favourites uses your Tone3000 sign-in in Settings. Published presets are Creative Commons CC0 and go through approval before Share appears on the card."
-  },
-  {
-    "id": "performance-and-diagnostics",
-    "title": "Performance and Diagnostics",
-    "body": "DSP Load measures the single audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In the per-node readouts a blank figure means the node did not run in the last block — bypassed, or fed no signal — rather than a measured zero."
-  },
-  {
-    "id": "more-guides",
-    "title": "More Guides",
-    "body": "Full walkthroughs and release notes are at guitar.soundshed.com.",
-    "linkUrl": "https://guitar.soundshed.com",
-    "linkLabel": "guitar.soundshed.com"
-  }
+export const SHARED_LOOP_NAME_TEMPLATES: readonly string[] = [
+  "Intro",
+  "Verse",
+  "Pre-Chorus",
+  "Chorus",
+  "Bridge",
+  "Solo",
+  "Outro",
+  "Turnaround",
+  "Breakdown"
 ];

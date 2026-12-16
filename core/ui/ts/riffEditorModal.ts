@@ -15,7 +15,7 @@ import { appendLog } from "./logging.js";
 import { openMetronomeModal } from "./metronome.js";
 import { showNotification } from "./notifications.js";
 import { createTagPillInput, type TagPillController } from "./resourceBrowser/tagPillInput.js";
-import { buildDefaultRiffTitle, byId, collectRiffSuggestions, computeBarsForDuration, getEffectiveTakeDurationSec, getRiffEditorDom, getSelectedRenderSampleRate, isUseRiffPresetOnPlaybackEnabled, MIN_TRIM_SPAN_RATIO, populateRiffPresetSelect, populateTimingFields, readTimingInputs, REGION_SEND_DEBOUNCE_MS, resolveRiffPresetChoice, syncPresetUseActiveButton, syncUsedSongInput, TRIM_NUDGE_STEP_SEC } from "./riffEditorSupport.js";
+import { buildDefaultRiffTitle, byId, collectRiffSuggestions, computeBarsForDuration, getEffectiveTakeDurationSec, getRiffEditorDom, getSelectedRenderSampleRate, isUseRiffPresetOnPlaybackEnabled, MIN_TRIM_SPAN_RATIO, populateRenderSampleRates, populateRiffPresetSelect, populateTimingFields, readTimingInputs, REGION_SEND_DEBOUNCE_MS, resolveRiffPresetChoice, syncPresetUseActiveButton, syncUsedSongInput, TRIM_NUDGE_STEP_SEC } from "./riffEditorSupport.js";
 import { getActivePresetForRender, uiState } from "./state.js";
 import type { RiffEntry } from "./types.js";
 import { clampRatioRange } from "./waveform/range.js";
@@ -518,6 +518,7 @@ export function bindRiffEditorModal(): void {
   }
   modal.dataset.editorBound = "true";
   ensurePillInputs();
+  populateRenderSampleRates();
 
   const closeBtn = document.getElementById("riff-save-modal-close") as HTMLButtonElement | null;
   const cancelBtn = document.getElementById("riff-save-modal-cancel") as HTMLButtonElement | null;

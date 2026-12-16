@@ -18,6 +18,7 @@ pub mod small_alloc;
 pub mod text_field;
 pub mod theme;
 pub mod ui;
+pub mod ui_shared;
 
 use app_state::AppState;
 use rune::{Key, KeyEvent, Tx, WakeKey, Waker};

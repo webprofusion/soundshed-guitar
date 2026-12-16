@@ -4,6 +4,7 @@ use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetActio
 use crate::model::Page;
 use crate::model_ext::InstalledToneSharing;
 use crate::theme::{Theme, argb, set_alpha};
+use crate::ui_shared;
 use crate::ui::setlist;
 use crate::ui::tones_t3k::{build_tone3000_tab, format_compact_count};
 use crate::ui::widgets::{ButtonLook, dropdown, icon_el, pill_tab, pill_tab_with, segmented, skinned_button};
@@ -341,7 +342,7 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
         let q = s.tones_community_search.text.clone();
         s.proto.fetch_community(&mut s.client, sec, &q);
     };
-    let mut tags_sorted: Vec<String> = s.assets.shared.standard_preset_tags.clone();
+    let mut tags_sorted: Vec<String> = ui_shared::STANDARD_PRESET_TAGS.iter().map(|t| t.to_string()).collect();
     tags_sorted.sort();
     let cur_tag = s.client.ext.community_tag_filter.clone();
     let tag_cur = tags_sorted.iter().position(|t| t.eq_ignore_ascii_case(&cur_tag));
@@ -3804,16 +3805,16 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text("TAGS").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
                 .child({
                     let mut chips = row().w_full().gap(5.0).wrap();
-                    for tg in &s.assets.shared.standard_preset_tags {
+                    for tg in ui_shared::STANDARD_PRESET_TAGS {
                         let on = s.ts_publish_selected_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
-                        let tg_c = tg.clone();
+                        let tg_c = tg.to_string();
                         chips = chips.child(skinned_button(
                             &format!("tsp/tag/{tg}"),
                             theme,
                             &s.assets,
                             if on { ButtonLook::Active } else { ButtonLook::Edged },
                             None,
-                            Some(tg.as_str()),
+                            Some(tg),
                             None,
                             24.0,
                             10.0,

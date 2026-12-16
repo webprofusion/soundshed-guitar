@@ -5,6 +5,7 @@ import {
   setPracticeToolLooping,
   setPracticeToolTransport,
 } from "./bridge.js";
+import { SHARED_LOOP_NAME_TEMPLATES } from "./generated/uiShared.js";
 import { appendLog } from "./logging.js";
 import { showNotification } from "./notifications.js";
 import { uiState } from "./state.js";
@@ -84,17 +85,7 @@ export { setPracticeToolPresetRecaller } from "./practiceTool/projects.js";
 
 /** Small, static, non-user-editable set of common song-section names, offered as
  * `<datalist>` suggestions on every loop name/rename field. */
-export const LOOP_NAME_TEMPLATES: readonly string[] = [
-  "Intro",
-  "Verse",
-  "Pre-Chorus",
-  "Chorus",
-  "Bridge",
-  "Solo",
-  "Outro",
-  "Turnaround",
-  "Breakdown",
-];
+export const LOOP_NAME_TEMPLATES = SHARED_LOOP_NAME_TEMPLATES;
 
 const MIN_LOOP_SPAN_SEC = 0.25;
 const LOOP_REGION_SEND_DEBOUNCE_MS = 80;

@@ -3,6 +3,7 @@
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
 use crate::theme::{THEMES, Theme, apply_control_box, argb, backdrop_layers, set_alpha};
+use crate::ui_shared;
 use crate::ui::widgets::{
     ButtonLook, anchored_popover_pos, dressed, dropdown, icon_el, record_anchor, segmented,
     skinned_button,
@@ -687,7 +688,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 
     // Zoom as a dropdown and Layout as joined segments; the WebView's flyout has the same zoom
     // select (Layout is Rune's own density switch).
-    let zooms: Vec<f32> = s.assets.shared.zoom_levels.clone();
+    let zooms = ui_shared::ZOOM_LEVELS;
     let zoom_cur = zooms.iter().position(|z| (s.client.zoom - z).abs() < 0.02);
     let zoom_lbl = zoom_cur
         .map(|i| format!("{:.0}%", zooms[i] * 100.0))
@@ -806,16 +807,9 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 /// Demo audio actions popover (`demoAudio.ts` `footer-demo-audio-actions-menu`): the render
 /// sample rate and Render WAV. The clip itself is picked in the footer select.
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
-    let rates: Vec<(u32, String)> = s
-        .assets
-        .shared
-        .riff_sample_rates
-        .iter()
-        .map(|&r| (r as u32, crate::assets::SharedUiConfig::format_sample_rate(r)))
-        .collect();
-    let sr_cur = rates.iter().position(|(r, _)| s.client.demo_render_sample_rate as u32 == *r);
-    let cur_lbl = sr_cur.map(|i| rates[i].1.clone()).unwrap_or_else(|| crate::assets::SharedUiConfig::format_sample_rate(0));
-    let rate_vals: Vec<u32> = rates.iter().map(|(r, _)| *r).collect();
+    let rates = ui_shared::RENDER_SAMPLE_RATES;
+    let sr_cur = rates.iter().position(|r| s.client.demo_render_sample_rate as i32 == r.value);
+    let cur_lbl = rates[sr_cur.unwrap_or(0)].label;
     let sr_row = dropdown(
         "demo-menu/sr",
         s,
@@ -823,9 +817,9 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         &cur_lbl,
         Some(140.0),
         28.0,
-        rates.iter().enumerate().map(|(i, (_, l))| DropdownItem::new(l.clone(), sr_cur == Some(i))).collect(),
+        rates.iter().enumerate().map(|(i, r)| DropdownItem::new(r.label, sr_cur == Some(i))).collect(),
         move |s, i| {
-            let sr = rate_vals.get(i).copied().unwrap_or(0);
+            let sr = rates.get(i).map_or(0, |r| r.value);
             s.client.demo_render_sample_rate = sr as _;
             s.proto.set_app_setting(&mut s.client, "demoAudio.renderSampleRate", json!(sr));
         },
@@ -1712,9 +1706,9 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(if s.preset_chooser_tab == 0 {
             let mut tags = row().w_full().gap(4.0).center_y().wrap();
-            for tg in &s.assets.shared.standard_preset_tags {
+            for tg in ui_shared::STANDARD_PRESET_TAGS {
                 let on = s.preset_chooser_tags.iter().any(|t| t.eq_ignore_ascii_case(tg));
-                let tg_owned = tg.clone();
+                let tg_owned = tg.to_string();
                 tags = tags.child(
                     row()
                         .key(format!("pc/tag/{tg}"))
@@ -1737,7 +1731,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                             }
                             s.preset_chooser_page = 0;
                         })
-                        .child(text(tg.clone()).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
+                        .child(text(*tg).font(theme.ui_font(10.5, 500.0)).color(if on { theme.accent() } else { theme.modal_text_secondary() })),
                 );
             }
             if !s.preset_chooser_tags.is_empty() {

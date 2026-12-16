@@ -93,13 +93,13 @@ export const NAM_INTERFACE_CALIBRATION_LEVEL_MIN = 0.0;
 
 export const NAM_INTERFACE_CALIBRATION_LEVEL_MAX = 24.0;
 
-export const ZOOM_MIN = 0.5;
+import { SHARED_ZOOM_LEVELS, SHARED_ZOOM_RANGE } from "../generated/uiShared.js";
 
-export const ZOOM_MAX = 2.0;
+export const ZOOM_MIN = SHARED_ZOOM_RANGE.min;
 
-export const ZOOM_DEFAULT = 1.0;
+export const ZOOM_MAX = SHARED_ZOOM_RANGE.max;
 
-import { SHARED_ZOOM_LEVELS } from "../generated/uiShared.js";
+export const ZOOM_DEFAULT = SHARED_ZOOM_RANGE.default;
 
 export const ZOOM_LEVEL_OPTIONS = [...SHARED_ZOOM_LEVELS];
 

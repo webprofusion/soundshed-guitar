@@ -3,6 +3,7 @@
  */
 
 import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
+import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import type { Preset, RiffEntry, RiffTake } from "./types.js";
 
 export const RIFF_USE_PRESET_SETTING_KEY = "riffLibrary.usePresetOnPlayback";
@@ -95,6 +96,12 @@ export function computeBarsForDuration(durationSec: number, tempoBpm: number, ti
   if (durationSec <= 0) return 1;
   const barSec = (60 / tempoBpm) * (4 / timeSigDen) * timeSigNum;
   return barSec > 0 ? Math.max(1, Math.round(durationSec / barSec)) : 1;
+}
+
+export function populateRenderSampleRates(): void {
+  byId<HTMLSelectElement>("riff-edit-export-rate")?.replaceChildren(
+    ...SHARED_RENDER_SAMPLE_RATES.map(({ value, label }) => new Option(label, String(value))),
+  );
 }
 
 export function getSelectedRenderSampleRate(): number {

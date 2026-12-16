@@ -5,6 +5,7 @@
 #include "ui/shell/FrameParts.h"
 
 #include "uiclient/FeatureFlags.h"
+#include "uiclient/UiShared.generated.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -98,23 +99,17 @@ void Shell::OpenDemoClips()
 
 void Shell::OpenDemoActions(el::rect anchor)
 {
-    // The web UI's demo actions menu: the render's sample rate (demoAudio.ts's options; "Device
-    // rate" renders at the engine's) and Render WAV, which renders the chosen clip through the
+    // The web UI's demo actions menu: the render's sample rate ("Device rate" renders at
+    // the engine's) and Render WAV, which renders the chosen clip through the
     // preset.
-    static constexpr struct
-    {
-        int rate;
-        const char* label;
-    } kRates[] = {{0, "Device rate"}, {44100, "44.1 kHz"},   {48000, "48 kHz"},  {88200, "88.2 kHz"},
-                  {96000, "96 kHz"},  {176400, "176.4 kHz"}, {192000, "192 kHz"}};
 
     const int chosen = static_cast<int>(NumberSetting(mState.appSettings, kDemoRenderRateSetting, 0.0));
     std::vector<MenuItem> items{{"Rate", false, true, {}}};
 
-    for (const auto& r : kRates)
+    for (const auto& r : guitarfx::uiclient::shared::kRenderSampleRates)
     {
-        items.push_back({r.label, r.rate == chosen, false,
-                         [this, rate = r.rate] { mSession.Commands().SetSetting(kDemoRenderRateSetting, rate); }});
+        items.push_back({r.label, r.value == chosen, false,
+                         [this, rate = r.value] { mSession.Commands().SetSetting(kDemoRenderRateSetting, rate); }});
     }
 
     items.push_back({"Render", false, true, {}});
