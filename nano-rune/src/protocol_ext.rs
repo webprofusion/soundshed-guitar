@@ -960,8 +960,23 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             im.effective_mode = m.get("effectiveMode").and_then(|v| v.as_str()).unwrap_or(&im.mode).to_string();
             im.host_controlled = m.get("hostControlled").and_then(|v| v.as_bool()).unwrap_or(false);
             im.input_channels = m.get("inputChannels").and_then(|v| v.as_i64()).unwrap_or(2) as i32;
-            im.output_channels = m.get("outputChannels").and_then(|v| v.as_i64()).unwrap_or(2) as i32;
             im.dual_mono_shared = m.get("dualMonoShared").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+            let text = |v: &Value, key: &str| v.get(key).and_then(|t| t.as_str()).unwrap_or("").to_string();
+            if let Some(options) = m.get("options").and_then(|v| v.as_array()) {
+                im.options = options
+                    .iter()
+                    .map(|o| crate::model_ext::InputModeOption {
+                        mode: text(o, "mode"),
+                        icon: format!("ui-im-{}", text(o, "icon")),
+                        name: text(o, "name"),
+                        description: text(o, "description"),
+                        unavailable: text(o, "unavailable"),
+                    })
+                    .collect();
+            }
+            im.shown_mode = text(m, "shownMode");
+            im.fallback = text(m, "fallback");
+            im.note = text(m, "note");
             if im.mode != prev_mode {
                 state.ext.other_input_hint.dismissed_pair = None;
             }
@@ -5880,7 +5895,8 @@ fn parse_blend_library(
                 .and_then(|x| x.as_array())
                 .map(|ma| {
                     ma.iter()
-                        .map(|mv| {
+                        .enumerate()
+                        .map(|(index, mv)| {
                             let mut params = std::collections::BTreeMap::new();
                             if let Some(po) = mv.get("parameters").and_then(|x| x.as_object()) {
                                 for (k, pv) in po {
@@ -5906,11 +5922,19 @@ fn parse_blend_library(
                                     })
                                 })
                                 .unwrap_or_else(|| if rid.is_empty() { tr("common.model").to_string() } else { rid.clone() });
+                            let parameter_id = mv.get("parameterId").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                            let parameter_value = crate::blend_mix::sweep_position(
+                                mv.get("parameterValue").and_then(|x| x.as_f64()),
+                                &parameter_id,
+                                &params,
+                                index,
+                                ma.len(),
+                            );
                             BlendModelMapping {
                                 resource_id: rid,
                                 name,
-                                parameter_id: mv.get("parameterId").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-                                parameter_value: mv.get("parameterValue").and_then(|x| x.as_f64()).unwrap_or(0.0),
+                                parameter_id,
+                                parameter_value,
                                 parameters: params,
                                 level_trim_db: mv.get("levelTrimDb").and_then(|x| x.as_f64()).unwrap_or(0.0),
                             }

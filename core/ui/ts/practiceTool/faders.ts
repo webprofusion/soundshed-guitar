@@ -145,7 +145,7 @@ function formatBalanceText(value: number): string {
 
 function parseBalanceText(text: string): number | null {
   const trimmed = text.trim();
-  if (/^c(enter)?$/i.test(trimmed)) {
+  if (/^c(enter|entre)?$/i.test(trimmed)) {
     return 0;
   }
   const sided = /^([lr])\s*(\d+(?:\.\d+)?)$/i.exec(trimmed);
@@ -161,7 +161,7 @@ function parseBalanceText(text: string): number | null {
   return Math.abs(n) > 1 ? n / 100 : n;
 }
 
-const FADER_SPECS: Record<FaderId, FaderSpec> = {
+export const FADER_SPECS: Record<FaderId, FaderSpec> = {
   volume: {
     id: "volume",
     ...SHARED_PRACTICE_FADER_SPECS.volume,

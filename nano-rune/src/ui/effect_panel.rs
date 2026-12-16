@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
@@ -1803,15 +1804,13 @@ pub fn build_resource_picker_overlay(s: &AppState, theme: &Theme) -> El {
             "newest" => filtered.sort_by(|a, b| {
                 b.modified_ms
                     .cmp(&a.modified_ms)
-                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                    .then_with(|| compare_names(&a.name, &b.name))
             }),
             "creator" => filtered.sort_by(|a, b| {
-                a.creator
-                    .to_lowercase()
-                    .cmp(&b.creator.to_lowercase())
-                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                compare_names(&a.creator, &b.creator)
+                    .then_with(|| compare_names(&a.name, &b.name))
             }),
-            _ => filtered.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            _ => filtered.sort_by(|a, b| compare_names(&a.name, &b.name)),
         }
         shown_count = filtered.len();
         let current_slot_res_id = s

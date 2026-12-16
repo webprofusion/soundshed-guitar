@@ -2,7 +2,7 @@
 
 What the WebView UI (`core/ui/`), Nano Q (`nanoq/` with `core/src/uiclient/`) and the Rust Rune UI (`nano-rune/`) each keep their own copy of, where those copies have already drifted, and the order to share them in. It covers text (with localisation in mind), icons, settings and constants, and logic.
 
-This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 7 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
+This is a review of the source at `cd953467`, made by reading the code. All eight steps of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
 
 ## Summary
 
@@ -182,17 +182,54 @@ Shared wording shows which modules are ports of each other. The largest groups:
 | Reading engine messages | `messages.ts` and its handlers | `UiClient*Handlers.cpp` | `protocol.rs`, `protocol_ext.rs` (8,416 lines) |
 | Custom effect layouts | `layoutDesigner/` | `EffectLayouts.cpp`, `LayoutEditing*.cpp` | `layouts.rs` |
 | Output status readings | `dspStatusReadout.ts` | `DspStatus.cpp` | `control_bar.rs` |
-| Input modes | `inputMode.ts` | `InputMode.cpp` | `control_bar.rs` |
-| Blend mix | `blendUtils.ts` | `BlendMix.cpp` | `custom_effects.rs` |
+| Input modes (now the engine's) | `inputMode.ts` | `InputModePresentation.cpp` | `control_bar.rs` |
+| Blend mix | `blendUtils.ts` | `BlendMix.cpp` | `blend_mix.rs` |
 | Tone3000 and tone sharing | `tone3000*.ts`, `toneSharingPanel/` | `Tone3000*.cpp`, `ToneService*.cpp` | `tones_t3k.rs`, `protocol_ext.rs` |
 | Tuner intonation advice | `tunerIntonation.ts` | `Intonation.cpp` | `model_ext.rs` |
 
-Two ways to reduce this:
+Two ways to reduce this, as the review put it (what was done is below):
 
 - **Move decisions into the engine.** When a result is the same in every UI (which input modes are allowed, the intonation verdict, the blend weights), the engine should send it, as it does for the Scale Guide. This helps all three UIs. `docs/plans/native-ui.md` already sets this rule for saved documents (C3).
 - **Link `SoundshedUiClient` into Rune's bridge.** The bridge already links the engine. Exposing the C++ client's state as JSON would let Rune drop much of `protocol_ext.rs` and its Tone3000 and sharing clients. This is a large change, and only worth it if Rune is going to ship.
 
 Where logic must stay in each UI, use shared test cases: one JSON file of inputs and expected outputs, run by vitest, ctest and `cargo test`. Good first candidates are value formatting, name sorting, suggested tags and fader text.
+
+### Shared test cases
+
+`core/ui/data/logic-cases.json` holds questions and the answers every UI must give. `core/ui/tests/logicCases.test.ts`, `core/tests/LogicCasesTests.cpp` and `nano-rune/src/logic_cases.rs` each run it. To change a rule, change the case first, then every UI whose test fails.
+
+| Cases | Web | Engine and Nano Q | Rune |
+| --- | --- | --- | --- |
+| Input modes | Draws the engine's answer | Engine decides | Draws the engine's answer |
+| Name order | Yes | Yes | Yes |
+| Parameter values | Yes | Yes | Yes |
+| Values in settings flyouts | Yes | Yes | Has no such text |
+| Licence ids and names | Yes | Yes | Ids only |
+| Short counts (1.2K) | Yes | Yes | Yes |
+| Practice Tool faders | Yes | Yes | Has no such text |
+| Intonation | Yes | Yes | Yes |
+| Which models a blend plays | Yes | Nano Q only; the engine's own rule is in `MultiModelNAMAmpEffect.h` | Yes |
+| Suggested tags | Yes | Yes | Feature missing |
+
+**Moved into the engine: input modes.** Which modes to list, what each is called, why one is unavailable, the fallback and the note all come with `inputModeChanged` (`core/src/controller/InputModePresentation.h`).
+
+**Kept in each UI: intonation and blends.** The review suggested the engine send these too. Both follow a control or a note as it moves, from values the UI already holds, so a round trip would add delay and state for no gain. The shared cases stop the copies drifting.
+
+**What the cases found:**
+
+| Difference | Fixed in |
+| --- | --- |
+| Names sorted "Amp 10" before "Amp 2" | Rune |
+| Values had other units and decimals ("250ms" for "250.00ms") | Rune |
+| The line under a blend could name the wrong model: an unset knob counted as 0.5 rather than the middle of the captures, and the Blend sweep was not scaled to the captured range | Rune |
+| The badge for a mode that could not run showed only for a one-input device | Rune |
+| A small negative value showed as "-0.00" | Web |
+| The Practice Tool's balance took "center" but not "centre" | Web |
+| The UI Zoom list had its own levels | Rune |
+
+### Linking `SoundshedUiClient` into Rune
+
+Not done, and it needs its own decision. Rune would drop much of `protocol_ext.rs` and its Tone3000 and sharing clients. But the C++ client's state is a set of C++ structures with no form that can cross to Rust, so every structure Rune reads would need one, and every screen would change. Now that Rune is likely to ship, the cost of not doing it is that each new engine message has to be read twice. A good first test would be one self-contained area, such as tone sharing, behind the bridge's existing C interface.
 
 ## Leave alone
 
@@ -211,9 +248,9 @@ Each step stands alone and can be merged separately.
 5. **Done: text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
 6. **Done: engine messages and plurals.** The engine takes its text from the same catalogue, rather than sending codes for each UI to word.
 7. **Done: second language.** The made-up test language, the font check, translations and a language picker. No real language has been translated yet.
-8. **Shared logic.** Move decisions to the engine as each area is touched. Decide on `SoundshedUiClient` for Rune separately.
+8. **Done: shared logic.** The input modes are decided in the engine, and the rest of the small rules are held together by shared test cases. `SoundshedUiClient` in Rune is still to decide.
 
-**Progress.** Steps 1 to 7 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
+**Progress.** All eight steps are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
 
 Step 6 first meant to replace the engine's error texts with codes. The engine, Nano Q and Rune are in one program with one catalogue, and the web UI always runs inside it, so the engine can word a message itself: the catalogue's C++ moved to `core/src/i18n/` and about 50 engine files use it. Codes would have added a second list to keep in step for no gain. What did need more than words was a file dialog the player closes, which used to look like a failure: those replies now carry `canceled`, and no UI shows them. The same step moved plurals chosen in code ("1 model", "3 models") and small words around a value ("by", "waiting") to the catalogue, now 6,266 entries, and closed a gap in the check that had let 240 of Rune's texts through.
 

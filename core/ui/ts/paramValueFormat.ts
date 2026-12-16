@@ -4,7 +4,7 @@
  */
 
 import { enumLabel, wholeStepLabel } from "./paramLabels.js";
-import { formatTaperedValue, parseParamTaper, type ParamTaper } from "./paramTaper.js";
+import { fixed, formatTaperedValue, parseParamTaper, type ParamTaper } from "./paramTaper.js";
 import { tr } from "./i18n.js";
 
 /**
@@ -43,9 +43,9 @@ export function formatParamValue(
     return formatTaperedValue(value, unit);
   }
   if (unit === "dB" || unit === "ms" || unit === "Hz") {
-    return `${value.toFixed(1)}${unit}`;
+    return `${fixed(value, 1)}${unit}`;
   }
-  return value.toFixed(2);
+  return fixed(value, 2);
 }
 
 /**
@@ -76,7 +76,7 @@ export function knobValueFormatter(knob: HTMLElement): (value: number) => string
       return enumLabel(rawValue, labels, min, step) ?? `${Math.round(rawValue)}`;
     }
     if (isBlendParam) {
-      return rawValue.toFixed(1);
+      return fixed(rawValue, 1);
     }
     if (unit === "blend") {
       return formatBlendShare(rawValue);
@@ -94,6 +94,6 @@ export function knobValueFormatter(knob: HTMLElement): (value: number) => string
     if (taper === "log") {
       return formatTaperedValue(rawValue, unit);
     }
-    return `${rawValue.toFixed(2)}${unit === "amount" ? "" : unit}`;
+    return `${fixed(rawValue, 2)}${unit === "amount" ? "" : unit}`;
   };
 }

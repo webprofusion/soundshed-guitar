@@ -1396,14 +1396,50 @@ impl Default for InputLevellingState {
     }
 }
 
+/// A mode as the engine lists it (`core/src/controller/InputModePresentation.h`).
+#[derive(Clone, Debug, Default)]
+pub struct InputModeOption {
+    pub mode: String,
+    pub icon: String,
+    pub name: String,
+    pub description: String,
+    /// Why it cannot be had with this input and output; empty when it can.
+    pub unavailable: String,
+}
+
+/// The input mode control as `inputModeChanged` describes it, in the engine's words.
 #[derive(Clone, Debug)]
 pub struct InputModeState {
     pub mode: String, // "mono1"|"mono2"|"monoSum"|"stereo"|"dualMono"
     pub effective_mode: String,
     pub host_controlled: bool,
     pub input_channels: i32,
-    pub output_channels: i32,
     pub dual_mono_shared: i32,
+    pub options: Vec<InputModeOption>,
+    /// The listed mode that is ticked: in a DAW anything but dual mono is "as the track is".
+    pub shown_mode: String,
+    /// What runs, when that is not what the ticked mode would run; else empty.
+    pub fallback: String,
+    pub note: String,
+}
+
+impl InputModeState {
+    pub fn shown(&self) -> Option<&InputModeOption> {
+        self.options.iter().find(|o| o.mode == self.shown_mode)
+    }
+
+    /// In dual mono, the hosted plugins that still hear both inputs.
+    pub fn shares_plugins(&self) -> bool {
+        self.effective_mode == "dualMono" && self.dual_mono_shared > 0
+    }
+
+    /// Ticks a mode at once; the engine's answer brings the rest.
+    pub fn choose(&mut self, mode: &str) {
+        self.mode = mode.to_string();
+        if self.options.iter().any(|o| o.mode == mode) {
+            self.shown_mode = mode.to_string();
+        }
+    }
 }
 
 impl Default for InputModeState {
@@ -1413,8 +1449,11 @@ impl Default for InputModeState {
             effective_mode: "mono".to_string(),
             host_controlled: false,
             input_channels: 2,
-            output_channels: 2,
             dual_mono_shared: 0,
+            options: Vec::new(),
+            shown_mode: "mono1".to_string(),
+            fallback: String::new(),
+            note: String::new(),
         }
     }
 }

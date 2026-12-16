@@ -11,6 +11,7 @@
  */
 
 #include "PluginController.h"
+#include "controller/InputModePresentation.h"
 #include "controller/TelemetryPublisher.h"
 
 #include <algorithm>
@@ -391,6 +392,7 @@ void PluginController::SendInputModeToUI()
 {
     nlohmann::json message;
     message["type"] = "inputModeChanged";
+    input_mode::Capabilities caps;
 
     {
         std::lock_guard<std::mutex> lock(mDSPMutex);
@@ -411,13 +413,20 @@ void PluginController::SendInputModeToUI()
         message["effectiveMode"] = effective == MultiPresetMixer::InputMode::Mono       ? "mono"
                                    : effective == MultiPresetMixer::InputMode::DualMono ? "dualMono"
                                                                                         : "stereo";
-        message["hostControlled"] = mPresetMixer.IsHostControlledInput();
+        caps.known = true;
+        caps.hostControlled = mPresetMixer.IsHostControlledInput();
         // Hosted plugins cannot be doubled up for dual mono, so they hear both sides.
-        message["dualMonoShared"] = mPresetMixer.CountDualMonoSharedNodes();
-        message["inputChannels"] = mPresetMixer.GetInputChannelCount();
-        message["outputChannels"] = mPresetMixer.GetOutputChannelCount();
+        caps.dualMonoShared = mPresetMixer.CountDualMonoSharedNodes();
+        caps.inputChannels = mPresetMixer.GetInputChannelCount();
+        caps.outputChannels = mPresetMixer.GetOutputChannelCount();
     }
 
+    caps.effectiveMode = message["effectiveMode"].get<std::string>();
+    message["hostControlled"] = caps.hostControlled;
+    message["dualMonoShared"] = caps.dualMonoShared;
+    message["inputChannels"] = caps.inputChannels;
+    message["outputChannels"] = caps.outputChannels;
+    message.update(input_mode::Describe(input_mode::FromId(message["mode"].get<std::string>()), caps));
     SendMessageToUI(message.dump());
 }
 

@@ -1462,7 +1462,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                     ),
             )
             .child({
-                let zoom_stops: &[f32] = &[0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
+                let zoom_stops = crate::ui_shared::ZOOM_LEVELS;
                 let cur_z = s.client.zoom;
                 let cur_z_lbl = format!("{:.0}%", cur_z * 100.0);
                 let z_items: Vec<DropdownItem> = zoom_stops

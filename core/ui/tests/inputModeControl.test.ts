@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as InputModeModule from "../ts/inputMode.js";
 import { readPagePart } from "./pageParts";
+import cases from "../data/logic-cases.json";
 
 type Sent = { type: string; [key: string]: unknown };
 
@@ -43,6 +44,15 @@ async function start(standalone: boolean, appSettings: Record<string, unknown> =
   inputMode.initializeInputModeControls();
 }
 
+/** The engine's reply, as LogicCasesTests.cpp checks that it words it. */
+function engineSays(name: string): void {
+  const found = cases.inputMode.find((candidate) => candidate.name === name);
+  if (!found) {
+    throw new Error(`no input mode case called ${name}`);
+  }
+  inputMode.handleInputModeChanged({ ...found.input, ...found.shows } as InputModeModule.InputModeChangedPayload);
+}
+
 beforeEach(() => {
   sent = [];
   window.IPlugSendMsg = (payload: string) => {
@@ -57,6 +67,7 @@ afterEach(() => {
 describe("in the standalone app", () => {
   it("shows the stored mode under the knob and applies it", async () => {
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 1 });
+    engineSays("mono2");
 
     expect(triggerLabel()).toBe("Mono In 2");
     expect(trigger().querySelectorAll("svg")).toHaveLength(1); // the chevron, no routing icon
@@ -68,6 +79,7 @@ describe("in the standalone app", () => {
 
   it("lists every mode, ticks the current one, and switches on a click", async () => {
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 1 });
+    engineSays("mono2");
 
     trigger().click();
     expect(flyout().hidden).toBe(false);
@@ -94,7 +106,7 @@ describe("in the standalone app", () => {
 
   it("greys what a one-input device cannot give, and flags the mode that fell back", async () => {
     await start(true);
-    inputMode.handleInputModeChanged({ mode: "stereo", effectiveMode: "mono", inputChannels: 1, outputChannels: 2 });
+    engineSays("stereo, one input");
 
     expect(trigger().classList.contains("is-fallback")).toBe(true);
     expect(trigger().title).toContain("Running in mono");
@@ -116,7 +128,7 @@ describe("in the standalone app", () => {
 
   it("marks dual mono when hosted plugins still hear both inputs", async () => {
     await start(true);
-    inputMode.handleInputModeChanged({ mode: "dualMono", effectiveMode: "dualMono", inputChannels: 2, outputChannels: 2, dualMonoShared: 2 });
+    engineSays("dual mono, two hosted plugins");
 
     expect(triggerLabel()).toBe("Dual mono");
     expect(trigger().classList.contains("has-shared-plugins")).toBe(true);
@@ -126,6 +138,7 @@ describe("in the standalone app", () => {
 
   it("works from the keyboard and closes on Escape or a click elsewhere", async () => {
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 2 });
+    engineSays("monoSum");
 
     trigger().focus();
     key(trigger(), "ArrowDown");
@@ -155,7 +168,7 @@ describe("in a DAW", () => {
     await start(false);
     expect(inputModeMessages()).toEqual([{ type: "setInputMode" }]);
 
-    inputMode.handleInputModeChanged({ mode: "stereo", hostControlled: true, effectiveMode: "mono", inputChannels: 1, outputChannels: 2 });
+    engineSays("DAW, mono track");
     expect(triggerLabel()).toBe("Track");
     expect(trigger().title).toContain("Mono, as the track is");
     expect(trigger().classList.contains("is-fallback")).toBe(false);
@@ -169,7 +182,7 @@ describe("in a DAW", () => {
 
   it("keeps dual mono with the instance, not in shared settings", async () => {
     await start(false);
-    inputMode.handleInputModeChanged({ mode: "stereo", hostControlled: true, effectiveMode: "stereo", inputChannels: 2, outputChannels: 2 });
+    engineSays("DAW, stereo track");
     expect(trigger().title).toContain("Stereo, as the track is");
 
     trigger().click();
@@ -192,7 +205,7 @@ describe("other-input signal switch hint popover", () => {
   it("shows a temporary popover near the input selector and switches on click", async () => {
     vi.useFakeTimers();
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
-    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    engineSays("mono1");
 
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
 
@@ -222,7 +235,7 @@ describe("other-input signal switch hint popover", () => {
   it("auto-dismisses after the timeout and pauses while hovered", async () => {
     vi.useFakeTimers();
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
-    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    engineSays("mono1");
 
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     const el = hint()!;
@@ -240,7 +253,7 @@ describe("other-input signal switch hint popover", () => {
 
   it("suppresses the dismissed channel pair until input mode changes", async () => {
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
-    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    engineSays("mono1");
 
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     expect(hint()?.hidden).toBe(false);
@@ -253,7 +266,7 @@ describe("other-input signal switch hint popover", () => {
     expect(hint()?.hidden).toBe(true);
 
     // Switching mode clears suppression.
-    inputMode.handleInputModeChanged({ mode: "mono2", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    engineSays("mono2");
     inputMode.handleOtherInputSignalDetected({ activeChannel: 0, selectedChannel: 1, suggestedMode: "mono1" });
     expect(hint()?.hidden).toBe(false);
     expect(hint()?.querySelector(".input-mode-switch-hint-title")?.textContent).toBe("Signal on Input 1");
@@ -261,7 +274,7 @@ describe("other-input signal switch hint popover", () => {
 
   it("hides when opening the input mode flyout and ignores DAW or single-input states", async () => {
     await start(true, { "inputChannel.monoMode": true, "inputChannel.mono": 0 });
-    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 2, outputChannels: 2 });
+    engineSays("mono1");
 
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     expect(hint()?.hidden).toBe(false);
@@ -276,13 +289,13 @@ describe("other-input signal switch hint popover", () => {
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
 
     // Single-input device cannot switch to mono2.
-    inputMode.handleInputModeChanged({ mode: "mono1", effectiveMode: "mono", inputChannels: 1, outputChannels: 2 });
+    engineSays("mono, one input");
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     expect(hint()?.hidden).toBe(true);
 
     // DAW mode ignores hints.
     await start(false);
-    inputMode.handleInputModeChanged({ mode: "stereo", hostControlled: true, effectiveMode: "stereo", inputChannels: 2, outputChannels: 2 });
+    engineSays("DAW, stereo track");
     inputMode.handleOtherInputSignalDetected({ activeChannel: 1, selectedChannel: 0, suggestedMode: "mono2" });
     expect(hint()).toBeNull();
   });

@@ -52,7 +52,7 @@
 #include "uiclient/FxLibrary.h"
 #include "uiclient/FxMarks.h"
 #include "uiclient/InputLevelling.h"
-#include "uiclient/InputMode.h"
+#include "controller/InputModePresentation.h"
 #include "uiclient/LibraryManager.h"
 #include "uiclient/Instruments.h"
 #include "uiclient/LayoutMode.h"
@@ -2752,7 +2752,7 @@ void TestLibraryManager()
 
 void TestInputModeChoices()
 {
-    using namespace guitarfx::uiclient::input_mode;
+    using namespace guitarfx::input_mode;
     InputCapabilities caps;
     caps.known = true;
     Expect(Listed(caps).size() == 5 && !UnavailableReason(Mode::DualMono, caps),

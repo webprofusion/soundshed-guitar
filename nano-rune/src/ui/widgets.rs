@@ -436,7 +436,7 @@ pub fn parse_typed_number(raw: &str) -> Option<f64> {
         return None;
     }
     let lc = trimmed.to_lowercase();
-    if lc == "c" || lc == "center" {
+    if lc == "c" || lc == "center" || lc == "centre" {
         return Some(0.0);
     }
     if let Some(rest) = lc.strip_prefix('l') {

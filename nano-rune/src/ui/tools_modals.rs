@@ -2729,13 +2729,7 @@ pub fn build_looper_strip(s: &AppState, theme: &Theme) -> El {
             let solo = layer.solo;
             let level_norm = (layer.level / 2.0).clamp(0.0, 1.0) as f32;
             let bal_norm = ((layer.balance + 1.0) * 0.5).clamp(0.0, 1.0) as f32;
-            let bal_lbl = if layer.balance.abs() < 0.04 {
-                "C".to_string()
-            } else if layer.balance < 0.0 {
-                format!("L{:.0}", -layer.balance * 100.0)
-            } else {
-                format!("R{:.0}", layer.balance * 100.0)
-            };
+            let bal_lbl = crate::model::format_pan(layer.balance);
             let is_renaming = s.looper_layer_rename_id.as_deref() == Some(layer.id.as_str());
             let lcol = layer_cols[idx % layer_cols.len()];
 

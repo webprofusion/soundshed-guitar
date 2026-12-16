@@ -1,7 +1,10 @@
-#include "i18n/Strings.h"
-#include "uiclient/InputMode.h"
+#include "controller/InputModePresentation.h"
 
-namespace guitarfx::uiclient::input_mode
+#include "i18n/Strings.h"
+
+#include <nlohmann/json.hpp>
+
+namespace guitarfx::input_mode
 {
 Mode FromSettings(bool monoMode, int inputChannel, bool dualMono)
 {
@@ -32,7 +35,39 @@ Settings ToSettings(Mode mode)
     return {true, 0, false};
 }
 
-std::vector<Mode> Listed(const InputCapabilities& caps)
+const char* IdOf(Mode mode)
+{
+    switch (mode)
+    {
+    case Mode::Mono2:
+        return "mono2";
+    case Mode::MonoSum:
+        return "monoSum";
+    case Mode::Stereo:
+        return "stereo";
+    case Mode::DualMono:
+        return "dualMono";
+    case Mode::Mono1:
+        break;
+    }
+
+    return "mono1";
+}
+
+Mode FromId(const std::string& id)
+{
+    for (const auto mode : {Mode::Mono2, Mode::MonoSum, Mode::Stereo, Mode::DualMono})
+    {
+        if (id == IdOf(mode))
+        {
+            return mode;
+        }
+    }
+
+    return Mode::Mono1;
+}
+
+std::vector<Mode> Listed(const Capabilities& caps)
 {
     if (caps.hostControlled)
     {
@@ -42,7 +77,7 @@ std::vector<Mode> Listed(const InputCapabilities& caps)
     return {Mode::Mono1, Mode::Mono2, Mode::MonoSum, Mode::Stereo, Mode::DualMono};
 }
 
-std::optional<std::string> UnavailableReason(Mode mode, const InputCapabilities& caps)
+std::optional<std::string> UnavailableReason(Mode mode, const Capabilities& caps)
 {
     const bool twoInputs = caps.inputChannels >= 2;
     const bool twoOutputs = caps.outputChannels >= 2;
@@ -70,12 +105,12 @@ std::optional<std::string> UnavailableReason(Mode mode, const InputCapabilities&
     return twoInputs ? std::nullopt : std::optional<std::string>(Tr("audio.needsASecondInput"));
 }
 
-Mode Displayed(Mode current, const InputCapabilities& caps)
+Mode Displayed(Mode current, const Capabilities& caps)
 {
     return caps.hostControlled && current != Mode::DualMono ? Mode::Stereo : current;
 }
 
-Presentation Present(Mode mode, const InputCapabilities& caps)
+Presentation Present(Mode mode, const Capabilities& caps)
 {
     switch (mode)
     {
@@ -103,7 +138,7 @@ Presentation Present(Mode mode, const InputCapabilities& caps)
 namespace
 {
 /// What `mode` runs as when nothing gets in its way.
-std::string IntendedEffective(Mode mode, const InputCapabilities& caps)
+std::string IntendedEffective(Mode mode, const Capabilities& caps)
 {
     if (mode == Mode::DualMono)
     {
@@ -119,24 +154,40 @@ std::string IntendedEffective(Mode mode, const InputCapabilities& caps)
 }
 } // namespace
 
-int SharedPluginCount(const InputCapabilities& caps)
+int SharedPluginCount(const Capabilities& caps)
 {
     return caps.effectiveMode == "dualMono" ? caps.dualMonoShared : 0;
 }
 
-bool FallsBack(Mode mode, const InputCapabilities& caps)
+bool FallsBack(Mode mode, const Capabilities& caps)
 {
     return caps.known && IntendedEffective(mode, caps) != caps.effectiveMode;
 }
 
-std::string EffectiveName(const InputCapabilities& caps)
+std::string EffectiveName(const Capabilities& caps)
 {
     return caps.effectiveMode == "stereo"     ? Tr("common.stereo")
            : caps.effectiveMode == "dualMono" ? Tr("common.dualMono")
                                               : Tr("common.mono");
 }
 
-std::string StatusNote(Mode current, const InputCapabilities& caps)
+namespace
+{
+/// EffectiveName within a sentence: "Running in dual mono".
+std::string RunningName(const Capabilities& caps)
+{
+    auto name = EffectiveName(caps);
+
+    for (auto& c : name)
+    {
+        c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+
+    return name;
+}
+} // namespace
+
+std::string StatusNote(Mode current, const Capabilities& caps)
 {
     if (!caps.known)
     {
@@ -166,7 +217,7 @@ std::string StatusNote(Mode current, const InputCapabilities& caps)
     return {};
 }
 
-std::string Tooltip(Mode current, const InputCapabilities& caps)
+std::string Tooltip(Mode current, const Capabilities& caps)
 {
     const auto shown = Displayed(current, caps);
     const auto presentation = Present(shown, caps);
@@ -174,14 +225,7 @@ std::string Tooltip(Mode current, const InputCapabilities& caps)
 
     if (FallsBack(shown, caps))
     {
-        auto running = EffectiveName(caps);
-
-        for (auto& c : running)
-        {
-            c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-        }
-
-        text += Tr("audio.runningIn", {{"effectiveMode", running}});
+        text += Tr("audio.runningIn", {{"effectiveMode", RunningName(caps)}});
     }
 
     if (const auto note = StatusNote(current, caps); !note.empty())
@@ -191,4 +235,32 @@ std::string Tooltip(Mode current, const InputCapabilities& caps)
 
     return text;
 }
-} // namespace guitarfx::uiclient::input_mode
+
+nlohmann::json Describe(Mode current, const Capabilities& caps)
+{
+    const auto shown = Displayed(current, caps);
+    auto options = nlohmann::json::array();
+
+    for (const auto mode : Listed(caps))
+    {
+        const auto presentation = Present(mode, caps);
+        nlohmann::json option = {{"mode", IdOf(mode)},
+                                 {"icon", presentation.icon},
+                                 {"name", presentation.name},
+                                 {"description", presentation.description}};
+
+        if (const auto reason = UnavailableReason(mode, caps))
+        {
+            option["unavailable"] = *reason;
+        }
+
+        options.push_back(std::move(option));
+    }
+
+    return {{"options", std::move(options)},
+            {"shownMode", IdOf(shown)},
+            {"fallback", FallsBack(shown, caps) ? RunningName(caps) : std::string{}},
+            {"note", StatusNote(current, caps)},
+            {"tooltip", Tooltip(current, caps)}};
+}
+} // namespace guitarfx::input_mode

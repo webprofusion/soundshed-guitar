@@ -1,0 +1,93 @@
+/**
+ * The answers all three UIs must agree on (data/logic-cases.json), as the web UI gives them.
+ * Nano Q's are checked by core/tests/LogicCasesTests.cpp and Rune's by nano-rune/src/logic_cases.rs.
+ */
+import { describe, expect, it } from "vitest";
+import cases from "../data/logic-cases.json";
+import { describeBlendMix, selectBlendMix, type BlendModelMapping } from "../ts/blendUtils.js";
+import { formatFlyoutParamValue } from "../ts/flyoutParamControls.js";
+import { formatParamValue, knobValueFormatter } from "../ts/paramValueFormat.js";
+import type { ParamTaper } from "../ts/paramTaper.js";
+import { FADER_SPECS } from "../ts/practiceTool/faders.js";
+import type { ParameterDef } from "../ts/presetV2.js";
+import { normaliseLicenceId } from "../ts/remoteResources.js";
+import { compareNames } from "../ts/resourceBrowser/nameOrder.js";
+import { suggestTags } from "../ts/resourceBrowser/tagSuggestions.js";
+import { formatTone3000CompactCount } from "../ts/tone3000DiscoverModel.js";
+import { describeTone3000Licence } from "../ts/tone3000TonePageModel.js";
+import { formatCents, fretReading, intonationAdvice, intonationQuality, stringAdvice } from "../ts/tunerIntonation.js";
+
+type ParamCase = { unit: string; min: number; max: number; step?: number; labels?: string[]; logTaper?: boolean; value: number; text: string; flyout: string };
+
+describe("shared logic cases", () => {
+  it.each(cases.names as Array<[string, string, number]>)("lists %j against %j", (a, b, order) => {
+    expect(Math.sign(compareNames(a, b))).toBe(order);
+    expect(Math.sign(compareNames(b, a))).toBe(order === 0 ? 0 : -order);
+  });
+
+  it.each(cases.paramValues as ParamCase[])("shows $value $unit as $text", (param) => {
+    const taper: ParamTaper | undefined = param.logTaper ? "log" : undefined;
+    const knob = document.createElement("div");
+    Object.assign(knob.dataset, { min: String(param.min), unit: param.unit, labels: (param.labels ?? []).join("|") });
+    if (param.step !== undefined) knob.dataset.step = String(param.step);
+    if (taper) knob.dataset.taper = taper;
+    const shown = param.unit === "toggle"
+      ? formatParamValue(param.value, param.unit, param.labels, taper, param.min, param.step)
+      : knobValueFormatter(knob)(param.value);
+    expect(shown).toBe(param.text);
+    const def = { key: "p", name: "P", default: 0, ...param } as ParameterDef;
+    expect(formatFlyoutParamValue(param.value, def)).toBe(param.flyout);
+  });
+
+  it.each(cases.licences as Array<[string, string, string]>)("reads the licence %j", (raw, id, text) => {
+    expect(normaliseLicenceId(raw) ?? "").toBe(id);
+    expect(describeTone3000Licence(raw) ?? "").toBe(text);
+  });
+
+  it.each(cases.counts as Array<[number, string]>)("shortens %d", (count, text) => {
+    expect(formatTone3000CompactCount(count)).toBe(text);
+  });
+
+  it("shows and reads the Practice Tool's faders", () => {
+    type Fader = keyof typeof FADER_SPECS;
+    for (const [fader, value, text] of cases.faders.format as Array<[Fader, number, string]>) {
+      expect(FADER_SPECS[fader].format(value), `${fader} ${value}`).toBe(text);
+    }
+    for (const [fader, text, value] of cases.faders.parse as Array<[Fader, string, number | null]>) {
+      const spec = FADER_SPECS[fader];
+      const read = spec.parse(text);
+      const clamped = read === null ? null : Math.min(spec.max, Math.max(spec.min, read));
+      if (value === null) expect(clamped, `${fader} ${text}`).toBeNull();
+      else expect(clamped, `${fader} ${text}`).toBeCloseTo(value, 9);
+    }
+  });
+
+  it("reads intonation", () => {
+    const { quality, fret, cents, advice, string } = cases.intonation;
+    for (const [off, verdict] of quality as Array<[number, string]>) expect(intonationQuality(off), String(off)).toBe(verdict);
+    for (const reading of fret as Array<{ open: number; heard: number; fret: number | null; cents?: number }>) {
+      const read = fretReading(reading.open, reading.heard);
+      expect(read?.fret ?? null).toBe(reading.fret);
+      if (read) expect(read.cents).toBeCloseTo(reading.cents ?? 0, 2);
+    }
+    for (const [value, text] of cents as Array<[number, string]>) expect(formatCents(value)).toBe(text);
+    for (const [at, off, text] of advice as Array<[number, number, string]>) expect(intonationAdvice(at, off)).toBe(text);
+    for (const { frets, says } of string) {
+      expect(stringAdvice(frets.map((f) => ({ ...f, quality: intonationQuality(f.cents) })))).toEqual(says);
+    }
+  });
+
+  it.each(cases.blendMix)("plays a blend: $name", ({ mappings, target, blend, snap, plays }) => {
+    const models = mappings.map((mapping, index) => ({ id: `m${index}`, ...mapping })) as BlendModelMapping[];
+    const mix = selectBlendMix(models, target as unknown as Record<string, number>, blend, snap ? "snap" : "interpolate");
+    const heard = mix ? [[mix.primary, mix.primaryWeight], ...(mix.secondary === null ? [] : [[mix.secondary, mix.secondaryWeight]])] : [];
+    expect(heard.map(([index, weight]) => [index, Math.round(weight * 100)])).toEqual(plays);
+    if (!mix) {
+      expect(describeBlendMix(models, {}, blend, "interpolate", (id) => id).name).toBe("—");
+    }
+  });
+
+  it.each(cases.suggestedTags)("suggests tags for $subject.name", ({ subject, known, siblings, tags }) => {
+    expect(suggestTags(subject, known, siblings)).toEqual(tags);
+  });
+});

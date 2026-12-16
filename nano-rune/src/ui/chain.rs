@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
@@ -1973,7 +1974,7 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
                 visible.push(i);
             }
         }
-        visible.sort_by(|&a, &b| entries[a].name.to_lowercase().cmp(&entries[b].name.to_lowercase()));
+        visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     } else if s.picker_category == "recent" {
         for rk in &s.client.ext.fx_recents {
             if let Some(idx) = entries.iter().position(|e| e.item_key == *rk) {
@@ -1988,7 +1989,7 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
                 visible.push(i);
             }
         }
-        visible.sort_by(|&a, &b| entries[a].name.to_lowercase().cmp(&entries[b].name.to_lowercase()));
+        visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     } else {
         for (i, e) in entries.iter().enumerate() {
             if s.picker_category != "all" && e.category != s.picker_category {
@@ -1996,7 +1997,7 @@ fn filter_fx_picker_entries(s: &AppState, entries: &[FxPickerEntry]) -> Vec<usiz
             }
             visible.push(i);
         }
-        visible.sort_by(|&a, &b| entries[a].name.to_lowercase().cmp(&entries[b].name.to_lowercase()));
+        visible.sort_by(|&a, &b| compare_names(&entries[a].name, &entries[b].name));
     }
     visible
 }
@@ -2574,7 +2575,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
             (pid.clone(), name)
         })
         .collect();
-    sorted_ids.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then_with(|| a.0.cmp(&b.0)));
+    sorted_ids.sort_by(|a, b| compare_names(&a.1, &b.1).then_with(|| a.0.cmp(&b.0)));
 
     for (pid_owned, name) in sorted_ids {
         let pid = &pid_owned;
@@ -2642,10 +2643,7 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                             ((slot.pan + 1.0) * 0.5).clamp(0.0, 1.0) as f32,
                             0.5,
                             tr_upper("common.pan"),
-                            &{
-                                let pct = (slot.pan * 100.0).round() as i32;
-                                if pct == 0 { "C".to_string() } else if pct < 0 { format!("L{}", -pct) } else { format!("R{pct}") }
-                            },
+                            &crate::model::format_pan(slot.pan),
                             format!("{:.0}", slot.pan * 100.0),
                             None,
                             move |s, norm| {

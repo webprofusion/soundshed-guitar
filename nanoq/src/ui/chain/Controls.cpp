@@ -9,7 +9,7 @@
 #include "dsp/EffectGuids.h"
 
 #include "ui/UiText.h"
-#include "uiclient/InputMode.h"
+#include "controller/InputModePresentation.h"
 #include "uiclient/ParamFormat.h"
 
 #include <cmath>
@@ -223,10 +223,10 @@ Shell::ControlCells Shell::BuildControlCells(float cellWidth)
     };
 
     // ── IN: the level, and which inputs feed it ──
-    // As the web UI's input mode control (inputMode.ts, uiclient's InputMode.h): the trigger names
+    // As the web UI's input mode control (inputMode.ts, InputModePresentation.h): the trigger names
     // the mode, in the warning colour when what runs is not what was chosen, and says why under
     // the pointer.
-    namespace im = guitarfx::uiclient::input_mode;
+    namespace im = guitarfx::input_mode;
     auto currentMode = [chain] {
         const auto& c = chain();
         return im::FromSettings(c.monoMode, c.inputChannel, c.dualMono);
@@ -541,7 +541,7 @@ void Shell::DismissOtherInputHint(bool suppressPair)
 
 void Shell::SyncOtherInputHint()
 {
-    namespace im = guitarfx::uiclient::input_mode;
+    namespace im = guitarfx::input_mode;
     const auto& chain = mState.globalChain;
     const auto current = im::FromSettings(chain.monoMode, chain.inputChannel, chain.dualMono);
     const int modeKey = static_cast<int>(current);

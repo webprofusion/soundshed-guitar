@@ -1,0 +1,504 @@
+{
+  "_about": "What the engine, Nano Q, the web UI and Rune must all answer. Each runs these cases in its own tests (core/tests/LogicCasesTests.cpp, core/ui/tests/logicCases.test.ts, nano-rune/src/logic_cases.rs), so a rule changed in one place fails in the others. See \"Shared test cases\" in docs/ui-duplication-review-2026-12-16.md.",
+  "inputMode": [
+    {
+      "name": "mono1",
+      "input": {"mode": "mono1", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "mono1",
+        "fallback": "",
+        "note": "",
+        "tooltip": "Input: Mono In 1. Input 1 on both sides."
+      }
+    },
+    {
+      "name": "mono2",
+      "input": {"mode": "mono2", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "mono2",
+        "fallback": "",
+        "note": "",
+        "tooltip": "Input: Mono In 2. Input 2 on both sides."
+      }
+    },
+    {
+      "name": "monoSum",
+      "input": {"mode": "monoSum", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "monoSum",
+        "fallback": "",
+        "note": "",
+        "tooltip": "Input: Mono 1+2. Inputs 1 and 2 summed."
+      }
+    },
+    {
+      "name": "stereo",
+      "input": {"mode": "stereo", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "stereo", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "stereo",
+        "fallback": "",
+        "note": "",
+        "tooltip": "Input: Stereo. Input 1 left, input 2 right."
+      }
+    },
+    {
+      "name": "dual mono",
+      "input": {"mode": "dualMono", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "dualMono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "dualMono",
+        "fallback": "",
+        "note": "",
+        "tooltip": "Input: Dual mono. A separate rig per input."
+      }
+    },
+    {
+      "name": "dual mono, two hosted plugins",
+      "input": {"mode": "dualMono", "hostControlled": false, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "dualMono", "dualMonoShared": 2},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "dualMono",
+        "fallback": "",
+        "note": "2 hosted plugins hear both inputs: a plugin cannot be doubled up for dual mono.",
+        "tooltip": "Input: Dual mono. A separate rig per input. 2 hosted plugins hear both inputs: a plugin cannot be doubled up for dual mono."
+      }
+    },
+    {
+      "name": "dual mono, one output",
+      "input": {"mode": "dualMono", "hostControlled": false, "inputChannels": 2, "outputChannels": 1, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input", "unavailable": "Needs two outputs"}
+        ],
+        "shownMode": "dualMono",
+        "fallback": "mono",
+        "note": "Dual mono needs two outputs, so both inputs are summed to mono.",
+        "tooltip": "Input: Dual mono. A separate rig per input. Running in mono. Dual mono needs two outputs, so both inputs are summed to mono."
+      }
+    },
+    {
+      "name": "mono, one input",
+      "input": {"mode": "mono1", "hostControlled": false, "inputChannels": 1, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides", "unavailable": "Needs a second input"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed", "unavailable": "Needs a second input"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right", "unavailable": "Needs a second input"},
+          {
+            "mode": "dualMono",
+            "icon": "dualMono",
+            "name": "Dual mono",
+            "description": "A separate rig per input",
+            "unavailable": "Needs two inputs and two outputs"
+          }
+        ],
+        "shownMode": "mono1",
+        "fallback": "",
+        "note": "The audio device has one input, so the chain runs in mono.",
+        "tooltip": "Input: Mono In 1. Input 1 on both sides. The audio device has one input, so the chain runs in mono."
+      }
+    },
+    {
+      "name": "stereo, one input",
+      "input": {"mode": "stereo", "hostControlled": false, "inputChannels": 1, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "mono1", "icon": "mono1", "name": "Mono In 1", "description": "Input 1 on both sides"},
+          {"mode": "mono2", "icon": "mono2", "name": "Mono In 2", "description": "Input 2 on both sides", "unavailable": "Needs a second input"},
+          {"mode": "monoSum", "icon": "monoSum", "name": "Mono 1+2", "description": "Inputs 1 and 2 summed", "unavailable": "Needs a second input"},
+          {"mode": "stereo", "icon": "stereo", "name": "Stereo", "description": "Input 1 left, input 2 right", "unavailable": "Needs a second input"},
+          {
+            "mode": "dualMono",
+            "icon": "dualMono",
+            "name": "Dual mono",
+            "description": "A separate rig per input",
+            "unavailable": "Needs two inputs and two outputs"
+          }
+        ],
+        "shownMode": "stereo",
+        "fallback": "mono",
+        "note": "The audio device has one input, so the chain runs in mono.",
+        "tooltip": "Input: Stereo. Input 1 left, input 2 right. Running in mono. The audio device has one input, so the chain runs in mono."
+      }
+    },
+    {
+      "name": "DAW, mono track",
+      "input": {"mode": "stereo", "hostControlled": true, "inputChannels": 1, "outputChannels": 2, "effectiveMode": "mono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "stereo", "icon": "mono", "name": "Track", "description": "Mono, as the track is"},
+          {
+            "mode": "dualMono",
+            "icon": "dualMono",
+            "name": "Dual mono",
+            "description": "A separate rig per input",
+            "unavailable": "Needs a stereo track"
+          }
+        ],
+        "shownMode": "stereo",
+        "fallback": "",
+        "note": "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.",
+        "tooltip": "Input: Track. Mono, as the track is. Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs."
+      }
+    },
+    {
+      "name": "DAW, stereo track",
+      "input": {"mode": "stereo", "hostControlled": true, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "stereo", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "stereo", "icon": "stereo", "name": "Track", "description": "Stereo, as the track is"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "stereo",
+        "fallback": "",
+        "note": "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.",
+        "tooltip": "Input: Track. Stereo, as the track is. Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs."
+      }
+    },
+    {
+      "name": "DAW, stored mono on a stereo track",
+      "input": {"mode": "mono1", "hostControlled": true, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "stereo", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "stereo", "icon": "stereo", "name": "Track", "description": "Stereo, as the track is"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "stereo",
+        "fallback": "",
+        "note": "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.",
+        "tooltip": "Input: Track. Stereo, as the track is. Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs."
+      }
+    },
+    {
+      "name": "DAW, dual mono",
+      "input": {"mode": "dualMono", "hostControlled": true, "inputChannels": 2, "outputChannels": 2, "effectiveMode": "dualMono", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "stereo", "icon": "stereo", "name": "Track", "description": "Stereo, as the track is"},
+          {"mode": "dualMono", "icon": "dualMono", "name": "Dual mono", "description": "A separate rig per input"}
+        ],
+        "shownMode": "dualMono",
+        "fallback": "",
+        "note": "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.",
+        "tooltip": "Input: Dual mono. A separate rig per input. Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs."
+      }
+    },
+    {
+      "name": "DAW, mono output",
+      "input": {"mode": "stereo", "hostControlled": true, "inputChannels": 2, "outputChannels": 1, "effectiveMode": "stereo", "dualMonoShared": 0},
+      "shows": {
+        "options": [
+          {"mode": "stereo", "icon": "stereo", "name": "Track", "description": "Stereo, as the track is"},
+          {
+            "mode": "dualMono",
+            "icon": "dualMono",
+            "name": "Dual mono",
+            "description": "A separate rig per input",
+            "unavailable": "Needs a stereo output"
+          }
+        ],
+        "shownMode": "stereo",
+        "fallback": "",
+        "note": "Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs.",
+        "tooltip": "Input: Track. Stereo, as the track is. Your DAW track decides mono or stereo. Dual mono runs a stereo track as two separate rigs."
+      }
+    }
+  ],
+  "names": [
+    ["Amp 2", "Amp 10", -1],
+    ["amp 2", "AMP 2", 0],
+    ["  Amp", "Amp ", 0],
+    ["Amp", "Amp 2", -1],
+    ["Amp 02", "Amp 2", 0],
+    ["1980 Lead", "Clean", -1],
+    ["Zoom", "amp", 1],
+    ["[Lead]", "Lead", -1],
+    ["(Lead)", "Lead", -1],
+    ["", "a", -1],
+    ["Amp 99999999999999999999", "Amp 100000000000000000000", -1],
+    ["Über", "Zoom", 1]
+  ],
+  "paramValues": [
+    {"unit": "amount", "min": 0, "max": 1, "value": 0.5, "text": "0.50", "flyout": "0.50"},
+    {"unit": "amount", "min": -1, "max": 1, "value": -0.001, "text": "0.00", "flyout": "0.00"},
+    {"unit": "amount", "min": 0, "max": 10, "value": 5, "text": "5.00", "flyout": "5.0"},
+    {"unit": "dB", "min": -24, "max": 24, "value": -12.5, "text": "-12.50dB", "flyout": "-12.5 dB"},
+    {"unit": "dB", "min": -100, "max": 0, "value": -80, "text": "-80.00dB", "flyout": "-80 dB"},
+    {"unit": "st", "min": -12, "max": 12, "step": 1, "value": 3, "text": "3st", "flyout": "3.0 st"},
+    {"unit": "st", "min": -12, "max": 12, "step": 1, "value": 3.5, "text": "3.50st", "flyout": "3.5 st"},
+    {"unit": "ms", "min": 0, "max": 500, "value": 250, "text": "250.00ms", "flyout": "250 ms"},
+    {"unit": "ms", "min": 0, "max": 50, "value": 12.34, "text": "12.34ms", "flyout": "12.3 ms"},
+    {"unit": "Hz", "min": 20, "max": 20000, "logTaper": true, "value": 440, "text": "440Hz", "flyout": "440 Hz"},
+    {"unit": "Hz", "min": 20, "max": 20000, "logTaper": true, "value": 999.6, "text": "1.00kHz", "flyout": "1000 Hz"},
+    {"unit": "Hz", "min": 20, "max": 20000, "logTaper": true, "value": 1250, "text": "1.25kHz", "flyout": "1250 Hz"},
+    {"unit": "Hz", "min": 20, "max": 20000, "logTaper": true, "value": 12500, "text": "12.5kHz", "flyout": "12500 Hz"},
+    {"unit": "Hz", "min": 20, "max": 20000, "logTaper": true, "value": 80.26, "text": "80.3Hz", "flyout": "80 Hz"},
+    {"unit": "Hz", "min": 0.1, "max": 20, "logTaper": true, "value": 1.26, "text": "1.26Hz", "flyout": "1.3 Hz"},
+    {"unit": "amount", "min": 2, "max": 64, "step": 1, "logTaper": true, "value": 64, "text": "64", "flyout": "64"},
+    {"unit": "Hz", "min": 0, "max": 2000, "value": 1000, "text": "1000.00Hz", "flyout": "1000 Hz"},
+    {"unit": "pan", "min": -1, "max": 1, "value": 0, "text": "C", "flyout": "0.00 pan"},
+    {"unit": "pan", "min": -1, "max": 1, "value": -0.5, "text": "L50", "flyout": "-0.50 pan"},
+    {"unit": "pan", "min": -1, "max": 1, "value": 1, "text": "R100", "flyout": "1.00 pan"},
+    {"unit": "blend", "min": 0, "max": 1, "value": 0, "text": "A", "flyout": "0.00 blend"},
+    {"unit": "blend", "min": 0, "max": 1, "value": 0.3, "text": "70/30", "flyout": "0.30 blend"},
+    {"unit": "blend", "min": 0, "max": 1, "value": 1, "text": "B", "flyout": "1.00 blend"},
+    {"unit": "toggle", "min": 0, "max": 1, "value": 1, "text": "On", "flyout": "On"},
+    {"unit": "toggle", "min": 0, "max": 1, "value": 0, "text": "Off", "flyout": "Off"},
+    {"unit": "enum", "min": 0, "max": 1, "step": 1, "labels": ["Independent", "Linked"], "value": 1, "text": "Linked", "flyout": "Linked"},
+    {"unit": "enum", "min": 2, "max": 8, "step": 2, "labels": ["2", "4", "6", "8"], "value": 4, "text": "4", "flyout": "4"},
+    {"unit": "enum", "min": 0, "max": 2, "step": 1, "labels": ["A", "B", "C"], "value": 9, "text": "9", "flyout": "9"}
+  ],
+  "licences": [
+    ["CC-BY", "cc-by", "CC BY"],
+    ["cc by_nc", "cc-by-nc", "CC BY-NC"],
+    ["  CC  BY-SA ", "cc-by-sa", "CC BY-SA"],
+    ["cco", "cc0", "CC0"],
+    ["CC-0", "cc0", "CC0"],
+    ["t3k", "t3k", "Tone3000 licence"],
+    ["mit", "mit", "MIT"],
+    ["", "", ""]
+  ],
+  "counts": [
+    [0, "0"],
+    [999, "999"],
+    [1000, "1K"],
+    [1234, "1.2K"],
+    [9870, "9.9K"],
+    [12345, "12K"],
+    [192360, "192K"],
+    [1000000, "1M"],
+    [2340000, "2.3M"],
+    [23400000, "23M"]
+  ],
+  "faders": {
+    "format": [
+      ["volume", 1, "100%"],
+      ["volume", 0.85, "85%"],
+      ["speed", 0.5, "50%"],
+      ["pitch", 0, "0.0 st"],
+      ["pitch", 2, "+2.0 st"],
+      ["pitch", -1.5, "-1.5 st"],
+      ["balance", 0, "C"],
+      ["balance", -0.35, "L35"],
+      ["balance", 1, "R100"]
+    ],
+    "parse": [
+      ["volume", "85%", 0.85],
+      ["volume", "85", 0.85],
+      ["volume", "900", 1.5],
+      ["volume", "loud", null],
+      ["speed", "50 %", 0.5],
+      ["speed", "1", 0.25],
+      ["pitch", "-2 st", -2],
+      ["pitch", "+3", 3],
+      ["pitch", "99", 12],
+      ["balance", "c", 0],
+      ["balance", "Centre", 0],
+      ["balance", "L50", -0.5],
+      ["balance", "r 25", 0.25],
+      ["balance", "35", 0.35],
+      ["balance", "0.35", 0.35],
+      ["balance", "x", null]
+    ]
+  },
+  "intonation": {
+    "quality": [[0, "excellent"], [-2, "excellent"], [2.1, "good"], [-5, "good"], [5.1, "fair"], [10, "fair"], [-10.1, "poor"]],
+    "fret": [
+      {"open": 110, "heard": 110, "fret": 0, "cents": 0},
+      {"open": 110, "heard": 220, "fret": 12, "cents": 0},
+      {"open": 110, "heard": 222, "fret": 12, "cents": 15.667},
+      {"open": 110, "heard": 100, "fret": null},
+      {"open": 110, "heard": 470, "fret": null},
+      {"open": 0, "heard": 100, "fret": null}
+    ],
+    "cents": [[3.24, "+3.2¢"], [-1, "−1.0¢"], [0.04, "±0.0¢"], [-0.04, "±0.0¢"]],
+    "advice": [
+      [12, 4, ""],
+      [0, 8, "The open string has drifted: retune it and set it again."],
+      [2, 8, "The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure."],
+      [2, -8, "Flat this close to the nut: check the open string is still in tune."],
+      [5, 8, "Sharp: fret lightly, then check the 12th fret to see whether the saddle needs moving."],
+      [5, -8, "Flat: check the 12th fret to see whether the saddle needs moving."],
+      [12, 8, "Move this string's saddle further from the fretboard (lengthens the string)."],
+      [12, -8, "Move this string's saddle closer to the fretboard (shortens the string)."]
+    ],
+    "string": [
+      {"frets": [{"fret": 12, "cents": 8}], "says": ["Move this string's saddle further from the fretboard (lengthens the string)."]},
+      {"frets": [{"fret": 7, "cents": -9}, {"fret": 12, "cents": -1.2}], "says": ["Saddle is right: fret 12 is within 2¢."]},
+      {
+        "frets": [{"fret": 1, "cents": 9}, {"fret": 2, "cents": 7}, {"fret": 12, "cents": 1}],
+        "says": [
+          "Saddle is right: fret 12 is within 1¢.",
+          "The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure."
+        ]
+      },
+      {
+        "frets": [{"fret": 1, "cents": 9}, {"fret": 12, "cents": 8}],
+        "says": ["Move this string's saddle further from the fretboard (lengthens the string)."]
+      },
+      {
+        "frets": [{"fret": 1, "cents": 8}],
+        "says": ["The nut slot may be cut too high: fretting near the nut stretches the string sharp. Fret lightly to rule out finger pressure."]
+      },
+      {"frets": [{"fret": 5, "cents": 20}], "says": []}
+    ]
+  },
+  "blendMix": [
+    {
+      "name": "one model",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}],
+      "target": {"gain": 1},
+      "blend": 0,
+      "snap": false,
+      "plays": [[0, 100]]
+    },
+    {"name": "none", "mappings": [], "target": {}, "blend": 0, "snap": false, "plays": []},
+    {
+      "name": "nearer the first",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {"gain": 0.4},
+      "blend": 0,
+      "snap": false,
+      "plays": [[0, 80], [1, 20]]
+    },
+    {
+      "name": "snap takes the nearest",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {"gain": 0.7},
+      "blend": 0,
+      "snap": true,
+      "plays": [[1, 100]]
+    },
+    {
+      "name": "on a capture",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {"gain": 0.8},
+      "blend": 0,
+      "snap": false,
+      "plays": [[1, 100]]
+    },
+    {
+      "name": "a stale parameter is ignored",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {"gain": 0.4, "mid": 0.9},
+      "blend": 0,
+      "snap": false,
+      "plays": [[0, 80], [1, 20]]
+    },
+    {
+      "name": "a model without the parameter is far off",
+      "mappings": [{"parameters": {"gain": 0.2, "bass": 0.5}}, {"parameters": {"gain": 0.2}}],
+      "target": {"gain": 0.2, "bass": 0.5},
+      "blend": 0,
+      "snap": false,
+      "plays": [[0, 100]]
+    },
+    {
+      "name": "two parameters",
+      "mappings": [{"parameters": {"gain": 0, "bass": 0}}, {"parameters": {"gain": 1, "bass": 1}}, {"parameters": {"gain": 0, "bass": 1}}],
+      "target": {"gain": 0, "bass": 0.8},
+      "blend": 0,
+      "snap": false,
+      "plays": [[2, 94], [0, 6]]
+    },
+    {
+      "name": "sweep, nothing set",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {},
+      "blend": 0.5,
+      "snap": false,
+      "plays": [[0, 50], [1, 50]]
+    },
+    {
+      "name": "sweep runs between the captured ends",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.4}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {},
+      "blend": 0.5,
+      "snap": false,
+      "plays": [[1, 75], [2, 25]]
+    },
+    {
+      "name": "sweep, listed out of order",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.8}, {"parameterId": "gain", "parameterValue": 0.2}],
+      "target": {},
+      "blend": 0,
+      "snap": false,
+      "plays": [[1, 100]]
+    },
+    {
+      "name": "sweep, snap",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {},
+      "blend": 0.6,
+      "snap": true,
+      "plays": [[1, 100]]
+    },
+    {"name": "sweep, no positions", "mappings": [{}, {}, {}], "target": {}, "blend": 0.25, "snap": false, "plays": [[0, 50], [1, 50]]},
+    {
+      "name": "under 2% is not heard",
+      "mappings": [{"parameterId": "gain", "parameterValue": 0.2}, {"parameterId": "gain", "parameterValue": 0.8}],
+      "target": {},
+      "blend": 0.01,
+      "snap": false,
+      "plays": [[0, 100]]
+    }
+  ],
+  "suggestedTags": [
+    {"subject": {"name": "Plexi Clean 4x12", "tags": []}, "known": [], "siblings": [], "tags": ["4x12", "clean"]},
+    {"subject": {"name": "Plexi Clean", "tags": ["Clean"]}, "known": [], "siblings": [], "tags": []},
+    {
+      "subject": {"name": "My Plexi crunch", "gear": "Marshall 1959", "toneType": "Crunch", "tags": []},
+      "known": ["Plexi"],
+      "siblings": [["British", "vintage"], ["british"]],
+      "tags": ["British", "vintage", "Plexi", "Crunch", "Marshall 1959"]
+    },
+    {"subject": {"name": "Amp", "gear": "amp-make amp-model", "toneType": "Unknown", "tags": []}, "known": [], "siblings": [], "tags": []},
+    {"subject": {"name": "Hi-Gain Boosted lead", "tags": []}, "known": [], "siblings": [], "tags": ["high gain", "lead", "boost"]},
+    {"subject": {"name": "take 1", "folder": "Twin Reverb", "tags": []}, "known": ["twin", "take it"], "siblings": [], "tags": ["twin"]}
+  ]
+}

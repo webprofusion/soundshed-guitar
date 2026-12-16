@@ -12,6 +12,7 @@
 
 import { GenericKnob } from "./knob.js";
 import { enumLabel } from "./paramLabels.js";
+import { fixed } from "./paramTaper.js";
 import type { ParameterDef } from "./presetV2.js";
 import { buildEnumPickerButtonHtml, isPickerParam } from "./signalPath/paramsPanel/enumPicker.js";
 import { escapeHtml } from "./utils.js";
@@ -59,7 +60,7 @@ export function formatFlyoutParamValue(value: number, def: ParameterDef): string
   if (def.labels?.length) {
     return enumLabel(value, def.labels, def.min, def.step) ?? `${Math.round(value)}`;
   }
-  const text = value.toFixed(valueDecimals(def));
+  const text = fixed(value, valueDecimals(def));
   // "amount" is the catalogue's word for no unit, as the params panel reads it.
   return def.unit && def.unit !== "amount" ? `${text} ${def.unit}` : text;
 }

@@ -622,7 +622,6 @@
   "app.riffs": "Riffs",
   "app.run": "Run",
   "app.run2": "Run {value}",
-  "app.runningMono": "Running mono",
   "app.saveAs": "Save As…",
   "app.saveAsACopy": "Save as a copy...",
   "app.saveAsANewPreset": "Save as a new preset",
@@ -840,7 +839,6 @@
     "one": "{count} hosted plugin hears both inputs: a plugin cannot be doubled up for dual mono.",
     "other": "{count} hosted plugins hear both inputs: a plugin cannot be doubled up for dual mono."
   },
-  "audio.input": "Input: {name}. {description}.{running}{note}",
   "audio.input1LeftInput2": "Input 1 left, input 2 right",
   "audio.input1OnBothSides": "Input 1 on both sides",
   "audio.input2": "Input: {name}. {description}.",

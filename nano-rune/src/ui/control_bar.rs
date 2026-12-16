@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction};
@@ -305,19 +306,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         );
 
     let im = &s.client.ext.input_mode;
-    let disp_mode = if im.host_controlled && im.mode != "dualMono" {
-        "stereo"
-    } else {
-        im.mode.as_str()
-    };
-    let (_mode_icon, mode_label) = input_mode_icon_and_label(disp_mode, im.host_controlled, im.input_channels);
-    let intended_eff = match disp_mode {
-        "dualMono" => "dualMono",
-        "stereo" => if im.host_controlled && im.input_channels < 2 { "mono" } else { "stereo" },
-        _ => "mono",
-    };
-    let is_fallback = !im.effective_mode.is_empty() && intended_eff != im.effective_mode && !(intended_eff == "mono" && im.effective_mode.starts_with("mono"));
-    let mode_ink = if is_fallback || im.dual_mono_shared > 0 {
+    let mode_label = im.shown().map_or(tr("audio.monoIn1"), |o| o.name.as_str());
+    let mode_ink = if !im.fallback.is_empty() || im.shares_plugins() {
         theme.warning()
     } else {
         theme.text_secondary()
@@ -1816,7 +1806,7 @@ fn flatten_folders(
     out: &mut Vec<(String, String, usize)>,
 ) {
     let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
-    sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
     for f in sorted {
         out.push((f.id.clone(), f.name.clone(), depth));
         flatten_folders(&f.children, depth + 1, out);
@@ -3083,75 +3073,15 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card)
 }
 
-fn input_mode_icon_and_label(mode: &str, host_controlled: bool, input_channels: i32) -> (&'static str, &'static str) {
-    match mode {
-        "mono2" => ("ui-im-mono2", tr("audio.monoIn2")),
-        "monoSum" => ("ui-im-monoSum", tr("audio.mono12")),
-        "dualMono" => ("ui-im-dualMono", tr("common.dualMono")),
-        "stereo" => {
-            if host_controlled {
-                if input_channels >= 2 {
-                    ("ui-im-stereo", tr("common.track"))
-                } else {
-                    ("ui-im-mono", tr("common.track"))
-                }
-            } else {
-                ("ui-im-stereo", tr("common.stereo"))
-            }
-        }
-        _ => ("ui-im-mono1", tr("audio.monoIn1")),
-    }
-}
-
-fn input_mode_unavailable_reason(mode: &str, host_controlled: bool, in_ch: i32, out_ch: i32) -> Option<&'static str> {
-    let two_in = in_ch >= 2;
-    let two_out = out_ch >= 2;
-    if host_controlled {
-        if mode == "dualMono" && !(two_in && two_out) {
-            return Some(if two_in { tr("audio.needsAStereoOutput") } else { tr("audio.needsAStereoTrack") });
-        }
-        return None;
-    }
-    if mode == "mono1" {
-        return None;
-    }
-    if mode == "dualMono" && !(two_in && two_out) {
-        return Some(if two_in { tr("audio.needsTwoOutputs") } else { tr("audio.needsTwoInputsAndTwo") });
-    }
-    if two_in { None } else { Some(tr("audio.needsASecondInput")) }
-}
-
-/// Input Mode dropdown flyout with routing diagram icons, hardware/DAW availability rules,
-/// fallback badge, and status note (matching `core/ui/ts/inputMode.ts`).
+/// Input Mode dropdown flyout: the modes with their routing icons, what stands in the way of each,
+/// the fallback badge and the note, all as the engine words them.
 pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let im = &s.client.ext.input_mode;
-    let listed: &[&str] = if im.host_controlled {
-        &["stereo", "dualMono"]
-    } else {
-        &["mono1", "mono2", "monoSum", "stereo", "dualMono"]
-    };
-    let disp_mode = if im.host_controlled && im.mode != "dualMono" {
-        "stereo"
-    } else {
-        im.mode.as_str()
-    };
-
     let mut list = col().w_full().gap(4.0);
-    for &id in listed {
-        let active = disp_mode == id;
-        let (icon_name, label) = input_mode_icon_and_label(id, im.host_controlled, im.input_channels);
-        let default_desc = match id {
-            "mono1" => tr("audio.input1OnBothSides"),
-            "mono2" => tr("audio.input2OnBothSides"),
-            "monoSum" => tr("audio.inputs1And2Summed"),
-            "dualMono" => tr("audio.aSeparateRigPerInput"),
-            "stereo" if im.host_controlled && im.input_channels < 2 => tr("audio.monoAsTheTrackIs"),
-            "stereo" if im.host_controlled => tr("audio.stereoAsTheTrackIs"),
-            _ => tr("audio.input1LeftInput2"),
-        };
-        let reason = input_mode_unavailable_reason(id, im.host_controlled, im.input_channels, im.output_channels);
-        let disabled = reason.is_some();
-        let desc = reason.unwrap_or(default_desc);
+    for option in &im.options {
+        let active = im.shown_mode == option.mode;
+        let disabled = !option.unavailable.is_empty();
+        let desc = if disabled { &option.unavailable } else { &option.description };
 
         let icon_badge = el()
             .size(46.0, 34.0)
@@ -3161,14 +3091,14 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .border(1.0, if active { set_alpha(theme.accent(), 0.55) } else { theme.modal_border() })
             .child(icon_rect_el(
                 &s.assets,
-                icon_name,
+                &option.icon,
                 30.0,
                 20.0,
                 if active { theme.accent() } else { theme.modal_text_secondary() },
             ));
 
         let mut row_el = row()
-            .key(format!("imode/{id}"))
+            .key(format!("imode/{}", option.mode))
             .role("option")
             .w_full()
             .px(8.0)
@@ -3184,39 +3114,28 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(1.0)
-                    .child(text(label).font(theme.ui_font(12.0, 600.0)).color(if active { theme.accent() } else { theme.modal_text() }))
-                    .child(text(desc).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+                    .child(text(option.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(if active { theme.accent() } else { theme.modal_text() }))
+                    .child(text(desc.as_str()).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
             )
             .child(if active { icon_el(&s.assets, "ui-check", 13.0, theme.accent()) } else { el().size(13.0, 13.0) });
 
         if disabled {
             row_el = row_el.opacity(0.45).disabled(true).focusable(false);
         } else {
+            let id = option.mode.clone();
             row_el = row_el
                 .focusable(true)
                 .hover_fill(set_alpha(theme.modal_text(), 0.06))
                 .cursor(Cursor::Pointer)
                 .on_press(move |s: &mut AppState| {
-                    s.client.ext.input_mode.mode = id.to_string();
+                    s.client.ext.input_mode.choose(&id);
                     s.hide_other_input_hint();
-                    s.proto.set_input_mode(id);
+                    s.proto.set_input_mode(&id);
                     s.input_mode_flyout_open = false;
                 });
         }
         list = list.child(row_el);
     }
-
-    let status_note = if im.effective_mode == "dualMono" && im.dual_mono_shared > 0 {
-        tr_args("audio.hostedPluginsHearBothInputs", &[("count", &im.dual_mono_shared)])
-    } else if im.host_controlled {
-        tr("audio.yourDawTrackDecidesMono").to_string()
-    } else if im.input_channels < 2 {
-        tr("audio.theAudioDeviceHasOne").to_string()
-    } else if im.mode == "dualMono" && im.output_channels < 2 {
-        tr("audio.dualMonoNeedsTwoOutputs").to_string()
-    } else {
-        String::new()
-    };
 
     let mut card = col()
         .key("imode/card")
@@ -3235,9 +3154,9 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .center_y()
                 .child(text(tr("app.inputRouting")).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(spacer())
-                .child(if im.input_channels < 2 && disp_mode != "mono1" {
+                .child(if !im.fallback.is_empty() {
                     el().px(6.0).py(2.0).radius(4.0).fill(set_alpha(theme.warning(), 0.16)).child(
-                        text(tr("app.runningMono")).font(theme.ui_font(9.0, 700.0)).color(theme.warning()),
+                        text(tr_args("common.running", &[("effectiveMode", &im.fallback)])).font(theme.ui_font(9.0, 700.0)).color(theme.warning()),
                     )
                 } else {
                     el()
@@ -3245,12 +3164,12 @@ pub fn build_input_mode_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         )
         .child(list);
 
-    if !status_note.is_empty() {
+    if !im.note.is_empty() {
         card = card.child(
             el().w_full()
                 .px(6.0)
                 .pt(4.0)
-                .child(text(status_note).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
+                .child(text(im.note.as_str()).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted())),
         );
     }
 
@@ -3350,7 +3269,7 @@ pub fn build_other_input_hint_overlay(s: &AppState, theme: &Theme) -> El {
             11.0,
             false,
             move |s| {
-                s.client.ext.input_mode.mode = sugg_click.clone();
+                s.client.ext.input_mode.choose(&sugg_click);
                 s.hide_other_input_hint();
                 s.proto.set_input_mode(&sugg_click);
             },

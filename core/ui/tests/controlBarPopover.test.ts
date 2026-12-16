@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { readPagePart } from "./pageParts";
+import cases from "../data/logic-cases.json";
 
 vi.mock("../ts/compactMode.js", () => ({ isCompact: () => true }));
 vi.mock("../ts/settings.js", () => ({
@@ -64,6 +65,8 @@ describe("the compact controls sheet", () => {
     const bar = openSheet(`<div class="control-bar-group">${INPUT_GROUP}</div>`, "");
     const inputMode = await import("../ts/inputMode.js");
     inputMode.initializeInputModeControls();
+    const standalone = cases.inputMode[0];
+    inputMode.handleInputModeChanged({ ...standalone.input, ...standalone.shows } as Parameters<typeof inputMode.handleInputModeChanged>[0]);
 
     document.getElementById("input-mode-trigger")?.click();
     const stereo = Array.from(document.querySelectorAll<HTMLButtonElement>(".input-mode-option"))

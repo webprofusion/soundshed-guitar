@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
@@ -1074,7 +1075,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         }
         let mut tones_sorted: Vec<&Tone3000Tone> = s.client.ext.t3k_tones.iter().collect();
         if s.tones_t3k_sort == "name-az" {
-            tones_sorted.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            tones_sorted.sort_by(|a, b| compare_names(&a.title, &b.title));
         }
         let mut cards: Vec<El> = Vec::new();
         for tone in tones_sorted {

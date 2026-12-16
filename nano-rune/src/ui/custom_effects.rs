@@ -2272,13 +2272,7 @@ fn build_mixer_inputs_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El
         let pan = node.param(&pan_key, 0.0);
         let dly = node.param(&dly_key, 0.0);
         let muted = node.param(&mute_key, 0.0) >= 0.5;
-        let pan_txt = if pan.abs() < 0.015 {
-            "C".to_string()
-        } else if pan < 0.0 {
-            format!("L{:.0}", (-pan * 100.0).round())
-        } else {
-            format!("R{:.0}", (pan * 100.0).round())
-        };
+        let pan_txt = crate::model::format_pan(pan);
         let nid1 = node.id.clone();
         let nid1_t = node.id.clone();
         let nid2 = node.id.clone();
@@ -2633,92 +2627,6 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
 
 // ── 10. NAM Blend Panel (`signalPathBlend.ts`, `BlendMix.cpp`) ─────────────────
 
-fn compute_blend_mix_readout(blend: &BlendDefinition, node: &GraphNode) -> String {
-    if blend.model_mappings.is_empty() {
-        return tr("customEffects.noModelsInBlend").to_string();
-    }
-    let effective_mode = node
-        .config
-        .get("blendModeOverride")
-        .filter(|m| !m.is_empty())
-        .map(|s| s.as_str())
-        .unwrap_or(blend.mode.as_str());
-    let snap = effective_mode == "snap";
-
-    let has_params = blend.model_mappings.iter().any(|m| !m.parameters.is_empty());
-    if has_params {
-        let mut active_keys: Vec<String> = Vec::new();
-        for m in &blend.model_mappings {
-            for k in m.parameters.keys() {
-                if !active_keys.contains(k) {
-                    active_keys.push(k.clone());
-                }
-            }
-        }
-        let mut scored: Vec<(usize, f64)> = blend
-            .model_mappings
-            .iter()
-            .enumerate()
-            .map(|(i, m)| {
-                let mut dist2 = 0.0;
-                let mut matched = 0usize;
-                for k in &active_keys {
-                    let cur = node.param(k, 0.5).clamp(0.0, 1.0);
-                    if let Some(&mv) = m.parameters.get(k) {
-                        let d = cur - mv.clamp(0.0, 1.0);
-                        dist2 += d * d;
-                        matched += 1;
-                    } else {
-                        dist2 += 4.0;
-                    }
-                }
-                if matched == 0 {
-                    dist2 += 9.0;
-                }
-                (i, dist2)
-            })
-            .collect();
-        scored.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-        if snap || scored.len() == 1 || scored[0].1 < 1e-6 {
-            return tr_args("common.playing", &[("name", &(blend.model_mappings[scored[0].0].name))]);
-        }
-        let w1 = 1.0 / scored[0].1.max(1e-6);
-        let w2 = 1.0 / scored[1].1.max(1e-6);
-        let sum = w1 + w2;
-        let p1 = w1 / sum;
-        let p2 = w2 / sum;
-        if p2 < 0.02 {
-            tr_args("common.playing", &[("name", &(blend.model_mappings[scored[0].0].name))])
-        } else {
-            tr_args("common.mix2", &[("primaryName", &(blend.model_mappings[scored[0].0].name)), ("value", &format!("{:.0}", p1 * 100.0)), ("secondaryName", &(blend.model_mappings[scored[1].0].name)), ("value2", &format!("{:.0}", p2 * 100.0))])
-        }
-    } else {
-        let mut sorted: Vec<&BlendModelMapping> = blend.model_mappings.iter().collect();
-        sorted.sort_by(|a, b| a.parameter_value.partial_cmp(&b.parameter_value).unwrap_or(std::cmp::Ordering::Equal));
-        let bv = node.param("blend", 0.0).clamp(0.0, 1.0);
-        if sorted.len() == 1 {
-            return tr_args("common.playing", &[("name", &sorted[0].name)]);
-        }
-        let mut lo = sorted[0];
-        let mut hi = sorted[sorted.len() - 1];
-        for win in sorted.windows(2) {
-            if bv >= win[0].parameter_value && bv <= win[1].parameter_value {
-                lo = win[0];
-                hi = win[1];
-                break;
-            }
-        }
-        let span = (hi.parameter_value - lo.parameter_value).abs();
-        if snap || span < 1e-6 {
-            let pick = if (bv - lo.parameter_value).abs() <= (bv - hi.parameter_value).abs() { lo } else { hi };
-            tr_args("common.playing", &[("name", &pick.name)])
-        } else {
-            let t = ((bv - lo.parameter_value) / span).clamp(0.0, 1.0);
-            tr_args("common.mix2", &[("primaryName", &lo.name), ("value", &format!("{:.0}", (1.0 - t) * 100.0)), ("secondaryName", &hi.name), ("value2", &format!("{:.0}", t * 100.0))])
-        }
-    }
-}
-
 fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
     let blend_id = node.config.get("blendId").cloned().unwrap_or_default();
     let blend = s.client.ext.blends.iter().find(|b| b.id == blend_id).cloned();
@@ -2727,7 +2635,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 
     let readout = blend
         .as_ref()
-        .map(|b| compute_blend_mix_readout(b, node))
+        .map(|b| crate::blend_mix::blend_mix_readout(b, node))
         .unwrap_or_else(|| tr("customEffects.selectOrEditANam").to_string());
 
     let mode_btn = |val: &'static str, lbl: &'static str| {

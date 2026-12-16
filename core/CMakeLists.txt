@@ -704,6 +704,8 @@ set(GUITARFX_CORE_SOURCES
     src/controller/PluginControllerSetlists.cpp
     src/controller/PluginControllerMixer.cpp
     src/controller/PluginControllerDemo.cpp
+    src/controller/InputModePresentation.h
+    src/controller/InputModePresentation.cpp
     src/controller/internal/BlendSupport.h
     src/controller/internal/BlendSupport.cpp
     src/controller/internal/ControllerUtils.h

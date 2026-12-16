@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper};
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem, PendingPresetAction, PresetFilter};
@@ -1198,7 +1199,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         filtered.sort_by(|a, b| {
             let ra = s.client.ext.preset_ratings.get(&a.id).copied().unwrap_or(0);
             let rb = s.client.ext.preset_ratings.get(&b.id).copied().unwrap_or(0);
-            rb.cmp(&ra).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            rb.cmp(&ra).then_with(|| compare_names(&a.name, &b.name))
         });
     } else {
         filtered.sort_by_cached_key(|p| p.name.to_lowercase());
@@ -1338,7 +1339,7 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
         C: Fn(&str) -> usize,
     {
         let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
-        sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.id.cmp(&b.id)));
+        sorted.sort_by(|a, b| compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id)));
         for f in sorted {
             out.push(make(f.id.clone(), f.name.clone(), count_fn(&f.id), depth, true));
             if !f.children.is_empty() {
@@ -2032,9 +2033,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             }
         }
         match s.tones_lib_sort.as_str() {
-            "modified" | "newest" => lib_rows.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
-            "size" => lib_rows.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
-            _ => lib_rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            "modified" | "newest" => lib_rows.sort_by(|a, b| b.modified_ms.cmp(&a.modified_ms).then_with(|| compare_names(&a.name, &b.name))),
+            "size" => lib_rows.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| compare_names(&a.name, &b.name))),
+            _ => lib_rows.sort_by(|a, b| compare_names(&a.name, &b.name)),
         }
     }
 

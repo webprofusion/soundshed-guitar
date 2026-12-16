@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::name_order::compare_names;
 use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
@@ -1178,7 +1179,7 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         out: &mut Vec<(String, String, usize, usize)>,
     ) {
         let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
-        sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        sorted.sort_by(|a, b| compare_names(&a.name, &b.name));
         for f in sorted {
             let mut ids = std::collections::HashSet::new();
             f.collect_all_preset_ids(&mut ids);

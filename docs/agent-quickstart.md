@@ -257,6 +257,9 @@ merging, and verification of both saved data and the audio path.
   engine, show it through `trText` / `TrText` / `tr_text`. To find text that was missed or does not fit, choose the test
   language in Settings > User Interface (Debug builds, or `SOUNDSHED_TEST_LANGUAGE=1`). To add a language, see
   "Adding a language" in `docs/ui-duplication-review-2026-12-16.md`.
+- **Small rules all three UIs work out for themselves** (name order, value text, licence ids, intonation, what a blend
+  plays) are held together by `core/ui/data/logic-cases.json`, which vitest, `LogicCasesTests` and `cargo test` all run.
+  Change the case first, then each UI whose test fails.
 - **UI checks (run this before any UI change is done): cd core/ui && npm run verify**
   Runs typecheck, eslint, vitest, the import-cycle gate, the uiState write-ownership
   gate, the protocol check, the effect presentation check, the file-size budget and the

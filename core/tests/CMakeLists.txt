@@ -218,6 +218,7 @@ set(TEST_SOURCES
     LibraryManagerTagTests.cpp
     ModelsIrsTests.cpp
     UiStringsTests.cpp
+    LogicCasesTests.cpp
     TransposeBenchmark.cpp
     TransposeEffectTests.cpp
     WahEffectTests.cpp
@@ -381,6 +382,9 @@ target_compile_definitions(UiClientLayoutTests PRIVATE GUITARFX_UI_DIR="${CMAKE_
 # The native UIs' text lookup (i18n/Strings.h), against the cases the web UI's is checked with.
 target_link_libraries(UiStringsTests PRIVATE SoundshedUiClient)
 target_compile_definitions(UiStringsTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")
+# The answers all three UIs must agree on (core/ui/data/logic-cases.json), as Nano Q gives them.
+target_link_libraries(LogicCasesTests PRIVATE SoundshedUiClient)
+target_compile_definitions(LogicCasesTests PRIVATE GUITARFX_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui")
 # The layout designer's edits on a layout's JSON (uiclient/LayoutEditing.h), as the web designer's.
 target_link_libraries(LayoutEditingClientTests PRIVATE SoundshedUiClient)
 # The splitter's routing line as Nano Q words it (uiclient/SplitRouting.h), against splitBranches.ts.

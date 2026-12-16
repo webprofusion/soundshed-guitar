@@ -9,6 +9,12 @@
  * use, so a knob and an expression pedal agree on where the middle is.
  */
 
+/** A number to so many decimals, without the minus sign toFixed leaves on one that rounds to nought ("-0.00"). */
+export function fixed(value: number, decimals: number): string {
+  const text = value.toFixed(decimals);
+  return /^-[0.]+$/.test(text) ? text.slice(1) : text;
+}
+
 export type ParamTaper = "linear" | "log";
 
 /** A taper named in a catalog or data attribute, or undefined for one this UI does not know. */
@@ -53,9 +59,9 @@ export function formatTaperedValue(value: number, unit?: string): string {
   // 999.6 Hz would otherwise round to "1000Hz"
   if (suffix === "Hz" && Math.abs(value) >= 999.5) {
     const khz = value / 1000;
-    return `${khz.toFixed(Math.abs(khz) >= 10 ? 1 : 2)}kHz`;
+    return `${fixed(khz, Math.abs(khz) >= 10 ? 1 : 2)}kHz`;
   }
   const magnitude = Math.abs(value);
   const decimals = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
-  return `${value.toFixed(decimals)}${suffix}`;
+  return `${fixed(value, decimals)}${suffix}`;
 }

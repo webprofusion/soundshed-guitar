@@ -531,75 +531,64 @@ fn format_fixed(value: f64, decimals: usize) -> String {
     }
 }
 
+/// A pan as "L50", "C" or "R25".
+pub fn format_pan(value: f64) -> String {
+    let pct = (value * 100.0).round() as i32;
+    match pct {
+        0 => "C".to_string(),
+        p if p < 0 => format!("L{}", -p),
+        p => format!("R{p}"),
+    }
+}
+
+/// A parameter's value as its control shows it, the same as the web UI's `knobValueFormatter`
+/// and Nano Q's `FormatParamValue` (`core/ui/data/logic-cases.json` holds them together).
 pub fn format_param_value(p: &EffectParamInfo, value: f64) -> String {
     if is_switch_param(p) {
         let on = value >= 0.5;
         return if p.labels.len() == 2 {
-            p.labels[if on { 1 } else { 0 }].clone()
-        } else if on {
-            tr("common.on2").to_string()
+            p.labels[usize::from(on)].clone()
         } else {
-            tr("common.off").to_string()
+            tr(if on { "common.on2" } else { "common.off" }).to_string()
         };
     }
 
     if !p.labels.is_empty() {
         let step = if p.step > 0.0 { p.step } else { 1.0 };
-        let idx = ((value - p.min_value) / step).round() as isize;
-        if idx >= 0 && (idx as usize) < p.labels.len() {
-            return p.labels[idx as usize].clone();
-        }
+        let index = ((value - p.min_value) / step).round();
+        let label = if index >= 0.0 { p.labels.get(index as usize) } else { None };
+        return label.cloned().unwrap_or_else(|| format!("{}", value.round() as i64));
     }
 
     let unit = if p.unit == "amount" { "" } else { p.unit.as_str() };
     if unit == "pan" {
-        let pct = (value * 100.0).round() as i32;
-        return if pct == 0 {
-            "C".to_string()
-        } else if pct < 0 {
-            format!("L{}", -pct)
-        } else {
-            format!("R{pct}")
-        };
+        return format_pan(value);
     }
     if unit == "blend" {
-        let b_pct = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
-        let a_pct = 100 - b_pct;
-        return if b_pct == 0 {
-            "A".to_string()
-        } else if a_pct == 0 {
-            "B".to_string()
-        } else {
-            format!("{a_pct}/{b_pct}")
+        let b = (value.clamp(0.0, 1.0) * 100.0).round() as i32;
+        return match b {
+            0 => "A".to_string(),
+            100 => "B".to_string(),
+            _ => format!("{}/{b}", 100 - b),
         };
     }
-    if unit == "Hz" && value.abs() >= 999.5 {
-        let khz = value / 1000.0;
-        let dec = if khz.abs() >= 10.0 { 1 } else { 2 };
-        return format!("{}kHz", format_fixed(khz, dec));
+
+    // Whole steps first, so a stepped count on a log taper (the Dispersal's Stages) reads "64".
+    if p.step >= 1.0 && p.step.fract() == 0.0 && (value - value.round()).abs() <= 1e-6 {
+        return format!("{}{unit}", format_fixed(value.round(), 0));
     }
 
-    let decimals = if p.step >= 1.0 {
-        0
-    } else if p.step >= 0.1 {
-        1
-    } else if unit == "dB" {
-        2
-    } else if unit == "Hz" || unit == "ms" {
-        if value.abs() >= 100.0 { 0 } else { 1 }
-    } else if unit == "%" {
-        0
-    } else {
-        let span = (p.max_value - p.min_value).abs();
-        if span <= 2.0 { 2 } else if span <= 60.0 { 1 } else { 0 }
-    };
-
-    let num = format_fixed(value, decimals);
-    if unit.is_empty() {
-        num
-    } else {
-        format!("{num}{unit}")
+    // A log taper runs from 1.25 to 18,000: about three figures, and kHz from 1 kHz up.
+    if p.log_taper && p.min_value > 0.0 && p.max_value > p.min_value {
+        let size = value.abs();
+        if unit == "Hz" && size >= 999.5 {
+            let khz = value / 1000.0;
+            return format!("{}kHz", format_fixed(khz, if khz.abs() >= 10.0 { 1 } else { 2 }));
+        }
+        return format!("{}{unit}", format_fixed(value, if size >= 100.0 { 0 } else if size >= 10.0 { 1 } else { 2 }));
     }
+
+    format!("{}{unit}", format_fixed(value, 2))
 }
 
 /// Strips redundant group prefix ("Low-Mid Gain" inside "Low Mid" -> "Gain").

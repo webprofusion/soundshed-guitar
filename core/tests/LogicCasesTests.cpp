@@ -1,0 +1,279 @@
+/**
+ * LogicCasesTests.cpp - The answers all three UIs must agree on (core/ui/data/logic-cases.json), as
+ * the engine and Nano Q give them. The web UI's are checked by core/ui/tests/logicCases.test.ts
+ * and Rune's by nano-rune/src/logic_cases.rs.
+ */
+
+#include "controller/InputModePresentation.h"
+#include "uiclient/BlendMix.h"
+#include "uiclient/Intonation.h"
+#include "uiclient/LibraryManager.h"
+#include "uiclient/NameOrder.h"
+#include "uiclient/ParamFormat.h"
+#include "uiclient/PracticeTool.h"
+#include "uiclient/TonesBrowse.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace ui = guitarfx::uiclient;
+
+namespace
+{
+int gFailures = 0;
+
+/// Compared as JSON, so that a failure prints both answers whatever they are.
+void Expect(const nlohmann::json& got, const nlohmann::json& wanted, const std::string& what)
+{
+    if (got != wanted)
+    {
+        std::cerr << "FAIL: " << what << ": got " << got.dump() << ", should be " << wanted.dump() << std::endl;
+        ++gFailures;
+    }
+}
+
+void ExpectNear(double got, double wanted, double tolerance, const std::string& what)
+{
+    if (std::abs(got - wanted) > tolerance)
+    {
+        std::cerr << "FAIL: " << what << ": got " << got << ", should be " << wanted << std::endl;
+        ++gFailures;
+    }
+}
+
+int Sign(int value)
+{
+    return (value > 0) - (value < 0);
+}
+
+void TestInputModes(const nlohmann::json& cases)
+{
+    namespace im = guitarfx::input_mode;
+
+    for (const auto& item : cases)
+    {
+        const auto& in = item["input"];
+        im::Capabilities caps;
+        caps.known = true;
+        caps.hostControlled = in["hostControlled"];
+        caps.inputChannels = in["inputChannels"];
+        caps.outputChannels = in["outputChannels"];
+        caps.effectiveMode = in["effectiveMode"];
+        caps.dualMonoShared = in["dualMonoShared"];
+        Expect(im::Describe(im::FromId(in["mode"].get<std::string>()), caps), item["shows"],
+               "input mode: " + item["name"].get<std::string>());
+    }
+}
+
+void TestNames(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        const auto a = item[0].get<std::string>();
+        const auto b = item[1].get<std::string>();
+        Expect(Sign(ui::CompareNames(a, b)), item[2], "\"" + a + "\" against \"" + b + "\"");
+        Expect(Sign(ui::CompareNames(b, a)), -item[2].get<int>(), "\"" + b + "\" against \"" + a + "\"");
+    }
+}
+
+void TestParamValues(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        ui::EffectParamInfo param;
+        param.unit = item["unit"];
+        param.minValue = item["min"];
+        param.maxValue = item["max"];
+        param.step = item.value("step", 0.0);
+        param.logTaper = item.value("logTaper", false);
+        param.labels = item.value("labels", std::vector<std::string>{});
+        const double value = item["value"];
+        const auto what = item["value"].dump() + " " + param.unit;
+        Expect(ui::FormatParamValue(param, value), item["text"], what);
+        Expect(ui::FormatFlyoutParamValue(param, value), item["flyout"], what + " in a flyout");
+    }
+}
+
+void TestLicences(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        const auto raw = item[0].get<std::string>();
+        Expect(ui::NormaliseTone3000Licence(raw), item[1], "licence id of \"" + raw + "\"");
+        Expect(ui::DescribeTone3000Licence(raw), item[2], "licence name of \"" + raw + "\"");
+    }
+}
+
+void TestCounts(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        Expect(ui::FormatCompactCount(item[0].get<std::int64_t>()), item[1], "count " + item[0].dump());
+    }
+}
+
+void TestFaders(const nlohmann::json& cases)
+{
+    namespace pt = ui::practice;
+    const std::map<std::string, pt::Fader> faders = {{"volume", pt::Fader::Volume},
+                                                     {"balance", pt::Fader::Balance},
+                                                     {"speed", pt::Fader::Speed},
+                                                     {"pitch", pt::Fader::Pitch}};
+
+    for (const auto& item : cases["format"])
+    {
+        const auto name = item[0].get<std::string>();
+        Expect(pt::FormatFader(faders.at(name), item[1].get<double>()), item[2], name + " " + item[1].dump());
+    }
+
+    for (const auto& item : cases["parse"])
+    {
+        const auto name = item[0].get<std::string>();
+        const auto text = item[1].get<std::string>();
+        const auto read = pt::ParseFader(faders.at(name), text);
+        Expect(read.has_value(), !item[2].is_null(), name + " \"" + text + "\" reads as a number");
+
+        if (read && !item[2].is_null())
+        {
+            ExpectNear(*read, item[2].get<double>(), 1e-9, name + " \"" + text + "\"");
+        }
+    }
+}
+
+void TestIntonation(const nlohmann::json& cases)
+{
+    namespace in = ui::intonation;
+    const std::map<std::string, in::Quality> qualities = {{"excellent", in::Quality::Excellent},
+                                                          {"good", in::Quality::Good},
+                                                          {"fair", in::Quality::Fair},
+                                                          {"poor", in::Quality::Poor}};
+
+    for (const auto& item : cases["quality"])
+    {
+        Expect(in::QualityOf(item[0].get<double>()) == qualities.at(item[1].get<std::string>()), true,
+               item[0].dump() + " cents is " + item[1].dump());
+    }
+
+    for (const auto& item : cases["fret"])
+    {
+        const auto read = in::ReadFret(item["open"].get<double>(), item["heard"].get<double>());
+        const auto what = item["heard"].dump() + " Hz on a " + item["open"].dump() + " Hz string";
+        Expect(read ? nlohmann::json(read->fret) : nlohmann::json(nullptr), item["fret"], what);
+
+        if (read && item.contains("cents"))
+        {
+            ExpectNear(read->cents, item["cents"].get<double>(), 0.005, what + ", cents");
+        }
+    }
+
+    for (const auto& item : cases["cents"])
+    {
+        Expect(in::FormatCents(item[0].get<double>()), item[1], item[0].dump() + " cents");
+    }
+
+    for (const auto& item : cases["advice"])
+    {
+        Expect(in::Advice(item[0].get<int>(), item[1].get<double>()), item[2],
+               "advice for fret " + item[0].dump() + " at " + item[1].dump());
+    }
+
+    for (const auto& item : cases["string"])
+    {
+        std::vector<in::Fret> frets;
+
+        for (const auto& fret : item["frets"])
+        {
+            const double cents = fret["cents"];
+            frets.push_back({fret["fret"].get<int>(), cents, in::QualityOf(cents)});
+        }
+
+        Expect(in::StringAdvice(frets), item["says"], "advice for a string measured at " + item["frets"].dump());
+    }
+}
+
+void TestBlendMix(const nlohmann::json& cases)
+{
+    for (const auto& item : cases)
+    {
+        std::vector<ui::BlendModelMapping> mappings;
+
+        for (const auto& given : item["mappings"])
+        {
+            ui::BlendModelMapping mapping;
+            mapping.parameterId = given.value("parameterId", std::string{});
+            mapping.parameters = given.value("parameters", std::map<std::string, double>{});
+
+            if (given.contains("parameterValue"))
+            {
+                mapping.parameterValue = given["parameterValue"].get<double>();
+            }
+
+            mappings.push_back(std::move(mapping));
+        }
+
+        const auto mix = ui::SelectBlendMix(mappings, item["target"].get<std::map<std::string, double>>(),
+                                            item["blend"].get<double>(), item["snap"].get<bool>());
+        auto plays = nlohmann::json::array();
+
+        if (mix)
+        {
+            plays.push_back({mix->primary, std::lround(mix->primaryWeight * 100.0)});
+
+            if (mix->secondary >= 0)
+            {
+                plays.push_back({mix->secondary, std::lround(mix->secondaryWeight * 100.0)});
+            }
+        }
+
+        Expect(plays, item["plays"], "blend: " + item["name"].get<std::string>());
+    }
+}
+
+void TestSuggestedTags(const nlohmann::json& cases)
+{
+    namespace lm = ui::library_manager;
+
+    for (const auto& item : cases)
+    {
+        const auto& given = item["subject"];
+        lm::TagSuggestionSubject subject;
+        subject.name = given.value("name", std::string{});
+        subject.gear = given.value("gear", std::string{});
+        subject.toneType = given.value("toneType", std::string{});
+        subject.folder = given.value("folder", std::string{});
+        subject.tags = given.value("tags", std::vector<std::string>{});
+        Expect(lm::SuggestTags(subject, item["known"].get<std::vector<std::string>>(),
+                               item["siblings"].get<std::vector<std::vector<std::string>>>(), 6),
+               item["tags"], "tags for \"" + subject.name + "\"");
+    }
+}
+} // namespace
+
+int main()
+{
+    std::ifstream file(std::filesystem::path(GUITARFX_UI_DIR) / "data/logic-cases.json");
+    const auto cases = nlohmann::json::parse(file);
+    TestInputModes(cases["inputMode"]);
+    TestNames(cases["names"]);
+    TestParamValues(cases["paramValues"]);
+    TestLicences(cases["licences"]);
+    TestCounts(cases["counts"]);
+    TestFaders(cases["faders"]);
+    TestIntonation(cases["intonation"]);
+    TestBlendMix(cases["blendMix"]);
+    TestSuggestedTags(cases["suggestedTags"]);
+
+    if (gFailures == 0)
+    {
+        std::cout << "LogicCasesTests passed" << std::endl;
+    }
+
+    return gFailures == 0 ? 0 : 1;
+}

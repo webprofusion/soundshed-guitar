@@ -74,6 +74,11 @@ export function fretReading(openFrequency: number, frequency: number): FretReadi
   return { fret, cents: cents === 0 ? 0 : cents, targetFrequency: openFrequency * Math.pow(2, fret / 12) };
 }
 
+export function formatCents(cents: number): string {
+  const rounded = Math.round(cents * 10) / 10;
+  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : "±"}${Math.abs(rounded).toFixed(1)}¢`;
+}
+
 const kSharpNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /** The nearest note to a frequency against the reference pitch, as "E2", and how far from it. */

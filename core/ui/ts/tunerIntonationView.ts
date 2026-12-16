@@ -5,6 +5,7 @@
  */
 
 import {
+  formatCents,
   IntonationTest,
   fretReading,
   intonationAdvice,
@@ -34,11 +35,6 @@ let clearBtn: HTMLButtonElement | null = null;
 
 /** Called whenever the panel's mode changes, so the dialog can redraw its main readout. */
 let onModeChange: () => void = () => {};
-
-function formatCents(cents: number): string {
-  const rounded = Math.round(cents * 10) / 10;
-  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : "±"}${Math.abs(rounded).toFixed(1)}¢`;
-}
 
 export function initializeTunerIntonation(redraw: () => void): void {
   onModeChange = redraw;
