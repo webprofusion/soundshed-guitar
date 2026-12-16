@@ -10,10 +10,11 @@
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
-#if !JUCE_WINDOWS
-/// The UI's HTTP through JUCE's URL, which the WebView build already relies on. Windows keeps
-/// the UI's own WinHTTP; macOS and Linux would otherwise have none here (core/src/net, whose
-/// NSURLSession transport needs Objective-C++ enabled and whose libcurl one is opt-in).
+#if !JUCE_WINDOWS && !JUCE_LINUX
+/// The UI's HTTP through JUCE's URL on macOS, where juce::WebInputStream uses NSURLSession
+/// (core/src/net's HttpApple.mm needs Objective-C++ enabled). Windows uses WinHTTP and Linux
+/// uses libcurl via core/src/net (JUCE_USE_CURL is 0 here, so JUCE's Linux WebInputStream only
+/// speaks plain HTTP).
 class JuceHttpTransport final : public guitarfx::net::HttpTransport
 {
   public:
@@ -192,8 +193,8 @@ class NanoQUiEditor::Link final : public nanoq::ui::UiLink
 
     std::shared_ptr<guitarfx::net::HttpTransport> MakeHttpTransport() override
     {
-#if JUCE_WINDOWS
-        return nullptr; // the UI's own WinHTTP
+#if JUCE_WINDOWS || JUCE_LINUX
+        return nullptr; // core/src/net: WinHTTP on Windows, libcurl on Linux
 #else
         return std::make_shared<JuceHttpTransport>();
 #endif
