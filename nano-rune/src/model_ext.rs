@@ -1537,6 +1537,10 @@ pub struct DspPerfState {
     pub node_loudness: LoudnessReading,
     pub clip_counts: HashMap<String, u32>,
     pub input_raw_peak_10s: f64,
+    /// Structured `sldRoster` entries `(scope, preset_id, node_id)` in engine-reported order.
+    pub sld_roster: Vec<(String, String, String)>,
+    /// 10-second rolling peak hold per scoped node key (`owner::node_id`).
+    pub node_peak_10s: HashMap<String, (f64, std::time::Instant)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1926,6 +1930,15 @@ pub struct PresetArchiveSessionState {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct PendingBlendImport {
+    pub title: String,
+    pub category: String,
+    pub expected_req_ids: HashSet<String>,
+    pub imported_model_ids: Vec<String>,
+    pub ready: bool,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct OutputStatusSmoothed {
     pub peak_db: f64,
     pub rms_db: f64,
@@ -2095,6 +2108,7 @@ pub struct ExtendedState {
     pub backing_loading: bool,
     pub backing_error: String,
     pub active_backing_track: Option<BackingTrackVideo>,
+    pub backing_search_cache_pending: Option<serde_json::Value>,
     pub signal_test_result: String,
     pub signal_test_passed: bool,
     pub audio_device_available: bool,
@@ -2102,6 +2116,10 @@ pub struct ExtendedState {
     pub preset_level: PresetLevelMeasurement,
     pub preset_archive_session: PresetArchiveSessionState,
     pub output_status_smoothed: OutputStatusSmoothed,
+    pub pending_blend_import: Option<PendingBlendImport>,
+    pub community_is_admin: bool,
+    pub community_deep_link_filter: String,
+    pub resource_thumbnails: HashMap<String, String>,
 }
 
 impl Default for ExtendedState {
@@ -2250,6 +2268,7 @@ impl Default for ExtendedState {
             backing_loading: false,
             backing_error: String::new(),
             active_backing_track: None,
+            backing_search_cache_pending: None,
             signal_test_result: String::new(),
             signal_test_passed: false,
             audio_device_available: false,
@@ -2257,6 +2276,10 @@ impl Default for ExtendedState {
             preset_level: PresetLevelMeasurement::default(),
             preset_archive_session: PresetArchiveSessionState::default(),
             output_status_smoothed: OutputStatusSmoothed::default(),
+            pending_blend_import: None,
+            community_is_admin: false,
+            community_deep_link_filter: String::new(),
+            resource_thumbnails: HashMap::new(),
         }
     }
 }

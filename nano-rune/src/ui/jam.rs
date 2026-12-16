@@ -82,6 +82,36 @@ pub fn build_jam_page(s: &AppState, theme: &Theme) -> El {
             .fill(theme.card())
             .border(1.0, theme.border()),
     );
+    // Minimized YouTube backing player dock chip in Jam sidebar
+    if s.backing_player_open && s.backing_player_minimized {
+        if let Some(v) = &s.client.ext.active_backing_track {
+            sidebar = sidebar.child(
+                row()
+                    .key("jam/dock-chip")
+                    .w_full()
+                    .mt(6.0)
+                    .px(10.0)
+                    .py(7.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(8.0)
+                    .fill(theme.accent_tint())
+                    .border(1.0, set_alpha(theme.accent(), 0.55))
+                    .cursor(Cursor::Pointer)
+                    .help("Restore minimized YouTube backing player")
+                    .on_press(|s: &mut AppState| {
+                        s.backing_player_minimized = false;
+                        s.proto.set_app_setting(&mut s.client, "jam.playerUi", json!({
+                            "x": s.backing_player_pos[0],
+                            "y": s.backing_player_pos[1],
+                            "minimized": false,
+                        }));
+                    })
+                    .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
+                    .child(text(v.title.as_str()).font(theme.ui_font(10.5, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0)),
+            );
+        }
+    }
 
     let eff_sec = match s.jam_section {
         0 if show_bt => 0,
@@ -543,7 +573,13 @@ pub fn build_youtube_player_overlay(s: &AppState, theme: &Theme) -> El {
                 let ny = (y + d.dy).clamp(48.0, (s.viewport[1] - total_h - 48.0).max(48.0));
                 s.backing_player_pos = [nx, ny];
             }
-            Phase::Up => {}
+            Phase::Up => {
+                s.proto.set_app_setting(&mut s.client, "jam.playerUi", json!({
+                    "x": s.backing_player_pos[0],
+                    "y": s.backing_player_pos[1],
+                    "minimized": s.backing_player_minimized,
+                }));
+            }
         })
         .child(icon_el(&s.assets, "ui-play", 11.0, theme.accent()))
         .child(text(v.title.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
@@ -1290,9 +1326,24 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         .fill(theme.card())
         .border(1.0, theme.border())
         .child(
-            el().size(64.0, 64.0).radius(32.0).center().fill(theme.accent()).child(
-                text(root_name.as_str()).font(theme.ui_font(26.0, 700.0)).color(theme.on_accent()),
-            ),
+            el().key("sg/audition-root")
+                .size(64.0, 64.0)
+                .radius(32.0)
+                .center()
+                .fill(theme.accent())
+                .cursor(Cursor::Pointer)
+                .help("Click to audition current scale or chord")
+                .on_press(|s: &mut AppState| {
+                    let g = &s.client.ext.scale_guide;
+                    if g.playing {
+                        s.proto.send("scaleGuide", json!({ "action": "stop" }));
+                    } else {
+                        s.proto.scale_guide_play(g);
+                    }
+                })
+                .child(
+                    text(root_name.as_str()).font(theme.ui_font(26.0, 700.0)).color(theme.on_accent()),
+                ),
         )
         .child(
             col()
@@ -1316,7 +1367,39 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         .w(140.0)
                         .gap(3.0)
                         .child(label("Listening"))
-                        .child(text(if !heard.heard_chord.is_empty() { format!("Chord: {}", heard.heard_chord) } else if heard.detected { format!("Note: {}{}", heard.note_name, heard.octave) } else { "Play guitar to detect".to_string() }).font(theme.ui_font(11.5, 700.0)).color(theme.text()))
+                        .child(if !heard.heard_chord.is_empty() {
+                            let hc = heard.heard_chord.clone();
+                            row()
+                                .key("sg/heard-click")
+                                .px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .fill(theme.accent_tint())
+                                .hover_border(theme.accent())
+                                .cursor(Cursor::Pointer)
+                                .help("Click to inspect this detected chord on the fretboard")
+                                .on_press(move |s: &mut AppState| {
+                                    let trimmed = hc.trim();
+                                    let (root, rest) = if trimmed.len() >= 2 && matches!(trimmed.as_bytes()[1], b'#' | b'b') {
+                                        (&trimmed[..2], &trimmed[2..])
+                                    } else if !trimmed.is_empty() {
+                                        (&trimmed[..1], &trimmed[1..])
+                                    } else {
+                                        ("", "")
+                                    };
+                                    if !root.is_empty() {
+                                        let g = &mut s.client.ext.scale_guide;
+                                        g.mode = "chord".to_string();
+                                        g.key = root.to_string();
+                                        g.chord = if rest.is_empty() { "major".to_string() } else if rest == "m" { "minor".to_string() } else { rest.to_string() };
+                                        g.progression.clear();
+                                        sg_commit(s);
+                                    }
+                                })
+                                .child(text(format!("Chord: {}", heard.heard_chord)).font(theme.ui_font(11.5, 700.0)).color(theme.accent()))
+                        } else {
+                            text(if heard.detected { format!("Note: {}{}", heard.note_name, heard.octave) } else { "Play guitar to detect".to_string() }).font(theme.ui_font(11.5, 700.0)).color(theme.text())
+                        })
                         .child(if !heard.heard_key.is_empty() {
                             text(format!("Key: {}", heard.heard_key)).font(theme.ui_font(10.0, 500.0)).color(theme.accent())
                         } else {
@@ -1357,101 +1440,151 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         page = page.child(steps_row);
     }
     if !scale_mode && s.sg_custom_prog_open {
-        let custom_card = row()
+        let degrees = ["I", "II", "III", "IV", "V", "VI", "VII"];
+        let quals = ["", "m", "7", "maj7", "m7", "dim", "sus4", "5"];
+        let deg_lbl = degrees.get(s.sg_custom_deg_idx).copied().unwrap_or("I");
+        let qual_lbl = quals.get(s.sg_custom_qual_idx).copied().unwrap_or("");
+        let qual_disp = if qual_lbl.is_empty() { "maj" } else { qual_lbl };
+        let custom_card = col()
             .w_full()
             .px(10.0)
             .py(8.0)
             .gap(8.0)
-            .center_y()
             .radius(8.0)
             .fill(theme.card())
             .border(1.0, theme.border())
             .child(
-                row().w(160.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
-                    text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0))
-                        .label("Progression name")
-                        .placeholder("Progression name…", theme.text_muted())
-                        .color(theme.text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_name),
-                ),
+                row()
+                    .w_full()
+                    .gap(6.0)
+                    .center_y()
+                    .wrap()
+                    .child(text("CHORD BUILDER").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.text_muted()))
+                    .child(dropdown(
+                        "sg/cp-deg",
+                        s,
+                        theme,
+                        deg_lbl,
+                        Some(58.0),
+                        24.0,
+                        degrees.iter().enumerate().map(|(i, d)| DropdownItem::new(*d, i == s.sg_custom_deg_idx)).collect(),
+                        |s, i| s.sg_custom_deg_idx = i,
+                    ))
+                    .child(dropdown(
+                        "sg/cp-qual",
+                        s,
+                        theme,
+                        qual_disp,
+                        Some(72.0),
+                        24.0,
+                        quals.iter().enumerate().map(|(i, q)| DropdownItem::new(if q.is_empty() { "maj" } else { *q }, i == s.sg_custom_qual_idx)).collect(),
+                        |s, i| s.sg_custom_qual_idx = i,
+                    ))
+                    .child(skinned_button("sg/cp-add-chord", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Append"), None, 24.0, 9.5, false, move |s| {
+                        let d = degrees.get(s.sg_custom_deg_idx).copied().unwrap_or("I");
+                        let q = quals.get(s.sg_custom_qual_idx).copied().unwrap_or("");
+                        let token = if q == "m" || q == "m7" || q == "dim" {
+                            format!("{}{}", d.to_lowercase(), if q == "m" { "" } else { &q[1..] })
+                        } else {
+                            format!("{d}{q}")
+                        };
+                        let cur = s.sg_custom_prog_chords.text.trim().to_string();
+                        let next = if cur.is_empty() { token } else { format!("{cur}, {token}") };
+                        s.sg_custom_prog_chords = rune::TextEdit::new(&next);
+                    })),
             )
             .child(
-                row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
-                    text_input(&s.sg_custom_prog_chords, theme.ui_font(11.0, 400.0))
-                        .label("Roman numeral chords")
-                        .placeholder("Chords (e.g. I, V, vi, IV)…", theme.text_muted())
-                        .color(theme.text())
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_chords),
-                ),
-            )
-            .child(skinned_button(
-                "sg/custom-prog-save",
-                theme,
-                &s.assets,
-                ButtonLook::Primary,
-                Some("ui-save"),
-                Some("Save"),
-                None,
-                28.0,
-                10.5,
-                s.sg_custom_prog_name.text.trim().is_empty() || s.sg_custom_prog_chords.text.trim().is_empty(),
-                |s| {
-                    let name = s.sg_custom_prog_name.text.trim().to_string();
-                    let chords: Vec<String> = s
-                        .sg_custom_prog_chords
-                        .text
-                        .split(|c: char| c == ',' || c == '-' || c.is_whitespace())
-                        .map(|t| t.trim().to_string())
-                        .filter(|t| !t.is_empty())
-                        .collect();
-                    if !name.is_empty() && !chords.is_empty() {
-                        let existing_ids: std::collections::HashSet<&str> = s
-                            .client
-                            .ext
-                            .scale_guide
-                            .user_progressions
-                            .iter()
-                            .map(|(id, _, _)| id.as_str())
-                            .collect();
-                        let mut n = existing_ids.len() + 1;
-                        let mut new_id = format!("p{n}");
-                        while existing_ids.contains(new_id.as_str()) {
-                            n += 1;
-                            new_id = format!("p{n}");
-                        }
-                        s.proto.scale_guide_progression_action(json!({
-                            "action": "save",
-                            "progression": {
-                                "id": new_id,
-                                "name": name,
-                                "chords": chords,
+                row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .child(
+                        row().w(160.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
+                            text_input(&s.sg_custom_prog_name, theme.ui_font(11.0, 500.0))
+                                .label("Progression name")
+                                .placeholder("Progression name…", theme.text_muted())
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_name),
+                        ),
+                    )
+                    .child(
+                        row().grow(1.0).h(28.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.border()).child(
+                            text_input(&s.sg_custom_prog_chords, theme.ui_font(11.0, 400.0))
+                                .label("Roman numeral chords")
+                                .placeholder("Chords (e.g. I, V, vi, IV)…", theme.text_muted())
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.sg_custom_prog_chords),
+                        ),
+                    )
+                    .child(skinned_button(
+                        "sg/custom-prog-save",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Primary,
+                        Some("ui-save"),
+                        Some("Save"),
+                        None,
+                        28.0,
+                        10.5,
+                        s.sg_custom_prog_name.text.trim().is_empty() || s.sg_custom_prog_chords.text.trim().is_empty(),
+                        |s| {
+                            let name = s.sg_custom_prog_name.text.trim().to_string();
+                            let chords: Vec<String> = s
+                                .sg_custom_prog_chords
+                                .text
+                                .split(|c: char| c == ',' || c == '-' || c.is_whitespace())
+                                .map(|t| t.trim().to_string())
+                                .filter(|t| !t.is_empty())
+                                .collect();
+                            if !name.is_empty() && !chords.is_empty() {
+                                let existing_ids: std::collections::HashSet<&str> = s
+                                    .client
+                                    .ext
+                                    .scale_guide
+                                    .user_progressions
+                                    .iter()
+                                    .map(|(id, _, _)| id.as_str())
+                                    .collect();
+                                let mut n = existing_ids.len() + 1;
+                                let mut new_id = format!("p{n}");
+                                while existing_ids.contains(new_id.as_str()) {
+                                    n += 1;
+                                    new_id = format!("p{n}");
+                                }
+                                s.proto.scale_guide_progression_action(json!({
+                                    "action": "save",
+                                    "progression": {
+                                        "id": new_id,
+                                        "name": name,
+                                        "chords": chords,
+                                    }
+                                }));
+                                s.client.ext.scale_guide.user_progressions.push((new_id.clone(), name, chords));
+                                s.client.ext.scale_guide.progression = format!("u:{new_id}");
+                                s.client.ext.scale_guide.progression_step = 0;
+                                sg_commit(s);
                             }
-                        }));
-                        s.client.ext.scale_guide.user_progressions.push((new_id.clone(), name, chords));
-                        s.client.ext.scale_guide.progression = format!("u:{new_id}");
-                        s.client.ext.scale_guide.progression_step = 0;
-                        sg_commit(s);
-                    }
-                    s.sg_custom_prog_name = rune::TextEdit::new("");
-                    s.sg_custom_prog_chords = rune::TextEdit::new("");
-                    s.sg_custom_prog_open = false;
-                },
-            ))
-            .child(if let Some(uid) = sg.progression.strip_prefix("u:") {
-                let del_id = uid.to_string();
-                skinned_button("sg/custom-prog-del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete Current"), None, 28.0, 10.5, false, move |s| {
-                    s.proto.scale_guide_progression_action(json!({ "action": "delete", "id": del_id }));
-                    s.client.ext.scale_guide.user_progressions.retain(|(id, _, _)| id != &del_id);
-                    s.client.ext.scale_guide.progression.clear();
-                    sg_commit(s);
-                })
-            } else {
-                el()
-            });
+                            s.sg_custom_prog_name = rune::TextEdit::new("");
+                            s.sg_custom_prog_chords = rune::TextEdit::new("");
+                            s.sg_custom_prog_open = false;
+                        },
+                    ))
+                    .child(if let Some(uid) = sg.progression.strip_prefix("u:") {
+                        let del_id = uid.to_string();
+                        skinned_button("sg/custom-prog-del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete Current"), None, 28.0, 10.5, false, move |s| {
+                            s.proto.scale_guide_progression_action(json!({ "action": "delete", "id": del_id }));
+                            s.client.ext.scale_guide.user_progressions.retain(|(id, _, _)| id != &del_id);
+                            s.client.ext.scale_guide.progression.clear();
+                            sg_commit(s);
+                        })
+                    } else {
+                        el()
+                    }),
+            );
         page = page.child(custom_card);
     }
     page.child(neck_bar).child(fretboard).child(summary_card)
@@ -1472,8 +1605,34 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
     let y = (ay + ah + 6.0).min(s.viewport[1] - 220.0).max(8.0);
     let label = |t: &str| text(t.to_uppercase()).font(theme.ui_font(9.5, 700.0).tracking(0.9)).color(theme.modal_text_muted());
 
+    // Instrument-grouped tuning dropdown (6-String / Drop & Open / Extended & Bass)
     let tunings = sg.tunings.clone();
     let tun_lbl = tunings.iter().find(|(id, _)| *id == sg.tuning).map(|(_, n)| n.clone()).unwrap_or_else(|| sg.tuning.clone());
+    let mut tun_items: Vec<DropdownItem> = Vec::new();
+    let mut tun_map: Vec<Option<String>> = Vec::new();
+    let mut grp_std = Vec::new();
+    let mut grp_drop = Vec::new();
+    let mut grp_ext = Vec::new();
+    for (id, n) in &tunings {
+        let nl = n.to_lowercase();
+        if nl.contains("bass") || nl.contains("7-string") || nl.contains("8-string") || nl.contains("baritone") {
+            grp_ext.push((id.clone(), n.clone()));
+        } else if nl.contains("drop") || nl.contains("open") || nl.contains("dadgad") {
+            grp_drop.push((id.clone(), n.clone()));
+        } else {
+            grp_std.push((id.clone(), n.clone()));
+        }
+    }
+    for (hdr, list) in [("Standard & Half-Step", grp_std), ("Drop & Alternate", grp_drop), ("Extended & Bass", grp_ext)] {
+        if !list.is_empty() {
+            tun_items.push(DropdownItem::header(hdr));
+            tun_map.push(None);
+            for (id, n) in list {
+                tun_items.push(DropdownItem::new(n, id == sg.tuning));
+                tun_map.push(Some(id));
+            }
+        }
+    }
     let tun_dd = dropdown(
         "sg/tuning",
         s,
@@ -1481,9 +1640,9 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         &tun_lbl,
         Some(card_w - 28.0),
         32.0,
-        tunings.iter().map(|(id, n)| DropdownItem::new(n.clone(), *id == sg.tuning)).collect(),
+        tun_items,
         move |s, i| {
-            if let Some((id, _)) = tunings.get(i) {
+            if let Some(Some(id)) = tun_map.get(i) {
                 s.client.ext.scale_guide.tuning = id.clone();
                 sg_commit(s);
             }
@@ -2274,10 +2433,58 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         s.client.set_toast("Saved practice loop".to_string());
                     })),
             );
+            // Quick loop name templates
+            lcol = lcol.child(
+                row()
+                    .w_full()
+                    .gap(5.0)
+                    .center_y()
+                    .wrap()
+                    .child(text("TEMPLATES").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.text_muted()))
+                    .child(skinned_button("pt/tpl/intro", theme, &s.assets, ButtonLook::Tool, None, Some("Intro"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Intro")))
+                    .child(skinned_button("pt/tpl/verse", theme, &s.assets, ButtonLook::Tool, None, Some("Verse"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Verse")))
+                    .child(skinned_button("pt/tpl/chorus", theme, &s.assets, ButtonLook::Tool, None, Some("Chorus"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Chorus")))
+                    .child(skinned_button("pt/tpl/solo", theme, &s.assets, ButtonLook::Tool, None, Some("Solo"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Solo")))
+                    .child(skinned_button("pt/tpl/bridge", theme, &s.assets, ButtonLook::Tool, None, Some("Bridge"), None, 20.0, 9.0, false, |s| s.practice_loop_name = rune::TextEdit::new("Bridge"))),
+            );
             for (i, lp) in pt.saved_loops.iter().enumerate() {
                 let start = lp.start_sec;
                 let end = lp.end_sec;
                 let is_active = pt.active_loop_idx == Some(i) && pt.looping;
+                let is_renaming = s.pt_editing_loop_idx == Some(i);
+                let lp_name_init = lp.name.clone();
+                let name_widget = if is_renaming {
+                    row()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h(24.0)
+                        .px(6.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.accent())
+                        .child(
+                            text_input(&s.pt_editing_loop_name, theme.ui_font(11.0, 600.0))
+                                .label("Rename loop")
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .autofocus()
+                                .on_edit(|s: &mut AppState| &mut s.pt_editing_loop_name)
+                                .on_submit(move |s: &mut AppState, _tx| {
+                                    let nn = s.pt_editing_loop_name.text.trim().to_string();
+                                    if !nn.is_empty() {
+                                        if let Some(l) = s.client.ext.practice.saved_loops.get_mut(i) {
+                                            l.name = nn;
+                                        }
+                                        s.proto.save_practice_loops(&mut s.client);
+                                    }
+                                    s.pt_editing_loop_idx = None;
+                                }),
+                        )
+                } else {
+                    text(lp.name.as_str()).font(theme.ui_font(11.5, 600.0)).color(if is_active { theme.accent() } else { theme.text() }).grow(1.0)
+                };
                 lcol = lcol.child(
                     row()
                         .key(format!("pt/lp/{i}"))
@@ -2289,8 +2496,23 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .radius(6.0)
                         .fill(if is_active { theme.accent_tint() } else { theme.card() })
                         .border(1.0, if is_active { theme.accent() } else { theme.border() })
-                        .child(text(lp.name.as_str()).font(theme.ui_font(11.5, 600.0)).color(if is_active { theme.accent() } else { theme.text() }).grow(1.0))
+                        .child(name_widget)
                         .child(text(format!("{start:.1}s – {end:.1}s")).font(theme.ui_font(10.5, 500.0)).color(theme.text_muted()))
+                        .child(skinned_button(&format!("pt/lp-ren/{i}"), theme, &s.assets, ButtonLook::Tool, Some(if is_renaming { "ui-check" } else { "ui-pencil" }), None, Some(22.0), 22.0, 10.0, false, move |s| {
+                            if s.pt_editing_loop_idx == Some(i) {
+                                let nn = s.pt_editing_loop_name.text.trim().to_string();
+                                if !nn.is_empty() {
+                                    if let Some(l) = s.client.ext.practice.saved_loops.get_mut(i) {
+                                        l.name = nn;
+                                    }
+                                    s.proto.save_practice_loops(&mut s.client);
+                                }
+                                s.pt_editing_loop_idx = None;
+                            } else {
+                                s.pt_editing_loop_idx = Some(i);
+                                s.pt_editing_loop_name = rune::TextEdit::new(&lp_name_init);
+                            }
+                        }).help("Rename loop"))
                         .child(skinned_button(&format!("pt/lp-go/{i}"), theme, &s.assets, if is_active { ButtonLook::Active } else { ButtonLook::Primary }, Some(if is_active { "ui-stop" } else { "ui-play" }), Some(if is_active { "Active" } else { "Loop" }), None, 22.0, 10.0, false, move |s| {
                             if is_active {
                                 s.client.ext.practice.active_loop_idx = None;
@@ -2709,13 +2931,20 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                         .gap(10.0)
                         .center_y()
                         .child(text(if pt.stems_stage.is_empty() { format!("Separating stems… {pct}%") } else { format!("{} ({pct}%)", pt.stems_stage) }).font(theme.ui_font(10.5, 600.0)).color(theme.accent()))
-                        .child(
+                        .child({
+                            let bar_w = s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(280.0).max(80.0);
                             el().grow(1.0)
                                 .h(6.0)
                                 .radius(3.0)
                                 .fill(theme.input())
-                                .child(el().w((pt.stems_progress.clamp(0.0, 1.0) as f32) * 320.0).h(6.0).radius(3.0).fill(theme.accent())),
-                        ),
+                                .on_layout(|s: &mut AppState, r| {
+                                    let mw = r[2].max(80.0);
+                                    if (s.dynamic_widths.get("pt_stems_bar").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                                        s.dynamic_widths.insert("pt_stems_bar".to_string(), mw);
+                                    }
+                                })
+                                .child(el().w((pt.stems_progress.clamp(0.0, 1.0) as f32) * bar_w).h(6.0).radius(3.0).fill(theme.accent()))
+                        }),
                 );
             }
             stems_col.child(stems_rows)
@@ -2861,6 +3090,7 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                                 let t = (d.x / w_now).clamp(0.0, 1.0) as f64;
                                 let sec = t * dur;
                                 d.data = d.x;
+                                s.pt_last_click_sec = Some(sec);
                                 s.client.ext.practice.position_sec = sec;
                                 s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": sec }));
                             }
@@ -2893,6 +3123,17 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                             .center()
                             .child(text("Drop a WAV, AIFF, or MP3 file here, or use Browse File...").font(theme.ui_font(11.5, 400.0)).color(theme.text_muted())),
                     );
+                }
+                if dur > 0.01 {
+                    if let Some(mark_sec) = s.pt_last_click_sec {
+                        let mx = ((mark_sec / dur).clamp(0.0, 1.0) as f32) * ww;
+                        wf = wf.child(
+                            el().absolute((mx - 1.0).clamp(0.0, ww - 2.0), 0.0)
+                                .w(2.0)
+                                .h(wh)
+                                .fill(set_alpha(theme.warning(), 0.75)),
+                        );
+                    }
                 }
                 if dur > 0.01 && pt.loop_end_sec > pt.loop_start_sec + 0.25 {
                     let ax = ((pt.loop_start_sec / dur).clamp(0.0, 1.0) as f32) * ww;
@@ -2953,9 +3194,15 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button("pt/stop", theme, &s.assets, ButtonLook::Tool, Some("ui-stop"), None, Some(28.0), 28.0, 11.0, pt.file_path.is_empty(), |s| {
                         s.proto.practice_cmd("setPracticeToolTransport", json!({ "action": "stop" }));
                     }))
-                    .child(skinned_button("pt/back5", theme, &s.assets, ButtonLook::Tool, None, Some("↺ -5s"), None, 26.0, 10.0, pt.file_path.is_empty(), |s| {
-                        let jump = s.client.ext.practice.jump_back_sec.max(1.0);
-                        let target = (s.client.ext.practice.position_sec - jump).max(0.0);
+                    .child(skinned_button("pt/back5", theme, &s.assets, ButtonLook::Tool, None, Some(if pt.looping && pt.loop_end_sec > pt.loop_start_sec { "↺ Loop Start" } else if s.pt_last_click_sec.is_some() { "↺ Jump Mark" } else { "↺ -5s" }), None, 26.0, 10.0, pt.file_path.is_empty(), |s| {
+                        let target = if s.client.ext.practice.looping && s.client.ext.practice.loop_end_sec > s.client.ext.practice.loop_start_sec {
+                            s.client.ext.practice.loop_start_sec
+                        } else if let Some(m) = s.pt_last_click_sec {
+                            m
+                        } else {
+                            let jump = s.client.ext.practice.jump_back_sec.max(1.0);
+                            (s.client.ext.practice.position_sec - jump).max(0.0)
+                        };
                         s.client.ext.practice.position_sec = target;
                         s.proto.practice_cmd("seekPracticeToolFile", json!({ "seconds": target }));
                     }))
@@ -2999,23 +3246,40 @@ fn build_practice_tool_section(s: &AppState, theme: &Theme) -> El {
                     .child(speed_chip(0.85, "85%"))
                     .child(speed_chip(1.0, "100%"))
                     .child(spacer())
-                    .child(text(format!("PITCH {:+}st", pt.pitch_st)).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
-                    .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−"), Some(24.0), 24.0, 11.0, false, |s| {
+                    .child(text(format!("PITCH {:+.1}st", pt.pitch_st as f64 + s.pt_pitch_fine)).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
+                    .child(skinned_button("pt/p-", theme, &s.assets, ButtonLook::Tool, None, Some("−1"), Some(24.0), 24.0, 10.0, false, |s| {
                         let p = (s.client.ext.practice.pitch_st - 1).clamp(-12, 12);
                         s.client.ext.practice.pitch_st = p;
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
+                        let total = (p as f64 + s.pt_pitch_fine).clamp(-12.0, 12.0);
+                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
                     }))
-                    .child(h_slider("pt/pitch-sl", theme, 86.0, ((pt.pitch_st as f32 + 12.0) / 24.0).clamp(0.0, 1.0), 0.5, |s, n| {
+                    .child(skinned_button("pt/pf-", theme, &s.assets, ButtonLook::Tool, None, Some("-.1"), Some(26.0), 24.0, 9.0, false, |s| {
+                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) - 0.1) * 10.0).round() / 10.0;
+                        let clamped = total.clamp(-12.0, 12.0);
+                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                        s.pt_pitch_fine = clamped - clamped.trunc();
+                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
+                    }))
+                    .child(h_slider("pt/pitch-sl", theme, 86.0, (((pt.pitch_st as f64 + s.pt_pitch_fine) as f32 + 12.0) / 24.0).clamp(0.0, 1.0), 0.5, |s, n| {
                         let p = ((n * 24.0) - 12.0).round() as i32;
+                        s.pt_pitch_fine = 0.0;
                         if p != s.client.ext.practice.pitch_st {
                             s.client.ext.practice.pitch_st = p;
                             s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
                         }
                     }))
-                    .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+"), Some(24.0), 24.0, 11.0, false, |s| {
+                    .child(skinned_button("pt/pf+", theme, &s.assets, ButtonLook::Tool, None, Some("+.1"), Some(26.0), 24.0, 9.0, false, |s| {
+                        let total = (((s.client.ext.practice.pitch_st as f64 + s.pt_pitch_fine) + 0.1) * 10.0).round() / 10.0;
+                        let clamped = total.clamp(-12.0, 12.0);
+                        s.client.ext.practice.pitch_st = clamped.trunc() as i32;
+                        s.pt_pitch_fine = clamped - clamped.trunc();
+                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": clamped }));
+                    }))
+                    .child(skinned_button("pt/p+", theme, &s.assets, ButtonLook::Tool, None, Some("+1"), Some(24.0), 24.0, 10.0, false, |s| {
                         let p = (s.client.ext.practice.pitch_st + 1).clamp(-12, 12);
                         s.client.ext.practice.pitch_st = p;
-                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": p }));
+                        let total = (p as f64 + s.pt_pitch_fine).clamp(-12.0, 12.0);
+                        s.proto.practice_cmd("setPracticeToolPitch", json!({ "semitones": total }));
                     })),
             )
         )
@@ -3217,7 +3481,61 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.practice_eq_modal_open = false;
                 })),
         )
-        .child(el().w_full().h(eq_h).radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(canvas(eq_sh).w_full().h(eq_h)))
+        .child({
+            let mut eq_plot = el()
+                .w_full()
+                .h(eq_h)
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(canvas(eq_sh).w_full().h(eq_h));
+            let band_cols = [theme.warning(), theme.accent(), theme.success(), theme.info_col()];
+            let log_min = 20.0_f64.ln();
+            let log_span = 20000.0_f64.ln() - log_min;
+            for (b, &(_lbl, fmin, fmax, fdef)) in band_meta.iter().enumerate() {
+                let f = pt.eq_freqs[b].clamp(20.0, 20000.0);
+                let g = pt.eq_bands_db[b].clamp(-12.0, 12.0);
+                let tx = ((f.ln() - log_min) / log_span).clamp(0.0, 1.0) as f32;
+                let ty = ((12.0 - g) / 24.0).clamp(0.0, 1.0) as f32;
+                let hx = (tx * eq_w - 7.0).clamp(0.0, eq_w - 14.0);
+                let hy = (ty * eq_h - 7.0).clamp(0.0, eq_h - 14.0);
+                let col_b = band_cols[b];
+                eq_plot = eq_plot.child(
+                    el().key(format!("pteq/h/{b}"))
+                        .absolute(hx, hy)
+                        .size(14.0, 14.0)
+                        .radius(7.0)
+                        .fill(col_b)
+                        .border(2.0, theme.modal_bg())
+                        .cursor(Cursor::Grab)
+                        .help("Drag to adjust frequency & gain · Double-click to reset band")
+                        .on_drag(move |s: &mut AppState, d: &mut Drag, _tx: &mut Tx| {
+                            if d.phase == Phase::Down {
+                                if d.clicks >= 2 {
+                                    s.client.ext.practice.eq_bands_db[b] = 0.0;
+                                    s.client.ext.practice.eq_freqs[b] = fdef;
+                                    s.proto.send_practice_eq(&s.client.ext.practice);
+                                    d.data = -999.0;
+                                } else {
+                                    d.data = (s.client.ext.practice.eq_freqs[b].ln() - log_min) as f32;
+                                }
+                                return;
+                            }
+                            if d.data < -500.0 {
+                                return;
+                            }
+                            let start_tx = (d.data as f64 / log_span).clamp(0.0, 1.0);
+                            let new_tx = (start_tx + (d.dx as f64 / eq_w as f64)).clamp(0.0, 1.0);
+                            let new_f = (log_min + new_tx * log_span).exp().clamp(fmin, fmax);
+                            let new_g = (g - (d.dy as f64 / eq_h as f64) * 24.0).clamp(-12.0, 12.0);
+                            s.client.ext.practice.eq_freqs[b] = new_f;
+                            s.client.ext.practice.eq_bands_db[b] = new_g;
+                            s.proto.send_practice_eq(&s.client.ext.practice);
+                        }),
+                );
+            }
+            eq_plot
+        })
         .child(bands_row);
 
     el().key("pteq/backdrop")
@@ -3337,6 +3655,10 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text(if is_editing { "Edit & Trim Riff" } else { "Record New Riff" }).font(theme.title_font(14.5)).color(theme.modal_text()))
                 .child(spacer())
                 .child(skinned_button("rcap/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(26.0), 26.0, 13.0, false, |s| {
+                    if s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed {
+                        s.proto.send("stopRiffCapture", json!({ "canceled": true }));
+                    }
+                    s.proto.send("stopDemoAudio", json!({}));
                     s.close_all_popovers();
                 })),
         )
@@ -3346,20 +3668,74 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .gap(6.0)
                 .center_y()
                 .wrap()
+                .child(skinned_button("rcap/sync-metro", theme, &s.assets, ButtonLook::Tool, None, Some("↩ Metro"), None, 24.0, 9.5, false, |s| {
+                    let m = &s.client.ext.metronome;
+                    s.client.ext.riffs.capture.tempo_bpm = m.bpm.clamp(40.0, 260.0);
+                    s.client.ext.riffs.capture.time_sig_num = m.time_sig_num.max(1);
+                    s.client.ext.riffs.capture.time_sig_den = m.time_sig_den.max(1);
+                    s.client.set_toast("Synced tempo & meter from Metronome");
+                }).help("Copy BPM and time signature from Metronome"))
                 .child(text("BPM").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_muted()))
                 .child(skinned_button("rcap/bpm-", theme, &s.assets, ButtonLook::Tool, None, Some("−5"), Some(28.0), 24.0, 10.0, false, |s| {
                     s.client.ext.riffs.capture.tempo_bpm = (s.client.ext.riffs.capture.tempo_bpm - 5.0).clamp(40.0, 260.0);
                 }))
-                .child(text(format!("{:.0}", c.tempo_bpm)).font(theme.ui_font(12.0, 700.0)).color(theme.accent()))
+                .child({
+                    let bk = "rcap/bpm-num".to_string();
+                    if s.editing_knob.as_ref().is_some_and(|k| k.key == bk) {
+                        let ed = &s.editing_knob.as_ref().unwrap().edit;
+                        el().w(48.0).h(22.0).px(4.0).center_y().radius(4.0).fill(theme.input()).border(1.0, theme.accent()).child(
+                            text_input(ed, theme.ui_font(11.0, 700.0))
+                                .label("Exact capture BPM")
+                                .color(theme.accent())
+                                .w(40.0)
+                                .autofocus()
+                                .on_edit(|s: &mut AppState| {
+                                    if let Some(k) = &mut s.editing_knob { &mut k.edit } else { &mut s.knob_edit_dummy }
+                                })
+                                .on_submit(|s: &mut AppState, _tx| {
+                                    if let Some(k) = s.editing_knob.take() {
+                                        if let Ok(v) = k.edit.text.trim().parse::<f64>() {
+                                            s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
+                                        }
+                                    }
+                                })
+                                .on_focus_lost(|s: &mut AppState, _tx| {
+                                    if let Some(k) = s.editing_knob.take() {
+                                        if let Ok(v) = k.edit.text.trim().parse::<f64>() {
+                                            s.client.ext.riffs.capture.tempo_bpm = v.clamp(40.0, 260.0);
+                                        }
+                                    }
+                                }),
+                        )
+                    } else {
+                        let cur_b = format!("{:.0}", c.tempo_bpm);
+                        el().key("rcap/bpm-disp")
+                            .px(4.0)
+                            .py(2.0)
+                            .radius(4.0)
+                            .hover_fill(set_alpha(theme.modal_text(), 0.08))
+                            .cursor(Cursor::Text)
+                            .help("Click to type exact BPM")
+                            .on_press(move |s: &mut AppState| {
+                                s.editing_knob = Some(crate::app_state::KnobValueEdit {
+                                    key: bk.clone(),
+                                    edit: rune::TextEdit::new(&cur_b),
+                                });
+                            })
+                            .child(text(format!("{:.0}", c.tempo_bpm)).font(theme.ui_font(12.0, 700.0)).color(theme.accent()))
+                    }
+                })
                 .child(skinned_button("rcap/bpm+", theme, &s.assets, ButtonLook::Tool, None, Some("+5"), Some(28.0), 24.0, 10.0, false, |s| {
                     s.client.ext.riffs.capture.tempo_bpm = (s.client.ext.riffs.capture.tempo_bpm + 5.0).clamp(40.0, 260.0);
                 }))
                 .child(text("BARS").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_muted()))
-                .child(skinned_button("rcap/bars", theme, &s.assets, ButtonLook::Edged, None, Some(&format!("{}", c.bars)), None, 24.0, 10.0, false, |s| {
+                .child(skinned_button("rcap/bars", theme, &s.assets, ButtonLook::Edged, None, Some(&if c.bars >= 64 { "64 (Max)".to_string() } else { format!("{}", c.bars) }), None, 24.0, 10.0, false, |s| {
                     s.client.ext.riffs.capture.bars = match s.client.ext.riffs.capture.bars {
                         2 => 4,
                         4 => 8,
                         8 => 16,
+                        16 => 32,
+                        32 => 64,
                         _ => 2,
                     };
                 }))
@@ -3370,9 +3746,12 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("rcap/click", theme, &s.assets, if c.click_enabled { ButtonLook::Active } else { ButtonLook::Edged }, None, Some("Click"), None, 24.0, 10.0, false, |s| {
                     s.client.ext.riffs.capture.click_enabled = !s.client.ext.riffs.capture.click_enabled;
                 }))
+                .child(skinned_button("rcap/pat", theme, &s.assets, ButtonLook::Edged, None, Some(if s.riff_cap_pattern_type == "drum" { "Drum" } else { "Metronome" }), None, 24.0, 9.5, false, |s| {
+                    s.riff_cap_pattern_type = if s.riff_cap_pattern_type == "drum" { "click".to_string() } else { "drum".to_string() };
+                }).help("Toggle click vs drum rhythm guide"))
                 .child(skinned_button("rcap/ts", theme, &s.assets, ButtonLook::Edged, None, Some(&format!("{}/{}", c.time_sig_num, c.time_sig_den)), None, 24.0, 10.0, false, |s| {
                     let cur = (s.client.ext.riffs.capture.time_sig_num, s.client.ext.riffs.capture.time_sig_den);
-                    let (nn, nd) = match cur { (4, 4) => (3, 4), (3, 4) => (6, 8), (6, 8) => (5, 4), (5, 4) => (7, 8), _ => (4, 4) };
+                    let (nn, nd) = match cur { (4, 4) => (3, 4), (3, 4) => (6, 8), (6, 8) => (5, 4), (5, 4) => (7, 8), (7, 8) => (12, 8), _ => (4, 4) };
                     s.client.ext.riffs.capture.time_sig_num = nn;
                     s.client.ext.riffs.capture.time_sig_den = nd;
                 }))
@@ -3410,7 +3789,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         "bars": c.bars,
                         "countInBars": c.count_in_bars,
                         "metronomeClickEnabled": c.click_enabled,
-                        "patternType": "click",
+                        "patternType": s.riff_cap_pattern_type,
                     }));
                 }))
                 .child(skinned_button("rcap/rec", theme, &s.assets, if c.active || c.armed { ButtonLook::Unsaved } else { ButtonLook::Primary }, None, Some(if c.active { "■ Stop" } else { "● Record" }), None, 28.0, 11.5, false, |s| {
@@ -3426,7 +3805,7 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             "bars": c.bars,
                             "countInBars": c.count_in_bars,
                             "metronomeClickEnabled": c.click_enabled,
-                            "patternType": "click",
+                            "patternType": s.riff_cap_pattern_type,
                         }));
                     }
                 }))
@@ -3503,31 +3882,61 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .on_edit(|s: &mut AppState| &mut s.riff_save_notes),
             ),
         )
-        .child(if !s.jam_riff_edit_preset_id.is_empty() {
-            let pid_link = s.jam_riff_edit_preset_id.clone();
+        .child({
+            let cur_pid = if !s.jam_riff_edit_preset_id.is_empty() {
+                s.jam_riff_edit_preset_id.clone()
+            } else {
+                s.client.active_preset_id.clone()
+            };
             let pname = s
                 .client
                 .preset_list
                 .iter()
-                .find(|p| p.id == pid_link)
+                .find(|p| p.id == cur_pid)
                 .map(|p| p.name.clone())
-                .unwrap_or_else(|| pid_link.clone());
+                .unwrap_or_else(|| if cur_pid.is_empty() { "No preset linked".to_string() } else { cur_pid.clone() });
+            let preset_ids: Vec<String> = s.client.preset_list.iter().take(40).map(|p| p.id.clone()).collect();
+            let preset_items: Vec<DropdownItem> = s
+                .client
+                .preset_list
+                .iter()
+                .take(40)
+                .map(|p| DropdownItem::new(p.name.as_str(), p.id == cur_pid))
+                .collect();
+            let pid_load = cur_pid.clone();
+            let pname_load = pname.clone();
             row()
                 .w_full()
                 .px(8.0)
                 .py(5.0)
-                .gap(8.0)
+                .gap(6.0)
                 .center_y()
                 .radius(6.0)
                 .fill(theme.modal_bg_raised())
                 .border(1.0, theme.modal_border())
-                .child(text(format!("Linked preset: {pname}")).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_secondary()).grow(1.0).min_w(0.0).truncate())
-                .child(skinned_button("rcap/load-preset", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Load Preset"), None, 22.0, 9.5, false, move |s| {
-                    s.proto.load_preset(&pid_link);
-                    s.client.set_toast(format!("Loaded preset '{pname}'"));
+                .child(text("PRESET").font(theme.ui_font(8.5, 700.0)).color(theme.modal_text_muted()))
+                .child(dropdown(
+                    "rcap/preset-dd",
+                    s,
+                    theme,
+                    &pname,
+                    Some(210.0),
+                    24.0,
+                    preset_items,
+                    move |s, i| {
+                        if let Some(pid) = preset_ids.get(i) {
+                            s.jam_riff_edit_preset_id = pid.clone();
+                        }
+                    },
+                ))
+                .child(skinned_button("rcap/use-active", theme, &s.assets, ButtonLook::Tool, None, Some("Use Active"), None, 22.0, 9.5, s.client.active_preset_id.is_empty(), |s| {
+                    s.jam_riff_edit_preset_id = s.client.active_preset_id.clone();
                 }))
-        } else {
-            el()
+                .child(spacer())
+                .child(skinned_button("rcap/load-preset", theme, &s.assets, ButtonLook::Edged, Some("ui-play"), Some("Load"), None, 22.0, 9.5, pid_load.is_empty(), move |s| {
+                    s.proto.load_preset(&pid_load);
+                    s.client.set_toast(format!("Loaded preset '{pname_load}'"));
+                }))
         })
         .child(
             row()
@@ -3629,6 +4038,12 @@ pub fn build_riff_capture_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .h_full()
         .center()
         .fill(argb(0xB3000000))
-        .on_press(|s: &mut AppState| s.close_all_popovers())
+        .on_press(|s: &mut AppState| {
+            if s.client.ext.riffs.capture.active || s.client.ext.riffs.capture.armed {
+                s.proto.send("stopRiffCapture", json!({ "canceled": true }));
+            }
+            s.proto.send("stopDemoAudio", json!({}));
+            s.close_all_popovers();
+        })
         .child(card)
 }

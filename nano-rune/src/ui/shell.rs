@@ -216,6 +216,12 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.ts_publish_modal_open {
         root = root.child(tones::build_ts_publish_modal_overlay(s, &theme));
     }
+    if s.ts_pack_modal_open {
+        root = root.child(tones::build_ts_pack_modal_overlay(s, &theme));
+    }
+    if s.ts_profile_modal_open {
+        root = root.child(tones::build_ts_profile_modal_overlay(s, &theme));
+    }
     if s.client.ext.community_pack_detail.is_some() {
         root = root.child(tones::build_ts_pack_detail_modal_overlay(s, &theme));
     }

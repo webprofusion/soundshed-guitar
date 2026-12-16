@@ -2661,6 +2661,26 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                         state.ext.completed_resource_assign = Some((nid, rtype, rid.to_string(), ridx));
                     }
                 }
+                if let Some(pbi) = state.ext.pending_blend_import.as_mut() {
+                    if pbi.expected_req_ids.remove(req_id) {
+                        if !pbi.imported_model_ids.iter().any(|x| x == rid) {
+                            pbi.imported_model_ids.push(rid.to_string());
+                        }
+                        if pbi.expected_req_ids.is_empty() {
+                            pbi.ready = true;
+                        }
+                    }
+                }
+            }
+            true
+        }
+        "resourceThumbnails" => {
+            if let Some(obj) = m.get("thumbnails").and_then(|v| v.as_object()) {
+                for (k, v) in obj {
+                    if let Some(data_url) = v.as_str() {
+                        state.ext.resource_thumbnails.insert(k.clone(), data_url.to_string());
+                    }
+                }
             }
             true
         }
@@ -3657,14 +3677,6 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
         state.ext.backing_error.clear();
         if let Ok(val) = serde_json::from_str::<Value>(body_text) {
             if let Some(items) = val.get("items").and_then(|v| v.as_array()) {
-                let decode_yt = |raw: &str| -> String {
-                    raw.replace("&amp;", "&")
-                        .replace("&quot;", "\"")
-                        .replace("&#39;", "'")
-                        .replace("&#x27;", "'")
-                        .replace("&lt;", "<")
-                        .replace("&gt;", ">")
-                };
                 state.ext.backing_tracks = items
                     .iter()
                     .filter_map(|it| {
@@ -3681,12 +3693,30 @@ fn handle_http_response(m: &Value, state: &mut ClientState) -> bool {
                             .to_string();
                         Some(BackingTrackVideo {
                             video_id: vid,
-                            title: decode_yt(raw_title),
-                            channel: decode_yt(raw_chan),
+                            title: decode_html_entities(raw_title),
+                            channel: decode_html_entities(raw_chan),
                             thumbnail_url: thumb,
                         })
                     })
                     .collect();
+                let query = req_id.strip_prefix("backing:search:").unwrap_or("");
+                let cached_items: Vec<Value> = state
+                    .ext
+                    .backing_tracks
+                    .iter()
+                    .map(|v| {
+                        json!({
+                            "videoId": v.video_id,
+                            "title": v.title,
+                            "channel": v.channel,
+                            "thumbnailUrl": v.thumbnail_url,
+                        })
+                    })
+                    .collect();
+                state.ext.backing_search_cache_pending = Some(json!({
+                    "query": query,
+                    "items": cached_items,
+                }));
             }
         }
         return true;
@@ -5058,6 +5088,51 @@ impl ProtocolClient {
         self.send("deleteResourceFilter", json!({ "id": id }));
     }
 
+    pub fn move_preset_folder(&self, folder_id: &str, new_parent_id: &str) {
+        self.send(
+            "movePresetFolder",
+            json!({ "folderId": folder_id, "parentId": new_parent_id }),
+        );
+    }
+
+    pub fn get_resource_thumbnails(&self, resource_ids: &[String]) {
+        self.send("getResourceThumbnails", json!({ "resourceIds": resource_ids }));
+    }
+
+    pub fn save_resource_thumbnail(&self, resource_id: &str, data_url: &str) {
+        self.send(
+            "saveResourceThumbnail",
+            json!({ "resourceId": resource_id, "dataUrl": data_url }),
+        );
+    }
+
+    pub fn update_library_resource_category(&self, resource_type: &str, resource_id: &str, category: &str) {
+        self.send(
+            "batchUpdateLibraryResources",
+            json!({
+                "items": [{ "resourceType": resource_type, "resourceId": resource_id }],
+                "category": category,
+            }),
+        );
+    }
+
+    pub fn ts_update_profile(&self, display_name: &str, bio: &str) {
+        self.tone_sharing_action(json!({
+            "action": "updateProfile",
+            "displayName": display_name,
+            "bio": bio,
+        }));
+    }
+
+    pub fn ts_save_pack(&self, pack_id: &str, title: &str, description: &str) {
+        self.tone_sharing_action(json!({
+            "action": if pack_id.is_empty() { "createPack" } else { "updatePack" },
+            "packId": pack_id,
+            "title": title,
+            "description": description,
+        }));
+    }
+
     pub fn delete_resource_group(&self, tone_id: &str, resource_ids: &[String]) {
         self.send("deleteResourceGroup", json!({ "toneId": tone_id, "resourceIds": resource_ids }));
     }
@@ -5580,8 +5655,53 @@ impl ProtocolClient {
             url_encode(&normalized),
             url_encode(api_key.trim())
         );
-        self.http_get("backing:search", &url, "{}", false);
+        self.http_get(&format!("backing:search:{trimmed}"), &url, "{}", false);
     }
+}
+
+/// Decode named, decimal (`&#NNN;`), and hexadecimal (`&#xHHH;`) HTML entities.
+pub fn decode_html_entities(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            if let Some(semi_rel) = raw[i + 1..].find(';') {
+                if semi_rel <= 12 {
+                    let ent = &raw[i + 1..i + 1 + semi_rel];
+                    let decoded = match ent {
+                        "amp" => Some("&".to_string()),
+                        "quot" => Some("\"".to_string()),
+                        "apos" => Some("'".to_string()),
+                        "lt" => Some("<".to_string()),
+                        "gt" => Some(">".to_string()),
+                        "nbsp" => Some(" ".to_string()),
+                        _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                            u32::from_str_radix(&ent[2..], 16)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .map(|c| c.to_string())
+                        }
+                        _ if ent.starts_with('#') => ent[1..]
+                            .parse::<u32>()
+                            .ok()
+                            .and_then(char::from_u32)
+                            .map(|c| c.to_string()),
+                        _ => None,
+                    };
+                    if let Some(s) = decoded {
+                        out.push_str(&s);
+                        i += 2 + semi_rel;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = raw[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 fn sync_settings_to_ext(settings: &serde_json::Map<String, Value>, state: &mut ClientState) {
@@ -6299,5 +6419,14 @@ mod phase1_wire_tests {
 
         apply_extended_message("presetArchiveSessionEnded", &json!({}), &mut st);
         assert!(!st.ext.preset_archive_session.active);
+    }
+
+    #[test]
+    fn html_entities_decode_named_decimal_and_hex() {
+        assert_eq!(
+            decode_html_entities("Rock &amp; Roll &#8217;70s &#x27;Blues&#x27; &quot;Jam&quot; &lt;A&gt;"),
+            "Rock & Roll ’70s 'Blues' \"Jam\" <A>"
+        );
+        assert_eq!(decode_html_entities("Untouched &unknown; &"), "Untouched &unknown; &");
     }
 }

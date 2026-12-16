@@ -264,6 +264,7 @@ impl ProtocolClient {
             }
             "sldRoster" => {
                 self.roster_keys.clear();
+                state.ext.dsp_perf.sld_roster.clear();
                 self.roster_seq = m.get("seq").and_then(|v| v.as_i64()).unwrap_or(-1);
                 if let Some(arr) = m.get("nodes").and_then(|v| v.as_array()) {
                     for entry in arr {
@@ -277,6 +278,11 @@ impl ProtocolClient {
                                 } else {
                                     preset_id
                                 };
+                                state.ext.dsp_perf.sld_roster.push((
+                                    scope.to_string(),
+                                    preset_id.to_string(),
+                                    node_id.to_string(),
+                                ));
                                 self.roster_keys
                                     .push((format!("{owner}::{node_id}"), node_id.to_string()));
                             }
@@ -332,6 +338,13 @@ impl ProtocolClient {
                                 if r.clipped {
                                     *state.ext.dsp_perf.clip_counts.entry(key.clone()).or_insert(0) += 1;
                                 }
+                                let next_pk = match state.ext.dsp_perf.node_peak_10s.get(key).copied() {
+                                    Some((prev, started)) if now.duration_since(started).as_secs_f64() < 10.0 => {
+                                        if r.peak_db > prev { (r.peak_db, now) } else { (prev, started) }
+                                    }
+                                    _ => (r.peak_db, now),
+                                };
+                                state.ext.dsp_perf.node_peak_10s.insert(key.clone(), next_pk);
                                 state.telemetry.nodes.insert(key.clone(), r);
                                 state.telemetry.nodes.insert(node_id.clone(), r);
                             }

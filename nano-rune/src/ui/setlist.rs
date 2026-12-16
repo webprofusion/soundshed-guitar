@@ -95,6 +95,32 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 s.setlist_editing_bank = true;
             })
             .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()));
+            let bank_jump_dd = if sl.banks.len() > 1 {
+                let bank_ids: Vec<String> = sl.banks.iter().map(|b| b.id.clone()).collect();
+                let cur_bank_lbl = active_bank
+                    .map(|b| format!("Bank {}: {}", b.bank_number, b.name))
+                    .unwrap_or_else(|| "Select bank".to_string());
+                dropdown(
+                    "sl/bank-jump",
+                    s,
+                    theme,
+                    &cur_bank_lbl,
+                    Some(156.0),
+                    26.0,
+                    sl.banks
+                        .iter()
+                        .enumerate()
+                        .map(|(i, b)| DropdownItem::new(&format!("Bank {}: {}", b.bank_number, b.name), i == bank_idx))
+                        .collect(),
+                    move |s, i| {
+                        if let Some(id) = bank_ids.get(i) {
+                            s.proto.send("selectSetlist", json!({ "setlistId": id }));
+                        }
+                    },
+                )
+            } else {
+                el()
+            };
             col()
             .w_full()
             .gap(8.0)
@@ -112,6 +138,7 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .w_full()
                     .center_y()
                     .gap(6.0)
+                    .child(bank_jump_dd)
                     .child(spacer())
                     .child(text("PADS").font(theme.ui_font(9.5, 700.0).tracking(0.6)).color(theme.text()))
                     .child(pads_dd),
@@ -850,12 +877,41 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         );
     }
 
-    col()
+    let mut panel = col()
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
         .child(header)
         .child(bank_strip)
-        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid))
+        .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(grid));
+    // Panel-level drop fallback in Setlist Builder: dropping a preset anywhere on the panel assigns it to the first empty pad.
+    if builder {
+        if let Some(bank) = active_bank {
+            let bid_fb = bank.id.clone();
+            let slots_fb = bank.slots.clone();
+            let pcnt_fb = pad_count;
+            panel = panel
+                .accepts_payload(|_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
+                .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+                    s.dragging_preset = None;
+                    let first_empty = (0..pcnt_fb).find(|&i| {
+                        slots_fb.get(i).map(|x| x.trim().is_empty()).unwrap_or(true)
+                    });
+                    if let Some(idx) = first_empty {
+                        s.proto.send("setSetlistSlot", json!({ "setlistId": bid_fb, "index": idx, "presetId": drag.preset_id }));
+                        if let Some(b) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_fb) {
+                            if b.slots.len() <= idx {
+                                b.slots.resize(idx + 1, String::new());
+                            }
+                            b.slots[idx] = drag.preset_id.clone();
+                        }
+                        s.client.set_toast(format!("{} assigned to Pad {}", drag.name, idx + 1));
+                    } else {
+                        s.client.set_toast("All pads in this bank are full — drop directly onto a pad to replace it.");
+                    }
+                });
+        }
+    }
+    panel
 }

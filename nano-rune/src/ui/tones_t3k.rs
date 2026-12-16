@@ -877,6 +877,7 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         ("downloads-weekly", "Trending"),
         ("newest", "Newest"),
         ("relevance", "Best Match"),
+        ("name-az", "Name (A–Z)"),
     ];
     let cur_sort_val = if s.tones_t3k_sort == "popular" { "downloads-all-time" } else { s.tones_t3k_sort.as_str() };
     let cur_sort_label = sort_options
@@ -896,10 +897,12 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
             let val = sort_options.get(i).map(|(v, _)| *v).unwrap_or("downloads-all-time");
             s.tones_t3k_sort = val.to_string();
             s.client.ext.t3k_page = 1;
-            let q = s.tones_t3k_search.text.clone();
-            let cat = s.tones_t3k_category.clone();
-            let cr = s.t3k_creator_filter.as_ref().map(|(u, _)| u.clone()).unwrap_or_default();
-            s.proto.fetch_tone3000_with_creator(&mut s.client, "search", &q, val, &cat, &cr);
+            if val != "name-az" {
+                let q = s.tones_t3k_search.text.clone();
+                let cat = s.tones_t3k_category.clone();
+                let cr = s.t3k_creator_filter.as_ref().map(|(u, _)| u.clone()).unwrap_or_default();
+                s.proto.fetch_tone3000_with_creator(&mut s.client, "search", &q, val, &cat, &cr);
+            }
         },
     );
 
@@ -1052,8 +1055,27 @@ fn build_search_view(s: &AppState, theme: &Theme, favorites_mode: bool) -> El {
         );
     } else {
         let cols = 3usize;
+        if let Some(ts) = s.client.ext.t3k_discover_fetched_at {
+            let secs = ts.elapsed().as_secs();
+            let age = if secs < 60 {
+                format!("Updated {secs}s ago")
+            } else {
+                format!("Updated {}m ago", secs / 60)
+            };
+            content = content.child(
+                row().w_full().justify_end().child(
+                    text(age)
+                        .font(theme.ui_font(9.5, 500.0))
+                        .color(theme.text_muted()),
+                ),
+            );
+        }
+        let mut tones_sorted: Vec<&Tone3000Tone> = s.client.ext.t3k_tones.iter().collect();
+        if s.tones_t3k_sort == "name-az" {
+            tones_sorted.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        }
         let mut cards: Vec<El> = Vec::new();
-        for tone in &s.client.ext.t3k_tones {
+        for tone in tones_sorted {
             cards.push(build_result_card(s, theme, tone, false));
         }
         let mut iter = cards.into_iter();
@@ -1300,11 +1322,64 @@ fn build_audio_search_view(s: &AppState, theme: &Theme) -> El {
                 .child(icon_el(&s.assets, "ui-waveform", 22.0, theme.accent()))
                 .child(text("Tone2Vec Similarity Search (A2 NAM Captures)").font(theme.title_font(13.5)).color(theme.text()))
                 .child(
-                    text("Open any A2 NAM capture in Discover or Search and click \"Find similar\" on a model to discover sonically matching captures across TONE3000.")
+                    text("Open any A2 NAM capture in Discover or Search and click \"Find similar\", or choose a local WAV/MP3/FLAC guitar clip below to match.")
                         .font(theme.ui_font(11.0, 400.0))
                         .color(theme.text_secondary())
                         .w_full()
                         .wrap(),
+                )
+                .child(
+                    row()
+                        .w_full()
+                        .gap(6.0)
+                        .pt(4.0)
+                        .center_y()
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .h(28.0)
+                                .px(8.0)
+                                .center_y()
+                                .radius(6.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.border())
+                                .child(
+                                    text_input(&s.t3k_audio_file_path, theme.ui_font(11.0, 400.0))
+                                        .label("Audio file path")
+                                        .placeholder("Path to audio file (.wav / .mp3 / .flac)…", theme.text_muted())
+                                        .color(theme.text())
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .on_edit(|s: &mut AppState| &mut s.t3k_audio_file_path),
+                                ),
+                        )
+                        .child(text(format!("Snippet {:.1}s – {:.1}s", s.t3k_audio_start_sec, s.t3k_audio_end_sec)).font(theme.ui_font(10.0, 600.0)).color(theme.text_secondary()))
+                        .child(skinned_button("t3k/aud-s-", theme, &s.assets, ButtonLook::Tool, None, Some("Start-"), None, 24.0, 9.5, s.t3k_audio_start_sec <= 0.0, |s| {
+                            s.t3k_audio_start_sec = (s.t3k_audio_start_sec - 1.0).max(0.0);
+                        }))
+                        .child(skinned_button("t3k/aud-s+", theme, &s.assets, ButtonLook::Tool, None, Some("Start+"), None, 24.0, 9.5, false, |s| {
+                            s.t3k_audio_start_sec = (s.t3k_audio_start_sec + 1.0).min((s.t3k_audio_end_sec - 1.0).max(0.0));
+                        }))
+                        .child(skinned_button("t3k/aud-e-", theme, &s.assets, ButtonLook::Tool, None, Some("End-"), None, 24.0, 9.5, s.t3k_audio_end_sec <= s.t3k_audio_start_sec + 1.0, |s| {
+                            s.t3k_audio_end_sec = (s.t3k_audio_end_sec - 1.0).max(s.t3k_audio_start_sec + 1.0);
+                        }))
+                        .child(skinned_button("t3k/aud-e+", theme, &s.assets, ButtonLook::Tool, None, Some("End+"), None, 24.0, 9.5, false, |s| {
+                            s.t3k_audio_end_sec = (s.t3k_audio_end_sec + 1.0).min(120.0);
+                        }))
+                        .child(skinned_button("t3k/aud-pick", theme, &s.assets, ButtonLook::Edged, Some("ui-search"), Some("Match Clip"), None, 26.0, 10.0, s.t3k_audio_file_path.text.trim().is_empty(), |s| {
+                            let p = s.t3k_audio_file_path.text.trim().to_string();
+                            if std::path::Path::new(&p).exists() {
+                                let name = std::path::Path::new(&p)
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| p.clone());
+                                s.client.ext.t3k_audio_source_label = format!("{name} ({:.1}s–{:.1}s)", s.t3k_audio_start_sec, s.t3k_audio_end_sec);
+                                s.client.set_toast(format!("Prepared audio snippet '{}' ({:.1}s–{:.1}s) — click Search similar to match.", name, s.t3k_audio_start_sec, s.t3k_audio_end_sec));
+                            } else {
+                                s.client.set_toast("Audio file not found — enter a valid .wav/.mp3/.flac path.");
+                            }
+                        })),
                 )
         })
         .child(
@@ -1608,15 +1683,26 @@ fn build_tone_detail_page(s: &AppState, theme: &Theme, tone: &Tone3000Tone) -> E
             11.0,
             effective_sel == 0,
             move |s| {
-                let mut imported = 0usize;
+                let mut expected_reqs = std::collections::HashSet::new();
                 let any_checked = tone_blend.models.iter().any(|m| s.tones_t3k_selected_models.contains(&m.id));
                 for m in &tone_blend.models {
                     if (!any_checked || s.tones_t3k_selected_models.contains(&m.id)) && !m.download_url.is_empty() {
-                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_blend, m, "nam", &format!("t3k-blend-{}", m.id)));
-                        imported += 1;
+                        let req_id = format!("t3k-blend-{}", m.id);
+                        expected_reqs.insert(req_id.clone());
+                        s.proto.send("importRemoteResource", crate::model_ext::tone3000_import_request(&tone_blend, m, "nam", &req_id));
                     }
                 }
-                s.client.set_toast(format!("Importing {imported} models for blend '{}' (open Settings → Collections → Blends to arrange)…", tone_blend.title));
+                let imported = expected_reqs.len();
+                if imported > 0 {
+                    s.client.ext.pending_blend_import = Some(crate::model_ext::PendingBlendImport {
+                        title: tone_blend.title.clone(),
+                        category: if tone_blend.gear.is_empty() { "amp".to_string() } else { tone_blend.gear.clone() },
+                        expected_req_ids: expected_reqs,
+                        imported_model_ids: Vec::new(),
+                        ready: false,
+                    });
+                    s.client.set_toast(format!("Importing {imported} models — Blend Editor will open automatically when ready…"));
+                }
             },
         ));
     }

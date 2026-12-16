@@ -567,6 +567,31 @@ pub struct AppState {
     pub tones_lib_editing_id: Option<String>,
     pub tones_lib_edit_name: TextEdit,
     pub tones_lib_edit_tags: TextEdit,
+    pub tones_lib_edit_category: TextEdit,
+    pub tones_lib_status_filter: String,
+    pub tones_lib_browse_dir: String,
+    pub tones_lib_saved_filter_name: TextEdit,
+    pub tones_lib_tag_filters: Vec<String>,
+    pub tones_lib_last_selected_idx: Option<usize>,
+    pub ts_pack_modal_open: bool,
+    pub ts_pack_edit_id: String,
+    pub ts_pack_title: TextEdit,
+    pub ts_pack_desc: TextEdit,
+    pub ts_profile_modal_open: bool,
+    pub ts_profile_name: TextEdit,
+    pub ts_profile_bio: TextEdit,
+    pub ts_publish_pack_id: String,
+    pub t3k_audio_file_path: TextEdit,
+    pub t3k_audio_start_sec: f64,
+    pub t3k_audio_end_sec: f64,
+    pub pt_last_click_sec: Option<f64>,
+    pub pt_editing_loop_idx: Option<usize>,
+    pub pt_editing_loop_name: TextEdit,
+    pub pt_pitch_fine: f64,
+    pub riff_cap_pattern_type: String,
+    pub riff_cap_click_vol_db: f64,
+    pub sg_custom_deg_idx: usize,
+    pub sg_custom_qual_idx: usize,
     pub tones_t3k_selected_models: HashSet<String>,
     pub jam_riff_tag_filter: String,
     pub jam_riff_edit_id: Option<String>,
@@ -593,6 +618,8 @@ pub struct AppState {
     pub metronome_bpm_edit: TextEdit,
     pub riff_library_path_edit: TextEdit,
     pub settings_col_search: TextEdit,
+    pub settings_col_namz_open: bool,
+    pub settings_col_namz_path: TextEdit,
     pub last_seen_preset_saved_seq: u64,
     pub ts_auth_checked_sid: String,
     pub dynamic_widths: std::collections::HashMap<String, f32>,
@@ -965,6 +992,31 @@ impl AppState {
             tones_lib_editing_id: None,
             tones_lib_edit_name: TextEdit::new(""),
             tones_lib_edit_tags: TextEdit::new(""),
+            tones_lib_edit_category: TextEdit::new(""),
+            tones_lib_status_filter: "all".to_string(),
+            tones_lib_browse_dir: String::new(),
+            tones_lib_saved_filter_name: TextEdit::new(""),
+            tones_lib_tag_filters: Vec::new(),
+            tones_lib_last_selected_idx: None,
+            ts_pack_modal_open: false,
+            ts_pack_edit_id: String::new(),
+            ts_pack_title: TextEdit::new(""),
+            ts_pack_desc: TextEdit::new(""),
+            ts_profile_modal_open: false,
+            ts_profile_name: TextEdit::new(""),
+            ts_profile_bio: TextEdit::new(""),
+            ts_publish_pack_id: String::new(),
+            t3k_audio_file_path: TextEdit::new(""),
+            t3k_audio_start_sec: 0.0,
+            t3k_audio_end_sec: 10.0,
+            pt_last_click_sec: None,
+            pt_editing_loop_idx: None,
+            pt_editing_loop_name: TextEdit::new(""),
+            pt_pitch_fine: 0.0,
+            riff_cap_pattern_type: "click".to_string(),
+            riff_cap_click_vol_db: -6.0,
+            sg_custom_deg_idx: 0,
+            sg_custom_qual_idx: 0,
             tones_t3k_selected_models: HashSet::new(),
             jam_riff_tag_filter: String::new(),
             jam_riff_edit_id: None,
@@ -989,6 +1041,8 @@ impl AppState {
             metronome_bpm_edit: TextEdit::new("120.0"),
             riff_library_path_edit: TextEdit::new(""),
             settings_col_search: TextEdit::new(""),
+            settings_col_namz_open: false,
+            settings_col_namz_path: TextEdit::new(""),
             last_seen_preset_saved_seq: 0,
             ts_auth_checked_sid: String::new(),
             dynamic_widths: std::collections::HashMap::new(),
@@ -1111,6 +1165,11 @@ impl AppState {
             || self.looper_layer_rename_id.is_some()
             || self.tones_local_renaming_folder.is_some()
             || self.tones_lib_editing_id.is_some()
+            || self.ts_pack_modal_open
+            || self.ts_profile_modal_open
+            || self.tones_lib_saved_filter_name.focused
+            || self.t3k_audio_file_path.focused
+            || self.pt_editing_loop_idx.is_some()
             || self.rp_editing_meta_id.is_some()
             || self.ir_drawer_search.focused
             || self.tuner_ref_editing
@@ -1143,6 +1202,7 @@ impl AppState {
             || self.pt_project_name.focused
             || self.riff_library_path_edit.focused
             || self.settings_col_search.focused
+            || self.settings_col_namz_path.focused
             || self.effect_preset_save_name.focused
             || self.layout_picker_keyword.focused
             || self.multi_rig_save_name.focused
@@ -2173,10 +2233,68 @@ impl AppState {
             self.close_all_popovers();
             self.page = Page::Tones;
             self.tones_tab = 0;
+            self.client.ext.community_deep_link_filter = deep_link.clone();
             self.tones_community_search = TextEdit::new(&deep_link);
             self.client.set_toast(format!("Opening shared tone: {deep_link}"));
             self.proto.fetch_community(&mut self.client, "presets", &deep_link);
             should_repaint = true;
+        }
+        // Complete "Import & create blend" once all queued TONE3000 model imports finish
+        if self.client.ext.pending_blend_import.as_ref().is_some_and(|p| p.ready) {
+            if let Some(pbi) = self.client.ext.pending_blend_import.take() {
+                if !pbi.imported_model_ids.is_empty() {
+                    let mappings: Vec<crate::model_ext::BlendModelMapping> = pbi
+                        .imported_model_ids
+                        .iter()
+                        .enumerate()
+                        .map(|(i, mid)| {
+                            let val = if pbi.imported_model_ids.len() > 1 {
+                                (i as f64 / (pbi.imported_model_ids.len() - 1) as f64) * 10.0
+                            } else {
+                                5.0
+                            };
+                            let mut params = std::collections::BTreeMap::new();
+                            params.insert("gain".to_string(), val);
+                            crate::model_ext::BlendModelMapping {
+                                resource_id: mid.clone(),
+                                name: self
+                                    .client
+                                    .find_library_resource("nam", mid)
+                                    .map(|r| r.name.clone())
+                                    .unwrap_or_else(|| mid.clone()),
+                                parameter_id: "gain".to_string(),
+                                parameter_value: val,
+                                parameters: params,
+                                level_trim_db: 0.0,
+                            }
+                        })
+                        .collect();
+                    let draft = crate::model_ext::BlendDefinition {
+                        id: format!(
+                            "blend-{}",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(1)
+                        ),
+                        name: pbi.title.clone(),
+                        category: if pbi.category.is_empty() { "amp".to_string() } else { pbi.category },
+                        mode: "interpolate".to_string(),
+                        axis: "params".to_string(),
+                        factory: false,
+                        parameters: vec!["gain".to_string()],
+                        models: pbi.imported_model_ids,
+                        tone_group_id: String::new(),
+                        tone_group_title: String::new(),
+                        model_mappings: mappings,
+                    };
+                    self.blend_editor_name = TextEdit::new(&draft.name);
+                    self.blend_editor_draft = draft;
+                    self.blend_editor_open = true;
+                    self.client.set_toast(format!("Blend '{}' ready to arrange & save!", pbi.title));
+                    should_repaint = true;
+                }
+            }
         }
         if !self.layout_prefs_hydrated && !self.client.ext.app_settings.is_empty() {
             self.layout_prefs_hydrated = true;
@@ -2185,7 +2303,44 @@ impl AppState {
             if let Some(h) = self.client.ext.app_settings.get("ui.signalPathHeight").and_then(|v| v.as_f64()) {
                 self.chain_area_height = (h as f32).clamp(110.0, 420.0);
             }
+            if let Some(pui) = self.client.ext.app_settings.get("jam.playerUi").and_then(|v| v.as_object()) {
+                if let (Some(x), Some(y)) = (
+                    pui.get("x").and_then(|v| v.as_f64()),
+                    pui.get("y").and_then(|v| v.as_f64()),
+                ) {
+                    self.backing_player_pos = [x as f32, y as f32];
+                }
+                if let Some(m) = pui.get("minimized").and_then(|v| v.as_bool()) {
+                    self.backing_player_minimized = m;
+                }
+            }
+            if let Some(sc) = self.client.ext.app_settings.get("jam.searchCache").and_then(|v| v.as_object()) {
+                if let Some(q) = sc.get("query").and_then(|v| v.as_str()) {
+                    if self.jam_backing_search.text.is_empty() && !q.is_empty() {
+                        self.jam_backing_search = TextEdit::new(q);
+                    }
+                }
+                if self.client.ext.backing_tracks.is_empty() {
+                    if let Some(arr) = sc.get("items").and_then(|v| v.as_array()) {
+                        self.client.ext.backing_tracks = arr
+                            .iter()
+                            .filter_map(|it| {
+                                let vid = it.get("videoId").and_then(|v| v.as_str())?.to_string();
+                                Some(crate::model_ext::BackingTrackVideo {
+                                    video_id: vid,
+                                    title: it.get("title").and_then(|v| v.as_str()).unwrap_or("Backing Track").to_string(),
+                                    channel: it.get("channel").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                    thumbnail_url: it.get("thumbnailUrl").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                })
+                            })
+                            .collect();
+                    }
+                }
+            }
             self.proto.send_window_chrome_for_theme(&self.client.theme);
+        }
+        if let Some(cache_val) = self.client.ext.backing_search_cache_pending.take() {
+            self.proto.set_app_setting(&mut self.client, "jam.searchCache", cache_val);
         }
         self.sync_scale_guide_listen();
         // Keep the looper title field in sync whenever a saved loop project loads or resets.
@@ -2222,7 +2377,8 @@ impl AppState {
         }
         if !self.tones_local_setlist_synced && self.client.have_state {
             self.tones_local_setlist_synced = true;
-            self.tones_local_setlist_open = self.client.ext.setting_bool("tones.local.setlistPanel", false);
+            self.tones_local_setlist_open = self.client.ext.setting_bool("tones.local.setlistPanel", true);
+            self.tones_community_list_view = self.client.ext.setting_str("toneSharing.feedLayout", "grid") == "list";
             should_repaint = true;
         }
         if !self.pt_last_project_restored && self.client.have_state {

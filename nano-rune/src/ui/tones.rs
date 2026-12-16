@@ -226,6 +226,29 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
                     .child(skinned_button("com/publish-open", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Publish"), None, 24.0, 10.0, false, |s| {
                         open_publish_modal(s);
                     }))
+                    .child(skinned_button("com/new-pack", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), Some("Pack"), None, 24.0, 10.0, false, |s| {
+                        s.ts_pack_edit_id.clear();
+                        s.ts_pack_title = rune::TextEdit::new("");
+                        s.ts_pack_desc = rune::TextEdit::new("");
+                        s.ts_pack_modal_open = true;
+                    })),
+            )
+            .child(
+                row()
+                    .w_full()
+                    .gap(4.0)
+                    .child(skinned_button("com/profile", theme, &s.assets, ButtonLook::Tool, Some("ui-pencil"), Some("Profile"), None, 24.0, 10.0, false, |s| {
+                        let (dn, bio) = s
+                            .client
+                            .ext
+                            .community_user
+                            .as_ref()
+                            .map(|u| (u.display_name.clone(), u.bio.clone()))
+                            .unwrap_or_else(|| (s.client.ext.community_account_name.clone(), String::new()));
+                        s.ts_profile_name = rune::TextEdit::new(&dn);
+                        s.ts_profile_bio = rune::TextEdit::new(&bio);
+                        s.ts_profile_modal_open = true;
+                    }))
                     .child(skinned_button("com/signout", theme, &s.assets, ButtonLook::Tool, None, Some("Sign Out"), None, 24.0, 10.0, false, |s| {
                         s.proto.ts_auth_logout(&mut s.client);
                     })),
@@ -264,7 +287,10 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
             .fill(if active { theme.button_bg() } else { Color::TRANSPARENT })
             .border(1.0, if active { theme.border_medium() } else { Color::TRANSPARENT })
             .cursor(Cursor::Pointer)
-            .on_press(move |s: &mut AppState| s.tones_community_list_view = list)
+            .on_press(move |s: &mut AppState| {
+                s.tones_community_list_view = list;
+                s.proto.set_app_setting(&mut s.client, "toneSharing.feedLayout", json!(if list { "list" } else { "grid" }));
+            })
             .child(icon_el(&s.assets, icon, 12.0, if active { theme.text() } else { theme.text_secondary() }))
             .child(text(label).font(theme.ui_font(11.0, 600.0)).color(if active { theme.text() } else { theme.text_secondary() }))
     };
@@ -376,6 +402,68 @@ fn build_community_tab(s: &AppState, theme: &Theme) -> El {
     let tag_bar = el();
 
     let mut feed = col().w_full().gap(10.0);
+    // Deep Link active filter banner
+    if !s.client.ext.community_deep_link_filter.is_empty() {
+        let dl = s.client.ext.community_deep_link_filter.clone();
+        feed = feed.child(
+            row()
+                .w_full()
+                .px(10.0)
+                .py(6.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.accent_tint())
+                .border(1.0, set_alpha(theme.accent(), 0.55))
+                .child(text(format!("Opened shared link: {dl}")).font(theme.ui_font(11.0, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
+                .child(skinned_button("com/dl-clear", theme, &s.assets, ButtonLook::Edged, Some("ui-close"), Some("Show All"), None, 22.0, 9.5, false, move |s| {
+                    s.client.ext.community_deep_link_filter.clear();
+                    s.tones_community_search = rune::TextEdit::new("");
+                    s.proto.fetch_community(&mut s.client, "items", "");
+                })),
+        );
+    }
+    // Featured Packs strip on Presets feed when packs are present
+    if s.tones_community_section == 0 {
+        let featured_packs: Vec<&crate::model_ext::CommunityItem> = s
+            .client
+            .ext
+            .community_items
+            .iter()
+            .filter(|i| i.kind.eq_ignore_ascii_case("pack"))
+            .take(4)
+            .collect();
+        if !featured_packs.is_empty() {
+            let mut fstrip = row().w_full().gap(8.0).scroll_x();
+            for pk in featured_packs {
+                let pk_item = pk.clone();
+                fstrip = fstrip.child(
+                    row()
+                        .key(format!("com/feat-pk/{}", pk.id))
+                        .min_w(190.0)
+                        .px(10.0)
+                        .py(6.0)
+                        .gap(6.0)
+                        .center_y()
+                        .radius(7.0)
+                        .fill(theme.card())
+                        .border(1.0, set_alpha(argb(0xFF8F77FF), 0.45))
+                        .hover_border(theme.accent())
+                        .cursor(Cursor::Pointer)
+                        .on_press(move |s: &mut AppState| {
+                            s.proto.ts_fetch_pack_detail(&mut s.client, &pk_item);
+                        })
+                        .child(el().px(5.0).py(1.0).radius(3.0).fill(set_alpha(argb(0xFF8F77FF), 0.2)).child(text("PACK").font(theme.ui_font(8.0, 700.0)).color(argb(0xFF8F77FF))))
+                        .child(text(pk.title.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.text()).truncate()),
+                );
+            }
+            feed = feed.child(
+                col().w_full().gap(4.0)
+                    .child(text("FEATURED PACKS").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.text_muted()))
+                    .child(fstrip),
+            );
+        }
+    }
     if s.client.ext.community_loading {
         feed = feed.child(el().w_full().py(40.0).center().child(text("Loading community tones…").font(theme.ui_font(12.5, 500.0)).color(theme.text_muted())));
     } else if !s.client.ext.community_error.is_empty() {
@@ -1187,6 +1275,25 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
             })
             .child(text(name).font(theme.ui_font(12.0, 500.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
             .child(text(format!("{count}")).font(theme.ui_font(10.0, 500.0)).color(theme.text_muted()));
+        // Accept preset card drops onto any real folder or All Presets (moves preset into folder)
+        if id != "__recents__" && id != "__favorites__" {
+            let target_fid = if id.is_empty() { "__all__".to_string() } else { id.clone() };
+            let target_lbl = if id.is_empty() { "All Presets".to_string() } else { name_ren.clone() };
+            r = r
+                .accepts_payload(|_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
+                .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
+                    s.dragging_preset = None;
+                    s.proto.move_preset_to_folder(&drag.preset_id, &target_fid);
+                    s.client.set_toast(format!("Moved '{}' to {}", drag.name, target_lbl));
+                });
+        }
+        if deletable && depth > 0 {
+            let id_up = id.clone();
+            r = r.child(skinned_button(&format!("tl/fup/{id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-chevron-left"), None, Some(18.0), 18.0, 8.5, false, move |s| {
+                s.proto.move_preset_folder(&id_up, "");
+                s.client.set_toast("Moved subfolder to root");
+            }).help("Move folder to root").group_opacity(0.0, 1.0));
+        }
         if deletable {
             let id_hover = id.clone();
             r = r.on_hover_change(move |s: &mut AppState, inside, _tx| {
@@ -1281,7 +1388,12 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                                 .on_submit(|s: &mut AppState, _tx| {
                                     let name = s.tones_local_new_folder.text.trim().to_string();
                                     if !name.is_empty() {
-                                        s.proto.create_preset_folder(&name, "");
+                                        let parent = if s.tones_local_folder.is_empty() || s.tones_local_folder.starts_with("__") {
+                                            ""
+                                        } else {
+                                            s.tones_local_folder.as_str()
+                                        };
+                                        s.proto.create_preset_folder(&name, parent);
                                         s.tones_local_new_folder = rune::TextEdit::new("");
                                     }
                                 }),
@@ -1290,7 +1402,12 @@ fn build_your_presets_tab(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("tl/new-fld", theme, &s.assets, ButtonLook::Edged, Some("ui-plus"), None, Some(24.0), 24.0, 10.0, s.tones_local_new_folder.text.trim().is_empty(), |s| {
                     let name = s.tones_local_new_folder.text.trim().to_string();
                     if !name.is_empty() {
-                        s.proto.create_preset_folder(&name, "");
+                        let parent = if s.tones_local_folder.is_empty() || s.tones_local_folder.starts_with("__") {
+                            ""
+                        } else {
+                            s.tones_local_folder.as_str()
+                        };
+                        s.proto.create_preset_folder(&name, parent);
                         s.tones_local_new_folder = rune::TextEdit::new("");
                     }
                 })),
@@ -2091,6 +2208,8 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
             let id = format!("folder:{wf_path}");
             let active = s.tones_lib_source == id;
             let id_c = id.clone();
+            let wf_click = wf_path.clone();
+            let wf_exists = std::path::Path::new(&wf_path).exists();
             rail = rail.child(
                 row()
                     .key(format!("tlib/src/{id}"))
@@ -2107,14 +2226,16 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut AppState| {
                         s.tones_lib_source = id_c.clone();
+                        s.tones_lib_browse_dir = wf_click.clone();
                         s.tones_lib_page = 0;
                         s.client.ext.local_index.last_query_sig.clear();
+                        s.proto.list_resource_folder(&wf_click);
                     })
                     .child(icon_el(&s.assets, "ui-folder", 11.5, if active { theme.accent() } else { theme.text_muted() }))
                     .child(
-                        text(wf_lbl)
+                        text(if wf_exists { wf_lbl } else { format!("{wf_lbl} (offline)") })
                             .font(theme.ui_font(11.0, if active { 600.0 } else { 500.0 }))
-                            .color(if active { theme.accent() } else { theme.text() })
+                            .color(if !wf_exists { theme.warning() } else if active { theme.accent() } else { theme.text() })
                             .truncate()
                             .grow(1.0)
                             .min_w(0.0),
@@ -2160,6 +2281,129 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                     .px(8.0)
                     .py(2.0),
             );
+    }
+    // Storage MB readout for library resources
+    {
+        let total_bytes: u64 = s
+            .client
+            .resources
+            .values()
+            .flat_map(|v| v.iter())
+            .map(|r| r.size_bytes)
+            .sum();
+        if total_bytes > 0 {
+            let mb = total_bytes as f64 / (1024.0 * 1024.0);
+            rail = rail.child(
+                text(format!("Library storage: {mb:.1} MB"))
+                    .font(theme.ui_font(9.5, 500.0))
+                    .color(theme.text_muted())
+                    .px(8.0)
+                    .py(2.0),
+            );
+        }
+    }
+    // Saved Filters sidebar section (`resources.savedFilters`)
+    {
+        let saved_filters: Vec<(String, String, serde_json::Value)> = s
+            .client
+            .ext
+            .app_settings
+            .get("resources.savedFilters")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|f| {
+                        let id = f.get("id").and_then(|x| x.as_str())?.to_string();
+                        let name = f.get("name").and_then(|x| x.as_str()).unwrap_or(&id).to_string();
+                        Some((id, name, f.clone()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        rail = rail.child(rail_heading("Saved Filters"));
+        for (sf_id, sf_name, sf_val) in saved_filters {
+            let sf_id_del = sf_id.clone();
+            rail = rail.child(
+                row()
+                    .key(format!("tlib/sf/{sf_id}"))
+                    .w_full()
+                    .h(24.0)
+                    .px(8.0)
+                    .gap(4.0)
+                    .center_y()
+                    .radius(5.0)
+                    .hover_fill(set_alpha(theme.text(), 0.06))
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        if let Some(q) = sf_val.get("search").and_then(|v| v.as_str()) {
+                            s.tones_lib_search = rune::TextEdit::new(q);
+                        }
+                        if let Some(k) = sf_val.get("kind").and_then(|v| v.as_str()) {
+                            s.tones_lib_kind = k.to_string();
+                        }
+                        if let Some(a) = sf_val.get("arch").and_then(|v| v.as_str()) {
+                            s.tones_lib_arch = a.to_string();
+                        }
+                        if let Some(t) = sf_val.get("tag").and_then(|v| v.as_str()) {
+                            s.tones_lib_tag_filter = t.to_string();
+                        }
+                        s.tones_lib_page = 0;
+                    })
+                    .child(text(sf_name).font(theme.ui_font(10.5, 500.0)).color(theme.text_secondary()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button(&format!("tlib/sf-del/{sf_id}"), theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(16.0), 16.0, 8.0, false, move |s| {
+                        s.proto.delete_resource_filter(&sf_id_del);
+                    })),
+            );
+        }
+        rail = rail.child(
+            row()
+                .w_full()
+                .px(4.0)
+                .gap(4.0)
+                .center_y()
+                .child(
+                    row()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h(22.0)
+                        .px(6.0)
+                        .center_y()
+                        .radius(4.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.border())
+                        .child(
+                            text_input(&s.tones_lib_saved_filter_name, theme.ui_font(10.0, 400.0))
+                                .label("Save current filter")
+                                .placeholder("Save filter…", theme.text_muted())
+                                .color(theme.text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.tones_lib_saved_filter_name),
+                        ),
+                )
+                .child(skinned_button("tlib/sf-save", theme, &s.assets, ButtonLook::Tool, Some("ui-plus"), None, Some(22.0), 22.0, 9.5, s.tones_lib_saved_filter_name.text.trim().is_empty(), |s| {
+                    let name = s.tones_lib_saved_filter_name.text.trim().to_string();
+                    if !name.is_empty() {
+                        let id = format!(
+                            "flt-{}",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(1)
+                        );
+                        s.proto.save_resource_filter(json!({
+                            "id": id,
+                            "name": name,
+                            "search": s.tones_lib_search.text.trim(),
+                            "kind": s.tones_lib_kind,
+                            "arch": s.tones_lib_arch,
+                            "tag": s.tones_lib_tag_filter,
+                        }));
+                        s.tones_lib_saved_filter_name = rune::TextEdit::new("");
+                        s.client.set_toast(format!("Saved filter '{name}'"));
+                    }
+                })),
+        );
     }
 
     rail = rail.child(
@@ -2252,21 +2496,43 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     );
     let archs: [(&str, &str); 3] = [("any", "Any architecture"), ("A2", "A2 models"), ("A1", "A1 models")];
     let arch_cur = archs.iter().position(|(k, _)| *k == s.tones_lib_arch).unwrap_or(0);
+    let group_packs_on = s.client.ext.setting_bool("resources.library.groupPacks", true);
     let filters_dd = dropdown(
         "tlib/filters",
         s,
         theme,
-        if arch_cur == 0 { "Filters" } else { archs[arch_cur].1 },
+        if arch_cur == 0 && s.tones_lib_status_filter == "all" { "Filters" } else { archs[arch_cur].1 },
         None,
         30.0,
-        std::iter::once(DropdownItem::header("Architecture"))
-            .chain(archs.iter().enumerate().map(|(i, (_, l))| DropdownItem::new(*l, i == arch_cur)))
-            .collect(),
-        move |s, i| {
-            if i >= 1 {
+        vec![
+            DropdownItem::header("Architecture"),
+            DropdownItem::new("Any architecture", arch_cur == 0),
+            DropdownItem::new("A2 models", arch_cur == 1),
+            DropdownItem::new("A1 models", arch_cur == 2),
+            DropdownItem::header("Display"),
+            DropdownItem::new(if group_packs_on { "✓ Group Packs" } else { "Group Packs" }, group_packs_on),
+            DropdownItem::new("Reset All Filters", false),
+        ],
+        move |s, i| match i {
+            1..=3 => {
                 s.tones_lib_arch = archs[i - 1].0.to_string();
                 s.tones_lib_page = 0;
             }
+            5 => {
+                let next = !s.client.ext.setting_bool("resources.library.groupPacks", true);
+                s.proto.set_app_setting(&mut s.client, "resources.library.groupPacks", json!(next));
+            }
+            6 => {
+                s.tones_lib_search = rune::TextEdit::new("");
+                s.tones_lib_kind = "all".to_string();
+                s.tones_lib_arch = "any".to_string();
+                s.tones_lib_tag_filter.clear();
+                s.tones_lib_tag_filters.clear();
+                s.tones_lib_status_filter = "all".to_string();
+                s.tones_lib_page = 0;
+                s.client.ext.local_index.last_query_sig.clear();
+            }
+            _ => {}
         },
     );
     let cleanup_on = s.client.ext.feature_enabled("resourceCleanup") && s.client.ext.feature_enabled("resourceLibrary");
@@ -2425,6 +2691,58 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
     }
     lib_tag_bar = lib_tag_bar.child(tag_chips_row);
 
+    // Live Directory Breadcrumbs & Subdirectories when browsing a folder root (`listResourceFolder`)
+    if let Some(root_path) = s.tones_lib_source.strip_prefix("folder:") {
+        let cur_dir = if !s.client.ext.folder_browser_path.is_empty() {
+            s.client.ext.folder_browser_path.clone()
+        } else if !s.tones_lib_browse_dir.is_empty() {
+            s.tones_lib_browse_dir.clone()
+        } else {
+            root_path.to_string()
+        };
+        let mut bc = row().w_full().gap(4.0).center_y().wrap();
+        let root_c = root_path.to_string();
+        bc = bc.child(skinned_button("tlib/bc/root", theme, &s.assets, ButtonLook::Tool, Some("ui-folder"), Some("Root"), None, 20.0, 9.5, false, move |s| {
+            s.tones_lib_browse_dir = root_c.clone();
+            s.proto.list_resource_folder(&root_c);
+        }));
+        if cur_dir != root_path {
+            let rel = cur_dir.strip_prefix(root_path).unwrap_or(&cur_dir).trim_start_matches(['/', '\\']);
+            let mut accum = root_path.to_string();
+            for (ci, seg) in rel.split(['/', '\\']).filter(|x| !x.is_empty()).enumerate() {
+                accum = format!("{}/{}", accum.trim_end_matches(['/', '\\']), seg);
+                let target = accum.clone();
+                bc = bc.child(text("/").font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())).child(
+                    skinned_button(&format!("tlib/bc/{ci}"), theme, &s.assets, ButtonLook::Tool, None, Some(seg), None, 20.0, 9.5, false, move |s| {
+                        s.tones_lib_browse_dir = target.clone();
+                        s.proto.list_resource_folder(&target);
+                    }),
+                );
+            }
+        }
+        let mut dirs_row = row().w_full().gap(4.0).wrap();
+        for (di, (sd_name, sd_path)) in s.client.ext.folder_browser_dirs.iter().take(16).enumerate() {
+            let sd_path = sd_path.clone();
+            let sd_label = if sd_name.is_empty() {
+                std::path::Path::new(&sd_path)
+                    .file_name()
+                    .map(|x| x.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| sd_path.clone())
+            } else {
+                sd_name.clone()
+            };
+            dirs_row = dirs_row.child(skinned_button(&format!("tlib/subd/{di}"), theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some(&sd_label), None, 22.0, 9.5, false, move |s| {
+                s.tones_lib_browse_dir = sd_path.clone();
+                s.proto.list_resource_folder(&sd_path);
+            }));
+        }
+        let mut dir_panel = col().w_full().gap(4.0).child(bc);
+        if !s.client.ext.folder_browser_dirs.is_empty() {
+            dir_panel = dir_panel.child(dirs_row);
+        }
+        lib_tag_bar = lib_tag_bar.child(dir_panel);
+    }
+
     let sel_cnt = s.tones_lib_selected.len();
     let bulk_bar = if sel_cnt > 0 {
         let sel_rows_for_del: Vec<(String, String)> = combined
@@ -2492,16 +2810,110 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                 s.tones_lib_bulk_tag = rune::TextEdit::new("");
                 s.client.set_toast(format!("Removed \"{tag}\" from {} item(s)", tl_rm.len() + tf_rm.len()));
             }));
+        let sel_nam_ids: Vec<String> = combined
+            .iter()
+            .filter(|r| s.tones_lib_selected.contains(&r.key) && r.resource_type == "nam" && !r.library_id.is_empty())
+            .map(|r| r.library_id.clone())
+            .collect();
+        let all_visible_keys: Vec<String> = combined.iter().map(|r| r.key.clone()).collect();
+        let sel_fav_ids: Vec<String> = combined
+            .iter()
+            .filter(|r| s.tones_lib_selected.contains(&r.key) && !r.library_id.is_empty())
+            .map(|r| r.library_id.clone())
+            .collect();
+        let sel_cat_items: Vec<(String, String)> = combined
+            .iter()
+            .filter(|r| s.tones_lib_selected.contains(&r.key) && !r.library_id.is_empty())
+            .map(|r| (r.resource_type.clone(), r.library_id.clone()))
+            .collect();
+        let cat_opts = ["amp", "full-rig", "pedal", "preamp", "cab", "outboard"];
         row()
             .w_full()
             .px(10.0)
             .py(6.0)
-            .gap(8.0)
+            .gap(6.0)
             .center_y()
+            .wrap()
             .radius(6.0)
             .fill(theme.accent_tint())
             .border(1.0, theme.accent())
             .child(text(format!("{sel_cnt} selected")).font(theme.ui_font(10.5, 700.0)).color(theme.accent()))
+            .child(skinned_button("tlib/bulk-all", theme, &s.assets, ButtonLook::Tool, None, Some("Select All"), None, 22.0, 9.5, false, move |s| {
+                for k in &all_visible_keys {
+                    s.tones_lib_selected.insert(k.clone());
+                }
+            }))
+            .child(if !sel_fav_ids.is_empty() {
+                skinned_button("tlib/bulk-fav", theme, &s.assets, ButtonLook::Edged, Some("ui-star-filled"), Some("Favourite"), None, 24.0, 9.5, false, move |s| {
+                    for rid in &sel_fav_ids {
+                        s.client.ext.resource_favorites.insert(rid.clone());
+                        s.proto.send("setResourceFavorite", json!({ "resourceId": rid, "favorite": true }));
+                    }
+                    s.client.set_toast(format!("Favourited {} item(s)", sel_fav_ids.len()));
+                })
+            } else {
+                el()
+            })
+            .child(if !sel_cat_items.is_empty() {
+                dropdown(
+                    "tlib/bulk-cat",
+                    s,
+                    theme,
+                    "Set category",
+                    Some(104.0),
+                    24.0,
+                    cat_opts.iter().map(|c| DropdownItem::new(*c, false)).collect(),
+                    move |s, idx| {
+                        if let Some(cat) = cat_opts.get(idx) {
+                            for (rt, rid) in &sel_cat_items {
+                                s.proto.update_library_resource_category(rt, rid, cat);
+                            }
+                            s.client.set_toast(format!("Updated category to '{cat}' for {} item(s)", sel_cat_items.len()));
+                        }
+                    },
+                )
+            } else {
+                el()
+            })
+            .child(if sel_nam_ids.len() >= 2 && s.client.ext.feature_enabled("blendTools") {
+                skinned_button("tlib/bulk-blend", theme, &s.assets, ButtonLook::Primary, Some("ui-sliders"), Some("Create Blend"), None, 24.0, 9.5, false, move |s| {
+                    let mappings: Vec<crate::model_ext::BlendModelMapping> = sel_nam_ids
+                        .iter()
+                        .enumerate()
+                        .map(|(i, mid)| {
+                            let val = (i as f64 / (sel_nam_ids.len() - 1).max(1) as f64) * 10.0;
+                            let mut params = std::collections::BTreeMap::new();
+                            params.insert("gain".to_string(), val);
+                            crate::model_ext::BlendModelMapping {
+                                resource_id: mid.clone(),
+                                name: s.client.find_library_resource("nam", mid).map(|r| r.name.clone()).unwrap_or_else(|| mid.clone()),
+                                parameter_id: "gain".to_string(),
+                                parameter_value: val,
+                                parameters: params,
+                                level_trim_db: 0.0,
+                            }
+                        })
+                        .collect();
+                    let draft = crate::model_ext::BlendDefinition {
+                        id: format!("blend-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(1)),
+                        name: "New NAM Blend".to_string(),
+                        category: "amp".to_string(),
+                        mode: "interpolate".to_string(),
+                        axis: "params".to_string(),
+                        factory: false,
+                        parameters: vec!["gain".to_string()],
+                        models: sel_nam_ids.clone(),
+                        tone_group_id: String::new(),
+                        tone_group_title: String::new(),
+                        model_mappings: mappings,
+                    };
+                    s.blend_editor_name = rune::TextEdit::new(&draft.name);
+                    s.blend_editor_draft = draft;
+                    s.blend_editor_open = true;
+                })
+            } else {
+                el()
+            })
             .child(spacer())
             .child(tag_box)
             .child(if !sel_rows_for_add.is_empty() {
@@ -2967,8 +3379,20 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                                     .on_edit(|s: &mut AppState| &mut s.tones_lib_edit_tags),
                             ),
                         )
+                        .child(
+                            row().w(96.0).h(26.0).px(6.0).center_y().radius(5.0).fill(theme.input()).border(1.0, theme.border()).child(
+                                text_input(&s.tones_lib_edit_category, theme.ui_font(10.5, 400.0))
+                                    .label("Category")
+                                    .placeholder("category", theme.text_muted())
+                                    .color(theme.text())
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .on_edit(|s: &mut AppState| &mut s.tones_lib_edit_category),
+                            ),
+                        )
                         .child(skinned_button("tlib/ed-save", theme, &s.assets, ButtonLook::Primary, Some("ui-check"), Some("Save"), None, 24.0, 9.5, false, move |s| {
                             let new_name = s.tones_lib_edit_name.text.trim().to_string();
+                            let new_cat = s.tones_lib_edit_category.text.trim().to_string();
                             let new_tags: Vec<String> = s
                                 .tones_lib_edit_tags
                                 .text
@@ -2980,6 +3404,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
                                 s.proto.update_local_index_entry(&save_ieid, &new_name, &new_tags);
                             } else if !save_rid.is_empty() {
                                 s.proto.update_library_resource(&save_rt, &save_rid, &new_name, &new_tags);
+                                if !new_cat.is_empty() {
+                                    s.proto.update_library_resource_category(&save_rt, &save_rid, &new_cat);
+                                }
                             }
                             s.tones_lib_editing_id = None;
                         }))
@@ -3403,6 +3830,45 @@ pub fn build_ts_publish_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     chips
                 }),
         )
+        .child({
+            let my_packs: Vec<(String, String)> = s
+                .client
+                .ext
+                .community_items
+                .iter()
+                .filter(|p| {
+                    p.item_type == "pack"
+                        && s.client
+                            .ext
+                            .community_user
+                            .as_ref()
+                            .is_some_and(|u| p.creator_name == u.display_name || p.creator_name == u.handle)
+                })
+                .map(|p| (p.id.clone(), p.title.clone()))
+                .collect();
+            if my_packs.is_empty() {
+                el()
+            } else {
+                let mut opts = vec![crate::app_state::DropdownItem::new("(No pack)", s.ts_publish_pack_id.is_empty())];
+                let mut cur_lbl = "(No pack)".to_string();
+                let mut ids = vec![String::new()];
+                for (pid, ptitle) in my_packs {
+                    let active = s.ts_publish_pack_id == pid;
+                    if active {
+                        cur_lbl = ptitle.clone();
+                    }
+                    opts.push(crate::app_state::DropdownItem::new(ptitle, active));
+                    ids.push(pid);
+                }
+                col().w_full().gap(4.0)
+                    .child(text("ADD TO PACK (OPTIONAL)").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                    .child(crate::ui::widgets::dropdown("tsp/pack", s, theme, &cur_lbl, Some(260.0), 28.0, opts, move |s, idx| {
+                        if let Some(pid) = ids.get(idx) {
+                            s.ts_publish_pack_id = pid.clone();
+                        }
+                    }))
+            }
+        })
         .child(if s.client.ext.community_consent_accepted == Some(false) {
             row()
                 .w_full()
@@ -3488,6 +3954,7 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
             let t_p = it.title.clone();
             let iid_i = it.item_id.clone();
             let t_i = it.title.clone();
+            let installed = s.client.preset_list.iter().any(|p| p.name.eq_ignore_ascii_case(&it.title));
             items_col = items_col.child(
                 row()
                     .key(format!("tspd/it/{}", it.item_id))
@@ -3501,7 +3968,16 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     .border(1.0, theme.modal_border())
                     .child(
                         col().grow(1.0).min_w(0.0)
-                            .child(text(it.title.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
+                            .child(
+                                row().center_y().gap(6.0)
+                                    .child(text(it.title.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
+                                    .child(if installed {
+                                        el().px(5.0).py(1.0).radius(4.0).fill(set_alpha(theme.success(), 0.16))
+                                            .child(text("Installed").font(theme.ui_font(9.0, 700.0)).color(theme.success()))
+                                    } else {
+                                        el()
+                                    }),
+                            )
                             .child(if !it.description.is_empty() {
                                 text(it.description.as_str()).font(theme.ui_font(10.0, 400.0)).color(theme.modal_text_muted()).truncate()
                             } else {
@@ -3543,6 +4019,18 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(text(format!("by {}", pd.creator_name)).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text_muted()))
+        .child(if s.client.ext.t3k_oauth.status != "connected" {
+            row()
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .radius(6.0)
+                .fill(set_alpha(theme.info_col(), 0.12))
+                .border(1.0, set_alpha(theme.info_col(), 0.35))
+                .child(text("Tip: Connect TONE3000 in Settings if any presets in this pack reference TONE3000 captures.").font(theme.ui_font(10.0, 500.0)).color(theme.info_col()))
+        } else {
+            el()
+        })
         .child(if !pd.description.is_empty() {
             text(pd.description.as_str()).font(theme.ui_font(11.5, 400.0)).color(theme.modal_text_secondary())
         } else {
@@ -3552,8 +4040,15 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
-                .justify_end()
+                .center_y()
                 .gap(8.0)
+                .child({
+                    let share_url = format!("https://guitar.soundshed.com/tones/pack/{pid}");
+                    skinned_button("tspd/share", theme, &s.assets, ButtonLook::Edged, Some("ui-share"), Some("Open Share Page"), None, 28.0, 10.5, false, move |s| {
+                        s.proto.open_url(&share_url);
+                    })
+                })
+                .child(spacer())
                 .child(skinned_button("tspd/close", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| {
                     s.client.ext.community_pack_detail = None;
                 }))
@@ -3571,6 +4066,166 @@ pub fn build_ts_pack_detail_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .center()
         .fill(crate::theme::argb(0x66000000))
         .on_press(|s: &mut AppState| s.client.ext.community_pack_detail = None)
+        .child(card)
+}
+
+/// Create / Edit Tone Sharing Pack modal.
+pub fn build_ts_pack_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    if !s.ts_pack_modal_open {
+        return el();
+    }
+    let editing = !s.ts_pack_edit_id.is_empty();
+    let card = col()
+        .key("ts-pk-ed/card")
+        .w(440.0)
+        .padding(18.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text(if editing { "Edit Pack" } else { "Create Pack" }).font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("tspk/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
+                    s.ts_pack_modal_open = false;
+                })),
+        )
+        .child(
+            col().w_full().gap(4.0)
+                .child(text("PACK TITLE").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                    text_input(&s.ts_pack_title, theme.ui_font(12.0, 500.0))
+                        .label("Pack title")
+                        .placeholder("e.g. Modern Metal Collection", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| &mut s.ts_pack_title),
+                )),
+        )
+        .child(
+            col().w_full().gap(4.0)
+                .child(text("DESCRIPTION").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                    text_input(&s.ts_pack_desc, theme.ui_font(12.0, 400.0))
+                        .label("Pack description")
+                        .placeholder("What tones are included in this pack?", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.ts_pack_desc),
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .child(skinned_button("tspk/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
+                    s.ts_pack_modal_open = false;
+                }))
+                .child(skinned_button("tspk/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Pack"), None, 28.0, 11.0, s.ts_pack_title.text.trim().is_empty(), |s| {
+                    let id = s.ts_pack_edit_id.clone();
+                    let title = s.ts_pack_title.text.trim().to_string();
+                    let desc = s.ts_pack_desc.text.trim().to_string();
+                    s.proto.ts_save_pack(&id, &title, &desc);
+                    s.ts_pack_modal_open = false;
+                    s.client.set_toast(format!("Saving pack '{title}'…"));
+                })),
+        );
+    el().key("ts-pk-ed/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(crate::theme::argb(0x66000000))
+        .on_press(|s: &mut AppState| s.ts_pack_modal_open = false)
+        .child(card)
+}
+
+/// Tone Sharing Creator Profile Edit modal.
+pub fn build_ts_profile_modal_overlay(s: &AppState, theme: &Theme) -> El {
+    if !s.ts_profile_modal_open {
+        return el();
+    }
+    let card = col()
+        .key("ts-prof/card")
+        .w(420.0)
+        .padding(18.0)
+        .gap(12.0)
+        .radius(12.0)
+        .fill(theme.modal_bg())
+        .border(1.0, theme.modal_border())
+        .on_press(|_: &mut AppState| {})
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(text("Creator Profile").font(theme.title_font(14.5)).color(theme.modal_text()))
+                .child(spacer())
+                .child(skinned_button("tsprof/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
+                    s.ts_profile_modal_open = false;
+                })),
+        )
+        .child(
+            col().w_full().gap(4.0)
+                .child(text("CREATOR NAME").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                    text_input(&s.ts_profile_name, theme.ui_font(12.0, 500.0))
+                        .label("Creator name")
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| &mut s.ts_profile_name),
+                )),
+        )
+        .child(
+            col().w_full().gap(4.0)
+                .child(text("BIO").font(theme.ui_font(9.5, 700.0)).color(theme.modal_text_secondary()))
+                .child(row().w_full().h(30.0).px(8.0).center_y().radius(6.0).fill(theme.input()).border(1.0, theme.modal_border()).child(
+                    text_input(&s.ts_profile_bio, theme.ui_font(12.0, 400.0))
+                        .label("Creator bio")
+                        .placeholder("Guitars, amps & genres you play…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.ts_profile_bio),
+                )),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(8.0)
+                .child(skinned_button("tsprof/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
+                    s.ts_profile_modal_open = false;
+                }))
+                .child(skinned_button("tsprof/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Profile"), None, 28.0, 11.0, s.ts_profile_name.text.trim().is_empty(), |s| {
+                    let name = s.ts_profile_name.text.trim().to_string();
+                    let bio = s.ts_profile_bio.text.trim().to_string();
+                    s.proto.ts_update_profile(&name, &bio);
+                    s.client.ext.community_account_name = name.clone();
+                    if let Some(u) = s.client.ext.community_user.as_mut() {
+                        u.display_name = name;
+                        u.bio = bio;
+                    }
+                    s.ts_profile_modal_open = false;
+                    s.client.set_toast("Updated creator profile");
+                })),
+        );
+    el().key("ts-prof/backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(crate::theme::argb(0x66000000))
+        .on_press(|s: &mut AppState| s.ts_profile_modal_open = false)
         .child(card)
 }
 
