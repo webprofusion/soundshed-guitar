@@ -230,6 +230,7 @@ struct RuneUiEditor::Impl
             {
                 return;
             }
+
             const auto dataDir = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
                                      .getChildFile("Soundshed Guitar")
                                      .getChildFile("RuneWebView2");
@@ -243,6 +244,7 @@ struct RuneUiEditor::Impl
                 },
                 false);
         }
+
         ytPlayer->Update(url, x, y, w, h, visible);
     }
     #endif
@@ -428,8 +430,8 @@ struct RuneUiEditor::Impl
         {
             const std::string fileName = idStr.substr(std::strlen("ui-backgrounds/"));
 
-            if (!fileName.empty() && fileName.find('/') == std::string::npos && fileName.find('\\') == std::string::npos
-                && fileName.find("..") == std::string::npos)
+            if (!fileName.empty() && fileName.find('/') == std::string::npos &&
+                fileName.find('\\') == std::string::npos && fileName.find("..") == std::string::npos)
             {
                 const auto p = guitarfx::FileSystem{}.ResolveDataV1Directory() / "ui-backgrounds" / fileName;
                 std::error_code ec;
@@ -959,6 +961,19 @@ void RuneUiEditor::idleTick()
     }
 }
 
+#if JUCE_WINDOWS
+
+/// Physical pixels per Rune logical pixel. The display's scale is in the peer for the standalone and
+/// VST3, and in the editor's own transform where the host supplies it and the peer is pinned to 1.0
+/// (SoundshedEditorBase::applyHostScaleWorkaround), so it is always the product of the two.
+static float renderScale(const juce::Component& editor, const juce::ComponentPeer& peer)
+{
+    return std::max(1.0f, juce::Component::getApproximateScaleFactorForComponent(&editor) *
+                              static_cast<float>(peer.getPlatformScaleFactor()));
+}
+
+#endif
+
 void RuneUiEditor::attachToPeer()
 {
     auto* peer = getPeer();
@@ -973,9 +988,8 @@ void RuneUiEditor::attachToPeer()
         if (mPeer != nullptr)
         {
             Impl::ensureWindowClass();
-            const float compScale = static_cast<float>(juce::Component::getApproximateScaleFactorForComponent(this));
             const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
-            const float scale = std::max(1.0f, compScale > 0.1f ? compScale : peerScale);
+            const float scale = renderScale(*this, *mPeer);
             const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
             const int w = std::max(1, area.getWidth());
             const int h = std::max(1, area.getHeight());
@@ -1079,9 +1093,8 @@ void RuneUiEditor::placeChildWindow()
         return;
     }
 
-    const float compScale = static_cast<float>(juce::Component::getApproximateScaleFactorForComponent(this));
     const float peerScale = static_cast<float>(mPeer->getPlatformScaleFactor());
-    const float scale = std::max(1.0f, compScale > 0.1f ? compScale : peerScale);
+    const float scale = renderScale(*this, *mPeer);
     const auto area = (mPeer->getAreaCoveredBy(*this).toFloat() * peerScale).getSmallestIntegerContainer();
     const int w = std::max(1, area.getWidth());
     const int h = std::max(1, area.getHeight());
