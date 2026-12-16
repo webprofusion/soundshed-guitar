@@ -30,9 +30,9 @@ export function showResourceDropStrip(onShown?: () => void): () => void {
 export function setResourceDropStripHint(resourceType: "nam" | "ir", compatibleNodes: number): void {
   const bar = document.getElementById("signal-path-bar");
   if (!bar?.classList.contains(STRIP_CLASS)) return;
-  const needed = resourceType === "ir" ? "an IR Cabinet or IR Reverb" : "a NAM Amp or NAM Pedal";
+  const isIr = resourceType === "ir";
   bar.dataset.dropHint = compatibleNodes > 0
-    ? tr("library.dropOnAHighlightedNode", { resourceType: resourceType === "ir" ? tr("common.ir") : "model" })
-    : tr("library.nothingHereTakesAddFirst", { resourceType: resourceType === "ir" ? "an IR" : "a model", needed });
+    ? tr(isIr ? "library.dropToLoadThisIr" : "library.dropToLoadThisModel")
+    : tr(isIr ? "library.nothingHereTakesAnIr" : "library.nothingHereTakesAModel");
   bar.classList.toggle("has-no-drop-target", compatibleNodes === 0);
 }

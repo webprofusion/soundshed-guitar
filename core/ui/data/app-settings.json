@@ -93,6 +93,7 @@
     { "key": "ui.density", "type": "string", "default": "auto" },
     { "key": "ui.dspStatus.items", "type": "array" },
     { "key": "ui.effectLayoutPreferences", "type": "array" },
+    { "key": "ui.language", "type": "string", "default": "en", "note": "A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language." },
     { "key": "ui.mouseWheelAdjustsControls", "type": "bool", "default": true },
     { "key": "ui.nativeEditor", "type": "bool", "note": "No default: missing is the WebView, except in a native UI, which must already be on." },
     { "key": "ui.nativeEditorBetaNoticeShown", "type": "bool", "default": false },

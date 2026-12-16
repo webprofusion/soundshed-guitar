@@ -15,7 +15,7 @@ import { RENDITION_MIN_SOURCE_EDGE } from "../layoutRenditions.js";
 import { uiState } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import type { LayoutPropertiesHost } from "./propertiesHost.js";
-import { tr, trHtml } from "../i18n.js";
+import { tr, trHtml, trText } from "../i18n.js";
 
 /** The tallest strip most GPUs draw as one texture. */
 const MAX_TEXTURE_EDGE = 16384;
@@ -93,7 +93,7 @@ function creditRows(imageId: string, image: LayoutImageRef): string {
             <div class="layout-property-input">
               <select class="layout-asset-license" data-image-id="${escapeHtml(imageId)}" title="${trHtml("layouts.theLicenceTheImageWas")}">
                 <option value="">${trHtml("layouts.notSet")}</option>
-                ${LAYOUT_IMAGE_LICENSES.map((license) => `<option value="${escapeHtml(license.id)}" ${image.license === license.id ? "selected" : ""}>${escapeHtml(license.label)}</option>`).join("")}
+                ${LAYOUT_IMAGE_LICENSES.map((license) => `<option value="${escapeHtml(license.id)}" ${image.license === license.id ? "selected" : ""}>${escapeHtml(trText(license.label))}</option>`).join("")}
               </select>
             </div>
           </div>

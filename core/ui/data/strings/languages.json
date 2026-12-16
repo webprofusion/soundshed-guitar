@@ -1,0 +1,4 @@
+[
+  { "code": "en", "name": "English" },
+  { "code": "qps", "name": "Test language", "test": true }
+]

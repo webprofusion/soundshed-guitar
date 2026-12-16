@@ -30,7 +30,7 @@ const MAX_ROWS = 300;
 
 const SLOT_NAMES = [tr("common.irA"), tr("common.irB")] as const;
 
-const VIEW_LABELS: Record<NavigationView, string> = { library: "Library", folder: "Folder", tone3000: "Tone3000" };
+const VIEW_LABELS: Record<NavigationView, string> = { library: tr("common.library"), folder: tr("common.folder"), tone3000: "Tone3000" };
 
 interface NodeListState {
   sourceSlot: 0 | 1;

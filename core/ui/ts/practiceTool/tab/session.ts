@@ -160,7 +160,7 @@ export function onTabFileLoaded(payload: { id?: string; fileName?: string; data?
     const current = getTabBinding();
     binding = current?.tabId === id
       ? current
-      : { tabId: id, fileName: payload.fileName || "Tablature", trackIndex: 0, syncPoints: [] };
+      : { tabId: id, fileName: payload.fileName || tr("common.tablature"), trackIndex: 0, syncPoints: [] };
     setTabBinding(binding);
   }
   pendingBinding = null;

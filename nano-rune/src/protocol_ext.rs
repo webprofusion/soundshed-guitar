@@ -127,6 +127,11 @@ pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
         if let Some(b) = env.get("nativeEditor").and_then(|x| x.as_bool()) { e.native_editor = b; }
         if let Some(b) = env.get("nativeEditorOnly").and_then(|x| x.as_bool()) { e.native_editor_only = b; }
         if let Some(b) = env.get("runeNativeEditor").and_then(|x| x.as_bool()) { e.rune_native_editor = b; }
+        if let Some(code) = env.get("language").and_then(|x| x.as_str()) { crate::i18n::set_language(code); }
+        if let Some(languages) = env.get("languages").and_then(|x| x.as_array()) {
+            let text = |l: &Value, part: &str| l[part].as_str().unwrap_or_default().to_string();
+            e.languages = languages.iter().map(|l| (text(l, "code"), text(l, "name"))).collect();
+        }
         if let Some(s) = env.get("version").and_then(|x| x.as_str()) {
             e.version = s.to_string();
             state.ext.app_info.version = s.to_string();

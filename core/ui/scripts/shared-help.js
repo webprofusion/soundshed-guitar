@@ -13,19 +13,14 @@ function helpTopicsFor(doc, ui) {
 const escapeHtml = (text) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The web Help page's sections. A topic's link label becomes the link where its body says it. */
+/** The web Help page's sections. A topic's link has a line of its own, so that the body is one text to translate. */
 function helpTopicsHtml(doc) {
   return helpTopicsFor(doc, 'web').map((topic) => {
-    let body = escapeHtml(topic.body);
-    if (topic.linkUrl) {
-      const label = escapeHtml(topic.linkLabel);
-      const link = `<a href="${escapeHtml(topic.linkUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-      body = body.replace(label, () => link);
-    }
     return [
       '            <div class="settings-section help-section">',
       `              <h3>${escapeHtml(topic.title)}</h3>`,
-      `              <p class="settings-help-copy">${body}</p>`,
+      `              <p class="settings-help-copy">${escapeHtml(topic.body)}</p>`,
+      ...(topic.linkUrl ? [`              <p class="settings-help-copy"><a href="${escapeHtml(topic.linkUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(topic.linkLabel)}</a></p>`] : []),
       '            </div>',
     ].join('\n');
   }).join('\n\n');

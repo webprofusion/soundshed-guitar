@@ -47,10 +47,10 @@ export function intonationQuality(cents: number): IntonationQuality {
 }
 
 export const kIntonationQualityLabels: Record<IntonationQuality, string> = {
-  excellent: "Excellent",
-  good: "Good",
-  fair: "Fair",
-  poor: "Poor",
+  excellent: tr("common.excellent"),
+  good: tr("common.good"),
+  fair: tr("common.fair"),
+  poor: tr("common.poor"),
 };
 
 export interface FretReading {

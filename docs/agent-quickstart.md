@@ -253,7 +253,10 @@ merging, and verification of both saved data and the audio path.
   `tr("area.key", { name })` in TypeScript (`trHtml` inside markup), `{{area.key}}` in page parts, `Tr("area.key", {{"name", name}})`
   in C++ and `tr_args("area.key", &[("name", &name)])` in Rust. `npm run check:strings` fails on text typed into a UI
   (`--list <file>` shows it), a missing or unused key, and a placeholder nobody fills in. Don't translate what is stored or
-  compared: parameter keys, folder names, saved tags and categories.
+  compared: parameter keys, folder names, saved tags and categories. For English that arrives in a data file or from the
+  engine, show it through `trText` / `TrText` / `tr_text`. To find text that was missed or does not fit, choose the test
+  language in Settings > User Interface (Debug builds, or `SOUNDSHED_TEST_LANGUAGE=1`). To add a language, see
+  "Adding a language" in `docs/ui-duplication-review-2026-12-16.md`.
 - **UI checks (run this before any UI change is done): cd core/ui && npm run verify**
   Runs typecheck, eslint, vitest, the import-cycle gate, the uiState write-ownership
   gate, the protocol check, the effect presentation check, the file-size budget and the

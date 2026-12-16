@@ -329,7 +329,7 @@ function showListeningStatus(learn: { label: string; presetName: string | null; 
   }
   statusElement.innerHTML = `
     <span class="midi-learn-status-dot" aria-hidden="true"></span>
-    <span class="midi-learn-status-text">${trHtml("midi.moveAMidiControlTo", { toggle: learn.toggle ? "toggle" : "map" })} <strong>${escapeHtml(learn.label)}</strong>${learn.presetName ? ` ${trHtml("midi.for")} <strong>${escapeHtml(learn.presetName)}</strong>` : ""}</span>
+    <span class="midi-learn-status-text">${trHtml(learn.toggle ? "midi.moveAMidiControlToToggleIt" : "midi.moveAMidiControlToMapIt")} <strong>${escapeHtml(learn.label)}</strong>${learn.presetName ? ` ${trHtml("midi.for")} <strong>${escapeHtml(learn.presetName)}</strong>` : ""}</span>
     <button class="midi-learn-status-cancel" type="button">${trHtml("common.cancel")}</button>
   `;
   statusElement.hidden = false;

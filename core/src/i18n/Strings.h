@@ -7,10 +7,15 @@
  * tools/gen-ui-strings.mjs builds it in (Strings.generated.cpp). A placeholder is {name}. An entry
  * with "one" and "other" picks by its "count". core/ui/data/strings/cases.json holds this, the web
  * UI's i18n.ts and Rune's i18n.rs to the same answers.
+ *
+ * A translation is core/ui/data/strings/<code>.json, named in languages.json; what it lacks is
+ * English. The test language is made from the English as it is read: accented and a third longer, in
+ * brackets, so that text which is typed in, cut off or in a font without its letters shows.
  */
 
 #include <cstddef>
 #include <initializer_list>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -54,15 +59,45 @@ struct StringEntry
     const char* other;
 };
 
+/// A language the app can be in. The test language is for finding faults, not for users.
+struct LanguageInfo
+{
+    const char* code;
+    const char* name;
+    bool test;
+};
+
+[[nodiscard]] std::span<const LanguageInfo> Languages();
+
+/// Chooses the language by its code; one the app does not have is English. Call it before the UI is
+/// built: text handed out already stays, and tables are filled once.
+void SetLanguage(std::string_view code);
+[[nodiscard]] const char* CurrentLanguage();
+
+/// One language's strings, as Strings.generated.cpp has them.
+struct Translation
+{
+    const char* code;
+    const StringEntry* strings;
+    std::size_t count;
+};
+
 /// The text for a key: itself when the catalogue has none. The pointer lives as long as the app.
 [[nodiscard]] const char* Tr(std::string_view key);
 [[nodiscard]] std::string Tr(std::string_view key, std::initializer_list<TrArg> args);
+
+/// Text from the shared data files (a help topic, a feature's name) in the app's language, found by
+/// its English.
+[[nodiscard]] const char* TrText(const char* english);
 
 /// The text for a key in capitals, for a heading or badge drawn that way. Lives as long as the app.
 [[nodiscard]] const char* TrUpper(std::string_view key);
 
 /// UTF-8 text in capitals: Latin, Greek and Cyrillic letters.
 [[nodiscard]] std::string UpperCase(std::string_view text);
+
+/// `text` in the test language.
+[[nodiscard]] std::string TestLanguageText(std::string_view text);
 
 /// `entry` with its placeholders filled in; one that `args` does not have stays as it is.
 [[nodiscard]] std::string FormatString(const StringEntry& entry, std::initializer_list<TrArg> args);

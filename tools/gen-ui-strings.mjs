@@ -10,6 +10,12 @@
  *   core/src/i18n/Strings.generated.cpp          read by i18n/Strings.h: Tr("looper.recNow")
  *   nano-rune/src/strings_en.rs                  read by i18n.rs: tr("looper.recNow")
  *
+ * The text in the other shared data files (features.json's labels, ui-shared.json's help topics) is
+ * theirs; each piece gets a key here (data.features.looper.label) for a translation to name.
+ *
+ * A translation is core/ui/data/strings/<code>.json, the same keys with the language's text, listed
+ * in languages.json. It may lack any of them: those show in English.
+ *
  * A string is text with {placeholders}, or { "one": …, "other": … } to choose by its {count}.
  * The web page's markup names a key as {{looper.recNow}}.
  *
@@ -18,6 +24,8 @@
  *                                              the catalogue lacks or passes the wrong arguments,
  *                                              when a key is unused, or when a file has more text
  *                                              typed into it than strings-ratchet.json allows
+ *   node tools/gen-ui-strings.mjs --export [CODE]  print the English a translation still lacks (all of
+ *                                              it without a code), to hand to a translator
  *   node tools/gen-ui-strings.mjs --list PATH  show the text typed into one file
  *   node tools/gen-ui-strings.mjs --update     lower the allowance to what is there now
  */
@@ -26,7 +34,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { ROOT, cppString, readJson, rustString, writeOrCheck } from './lib/codegen.mjs';
+import { ROOT, camel, cppString, pascal, readJson, rustString, writeOrCheck } from './lib/codegen.mjs';
 import { findHtmlText, findTsText, isTypedText, textOf, trCalls } from './lib/ui-text.mjs';
 import { findCppText, findEngineText, findRustText, nativeTrCalls } from './lib/ui-text-native.mjs';
 
@@ -45,6 +53,53 @@ for (const [key, entry] of Object.entries(strings)) {
 }
 for (let i = 1; i < keys.length; i++) if (keys[i] < keys[i - 1]) { problems.push(`${CATALOGUE}: "${keys[i]}" is out of order; keep the keys sorted`); break; }
 
+// ── Text in the other data files, and the translations ──────────────
+
+const LANGUAGES = 'core/ui/data/strings/languages.json';
+const languages = readJson(LANGUAGES);
+
+const dataStrings = {};
+function addData(key, text) { if (typeof text === 'string' && /[A-Za-z]{2}/.test(text)) dataStrings[`data.${key}`] = text; }
+{
+  const shared = readJson('core/ui/data/ui-shared.json');
+  for (const topic of shared.helpTopics) for (const part of ['title', 'body', 'webBody', 'nanoqBody', 'runeBody']) addData(`help.${camel(topic.id)}.${part}`, topic[part]);
+  for (const [code, text] of Object.entries(shared.looperNotices)) addData(`looperNotices.${code}`, text);
+  for (const spec of shared.blendParamSpecs) addData(`blendParams.${spec.id}`, spec.label);
+  for (const [id, spec] of Object.entries(shared.practiceFaderSpecs)) addData(`practiceFaders.${id}`, spec.label);
+  for (const rate of shared.renderSampleRates) addData(`renderSampleRates.r${rate.value}`, /^[\d.]+ k?Hz$/.test(rate.label) ? '' : rate.label);
+  for (const group of readJson('core/ui/data/features.json').groups) {
+    for (const part of ['title', 'description']) addData(`featureGroups.${group.id}.${part}`, group[part]);
+    for (const feature of group.features) for (const part of ['label', 'description']) addData(`features.${feature.id}.${part}`, feature[part]);
+  }
+  const licences = readJson('core/ui/data/licences.json');
+  for (const licence of [...licences.creativeCommons, ...licences.otherImageLicences]) addData(`licences.${camel(licence.id)}`, licence.label);
+  for (const [id, category] of Object.entries(readJson('core/ui/data/effect-presentation.json').categories)) addData(`effectCategories.${id}`, category.name);
+}
+
+const english = { ...strings, ...dataStrings };
+const translations = {};
+for (const { code, test } of languages) {
+  if (code === 'en' || test) continue;
+  const file = `core/ui/data/strings/${code}.json`;
+  const given = readJson(file);
+  translations[code] = {};
+  for (const [key, entry] of Object.entries(given)) {
+    if (!(key in english)) { problems.push(`${file}: "${key}" is not a key`); continue; }
+    if ((typeof entry === 'string') !== (typeof english[key] === 'string')) { problems.push(`${file}: "${key}" needs ${typeof entry === 'string' ? '"one" and "other"' : 'one text'}`); continue; }
+    const wanted = placeholders(english[key]);
+    for (const name of wanted) if (!placeholders(entry).has(name)) problems.push(`${file}: "${key}" leaves out {${name}}`);
+    for (const name of placeholders(entry)) if (!wanted.has(name)) problems.push(`${file}: "${key}" has {${name}}, which it is not given`);
+    translations[code][key] = entry;
+  }
+}
+
+const exporting = process.argv.indexOf('--export');
+if (exporting > 0) {
+  const done = translations[process.argv[exporting + 1]] ?? {};
+  console.log(JSON.stringify(Object.fromEntries(Object.entries(english).filter(([key]) => !(key in done))), null, 2));
+  process.exit(0);
+}
+
 // ── The generated files ─────────────────────────────────────────────
 
 const NOTE = `Generated by tools/gen-ui-strings.mjs from ${CATALOGUE}. Do not edit.`;
@@ -57,9 +112,19 @@ const tsFile = [
     ? JSON.stringify(entry) : `{ one: ${JSON.stringify(entry.one)}, other: ${JSON.stringify(entry.other)} }`},`),
   '} as const;',
   '',
+  '/** The text in the other shared data files, for a translation to find by its English. */',
+  `export const DATA_STRINGS: Readonly<Record<string, string>> = ${JSON.stringify(dataStrings, null, 2)};`,
+  '',
+  '/** Each language other than English, by its code. */',
+  `export const TRANSLATIONS: Readonly<Record<string, Readonly<Record<string, string | { readonly one: string; readonly other: string }>>>> = ${JSON.stringify(translations, null, 2)};`,
+  '',
   'export type StringKey = keyof typeof STRINGS;',
   '',
 ].join('\n');
+
+const cppEntry = ([key, entry]) => `    {${cppString(key)}, ${typeof entry === 'string'
+  ? `nullptr, ${cppString(entry)}` : `${cppString(entry.one)}, ${cppString(entry.other)}`}},`;
+const cppName = (code) => `k${pascal(code)}`;
 
 // MSVC takes at most 16 KB in one literal; none is near it.
 const cppFile = [
@@ -71,15 +136,34 @@ const cppFile = [
   '{',
   '// clang-format off',
   'extern const StringEntry kEnglishStrings[] = {',
-  ...Object.entries(strings).map(([key, entry]) => `    {${cppString(key)}, ${typeof entry === 'string'
-    ? `nullptr, ${cppString(entry)}` : `${cppString(entry.one)}, ${cppString(entry.other)}`}},`),
+  ...Object.entries(strings).map(cppEntry),
+  '};',
+  '',
+  'extern const StringEntry kDataStrings[] = {',
+  ...Object.entries(dataStrings).map(([key, text]) => `    {${cppString(key)}, nullptr, ${cppString(text)}},`),
+  '};',
+  ...Object.entries(translations).flatMap(([code, entries]) => ['', `static const StringEntry ${cppName(code)}[] = {`, ...Object.entries(entries).map(cppEntry), '};']),
+  '',
+  '// The one without a code ends it: a list may not be empty.',
+  'extern const Translation kTranslations[] = {',
+  ...Object.keys(translations).map((code) => `    {${cppString(code)}, ${cppName(code)}, std::size(${cppName(code)})},`),
+  '    {"", nullptr, 0},',
+  '};',
+  '',
+  'extern const LanguageInfo kLanguages[] = {',
+  ...languages.map(({ code, name, test }) => `    {${cppString(code)}, ${cppString(name)}, ${test === true}},`),
   '};',
   '// clang-format on',
   '',
   'extern const std::size_t kEnglishStringCount = std::size(kEnglishStrings);',
+  'extern const std::size_t kDataStringCount = std::size(kDataStrings);',
+  'extern const std::size_t kTranslationCount = std::size(kTranslations) - 1;',
+  'extern const std::size_t kLanguageCount = std::size(kLanguages);',
   '} // namespace guitarfx',
   '',
 ].join('\n');
+
+const rustEntry = ([key, entry]) => `    StringEntry { key: ${rustString(key)}, one: ${rustString(typeof entry === 'string' ? '' : entry.one)}, other: ${rustString(typeof entry === 'string' ? entry : entry.other)} },`;
 
 const rustFile = [
   `//! ${NOTE}`,
@@ -88,7 +172,19 @@ const rustFile = [
   '',
   '#[rustfmt::skip]',
   'pub static ENGLISH: &[StringEntry] = &[',
-  ...Object.entries(strings).map(([key, entry]) => `    StringEntry { key: ${rustString(key)}, one: ${rustString(typeof entry === 'string' ? '' : entry.one)}, other: ${rustString(typeof entry === 'string' ? entry : entry.other)} },`),
+  ...Object.entries(strings).map(rustEntry),
+  '];',
+  '',
+  '/// The text in the other shared data files, for a translation to find by its English.',
+  '#[rustfmt::skip]',
+  'pub static DATA: &[StringEntry] = &[',
+  ...Object.entries(dataStrings).map(rustEntry),
+  '];',
+  '',
+  '/// Each language other than English, by its code.',
+  '#[rustfmt::skip]',
+  'pub static TRANSLATIONS: &[(&str, &[StringEntry])] = &[',
+  ...Object.entries(translations).flatMap(([code, entries]) => [`    (${rustString(code)}, &[`, ...Object.entries(entries).map((entry) => `    ${rustEntry(entry)}`), '    ]),']),
   '];',
   '',
 ].join('\n');

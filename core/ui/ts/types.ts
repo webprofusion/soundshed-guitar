@@ -1,5 +1,6 @@
 export type AttachmentType = "audiofx" | "ir" | (string & {});
 
+import type { EnvironmentState } from "./environmentState.js";
 import type { LayoutLibrary } from "./layoutTypes.js";
 import type { CompositeEffectDefinition, CompositeSpec } from "./compositeTypes.js";
 import type { PracticeToolState } from "./practiceTool/types.js";
@@ -567,18 +568,7 @@ export interface SignalPeakHold {
   nodes: Record<string, SignalPeakHoldEntry>;
 }
 
-export interface EnvironmentState {
-  standalone: boolean;
-  /** The engine drives the audio devices itself: Settings shows its own device controls. */
-  audioDeviceSettings?: boolean;
-  /** The host can draw the app with the native UI instead: Settings shows the switch. */
-  nativeEditor?: boolean;
-  /** The host can launch the experimental Rust + Rune UI when Native (Nano) UI is selected. */
-  runeNativeEditor?: boolean;
-  version?: string;
-  os?: string;
-  cpu?: string;
-}
+export type { EnvironmentState };
 
 export interface MetronomeClickTypeOption {
   id: string;

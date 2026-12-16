@@ -112,11 +112,11 @@ export function renderToneDetails(tone: Tone3000Tone): string {
     ? tone.tags.map((tag) => tag?.name?.trim()).filter((name): name is string => Boolean(name))
     : [];
   const infoRows = [
-    ["Gear", tone.gear ?? "Unknown"],
-    ["Platform", tone.platform ?? "Unknown"],
-    ["Models", String(tone.models_count ?? 0)],
-    ["Downloads", (tone.downloads_count ?? 0).toLocaleString()],
-    ["Author", tone.user?.username ?? "Unknown"],
+    [tr("common.gear"), tone.gear ?? tr("common.unknown")],
+    [tr("library.platform"), tone.platform ?? tr("common.unknown")],
+    [tr("common.models"), String(tone.models_count ?? 0)],
+    [tr("common.downloads2"), (tone.downloads_count ?? 0).toLocaleString()],
+    [tr("common.author"), tone.user?.username ?? tr("common.unknown")],
   ];
 
   return `

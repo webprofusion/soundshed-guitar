@@ -95,7 +95,7 @@ function choiceHtml(option: HTMLOptionElement, usage: Map<string, LayoutImageCat
     ? [
       layoutImageCategoryLabel(layoutImageCategory(image, usage)),
       image.width && image.height ? `${image.width}×${image.height}` : "",
-      image.factory ? "Factory" : "",
+      image.factory ? tr("common.factory") : "",
     ].filter(Boolean).join(" · ")
     : "";
   return `${thumbnailHtml(option.value)}

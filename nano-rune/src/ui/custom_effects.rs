@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args, tr_upper};
+use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_state::AppState;
 use crate::model::*;
 use crate::model_ext::*;
@@ -2616,7 +2616,7 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
                     &s.assets,
                     if favs_only { ButtonLook::Active } else { ButtonLook::Edged },
                     None,
-                    Some("★ Favourites"),
+                    Some(&format!("★ {}", tr("common.favourites"))),
                     None,
                     28.0,
                     10.0,
@@ -2848,7 +2848,7 @@ fn build_nam_blend_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> El {
 
         let mut active_params: Vec<(&str, &str, Vec<f64>)> = Vec::new();
         for spec in ui_shared::BLEND_PARAM_SPECS {
-            let (pk, plbl) = (spec.id, spec.label);
+            let (pk, plbl) = (spec.id, tr_text(spec.label));
             let mut ticks: Vec<f64> = b
                 .model_mappings
                 .iter()

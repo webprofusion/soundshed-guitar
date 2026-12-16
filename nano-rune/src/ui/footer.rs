@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args, tr_upper};
+use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, PendingPresetAction, PresetFilter};
 use crate::model::{DensityMode, Page};
@@ -80,7 +80,7 @@ fn demo_clip_label(s: &AppState) -> String {
             .iter()
             .find(|r| r.take_id == tid)
             .map(|r| format!("★ {}", r.title))
-            .unwrap_or_else(|| "★ Riff".to_string())
+            .unwrap_or_else(|| format!("★ {}", tr("common.riff")))
     } else {
         s.client
             .demo_clips
@@ -811,7 +811,7 @@ pub fn build_theme_flyout_overlay(s: &AppState, theme: &Theme) -> El {
 pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let rates = ui_shared::RENDER_SAMPLE_RATES;
     let sr_cur = rates.iter().position(|r| s.client.demo_render_sample_rate as i32 == r.value);
-    let cur_lbl = rates[sr_cur.unwrap_or(0)].label;
+    let cur_lbl = tr_text(rates[sr_cur.unwrap_or(0)].label);
     let sr_row = dropdown(
         "demo-menu/sr",
         s,
@@ -819,7 +819,7 @@ pub fn build_demo_clip_menu_overlay(s: &AppState, theme: &Theme) -> El {
         &cur_lbl,
         Some(140.0),
         28.0,
-        rates.iter().enumerate().map(|(i, r)| DropdownItem::new(r.label, sr_cur == Some(i))).collect(),
+        rates.iter().enumerate().map(|(i, r)| DropdownItem::new(tr_text(r.label), sr_cur == Some(i))).collect(),
         move |s, i| {
             let sr = rates.get(i).map_or(0, |r| r.value);
             s.client.demo_render_sample_rate = sr as _;

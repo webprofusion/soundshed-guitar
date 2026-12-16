@@ -41,7 +41,7 @@ function imageRow(id: string, label: string, selected: string | undefined, optio
  * The image knob rows for `knobImage`, ids starting `prefix`: the mode, then what that mode
  * takes. `noneLabel` names the mode that draws no image of its own.
  */
-export function renderKnobImageRows(knobImage: LayoutKnobImage | undefined, options: ImageOptions, prefix: string, noneLabel = "None"): string {
+export function renderKnobImageRows(knobImage: LayoutKnobImage | undefined, options: ImageOptions, prefix: string, noneLabel = tr("common.none")): string {
   const mode = knobImage?.mode ?? "";
   let rows = `
         <div class="layout-property-row">
@@ -178,7 +178,7 @@ export function renderControlImageGroup(control: LayoutControl, isResource: bool
       tr("layouts.framesInTheStripFirst"));
   } else {
     rows += numberRow("prop-ci-knob-diameter", tr("layouts.diameter"), style.knobDiameter, "38", 16, 512, 1, tr("layouts.knobSizeInPxEmpty"));
-    rows += renderKnobImageRows(style.knobImage, options, "prop-ci-knob", layoutHasKnobImage ? tr("layouts.layoutsKnob") : "None");
+    rows += renderKnobImageRows(style.knobImage, options, "prop-ci-knob", layoutHasKnobImage ? tr("layouts.layoutsKnob") : tr("common.none"));
   }
 
   return `

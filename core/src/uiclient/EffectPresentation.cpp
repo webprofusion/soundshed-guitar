@@ -4,6 +4,8 @@
 
 #include "uiclient/EffectPresentation.h"
 
+#include "i18n/Strings.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -177,7 +179,7 @@ EffectPresentation EffectPresentation::FromJson(const nlohmann::json& document)
 
             CategoryPresentation category;
             category.id = id;
-            category.name = entry.value("name", id);
+            category.name = TrText(entry.value("name", id).c_str());
             category.colour = ParseCssColour(entry.value("color", "#808080")).value_or(0xff808080);
             category.icon = entry.value("icon", "");
             category.equipmentImage = entry.value("equipmentImage", "");

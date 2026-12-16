@@ -75,7 +75,7 @@ export async function deleteCurrentPreset(): Promise<void> {
   }
 
   const preset = uiState.presetCache.get(activePresetId);
-  const presetName = preset?.name ?? "Unknown";
+  const presetName = preset?.name ?? tr("common.unknown");
 
   const confirmed = await showConfirm(tr("presets.areYouSureYouWant", { presetName }), tr("common.deletePreset"));
   if (!confirmed) {

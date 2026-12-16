@@ -23,13 +23,13 @@ import { uiIcon } from "../uiIcon.js";
 import { tr, trHtml } from "../i18n.js";
 
 const METADATA_LABELS: Record<string, string> = {
-  provider: "Provider",
-  authorUsername: "Author",
+  provider: tr("library.provider"),
+  authorUsername: tr("common.author"),
   modeledBy: tr("library.modeledBy"),
-  sourceUrl: "Source",
-  architectureVersion: "Architecture",
-  architecture_version: "Architecture",
-  architecture: "Architecture",
+  sourceUrl: tr("common.source"),
+  architectureVersion: tr("common.architecture"),
+  architecture_version: tr("common.architecture"),
+  architecture: tr("common.architecture"),
   namFileVersion: tr("library.namFileVersion"),
   sampleRate: tr("library.sampleRateHz"),
   namName: tr("library.modelName"),
@@ -42,7 +42,7 @@ const METADATA_LABELS: Record<string, string> = {
   modelDate: tr("library.modelDate"),
   trainingFinalLoss: tr("library.trainingFinalLoss"),
   archive: tr("library.packArchive"),
-  factoryArchiveKey: "Pack",
+  factoryArchiveKey: tr("common.pack"),
   factoryArchiveHash: tr("library.packHash"),
   originalId: tr("library.sourceId"),
   sourceFileName: tr("library.sourceFile"),
@@ -396,14 +396,14 @@ export function renderLibraryPackDetailsPanel(
 
   const infoRows: Array<[string, string]> = [];
   if (gear) {
-    infoRows.push(["Gear", gear]);
+    infoRows.push([tr("common.gear"), gear]);
   }
   if (platform) {
-    infoRows.push(["Platform", platform]);
+    infoRows.push([tr("library.platform"), platform]);
   }
   infoRows.push([tr("library.inYourLibrary"), `${items.length} ${noun}`]);
   if (creator) {
-    infoRows.push(["Author", creator]);
+    infoRows.push([tr("common.author"), creator]);
   }
 
   const tone3000Action = options.tone3000Title && options.representativeId

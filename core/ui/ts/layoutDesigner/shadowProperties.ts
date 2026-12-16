@@ -10,8 +10,8 @@ import type { LayoutPropertiesHost } from "./propertiesHost.js";
 import { tr, trHtml } from "../i18n.js";
 
 const DIRECTIONS: ReadonlyArray<[number, string]> = [
-  [0, "Top"], [45, tr("layouts.topRight")], [90, "Right"], [135, tr("layouts.bottomRight")],
-  [180, "Bottom"], [225, tr("layouts.bottomLeft")], [270, "Left"], [315, tr("layouts.topLeft")],
+  [0, tr("layouts.top")], [45, tr("layouts.topRight")], [90, tr("common.right")], [135, tr("layouts.bottomRight")],
+  [180, tr("layouts.bottom")], [225, tr("layouts.bottomLeft")], [270, tr("common.left")], [315, tr("layouts.topLeft")],
 ];
 
 function numberRow(id: string, label: string, value: number, min: number, max: number, step: number, title: string): string {

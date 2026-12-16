@@ -1,17 +1,42 @@
 #include "i18n/Strings.h"
 
+#include <algorithm>
+#include <atomic>
+#include <deque>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace guitarfx
 {
+constexpr const char* kTestLanguage = "qps";
+
 /// Strings.generated.cpp.
 extern const StringEntry kEnglishStrings[];
 extern const std::size_t kEnglishStringCount;
+extern const StringEntry kDataStrings[];
+extern const std::size_t kDataStringCount;
+extern const Translation kTranslations[];
+extern const std::size_t kTranslationCount;
+extern const LanguageInfo kLanguages[];
+extern const std::size_t kLanguageCount;
 
 namespace
 {
-const StringEntry* FindString(std::string_view key)
+/// A language other than English. Never freed: the text in it is handed out as pointers.
+struct Table
+{
+    const char* code;
+    std::unordered_map<std::string_view, StringEntry> byKey;
+    std::unordered_map<std::string_view, const char*> byEnglish;
+    std::deque<std::string> made; // the test language's text
+};
+
+/// Null for English.
+std::atomic<const Table*> gTable{nullptr};
+
+const StringEntry* FindEnglish(std::string_view key)
 {
     static const auto byKey = [] {
         std::unordered_map<std::string_view, const StringEntry*> map;
@@ -27,7 +52,105 @@ const StringEntry* FindString(std::string_view key)
     const auto it = byKey.find(key);
     return it == byKey.end() ? nullptr : it->second;
 }
+
+const StringEntry* FindString(std::string_view key)
+{
+    if (const auto* table = gTable.load(std::memory_order_acquire))
+    {
+        if (const auto it = table->byKey.find(key); it != table->byKey.end())
+        {
+            return &it->second;
+        }
+    }
+
+    return FindEnglish(key);
+}
+
+/// Keeps `text` for as long as the app runs, once.
+const char* Keep(std::string_view text)
+{
+    static std::mutex mutex;
+    static std::unordered_map<std::string, int> kept;
+    const std::lock_guard<std::mutex> lock(mutex);
+    return kept.try_emplace(std::string(text)).first->first.c_str();
+}
+
+std::unique_ptr<Table> MakeTestTable()
+{
+    auto table = std::make_unique<Table>();
+    table->code = kTestLanguage;
+    const auto make = [&table](const char* text) -> const char* {
+        return text ? table->made.emplace_back(TestLanguageText(text)).c_str() : nullptr;
+    };
+
+    for (std::size_t i = 0; i < kEnglishStringCount; ++i)
+    {
+        const auto& entry = kEnglishStrings[i];
+        table->byKey.emplace(entry.key, StringEntry{entry.key, make(entry.one), make(entry.other)});
+    }
+
+    for (std::size_t i = 0; i < kDataStringCount; ++i)
+    {
+        table->byEnglish.emplace(kDataStrings[i].other, make(kDataStrings[i].other));
+    }
+
+    return table;
+}
+
+std::unique_ptr<Table> MakeTable(const Translation& translation)
+{
+    auto table = std::make_unique<Table>();
+    table->code = translation.code;
+
+    for (std::size_t i = 0; i < translation.count; ++i)
+    {
+        table->byKey.emplace(translation.strings[i].key, translation.strings[i]);
+    }
+
+    for (std::size_t i = 0; i < kDataStringCount; ++i)
+    {
+        if (const auto it = table->byKey.find(kDataStrings[i].key); it != table->byKey.end())
+        {
+            table->byEnglish.emplace(kDataStrings[i].other, it->second.other);
+        }
+    }
+
+    return table;
+}
 } // namespace
+
+std::span<const LanguageInfo> Languages()
+{
+    return {kLanguages, kLanguageCount};
+}
+
+void SetLanguage(std::string_view code)
+{
+    static std::mutex mutex;
+    static std::vector<std::unique_ptr<Table>> tables;
+    const std::lock_guard<std::mutex> lock(mutex);
+    const auto made = std::find_if(tables.begin(), tables.end(), [code](const auto& t) { return code == t->code; });
+    const Table* table = made != tables.end() ? made->get() : nullptr;
+
+    if (!table)
+    {
+        const auto* end = kTranslations + kTranslationCount;
+        const auto* it = std::find_if(kTranslations, end, [code](const Translation& t) { return code == t.code; });
+
+        if (code == kTestLanguage || it != end)
+        {
+            table = tables.emplace_back(it != end ? MakeTable(*it) : MakeTestTable()).get();
+        }
+    }
+
+    gTable.store(table, std::memory_order_release);
+}
+
+const char* CurrentLanguage()
+{
+    const auto* table = gTable.load(std::memory_order_acquire);
+    return table ? table->code : kLanguages[0].code;
+}
 
 const char* Tr(std::string_view key)
 {
@@ -36,18 +159,74 @@ const char* Tr(std::string_view key)
         return entry->other;
     }
 
-    // Every key in the code is in the catalogue (npm run check:strings), so this is a key made at
-    // run time; keep it, as callers hold the pointer.
-    static std::mutex mutex;
-    static std::unordered_map<std::string, int> unknown;
-    const std::lock_guard<std::mutex> lock(mutex);
-    return unknown.try_emplace(std::string(key)).first->first.c_str();
+    // Every key in the code is in the catalogue (npm run check:strings), so this is one made at run time.
+    return Keep(key);
 }
 
 std::string Tr(std::string_view key, std::initializer_list<TrArg> args)
 {
     const auto* entry = FindString(key);
     return entry ? FormatString(*entry, args) : std::string(key);
+}
+
+const char* TrText(const char* english)
+{
+    if (const auto* table = gTable.load(std::memory_order_acquire))
+    {
+        if (const auto it = table->byEnglish.find(english); it != table->byEnglish.end())
+        {
+            return it->second;
+        }
+    }
+
+    return english;
+}
+
+std::string TestLanguageText(std::string_view text)
+{
+    static constexpr std::string_view kPlain = "AaCcEeIiLlNnOoSsUuYyZz";
+    static constexpr const char* kMarked[] = {"\xC4\x84", "\xC4\x85", "\xC4\x8C", "\xC4\x8D", "\xC4\x98", "\xC4\x99",
+                                              "\xC4\xAE", "\xC4\xAF", "\xC5\x81", "\xC5\x82", "\xC5\x87", "\xC5\x88",
+                                              "\xC5\x90", "\xC5\x91", "\xC5\xA0", "\xC5\xA1", "\xC5\xAE", "\xC5\xAF",
+                                              "\xC5\xB8", "\xC3\xBF", "\xC5\xBD", "\xC5\xBE"};
+    static constexpr std::string_view kPadding = "one two three four five six seven eight nine ten ";
+    const auto first = text.find_first_not_of(" \n");
+    const auto last = text.find_last_not_of(" \n");
+    std::string marked;
+    std::size_t length = 0;
+    std::size_t letters = 0;
+    bool placeholder = false;
+
+    for (std::size_t i = first; i != std::string_view::npos && i <= last; ++i)
+    {
+        const char c = text[i];
+        placeholder = placeholder || c == '{';
+        const auto at = placeholder ? std::string_view::npos : kPlain.find(c);
+        marked += at == std::string_view::npos ? std::string_view(&text[i], 1) : std::string_view(kMarked[at]);
+
+        if (!placeholder && (c & 0xC0) != 0x80)
+        {
+            ++length;
+            letters += (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ? 1 : 0;
+        }
+
+        placeholder = placeholder && c != '}';
+    }
+
+    if (letters == 0)
+    {
+        return std::string(text);
+    }
+
+    std::string padding;
+
+    for (std::size_t i = 0; i < std::max<std::size_t>(1, (length * 35 + 99) / 100); ++i)
+    {
+        padding += kPadding[i % kPadding.size()];
+    }
+
+    padding.erase(padding.find_last_not_of(' ') + 1);
+    return std::string(text.substr(0, first)) + "[" + marked + " " + padding + "]" + std::string(text.substr(last + 1));
 }
 
 std::string UpperCase(std::string_view text)
@@ -130,11 +309,12 @@ const char* TrUpper(std::string_view key)
     static std::mutex mutex;
     static std::unordered_map<std::string, std::string> capitals;
     const std::lock_guard<std::mutex> lock(mutex);
-    const auto [it, added] = capitals.try_emplace(std::string(key));
+    const std::string text = Tr(key);
+    const auto [it, added] = capitals.try_emplace(text);
 
     if (added)
     {
-        it->second = UpperCase(Tr(key));
+        it->second = UpperCase(text);
     }
 
     return it->second.c_str();

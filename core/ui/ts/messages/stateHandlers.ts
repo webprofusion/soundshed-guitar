@@ -40,14 +40,14 @@ import { normalizePresetInputSource, replaceMixerState } from "../mixerStore.js"
 import { cachePreset, putLibraryPresetFirst, setActivePresetId, setActivePresetSceneId, setPresetLoadingId, showAllLibraryPresets } from "../presetLibraryStore.js";
 import { normalizeThemeName, themeSwitcher } from "../theme-switcher.js";
 import { applyToneSharingAppSettings } from "../toneSharingPanel.js";
-import type { AppSettings, AppSettingValue, AutomationSlot, BlendLibrary, CustomEffectLibrary, GlobalSignalChainConfig, MixerPresetState, MixerState, Preset, PresetArchiveSessionState, ResourceLibrary, RiffLibrary, UiSettings, UiViewState } from "../types.js";
+import type { AppSettings, AppSettingValue, AutomationSlot, BlendLibrary, CustomEffectLibrary, EnvironmentState, GlobalSignalChainConfig, MixerPresetState, MixerState, Preset, PresetArchiveSessionState, ResourceLibrary, RiffLibrary, UiSettings, UiViewState } from "../types.js";
 import { triggerUpdateCheck } from "../updateCheck.js";
 import { applyUiSettings } from "../windowSettings.js";
 import { offerMissingPresetResources } from "../presets/missingResources.js";
 import { shouldIgnoreStatePreset } from "./echoGuard.js";
 import { normalizeGlobalSignalChain, normalizePresetResources } from "./normalize.js";
 import type { IncomingPayload } from "./types.js";
-import { tr } from "../i18n.js";
+import { tr, useLanguage } from "../i18n.js";
 
 export function onState(payload: IncomingPayload): void {
   const activeSceneId = (payload as { activeSceneId?: string }).activeSceneId;
@@ -120,18 +120,21 @@ export function onState(payload: IncomingPayload): void {
     replaceNavigationViewState(uiViewState);
     applyUiViewState(uiViewState);
   }
-  const environment = (payload as { environment?: { standalone?: boolean; audioDeviceSettings?: boolean; nativeEditor?: boolean; runeNativeEditor?: boolean; version?: string; os?: string; cpu?: string } }).environment;
+  const environment = (payload as { environment?: Partial<EnvironmentState> }).environment;
   if (environment) {
     applyEnvironmentState({
       standalone: Boolean(environment.standalone),
       audioDeviceSettings: environment.audioDeviceSettings === true,
       nativeEditor: environment.nativeEditor === true,
       runeNativeEditor: environment.runeNativeEditor === true,
+      language: environment.language,
+      languages: environment.languages,
       version: environment.version ?? uiState.environment?.version,
       os: environment.os ?? uiState.environment?.os,
       cpu: environment.cpu ?? uiState.environment?.cpu
     });
     refreshSettingsView();
+    useLanguage(environment.language);
   }
   // Apply stored input channel AFTER environment so isStandaloneUi() is correct.
   if (appSettings) {
@@ -321,6 +324,8 @@ export function onAppInfo(payload: IncomingPayload): void {
     audioDeviceSettings: uiState.environment?.audioDeviceSettings ?? false,
     nativeEditor: uiState.environment?.nativeEditor ?? false,
     runeNativeEditor: uiState.environment?.runeNativeEditor ?? false,
+    language: uiState.environment?.language,
+    languages: uiState.environment?.languages,
     version: infoPayload.version ?? uiState.environment?.version,
     os: infoPayload.os ?? uiState.environment?.os,
     cpu: infoPayload.cpu ?? uiState.environment?.cpu,

@@ -16,7 +16,7 @@ export function instrumentLabel(view: ScaleGuideView, settings: ScaleGuideSettin
   }
 
   if (settings.leftHanded) {
-    parts.push("Left-handed");
+    parts.push(tr("common.leftHanded"));
   }
 
   return parts.join(" · ");

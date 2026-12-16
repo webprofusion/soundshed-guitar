@@ -24,7 +24,7 @@ import type { EqSpectrum, EqSpectrumBand } from "./eqSpectrum.js";
 import { tr } from "./i18n.js";
 
 export const MB_BAND_COUNT = 4;
-export const MB_BAND_LABELS = ["Low", tr("common.lowMid"), tr("common.highMid"), "High"] as const;
+export const MB_BAND_LABELS = [tr("common.low"), tr("common.lowMid"), tr("common.highMid"), tr("common.high")] as const;
 export const MB_CROSSOVER_KEYS = ["crossover1", "crossover2", "crossover3"] as const;
 
 /** The parameter ranges and defaults, as MultibandCompressorSupport.h and

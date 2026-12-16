@@ -42,7 +42,7 @@ import {
 import { renderLooperStrip, updateLooperStrip } from "./looper/strip.js";
 import { showNotification } from "./notifications.js";
 import { SHARED_LOOPER_LIMITS, SHARED_LOOPER_NOTICES } from "./generated/uiShared.js";
-import { tr } from "./i18n.js";
+import { tr, trText } from "./i18n.js";
 
 let strip: HTMLElement | null = null;
 /** The footer's Loop button and the compact rail's Looper button. */
@@ -90,7 +90,7 @@ function render(full: boolean): void {
   }
 
   if (status?.notice && status.notice !== lastNotice) {
-    showNotification(SHARED_LOOPER_NOTICES[status.notice] ?? status.notice, status.noticeDetail ?? "");
+    showNotification(trText(SHARED_LOOPER_NOTICES[status.notice] ?? status.notice), status.noticeDetail ?? "");
   }
 
   lastNotice = status?.notice ?? "";

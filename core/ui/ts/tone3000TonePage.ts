@@ -263,7 +263,7 @@ function pageMarkup(entry: PageEntry): string {
   const tone = entry.tone;
   const picture = getTone3000ImageUrl(tone);
   const previous = stack[stack.length - 2];
-  const back = previous ? tr("common.backTo", { cleanCurrent: previous.tone.title?.trim() || tr("tone3000.theLastTone") }) : hooks?.backLabel() ?? "Back";
+  const back = previous ? tr("common.backTo", { cleanCurrent: previous.tone.title?.trim() || tr("tone3000.theLastTone") }) : hooks?.backLabel() ?? tr("common.back");
   const format = isTone3000IrTone(tone) ? "IR" : "NAM";
   return `
     <div class="t3k-page-bar">

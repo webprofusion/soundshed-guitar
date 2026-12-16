@@ -87,15 +87,15 @@ export function isTone3000IrTone(tone: Tone3000Tone): boolean {
 }
 
 const GEAR_LABELS: Record<string, string> = {
-  amp: "Amp",
+  amp: tr("common.amp"),
   "amp-cab": tr("common.fullRig"),
   "full-rig": tr("common.fullRig"),
-  pedal: "Pedal",
-  outboard: "Preamp",
+  pedal: tr("common.pedal"),
+  outboard: tr("tone3000.preamp"),
   cab: tr("common.cabIr"),
   space: tr("tone3000.roomIr"),
   ir: "IR",
-  experimental: "Experimental",
+  experimental: tr("tone3000.experimental"),
 };
 
 export function describeTone3000Gear(gear: string | null | undefined): string {

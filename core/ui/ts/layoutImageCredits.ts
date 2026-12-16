@@ -7,6 +7,7 @@
  */
 
 import { IMAGE_LICENCES } from "./generated/appConfig.js";
+import { trText } from "./i18n.js";
 
 /** The licences the designer offers; the engine takes the same ids (IsLayoutImageLicense). */
 export const LAYOUT_IMAGE_LICENSES = IMAGE_LICENCES;
@@ -19,7 +20,7 @@ export function isLayoutImageLicense(value: unknown): value is string {
 }
 
 export function layoutImageLicenseLabel(license: string | undefined): string {
-  return LAYOUT_IMAGE_LICENSES.find((entry) => entry.id === license)?.label ?? "";
+  return trText(LAYOUT_IMAGE_LICENSES.find((entry) => entry.id === license)?.label ?? "");
 }
 
 /** `value` as a credit line the engine keeps: one line, trimmed, cut to 300 bytes. */

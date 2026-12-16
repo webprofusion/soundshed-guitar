@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args, tr_upper};
+use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, ConfirmAction, DropdownItem};
 use crate::model_ext::{PracticeLoopItem, ScaleGuideDot};
@@ -2192,7 +2192,7 @@ fn build_riff_library_section(s: &AppState, theme: &Theme) -> El {
                     let rates = ui_shared::RENDER_SAMPLE_RATES;
                     let cur_sr = s.jam_riff_export_rate;
                     let cur = rates.iter().find(|r| r.value == cur_sr).unwrap_or(&rates[0]);
-                    let cur_lbl = tr_args("jam.export", &[("label", &cur.label)]);
+                    let cur_lbl = tr_args("jam.export", &[("label", &tr_text(cur.label))]);
                     dropdown(
                         "riff/exp-sr",
                         s,

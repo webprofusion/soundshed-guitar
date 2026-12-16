@@ -125,12 +125,12 @@ export const SORT_LABELS: Record<ModelsSort, string> = {
   name: tr("common.nameAZ"),
   recent: tr("library.newestFirst"),
   size: tr("library.largestFirst"),
-  creator: "Creator",
+  creator: tr("common.creator"),
   used: tr("library.inUseFirst"),
 };
 
 export const STATUS_LABELS: Record<ModelsStatus, string> = {
-  all: "Any",
+  all: tr("common.any"),
   used: tr("common.inUse2"),
   unused: tr("common.unused"),
   missing: tr("library.fileNotFound"),
@@ -140,7 +140,7 @@ export const STATUS_LABELS: Record<ModelsStatus, string> = {
   offline: tr("library.driveNotConnected"),
 };
 
-export const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
+export const SOURCE_LABELS: Record<string, string> = { "built-in": tr("library.builtIn"), local: tr("library.local"), tone3000: "Tone3000", imported: tr("common.imported2") };
 
 /** The sorts a source offers: folders and All have no creator or usage to sort by. */
 export function sortsFor(group: ModelsSourceGroup): ModelsSort[] {

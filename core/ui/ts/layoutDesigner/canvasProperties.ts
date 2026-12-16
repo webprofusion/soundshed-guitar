@@ -16,7 +16,7 @@ import { bindSwitchGroup, renderSwitchGroup } from "./switchProperties.js";
 import { openLayoutSizePreview } from "./sizePreview.js";
 import { colorInputValue } from "../layoutRenderer.js";
 import { escapeHtml } from "../utils.js";
-import { trHtml } from "../i18n.js";
+import { tr, trHtml } from "../i18n.js";
 
 export class CanvasProperties {
   constructor(private readonly host: LayoutPropertiesHost) {}
@@ -169,7 +169,7 @@ export class CanvasProperties {
         <div class="layout-property-group-title">${trHtml("layouts.knobs")}</div>
         <div class="layout-property-hint">
           ${trHtml("layouts.theImageEveryKnobIs", { isBackdrop: isBackdrop ? ", the default controls' included" : "" })}
-        </div>${renderKnobImageRows(layout.knobImage, (_purpose, selected) => this.host.renderImageOptionsHtml("knob", selected), "prop-layout-knob", "Standard")}
+        </div>${renderKnobImageRows(layout.knobImage, (_purpose, selected) => this.host.renderImageOptionsHtml("knob", selected), "prop-layout-knob", tr("common.standard"))}
       </div>${renderSwitchGroup(layout, (purpose, selected) => this.host.renderImageOptionsHtml(purpose, selected), isBackdrop)}${renderShadowGroup(layout)}
       <div class="layout-property-group">
         <div class="layout-property-group-title">${trHtml("layouts.fitToPanel")}</div>

@@ -3,10 +3,14 @@
 //! `{name}`. An entry with "one" and "other" picks by its `count`. core/ui/data/strings/cases.json
 //! holds this, the web UI's i18n.ts and Nano Q's Strings.cpp to the same answers.
 
-use crate::strings_en::ENGLISH;
+use crate::strings_en::{DATA, ENGLISH, TRANSLATIONS};
 use std::collections::HashMap;
 use std::fmt::Display;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, RwLock};
+
+/// The code of the test language: the English accented, a third longer and in brackets, so that
+/// text which is typed in, cut off or in a font without its letters shows.
+pub const TEST_LANGUAGE: &str = "qps";
 
 /// One string as the catalogue has it; `one` is empty when it does not depend on a count.
 #[derive(Clone, Copy, Debug)]
@@ -16,9 +20,90 @@ pub struct StringEntry {
     pub other: &'static str,
 }
 
+/// A language other than English. Never freed: the text in it is handed out as `'static`.
+struct Table {
+    code: &'static str,
+    by_key: HashMap<&'static str, StringEntry>,
+    by_english: HashMap<&'static str, &'static str>,
+}
+
+/// `None` for English.
+static TABLE: RwLock<Option<&'static Table>> = RwLock::new(None);
+
+fn leak(text: String) -> &'static str {
+    Box::leak(text.into_boxed_str())
+}
+
+fn table() -> Option<&'static Table> {
+    *TABLE.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Chooses the language by its code; one the app does not have is English. Text handed out already
+/// stays as it is.
+pub fn set_language(code: &str) {
+    static MADE: Mutex<Vec<&'static Table>> = Mutex::new(Vec::new());
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut chosen = made.iter().copied().find(|t| t.code == code);
+    if chosen.is_none() {
+        let table = if code == TEST_LANGUAGE {
+            let make = |text: &str| if text.is_empty() { "" } else { leak(test_language_text(text)) };
+            Some(Table {
+                code: TEST_LANGUAGE,
+                by_key: ENGLISH.iter().map(|e| (e.key, StringEntry { key: e.key, one: make(e.one), other: make(e.other) })).collect(),
+                by_english: DATA.iter().map(|e| (e.other, make(e.other))).collect(),
+            })
+        } else {
+            TRANSLATIONS.iter().find(|(c, _)| *c == code).map(|(code, entries)| {
+                let by_key: HashMap<&'static str, StringEntry> = entries.iter().map(|e| (e.key, *e)).collect();
+                let by_english = DATA.iter().filter_map(|e| by_key.get(e.key).map(|t| (e.other, t.other))).collect();
+                Table { code, by_key, by_english }
+            })
+        };
+        if let Some(table) = table {
+            let table: &'static Table = Box::leak(Box::new(table));
+            made.push(table);
+            chosen = Some(table);
+        }
+    }
+    *TABLE.write().unwrap_or_else(|e| e.into_inner()) = chosen;
+}
+
 fn find(key: &str) -> Option<&'static StringEntry> {
     static BY_KEY: OnceLock<HashMap<&'static str, &'static StringEntry>> = OnceLock::new();
-    BY_KEY.get_or_init(|| ENGLISH.iter().map(|e| (e.key, e)).collect()).get(key).copied()
+    table().and_then(|t| t.by_key.get(key))
+        .or_else(|| BY_KEY.get_or_init(|| ENGLISH.iter().map(|e| (e.key, e)).collect()).get(key).copied())
+}
+
+/// Text from the shared data files (a help topic, a feature's name) in the app's language, found by
+/// its English.
+pub fn tr_text(english: &str) -> &str {
+    table().and_then(|t| t.by_english.get(english)).copied().unwrap_or(english)
+}
+
+/// `text` in the test language.
+pub fn test_language_text(text: &str) -> String {
+    const PLAIN: &str = "AaCcEeIiLlNnOoSsUuYyZz";
+    const MARKED: &str = "ĄąČčĘęĮįŁłŇňŐőŠšŮůŸÿŽž";
+    const PADDING: &str = "one two three four five six seven eight nine ten ";
+    let trimmed = text.trim_matches([' ', '\n']);
+    let (mut marked, mut length, mut letters, mut placeholder) = (String::new(), 0usize, 0usize, false);
+    for c in trimmed.chars() {
+        placeholder |= c == '{';
+        if placeholder {
+            marked.push(c);
+        } else {
+            marked.push(PLAIN.find(c).and_then(|at| MARKED.chars().nth(at)).unwrap_or(c));
+            length += 1;
+            letters += usize::from(c.is_ascii_alphabetic());
+        }
+        placeholder &= c != '}';
+    }
+    if letters == 0 {
+        return text.to_string();
+    }
+    let padding: String = PADDING.chars().cycle().take((length * 35).div_ceil(100)).collect();
+    let start = text.len() - text.trim_start_matches([' ', '\n']).len();
+    format!("{}[{marked} {}]{}", &text[..start], padding.trim_end(), &text[start + trimmed.len()..])
 }
 
 /// The text for a key: itself when the catalogue has none.
@@ -33,22 +118,17 @@ pub fn tr(key: &str) -> &'static str {
     if let Some(kept) = unknown.iter().copied().find(|k| *k == key) {
         return kept;
     }
-    let kept: &'static str = Box::leak(key.to_string().into_boxed_str());
+    let kept = leak(key.to_string());
     unknown.push(kept);
     kept
 }
 
 /// The text for a key in capitals, for a heading or badge drawn that way.
 pub fn tr_upper(key: &str) -> &'static str {
-    static UPPER: Mutex<Option<HashMap<String, &'static str>>> = Mutex::new(None);
+    static UPPER: Mutex<Option<HashMap<&'static str, &'static str>>> = Mutex::new(None);
+    let text = tr(key);
     let mut upper = UPPER.lock().unwrap_or_else(|e| e.into_inner());
-    let upper = upper.get_or_insert_with(HashMap::new);
-    if let Some(text) = upper.get(key) {
-        return text;
-    }
-    let text: &'static str = Box::leak(tr(key).to_uppercase().into_boxed_str());
-    upper.insert(key.to_string(), text);
-    text
+    upper.get_or_insert_with(HashMap::new).entry(text).or_insert_with(|| leak(text.to_uppercase()))
 }
 
 /// The text for a key with its placeholders filled in: `tr_args("looper.bars", &[("count", &4)])`.
@@ -98,6 +178,14 @@ mod tests {
                 format_entry(&StringEntry { key: "", one: leak(&source["one"]), other }, &borrowed)
             };
             assert_eq!(got, case["text"].as_str().unwrap());
+        }
+    }
+
+    #[test]
+    fn makes_the_test_language() {
+        let doc: serde_json::Value = serde_json::from_str(include_str!("../../core/ui/data/strings/cases.json")).unwrap();
+        for case in doc["testLanguage"].as_array().unwrap() {
+            assert_eq!(test_language_text(case["text"].as_str().unwrap()), case["test"].as_str().unwrap());
         }
     }
 }

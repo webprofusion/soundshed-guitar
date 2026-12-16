@@ -5,6 +5,7 @@
 import { applyAutomationState, handleMidiLearnCapture, handleMidiLogEntry } from "../automationPanel.js";
 import type { AutomationRegistryEntry, AutomationSlot } from "../types.js";
 import type { IncomingPayload } from "./types.js";
+import { tr } from "../i18n.js";
 
 export function onAutomation(payload: IncomingPayload): void {
   const autoPayload = payload as {
@@ -26,7 +27,7 @@ export function onAutomation(payload: IncomingPayload): void {
 export function onMidiLog(payload: IncomingPayload): void {
   const logPayload = payload as { midiType?: string; channel?: number; data1?: number; data2?: number };
   handleMidiLogEntry({
-    type: logPayload.midiType ?? "Unknown",
+    type: logPayload.midiType ?? tr("common.unknown"),
     channel: logPayload.channel ?? 0,
     data1: logPayload.data1 ?? 0,
     data2: logPayload.data2 ?? 0,

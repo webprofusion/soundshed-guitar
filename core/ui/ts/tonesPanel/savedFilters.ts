@@ -63,9 +63,9 @@ export function sameLibraryFilter(a: LibraryFilterState, b: LibraryFilterState):
     && tagKey(a.tags) === tagKey(b.tags);
 }
 
-const TYPE_LABELS: Record<string, string> = { nam: "Models", ir: "IRs" };
+const TYPE_LABELS: Record<string, string> = { nam: tr("common.models"), ir: tr("common.irs") };
 const USAGE_LABELS: Record<string, string> = { used: tr("common.inUse2"), unused: tr("common.unused"), missing: tr("library.fileNotFound") };
-const SOURCE_LABELS: Record<string, string> = { "built-in": "Built-in", local: "Local", tone3000: "Tone3000", imported: "Imported" };
+const SOURCE_LABELS: Record<string, string> = { "built-in": tr("library.builtIn"), local: tr("library.local"), tone3000: "Tone3000", imported: tr("common.imported2") };
 
 /** What a filter keeps, in a few words: the name it is offered under, and a chip's tooltip. */
 export function describeLibraryFilter(filter: LibraryFilterState): string {

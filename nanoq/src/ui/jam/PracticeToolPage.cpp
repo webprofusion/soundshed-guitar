@@ -1387,7 +1387,7 @@ Ptr Shell::BuildPracticeTool(float width)
         // while Volume, Balance & EQ stay tucked inside Mix.
         auto makeCompactFader = [this](Fader fader) {
             const auto& spec = practice::SpecFor(fader);
-            auto slider = std::make_shared<ParamSlider>(mTheme, spec.label);
+            auto slider = std::make_shared<ParamSlider>(mTheme, TrText(spec.label));
             mLive.Bind(
                 slider, [this, fader] { return practice::FaderValue(mPractice->Faders(), fader); },
                 [fader](ParamSlider& s, double value) {
@@ -1404,7 +1404,8 @@ Ptr Shell::BuildPracticeTool(float width)
             slider->onReset = [this, fader] { mPractice->SetFader(fader, practice::SpecFor(fader).def, true); };
             slider->onEditValue = [this, fader] {
                 const auto& spec = practice::SpecFor(fader);
-                OpenPrompt(spec.label, practice::FormatFader(fader, practice::FaderValue(mPractice->Faders(), fader)),
+                OpenPrompt(TrText(spec.label),
+                           practice::FormatFader(fader, practice::FaderValue(mPractice->Faders(), fader)),
                            Tr("common.set"), {.placeholder = practice::FormatFader(fader, spec.def)},
                            [this, fader](const std::string& text) {
                                if (const auto value = practice::ParseFader(fader, text))
@@ -2197,7 +2198,7 @@ void Shell::OpenPracticeMix()
     for (const auto fader : {Fader::Volume, Fader::Balance})
     {
         const auto& spec = practice::SpecFor(fader);
-        auto slider = std::make_shared<ParamSlider>(mTheme, spec.label);
+        auto slider = std::make_shared<ParamSlider>(mTheme, TrText(spec.label));
         const double cur = practice::FaderValue(mPractice->Faders(), fader);
         slider->Update(practice::FaderToSlider(fader, cur), practice::FormatFader(fader, cur));
         slider->onChange = [this, fader, s = slider.get()](double position) {

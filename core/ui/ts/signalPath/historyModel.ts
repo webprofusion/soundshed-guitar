@@ -315,7 +315,7 @@ export function describeGraphChange(
   const first = changes[0];
   const label = labelFor(toNodes.find((node) => node.id === first.nodeId), resolveLabel);
   if (first.bypassed !== null) {
-    return `${label} ${first.bypassed ? "off" : "on"}`;
+    return tr(first.bypassed ? "effects.nodeOff" : "effects.nodeOn", { name: label });
   }
   if (first.params.length === 1) {
     return `${label} ${first.params[0].key}`;

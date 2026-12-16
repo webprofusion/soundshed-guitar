@@ -204,7 +204,7 @@ function renderCreator(creator: PresetDetailsCreator | null | undefined): void {
   const avatarMarkup = avatarUrl
     ? `<img class="preset-details-creator-avatar" src="${escapeHtml(avatarUrl)}" alt="${trHtml("common.creatorAvatar")}" loading="lazy" />`
     : "";
-  const primaryName = displayName || handle || "Creator";
+  const primaryName = displayName || handle || tr("common.creator");
   const secondaryHandle = displayName && handle && displayName !== handle ? handle : "";
 
   el.innerHTML = [

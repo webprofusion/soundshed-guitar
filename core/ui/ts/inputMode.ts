@@ -170,10 +170,10 @@ function presentMode(mode: InputModeName): ModePresentation {
     case "stereo":
       if (inputCapabilities.hostControlled) {
         return inputCapabilities.inputChannels >= 2
-          ? { icon: "stereo", name: "Track", description: tr("audio.stereoAsTheTrackIs") }
-          : { icon: "mono", name: "Track", description: tr("audio.monoAsTheTrackIs") };
+          ? { icon: "stereo", name: tr("common.track"), description: tr("audio.stereoAsTheTrackIs") }
+          : { icon: "mono", name: tr("common.track"), description: tr("audio.monoAsTheTrackIs") };
       }
-      return { icon: "stereo", name: "Stereo", description: tr("audio.input1LeftInput2") };
+      return { icon: "stereo", name: tr("common.stereo"), description: tr("audio.input1LeftInput2") };
   }
 }
 

@@ -192,7 +192,7 @@ export function renderBulkBar(model: BulkModel): string {
     `<span class="models-bulk-spacer"></span>`,
     button("tags", tr("library.tags"), tr("library.addOrRemoveTagsOn")),
     model.categorisable ? button("category", tr("library.setCategory")) : "",
-    button("favourite", "★ Favourite", model.toAdd ? tr("library.filesThatAreNotIn") : ""),
+    button("favourite", `★ ${tr("common.favourite")}`, model.toAdd ? tr("library.filesThatAreNotIn") : ""),
     model.toAdd ? button("add", tr("library.addToLibrary3", { toAdd: count(model.toAdd) })) : "",
     model.toIdentify ? button("identify", identify, tr("library.looksEachFileUpOn")) : "",
     model.blendable >= 2 ? button("blend", tr("library.createBlend2")) : "",

@@ -6,7 +6,7 @@ import { getAppSetting, updateAppSetting } from "./appSettingsStore.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import type { Preset, RiffEntry, RiffTake } from "./types.js";
 import { AppSetting } from "./generated/appConfig.js";
-import { tr } from "./i18n.js";
+import { tr, trText } from "./i18n.js";
 
 export const RIFF_USE_PRESET_SETTING_KEY = AppSetting.riffLibraryUsePresetOnPlayback;
 export const MIN_TRIM_SPAN_RATIO = 0.001;
@@ -102,7 +102,7 @@ export function computeBarsForDuration(durationSec: number, tempoBpm: number, ti
 
 export function populateRenderSampleRates(): void {
   byId<HTMLSelectElement>("riff-edit-export-rate")?.replaceChildren(
-    ...SHARED_RENDER_SAMPLE_RATES.map(({ value, label }) => new Option(label, String(value))),
+    ...SHARED_RENDER_SAMPLE_RATES.map(({ value, label }) => new Option(trText(label), String(value))),
   );
 }
 

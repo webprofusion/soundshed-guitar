@@ -10,7 +10,7 @@ import {
   initDensitySelect,
   initWheelAdjustToggle,
   initZoomControls,
-  refreshWheelAdjustToggle,
+  refreshLanguageSelect, refreshWheelAdjustToggle,
 } from "./settings/appearance.js";
 import { initActiveIndexingToggle, refreshActiveIndexingToggle } from "./settings/activeIndexing.js";
 import { initAudioDeviceSettings, syncAudioDeviceSettingsAvailability } from "./settings/audioDevice.js";
@@ -84,6 +84,7 @@ export function refreshSettingsView(): void {
   refreshUserInputCalibrationView();
   refreshFeatureToggleStates();
   refreshWheelAdjustToggle();
+  refreshLanguageSelect();
   refreshVisualizerBackgroundControls();
   refreshMultiCoreToggle();
   refreshNativeEditorToggle();

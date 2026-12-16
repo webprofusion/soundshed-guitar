@@ -92,7 +92,7 @@ function openDialog(options: DialogOptions): Promise<boolean> {
   });
 }
 
-export function showAlert(message: string, title = "Notice"): Promise<void> {
+export function showAlert(message: string, title = tr("app.notice")): Promise<void> {
   return openDialog({
     mode: "alert",
     title,
@@ -103,7 +103,7 @@ export function showAlert(message: string, title = "Notice"): Promise<void> {
 
 export function showConfirm(
   message: string,
-  title = "Confirm",
+  title = tr("app.confirm"),
   labels: { ok?: string; cancel?: string } = {},
 ): Promise<boolean> {
   return openDialog({

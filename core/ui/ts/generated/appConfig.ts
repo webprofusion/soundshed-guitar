@@ -127,6 +127,8 @@ export const AppSetting = {
   uiDensity: "ui.density",
   uiDspStatusItems: "ui.dspStatus.items",
   uiEffectLayoutPreferences: "ui.effectLayoutPreferences",
+  /** A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language. */
+  uiLanguage: "ui.language",
   uiMouseWheelAdjustsControls: "ui.mouseWheelAdjustsControls",
   /** No default: missing is the WebView, except in a native UI, which must already be on. */
   uiNativeEditor: "ui.nativeEditor",
@@ -201,6 +203,7 @@ export const AppSettingDefault = {
   uiChainCollapsed: false,
   uiControlsCollapsed: false,
   uiDensity: "auto",
+  uiLanguage: "en",
   uiMouseWheelAdjustsControls: true,
   uiNativeEditorBetaNoticeShown: false,
   uiRuneNativeEditor: false,

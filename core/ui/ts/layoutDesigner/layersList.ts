@@ -25,8 +25,8 @@ interface LayerItem {
   kind: string;
 }
 
-const CONTROL_KINDS: Record<string, string> = { knob: "Knob", slider: "Slider", toggle: "Toggle", dropdown: "Selector" };
-const BACKGROUND_KINDS: Record<string, string> = { image: "Image", color: "Colour", gradient: "Gradient" };
+const CONTROL_KINDS: Record<string, string> = { knob: tr("common.knob"), slider: tr("common.slider"), toggle: tr("common.toggle"), dropdown: "Selector" };
+const BACKGROUND_KINDS: Record<string, string> = { image: tr("common.image"), color: tr("layouts.colour"), gradient: tr("common.gradient") };
 
 function layerGroups(host: LayersListHost, layout: EffectLayout): { title: string; items: LayerItem[] }[] {
   const paramDefs = host.getParamDefs();
@@ -44,7 +44,7 @@ function layerGroups(host: LayersListHost, layout: EffectLayout): { title: strin
     })).reverse();
   const labels = layout.textLabels.map((label) => ({
     element: { type: "label" as const, id: label.id },
-    name: label.text.trim() || "Label",
+    name: label.text.trim() || tr("common.label"),
     kind: tr("layouts.text"),
   })).reverse();
   const rectangles = (layout.overlays ?? []).map((overlay, index) => ({
@@ -58,7 +58,7 @@ function layerGroups(host: LayersListHost, layout: EffectLayout): { title: strin
     kind: BACKGROUND_KINDS[bg.type] ?? bg.type,
   }));
   return [
-    { title: "", items: [{ element: null, name: "Layout", kind: tr("layouts.sizeTextFit") }] },
+    { title: "", items: [{ element: null, name: tr("common.layout"), kind: tr("layouts.sizeTextFit") }] },
     { title: tr("layouts.labels"), items: labels },
     { title: tr("common.controls"), items: controls },
     { title: tr("layouts.rectangles"), items: rectangles },

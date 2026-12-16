@@ -576,7 +576,7 @@ void Shell::BuildLayoutCanvasMediaSections(std::vector<Ptr>& rows)
 
                 for (const auto& opt : guitarfx::licences::kImageLicences)
                 {
-                    licOptions.emplace_back(opt.id, opt.label);
+                    licOptions.emplace_back(opt.id, TrText(opt.label));
                 }
 
                 std::string licShown = Tr("layouts.notSet");

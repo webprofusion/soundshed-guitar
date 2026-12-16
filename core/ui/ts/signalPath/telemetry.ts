@@ -288,17 +288,17 @@ export function formatAnalyzerChannelMode(
   const activeChannels = levels.activeChannelCount;
 
   if (configuredChannels === 1) {
-    return { mode: "Mono", hint: "" };
+    return { mode: tr("common.mono"), hint: "" };
   }
 
   if (configuredChannels === 2) {
     if (Number.isFinite(activeChannels) && activeChannels === 1) {
-      return { mode: "Stereo", hint: tr("dsp.oneSideSilent") };
+      return { mode: tr("common.stereo"), hint: tr("dsp.oneSideSilent") };
     }
-    return { mode: "Stereo", hint: measuredStereo ? "" : tr("dsp.sidesIdentical") };
+    return { mode: tr("common.stereo"), hint: measuredStereo ? "" : tr("dsp.sidesIdentical") };
   }
 
-  const mode = measuredStereo ? "Stereo" : "Mono";
+  const mode = measuredStereo ? tr("common.stereo") : tr("common.mono");
   if (Number.isFinite(activeChannels) && (activeChannels as number) > 0) {
     return { mode, hint: `${activeChannels} ch` };
   }

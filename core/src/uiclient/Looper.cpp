@@ -93,7 +93,7 @@ std::string LooperNoticeText(const std::string& notice)
     const auto& notices = shared::kLooperNotices;
     const auto it =
         std::find_if(notices.begin(), notices.end(), [&notice](const auto& known) { return notice == known.code; });
-    return it != notices.end() ? it->text : "";
+    return it != notices.end() ? TrText(it->text) : "";
 }
 
 bool LooperTaking(const std::string& state)

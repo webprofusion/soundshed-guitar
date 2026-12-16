@@ -68,7 +68,7 @@ function applyPlayViewMode(mode: "visualizer" | "pads", persistState = true): vo
     performancePanel.setAttribute("aria-hidden", showPads ? "false" : "true");
   }
   // The compact stage's second tab is whichever of these is behind it.
-  setCompactStageDetailLabel(showPads ? "Setlist" : "Effect");
+  setCompactStageDetailLabel(showPads ? tr("common.setlist") : tr("common.effect"));
   padsFooterButtons.forEach((button) => {
     button.classList.toggle("is-active", showPads);
     button.setAttribute("aria-pressed", showPads ? "true" : "false");

@@ -12,7 +12,7 @@ import { BLEND_CATEGORIES, CATEGORIES, CATEGORY_ORDER, DEFAULT_BLEND_CATEGORY } 
 import { getCompositeEffectEntries, getCompositeLibrary } from "../compositeEffects.js";
 import { getActivePresetForRender } from "../state.js";
 import { getCustomEffectLibrary } from "../customEffects.js";
-import { tr } from "../i18n.js";
+import { tr, trText } from "../i18n.js";
 
 /** Which library entry: its effect type, and the blend or custom effect it carries. */
 export type FxItemIdentity = { effectType: string; blendId?: string; customEffectId?: string };
@@ -21,7 +21,7 @@ export type FxItemIdentity = { effectType: string; blendId?: string; customEffec
 // core/ui/data/effect-presentation.json, which Soundshed Nano Q reads too; the actual
 // category list is derived at render time from what the effect registry contains.
 export const CATEGORY_METADATA: Record<string, { name: string; color: string }> = Object.fromEntries(
-  CATEGORY_ORDER.map((id) => [id, { name: CATEGORIES[id].name, color: CATEGORIES[id].color }]),
+  CATEGORY_ORDER.map((id) => [id, { name: trText(CATEGORIES[id].name), color: CATEGORIES[id].color }]),
 );
 
 export type FxLibraryItem = EffectTypeInfo & {

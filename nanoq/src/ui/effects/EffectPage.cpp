@@ -869,7 +869,7 @@ Ptr Shell::BuildEffectPage()
                     current != node->params.end() ? std::optional<double>(current->second) : std::nullopt);
                 EffectParamInfo info;
                 info.key = key;
-                info.name = range.spec != nullptr ? range.spec->label : key;
+                info.name = range.spec != nullptr ? TrText(range.spec->label) : key;
                 info.minValue = range.min;
                 info.maxValue = range.max;
                 info.defaultValue = range.defaultValue;

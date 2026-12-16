@@ -769,6 +769,39 @@ Ptr Shell::BuildSettingsPage()
 
         if (mUiSettingsTab == 0)
         {
+            if (const auto& languages = mState.environment.languages; languages.size() > 1)
+            {
+                std::vector<std::string> names;
+
+                for (const auto& language : languages)
+                {
+                    names.push_back(language.name);
+                }
+
+                beginCard(Tr("settings.language"));
+                pick(
+                    Tr("settings.language"), names,
+                    [this] {
+                        const auto chosen = StringSetting(mState.appSettings, guitarfx::settings::kUiLanguage,
+                                                          guitarfx::settings::kUiLanguageDefault);
+                        const auto& offered = mState.environment.languages;
+                        const auto it = std::find_if(offered.begin(), offered.end(),
+                                                     [&chosen](const auto& l) { return l.code == chosen; });
+                        return it == offered.end() ? 0 : static_cast<int>(it - offered.begin());
+                    },
+                    [this, &commands](int i) {
+                        const auto& offered = mState.environment.languages;
+
+                        if (i >= 0 && i < static_cast<int>(offered.size()))
+                        {
+                            commands.SetSetting(guitarfx::settings::kUiLanguage,
+                                                offered[static_cast<std::size_t>(i)].code);
+                        }
+                    });
+                describe(Tr("settings.languageTakesEffect"));
+                endCard();
+            }
+
             beginCard(Tr("common.layout"));
             pick(
                 Tr("settings.layoutDensity"), {Tr("common.autoLayout"), Tr("common.compact"), Tr("common.full")},
@@ -907,8 +940,8 @@ Ptr Shell::BuildSettingsPage()
             // Core features are on unless switched off; power features off unless switched on.
             for (const auto& group : guitarfx::features::kGroups)
             {
-                beginCard(group.title);
-                describe(group.description);
+                beginCard(TrText(group.title));
+                describe(TrText(group.description));
 
                 for (const auto& info : guitarfx::features::kAll)
                 {
@@ -927,9 +960,10 @@ Ptr Shell::BuildSettingsPage()
                     }
 
                     toggle(
-                        info.label, [this, feature] { return guitarfx::uiclient::IsFeatureEnabled(mState, feature); },
+                        TrText(info.label),
+                        [this, feature] { return guitarfx::uiclient::IsFeatureEnabled(mState, feature); },
                         setBool(info.key));
-                    describe(info.description);
+                    describe(TrText(info.description));
                 }
 
                 endCard();
@@ -996,8 +1030,8 @@ Ptr Shell::BuildSettingsPage()
 
         for (const auto& topic : guitarfx::uiclient::shared::kHelpTopics)
         {
-            beginCard(topic.title);
-            describe(topic.body);
+            beginCard(TrText(topic.title));
+            describe(TrText(topic.body));
 
             if (topic.linkUrl[0] != '\0')
             {

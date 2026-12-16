@@ -1,7 +1,7 @@
 import type { BlendDefinition, BlendLibrary, BlendMode, BlendModelMapping, ResourceLibrary } from "./types.js";
 import type { ParameterDef } from "./presetV2.js";
 import { SHARED_BLEND_PARAM_SPECS } from "./generated/uiShared.js";
-import { tr } from "./i18n.js";
+import { tr, trText } from "./i18n.js";
 
 /**
  * Blend definitions as the UI reads them. Lives here rather than in either editor because
@@ -67,7 +67,7 @@ export type BlendParamSpec = {
   max: number;
 };
 
-export const BLEND_PARAM_SPECS: BlendParamSpec[] = SHARED_BLEND_PARAM_SPECS.map((spec) => ({ ...spec }));
+export const BLEND_PARAM_SPECS: BlendParamSpec[] = SHARED_BLEND_PARAM_SPECS.map((spec) => ({ ...spec, label: trText(spec.label) }));
 
 export function getBlendParamSpec(paramId: string): BlendParamSpec | null {
   if (!paramId) {

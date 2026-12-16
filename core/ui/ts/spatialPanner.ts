@@ -391,9 +391,9 @@ export class SpatialPannerInteraction {
     ctx.font = "9px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillText("FRONT", layout.radarCx, layout.radarCy - layout.radarOuter - 1);
+    ctx.fillText(tr("common.front"), layout.radarCx, layout.radarCy - layout.radarOuter - 1);
     ctx.textBaseline = "bottom";
-    ctx.fillText(this.speakerMode ? tr("common.behind") : "BEHIND", layout.radarCx, layout.radarCy + layout.radarOuter + 1);
+    ctx.fillText(this.speakerMode ? tr("common.behind") : tr("common.behindCaps"), layout.radarCx, layout.radarCy + layout.radarOuter + 1);
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
     ctx.fillText("L", layout.radarCx - layout.radarOuter - 2, layout.radarCy);
@@ -499,7 +499,7 @@ export class SpatialPannerInteraction {
     ctx.textBaseline = "bottom";
     ctx.fillText("UP", layout.arcX + 6, layout.arcCy - layout.arcR - 2);
     ctx.textBaseline = "top";
-    ctx.fillText("DOWN", layout.arcX + 6, layout.arcCy + layout.arcR + 2);
+    ctx.fillText(tr("effects.down"), layout.arcX + 6, layout.arcCy + layout.arcR + 2);
 
     ctx.strokeStyle = theme.head;
     ctx.lineWidth = 1.5;

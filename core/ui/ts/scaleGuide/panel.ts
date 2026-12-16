@@ -38,8 +38,8 @@ import { tr, trHtml } from "../i18n.js";
 
 const FALLBACK_KEYS = ["C", "C♯/D♭", "D", "D♯/E♭", "E", "F", "F♯/G♭", "G", "G♯/A♭", "A", "A♯/B♭", "B"];
 const INSTRUMENT_GROUPS: ReadonlyArray<[string, string]> = [
-  ["guitar", "Guitar"],
-  ["bass", "Bass"],
+  ["guitar", tr("common.guitar")],
+  ["bass", tr("common.bass")],
   ["ukulele", "Ukulele"],
 ];
 /** What a diatonic chord's quality is called in the chord list. */

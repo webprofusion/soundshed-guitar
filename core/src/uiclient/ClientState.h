@@ -875,6 +875,12 @@ struct PracticeToolTrack
     PracticeToolTabState tab;
 };
 
+struct Language
+{
+    std::string code;
+    std::string name;
+};
+
 struct Environment
 {
     bool standalone = true;
@@ -885,6 +891,8 @@ struct Environment
     bool nativeEditorOnly = false;
     /// Host supports the experimental Rust + Rune native editor DLL.
     bool runeNativeEditor = false;
+    std::string language = "en";     // what the engine chose when it started
+    std::vector<Language> languages; // to offer in Settings
     std::string version;
     std::string os;
     std::string cpu;

@@ -178,10 +178,10 @@ export function updatePresetFolderExportButtons(): void {
   const folderName = activeFolderId === PRESET_FOLDER_ALL_ID
     ? tr("common.allPresets")
     : activeFolderId === PRESET_FOLDER_FAVORITES_ID
-      ? "Favourites"
+      ? tr("common.favourites")
       : activeFolderId === PRESET_FOLDER_RECENTS_ID
-        ? "Recents"
-      : (findFolderById(uiState.presetFolders ?? [], activeFolderId)?.name ?? "Folder");
+        ? tr("common.recents")
+      : (findFolderById(uiState.presetFolders ?? [], activeFolderId)?.name ?? tr("common.folder"));
 
   if (presetExportFolderButton) {
     const isAll = activeFolderId === PRESET_FOLDER_ALL_ID;

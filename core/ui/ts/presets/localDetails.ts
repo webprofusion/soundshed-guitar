@@ -63,7 +63,7 @@ export function openLocalPresetDetails(presetId: string): void {
     metaItems.push({ label: tr("common.rating"), value: `${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)` });
   }
   if (favorite) {
-    metaItems.push({ label: tr("common.favourite"), value: "Yes" });
+    metaItems.push({ label: tr("common.favourite"), value: tr("presets.yes") });
   }
   if (origin?.source === "toneSharingApi") {
     metaItems.push({ label: tr("common.source"), value: tr("common.toneSharing") });

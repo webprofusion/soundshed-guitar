@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args, tr_upper};
+use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem, DropdownMenu};
 use crate::chain_layout::{ChainBranch, ChainItem, build_chain_layout};
@@ -2222,7 +2222,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                     .presentation
                     .categories
                     .get(cat_id)
-                    .map(|c| c.name.clone())
+                    .map(|c| tr_text(&c.name).to_string())
                     .unwrap_or_else(|| cat_id.clone());
                 let ccol = s.assets.presentation.category_colour(cat_id);
                 cat_list = cat_list.child(make_cat_row(cat_id.clone(), cname, cnt, ccol));
@@ -2236,7 +2236,7 @@ pub fn build_effect_picker_overlay(s: &AppState, theme: &Theme) -> El {
                 .presentation
                 .categories
                 .get(cat_id)
-                .map(|c| c.name.clone())
+                .map(|c| tr_text(&c.name).to_string())
                 .unwrap_or_else(|| cat_id.clone());
             let ccol = s.assets.presentation.category_colour(cat_id);
             cat_list = cat_list.child(make_cat_row(cat_id.clone(), cname, cnt, ccol));

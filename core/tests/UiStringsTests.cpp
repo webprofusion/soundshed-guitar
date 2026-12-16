@@ -78,6 +78,34 @@ void TestCatalogue()
     Expect(ui::Tr("common.cancel") == ui::Tr("common.cancel"), "the text stays where it is");
 }
 
+void TestLanguages()
+{
+    std::ifstream file(std::filesystem::path(GUITARFX_UI_DIR) / "data/strings/cases.json");
+
+    const auto data = nlohmann::json::parse(file);
+
+    for (const auto& item : data["testLanguage"])
+    {
+        ExpectText(ui::TestLanguageText(item["text"].get<std::string>()), item["test"], "the test language");
+    }
+
+    Expect(!ui::Languages().empty() && std::string(ui::Languages()[0].code) == "en", "English comes first");
+    ExpectText(ui::CurrentLanguage(), "en", "English until another is chosen");
+
+    const char* kept = ui::Tr("common.cancel");
+    ui::SetLanguage("qps");
+    ExpectText(ui::CurrentLanguage(), "qps", "the language chosen");
+    ExpectText(ui::Tr("common.cancel"), ui::TestLanguageText("Cancel"), "a key in the test language");
+    ExpectText(ui::TrUpper("common.cancel"), ui::UpperCase(ui::TestLanguageText("Cancel")), "and its capitals");
+    ExpectText(ui::TrText("Too short to loop."), ui::TestLanguageText("Too short to loop."), "a data file's text");
+    ExpectText(ui::TrText("Not in any file"), "Not in any file", "text no data file has");
+    ExpectText(kept, "Cancel", "text handed out before stays");
+
+    ui::SetLanguage("no such language");
+    ExpectText(ui::CurrentLanguage(), "en", "a language the app lacks is English");
+    ExpectText(ui::TrUpper("common.cancel"), "CANCEL", "capitals follow the language");
+}
+
 void TestUpperCase()
 {
     ExpectText(ui::UpperCase("Save as…"), "SAVE AS…", "ASCII, with punctuation left alone");
@@ -96,6 +124,7 @@ int main()
     TestSharedCases();
     TestCatalogue();
     TestUpperCase();
+    TestLanguages();
 
     if (gFailures > 0)
     {

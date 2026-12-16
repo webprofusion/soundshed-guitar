@@ -205,6 +205,9 @@ pub const UI_DENSITY: &str = "ui.density";
 pub const UI_DENSITY_DEFAULT: &str = "auto";
 pub const UI_DSP_STATUS_ITEMS: &str = "ui.dspStatus.items";
 pub const UI_EFFECT_LAYOUT_PREFERENCES: &str = "ui.effectLayoutPreferences";
+/// A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language.
+pub const UI_LANGUAGE: &str = "ui.language";
+pub const UI_LANGUAGE_DEFAULT: &str = "en";
 pub const UI_MOUSE_WHEEL_ADJUSTS_CONTROLS: &str = "ui.mouseWheelAdjustsControls";
 pub const UI_MOUSE_WHEEL_ADJUSTS_CONTROLS_DEFAULT: bool = true;
 /// No default: missing is the WebView, except in a native UI, which must already be on.

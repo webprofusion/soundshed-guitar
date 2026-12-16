@@ -231,7 +231,7 @@ export interface AutomationTargetOption {
 }
 
 /** The optgroup holding an address the catalog itself does not offer. */
-export const CURRENT_TARGET_GROUP = "Current";
+export const CURRENT_TARGET_GROUP = tr("common.current");
 
 /**
  * `options` with the slot's own address guaranteed to be among them. A slot can point
@@ -332,7 +332,7 @@ export function formatMidiChannel(channel: number): string {
 }
 
 const MIDI_EVENT_NAMES = ["CC", "PC", "NoteOn", "NoteOff", "PBend"];
-const MIDI_MODE_NAMES = ["Abs", "Rel", "Toggle", "Pickup"];
+const MIDI_MODE_NAMES = [tr("midi.abs"), tr("midi.rel"), tr("common.toggle"), tr("midi.pickup")];
 
 /** `MidiControlMap::Mode::Absolute`: the control's value sets the target (on an on/off, a latch). */
 export const MIDI_MODE_ABSOLUTE = 0;

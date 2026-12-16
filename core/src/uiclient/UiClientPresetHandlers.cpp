@@ -519,6 +519,14 @@ void UiClient::RegisterPresetHandlers()
                 s.environment.nativeEditor = env.value("nativeEditor", false);
                 s.environment.nativeEditorOnly = env.value("nativeEditorOnly", false);
                 s.environment.runeNativeEditor = env.value("runeNativeEditor", false);
+                s.environment.language = env.value("language", "en");
+                s.environment.languages.clear();
+
+                for (const auto& language : env.value("languages", nlohmann::json::array()))
+                {
+                    s.environment.languages.push_back({language.value("code", ""), language.value("name", "")});
+                }
+
                 s.environment.version = env.value("version", "");
                 s.environment.os = env.value("os", "");
                 s.environment.cpu = env.value("cpu", "");

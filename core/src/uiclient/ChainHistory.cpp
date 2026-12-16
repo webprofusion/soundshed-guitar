@@ -332,7 +332,7 @@ std::string DescribeGraphChange(const SignalGraph* from, const SignalGraph& to, 
 
     if (first.bypassed)
     {
-        return name + (*first.bypassed ? " off" : " on");
+        return Tr(*first.bypassed ? "effects.nodeOff" : "effects.nodeOn", {{"name", name}});
     }
 
     if (first.params.size() == 1)

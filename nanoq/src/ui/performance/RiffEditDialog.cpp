@@ -276,7 +276,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
         exportHint->Colour(mTheme.TextMuted());
         auto exportDiBtn = smallBtn(Tr("riffs.exportDi"), 92.0f);
         auto exportRenderedBtn = smallBtn(Tr("riffs.exportRendered"), 122.0f);
-        auto rateBtn = smallBtn(shared::kRenderSampleRates[draft->renderRateIndex].label, 96.0f);
+        auto rateBtn = smallBtn(TrText(shared::kRenderSampleRates[draft->renderRateIndex].label), 96.0f);
 
         auto saveBtn =
             std::make_shared<Button>(mTheme, Tr("riffs.saveChanges"), std::function<void()>{}, Button::Style::Primary);
@@ -372,7 +372,7 @@ void Shell::OpenRiffEdit(const std::string& riffId, const std::string& takeId)
                 exportHint->Set(Tr("riffs.renderedUsesActivePreset", {{"presetName", presetName}}));
                 exportDiBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
                 exportRenderedBtn->Enabled(!draft->exportBusy && !draft->takeId.empty());
-                rateBtn->Set(shared::kRenderSampleRates[draft->renderRateIndex].label);
+                rateBtn->Set(TrText(shared::kRenderSampleRates[draft->renderRateIndex].label));
 
                 for (el::element* e : std::initializer_list<el::element*>{
                          wave.get(), startText.get(), summaryText.get(), endText.get(), previewBtn.get(),

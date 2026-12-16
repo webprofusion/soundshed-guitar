@@ -682,7 +682,9 @@ class Segmented final : public el::element, public Drawn, public Focusable
     {
         if (mSegmentWidth > 0.0f)
         {
-            return mSegmentWidth;
+            // Wider than asked only for a label that would run into the next: another language's.
+            return std::max(mSegmentWidth,
+                            el::measure_text(cnv, mOptions[i], Font(Weight::Medium).size(13.0f)).x + 4.0f);
         }
 
         if (mJoined)

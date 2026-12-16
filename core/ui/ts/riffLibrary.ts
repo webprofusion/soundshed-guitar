@@ -734,7 +734,7 @@ function renderRiffCaptureStatus(): void {
   if (!capture) {
     status.textContent = tr("riffs.idle");
     if (recordBtn) {
-      recordBtn.textContent = "● Record";
+      recordBtn.textContent = tr("riffs.record");
       recordBtn.classList.add("riff-record-btn");
       recordBtn.classList.remove("recording", "armed");
     }
@@ -772,7 +772,7 @@ function renderRiffCaptureStatus(): void {
     const seconds = capture.sampleRate > 0 ? capture.capturedSamples / capture.sampleRate : 0;
     status.textContent = tr("riffs.capturedBarS", { takeId: capture.takeId, seconds: formatRiffDuration(seconds), bars: capture.bars });
     if (recordBtn) {
-      recordBtn.textContent = "● Record";
+      recordBtn.textContent = tr("riffs.record");
       recordBtn.classList.add("riff-record-btn");
       recordBtn.classList.remove("recording", "armed");
     }
@@ -781,7 +781,7 @@ function renderRiffCaptureStatus(): void {
 
   status.textContent = tr("riffs.idle");
   if (recordBtn) {
-    recordBtn.textContent = "● Record";
+    recordBtn.textContent = tr("riffs.record");
     recordBtn.classList.add("riff-record-btn");
     recordBtn.classList.remove("recording", "armed");
   }

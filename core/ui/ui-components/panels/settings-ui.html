@@ -6,6 +6,14 @@
             </div>
 
             <div class="settings-sub-panel active" data-sub-panel="interface">
+              <div class="settings-section" id="language-section" hidden>
+                <h3>{{settings.language}}</h3>
+                <div class="settings-row settings-row-two">
+                  <label for="language-select">{{settings.language}}</label>
+                  <select id="language-select" aria-describedby="language-hint"></select>
+                </div>
+                <div class="settings-hint" id="language-hint">{{settings.languageTakesEffect}}</div>
+              </div>
               <div class="settings-section">
                 <h3>{{common.layout}}</h3>
                 <div class="settings-row settings-row-two">

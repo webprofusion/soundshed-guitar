@@ -2,7 +2,7 @@
 
 What the WebView UI (`core/ui/`), Nano Q (`nanoq/` with `core/src/uiclient/`) and the Rust Rune UI (`nano-rune/`) each keep their own copy of, where those copies have already drifted, and the order to share them in. It covers text (with localisation in mind), icons, settings and constants, and logic.
 
-This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 4 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
+This is a review of the source at `cd953467`, made by reading the code. Steps 1 to 7 of the recommended order have been done since; the sections below say what changed. The rest describes `cd953467`.
 
 ## Summary
 
@@ -115,7 +115,29 @@ Sharing the text removes most of the work. These need attention as each area mov
 | Stored words that are also shown (preset tags, categories, loop names) | Small lists | Keep the stored value in English and translate only what is displayed |
 | Fixed widths | Not measured; mostly Nano Q and Rune toolbars | Test with a made-up language whose text is 30 to 40% longer |
 
-There is no localisation code in the repo yet, so nothing has to be undone.
+This is how it stood at the review. Steps 5 to 7 have dealt with the first two rows, the stored words and the test language; what is left is under "Adding a language" below.
+
+### Adding a language
+
+1. Run `node tools/gen-ui-strings.mjs --export fr > core/ui/data/strings/fr.json` and translate the values. Run it again later to get a file with the missing entries filled in with English. Placeholders (`{name}`) stay as they are and may move. Counted texts need `one` and `other`.
+2. Add the language to `core/ui/data/strings/languages.json` with its code and its own name ("Français").
+3. Run `node tools/gen-ui-strings.mjs`, then `npm run check:strings`. The check reports unknown keys, missing or invented placeholders and missing plural forms. A text with no translation shows in English.
+4. Build. Settings > User Interface now has a Language picker in all three UIs. With English alone there is no picker.
+
+**The test language** (`qps`) puts every text in brackets, adds accents and makes it a third longer. Text left in plain English was never moved to the catalogue, and text cut short has no room for German or French. Debug builds offer it; for a Release build set `SOUNDSHED_TEST_LANGUAGE=1`.
+
+**How it works.** `ui.language` is an app setting. The engine reads it once, when it starts, and tells the UI which language it is in and which are offered, so a change takes effect the next time the app or DAW starts. All translations are built in.
+
+What a translator or developer still needs to know:
+
+| Subject | Where it stands |
+| --- | --- |
+| Effect, parameter and parameter group names, theme names | English in every language. They come from the effect catalogue and the theme files, not the text catalogue |
+| Names the app saves ("Blend", "Untitled", "Factory", folders, tags, categories) | Saved in English. The built-in ones are translated where they are shown, not where they are stored |
+| Plurals | `one` and `other` only. Enough for Western European languages; Polish, Czech, Russian and Arabic need more forms |
+| Places with a fixed width | Nano Q's left rail labels, the ON/OFF switches and short tab labels cut long words short. Check them in the test language before shipping one |
+| Fonts | Accented letters draw in all three UIs, from Inter where a theme's font lacks them. No bundled font covers Japanese, Korean or Chinese |
+| Parts of sentences | About 100 entries are still pieces (" (up to {bytes} MB)") that cannot be reordered |
 
 ## Icons
 
@@ -188,12 +210,14 @@ Each step stands alone and can be merged separately.
 4. **Done: settings, features, links and licences.** The registry gives the engine and the UIs the same limits, which prevents differences like 1 and 3.
 5. **Done: text catalogue.** Add `t()` and the tests, then move one area at a time. Start with the features, looper, help and settings text, where the copies are closest. Add a check like the theme ratchet, so the number of typed-in strings can only go down.
 6. **Done: engine messages and plurals.** The engine takes its text from the same catalogue, rather than sending codes for each UI to word.
-7. **Second language.** Add the made-up test language first, then fonts, then a language picker.
+7. **Done: second language.** The made-up test language, the font check, translations and a language picker. No real language has been translated yet.
 8. **Shared logic.** Move decisions to the engine as each area is touched. Decide on `SoundshedUiClient` for Rune separately.
 
-**Progress.** Steps 1 to 6 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
+**Progress.** Steps 1 to 7 are done. Step 5 moved all the text in one go with a script rather than area by area: about 5,700 texts, one key per distinct wording, and the web's wording where a native UI's was only slightly different. `tools/gen-ui-strings.mjs --check` stops new text being typed in. About 100 entries are still parts of a sentence (" (up to {bytes} MB)"), which a translator can work with but not reorder.
 
 Step 6 first meant to replace the engine's error texts with codes. The engine, Nano Q and Rune are in one program with one catalogue, and the web UI always runs inside it, so the engine can word a message itself: the catalogue's C++ moved to `core/src/i18n/` and about 50 engine files use it. Codes would have added a second list to keep in step for no gain. What did need more than words was a file dialog the player closes, which used to look like a failure: those replies now carry `canceled`, and no UI shows them. The same step moved plurals chosen in code ("1 model", "3 models") and small words around a value ("by", "waiting") to the catalogue, now 6,266 entries, and closed a gap in the check that had let 240 of Rune's texts through.
+
+Step 7 found what the check could not see: about 115 single words typed into the web UI ("Setlist", "Favourites", "Excellent"), which look like ordinary names in code and only stand out on screen in the test language. Sentences built around a name were also put back together.
 
 Text that is saved, compared or logged stays in English: parameter names, folder names, tags and the session log.
 

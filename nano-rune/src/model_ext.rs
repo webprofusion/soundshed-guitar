@@ -30,6 +30,8 @@ pub struct EnvironmentState {
     pub native_editor: bool,
     pub native_editor_only: bool,
     pub rune_native_editor: bool,
+    /// The languages to offer in Settings, as (code, name).
+    pub languages: Vec<(String, String)>,
     pub version: String,
     pub os: String,
     pub cpu: String,

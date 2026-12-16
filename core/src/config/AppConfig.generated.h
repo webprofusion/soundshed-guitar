@@ -210,6 +210,9 @@ inline constexpr const char* kUiDensity = "ui.density";
 inline constexpr const char* kUiDensityDefault = "auto";
 inline constexpr const char* kUiDspStatusItems = "ui.dspStatus.items";
 inline constexpr const char* kUiEffectLayoutPreferences = "ui.effectLayoutPreferences";
+/// A code from strings/languages.json. The engine reads it once, when it starts, and sends what it chose as environment.language.
+inline constexpr const char* kUiLanguage = "ui.language";
+inline constexpr const char* kUiLanguageDefault = "en";
 inline constexpr const char* kUiMouseWheelAdjustsControls = "ui.mouseWheelAdjustsControls";
 inline constexpr bool kUiMouseWheelAdjustsControlsDefault = true;
 /// No default: missing is the WebView, except in a native UI, which must already be on.

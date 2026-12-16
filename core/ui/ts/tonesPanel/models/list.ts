@@ -200,7 +200,7 @@ function renderPackTabs(entry: PackTabsEntry): string {
   }, htmlText(label));
   return `<div${htmlAttrs({ class: "models-pack-tabs-entry", "data-entry-key": entry.key })}>`
     + `<div class="resource-browser-tone-section-tabs" role="tablist" aria-label="${trHtml("library.packSections")}">`
-    + `${tab("models", entry.modelsLabel)}${tab("details", "Details")}</div></div>`;
+    + `${tab("models", entry.modelsLabel)}${tab("details", tr("common.details"))}</div></div>`;
 }
 
 function renderPackDetails(entry: PackDetailsEntry): string {

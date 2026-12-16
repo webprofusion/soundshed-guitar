@@ -114,9 +114,9 @@ export function openFiltersPopover(anchor: HTMLElement, host: FiltersPopoverHost
         const parts: string[] = [];
         if (library) {
           if (filter.type !== "ir") {
-            parts.push(choiceGroup(tr("common.architecture"), "architecture", [["all", "Any"], ["A1", "A1"], ["A2", "A2"]], filter.architecture));
+            parts.push(choiceGroup(tr("common.architecture"), "architecture", [["all", tr("common.any")], ["A1", "A1"], ["A2", "A2"]], filter.architecture));
           }
-          parts.push(choiceGroup(tr("common.source"), "source", [["all", "Any"], ...Object.entries(SOURCE_LABELS)], filter.source));
+          parts.push(choiceGroup(tr("common.source"), "source", [["all", tr("common.any")], ...Object.entries(SOURCE_LABELS)], filter.source));
         }
         parts.push(choiceGroup(tr("common.status"), "status", statusesFor(host.group()).map((status) => [status, STATUS_LABELS[status]]), filter.status));
         if (library) {

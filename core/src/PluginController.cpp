@@ -470,6 +470,14 @@ void PluginController::Initialize()
 
     LoadAppSettings();
 
+    // Once for the process: a second plugin instance must not change the first one's language.
+    static std::once_flag languageChosen;
+    std::call_once(languageChosen, [this] {
+        const auto it = mAppSettings.find(settings::kUiLanguage);
+        SetLanguage(it != mAppSettings.end() && it->is_string() ? it->get<std::string>()
+                                                                : settings::kUiLanguageDefault);
+    });
+
     if (ApplySettingsToRuntime(SettingsApplyMode::kApplyAll))
     {
         SaveAppSettings();

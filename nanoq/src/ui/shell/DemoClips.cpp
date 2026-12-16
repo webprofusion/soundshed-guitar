@@ -109,7 +109,7 @@ void Shell::OpenDemoActions(el::rect anchor)
 
     for (const auto& r : guitarfx::uiclient::shared::kRenderSampleRates)
     {
-        items.push_back({r.label, r.value == chosen, false,
+        items.push_back({TrText(r.label), r.value == chosen, false,
                          [this, rate = r.value] { mSession.Commands().SetSetting(kDemoRenderRateSetting, rate); }});
     }
 

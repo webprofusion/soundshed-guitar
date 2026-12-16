@@ -194,7 +194,7 @@ class MultiRigCard final : public Pressable
   private:
     [[nodiscard]] std::string CountText() const
     {
-        return std::to_string(mCount) + (mCount == 1 ? " preset" : " presets");
+        return Tr("mixer.presets", {{"count", mCount}});
     }
 
     [[nodiscard]] static el::rect CrossRect(const el::rect& b)

@@ -65,13 +65,13 @@ const CLOCK_SVG = uiIcon("ui-clock", { size: 16 });
 
 const MARK_TABS: Record<string, { name: string; icon: string; color: string; empty: string }> = {
   [FX_FAVORITES_TAB]: {
-    name: "Favourites",
+    name: tr("common.favourites"),
     icon: STAR_SVG,
     color: "var(--color-accent)",
     empty: tr("effects.starAnEffectToKeep"),
   },
   [FX_RECENT_TAB]: {
-    name: "Recent",
+    name: tr("common.recent"),
     icon: CLOCK_SVG,
     color: "var(--text-secondary)",
     empty: tr("effects.effectsYouAddToThe"),

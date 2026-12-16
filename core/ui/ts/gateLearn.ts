@@ -193,7 +193,7 @@ export function gateLearnMeterHtml(target: GateLearnTarget, bandLabels?: readonl
         <span class="gate-learn-band-label">${escapeHtml(label)}</span>${meterHtml(tr("app.noiseFloorAndThreshold", { label }))}
       </div>`).join("")
     : meterHtml(tr("app.noiseFloorAndThreshold2"));
-  const learns = bandLabels ? tr("effects.eachBandsThreshold") : "Threshold";
+  const learns = bandLabels ? tr("effects.eachBandsThreshold") : tr("app.threshold2");
   return `
     <div class="gate-learn${bandLabels ? " is-multiband" : ""}" data-gate-learn-key="${escapeHtml(gateLearnKey(target))}">${meters}
       <div class="gate-learn-scale" aria-hidden="true"><span class="gate-learn-scale-min"></span><span class="gate-learn-scale-max"></span></div>

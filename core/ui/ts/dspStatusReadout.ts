@@ -52,6 +52,7 @@ const ITEMS: Record<DspStatusItemId, DspStatusItem> = {
   dspPeak: { label: tr("common.loadPeak"), title: tr("effects.theHeaviestSingleBlockIn"), group: "DSP" },
 };
 
+const GROUP_LABELS: Record<DspStatusGroup, string> = { Levels: tr("effects.levels"), Loudness: tr("common.loudness"), DSP: "DSP" };
 const GROUP_ORDER: readonly DspStatusGroup[] = ["Levels", "Loudness", "DSP"];
 
 /** The loudness figures, which need a measurement of their own while shown. */
@@ -267,7 +268,7 @@ function openAddMenu(anchor: HTMLButtonElement, readout: DspStatusReadout, onCha
       return "";
     }
     const buttons = items.map((id) => `<button class="dsp-status-add-option" type="button" role="menuitem" data-dsp-add-item="${escapeHtml(id)}" title="${escapeHtml(itemTitle(readout, id))}">${escapeHtml(ITEMS[id].label)}</button>`);
-    return `<div class="dsp-status-add-group" role="group" aria-label="${escapeHtml(group)}"><div class="dsp-status-add-heading">${escapeHtml(group)}</div>${buttons.join("")}</div>`;
+    return `<div class="dsp-status-add-group" role="group" aria-label="${escapeHtml(GROUP_LABELS[group])}"><div class="dsp-status-add-heading">${escapeHtml(GROUP_LABELS[group])}</div>${buttons.join("")}</div>`;
   }).join("");
 
   element.innerHTML = sections;

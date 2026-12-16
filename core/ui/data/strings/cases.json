@@ -19,5 +19,13 @@
     { "key": "named", "args": { "count": 1, "folder": "Live" }, "text": "Saved 1 preset to Live" },
     { "key": "named", "args": { "count": "1", "folder": "Live" }, "text": "Saved 1 preset to Live" },
     { "key": "no.such.key", "args": {}, "text": "no.such.key" }
+  ],
+  "testLanguage": [
+    { "text": "Save", "test": "[Šąvę on]" },
+    { "text": "Load {name}", "test": "[Łőąd {name} on]" },
+    { "text": " by {author}", "test": " [bÿ {author} on]" },
+    { "text": "Closing the app stops the loop.\nCarry on?", "test": "[Čłőšįňg thę ąpp štőpš thę łőőp.\nČąrrÿ őň? one two three f]" },
+    { "text": "{a} / {b}", "test": "{a} / {b}" },
+    { "text": "", "test": "" }
   ]
 }

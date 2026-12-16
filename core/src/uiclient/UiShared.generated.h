@@ -176,7 +176,7 @@ inline constexpr std::array<HelpTopic, 7> kHelpTopics{{
     {"keys", "Keys", "Ctrl+Z and Ctrl+Y undo and redo chain edits. Space bypasses the effect clicked last, or taps the tempo; Delete removes it, or clears the pad playing on the pads; F2 renames the scene; Esc closes a menu or dialog.", "", ""},
     {"library-and-sharing", "Library and Sharing", "Tone3000 results come through the Soundshed API by default. Tones installed from tone sharing bring the models they need with them, and you can publish presets and packs directly from the toolbar or the Tones page.", "", ""},
     {"performance-and-diagnostics", "Performance and Diagnostics", "DSP load measures the audio thread against its block deadline, not the whole CPU, so it can sit near 100% while the machine reports a low overall load. In an effect's DSP readouts a blank figure means it did not run in the last block (bypassed, or fed no signal) rather than a measured zero.", "", ""},
-    {"more-guides", "More Guides", "Full walkthroughs and release notes are at guitar.soundshed.com.", "https://guitar.soundshed.com", "guitar.soundshed.com"},
+    {"more-guides", "More Guides", "Full walkthroughs and release notes are on our website.", "https://guitar.soundshed.com", "guitar.soundshed.com"},
 }};
 // clang-format on
 } // namespace guitarfx::uiclient::shared

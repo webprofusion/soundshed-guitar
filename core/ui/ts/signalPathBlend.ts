@@ -440,7 +440,7 @@ export function bindBlendEditorControls(panel: HTMLElement | null, node: GraphNo
 // Blend live-view info rendering (match summary + blend mode override)
 // ---------------------------------------------------------------------------
 
-const BLEND_MODE_LABELS: Record<BlendMode, string> = { interpolate: "Interpolate", snap: "Snap" };
+const BLEND_MODE_LABELS: Record<BlendMode, string> = { interpolate: tr("common.interpolate"), snap: tr("common.snap") };
 
 /**
  * The one small line under the blend's name: the model playing, or the two being mixed
@@ -461,7 +461,7 @@ export function renderBlendInfoHtml(node: GraphNode, blendState: BlendState): st
   const modelCount = blendState.mappings.length;
   const nodeId = escapeHtml(node.id);
   // Missing, the name row says so and the line under it says what the node does meanwhile.
-  const name = blendState.missing ? summary.name : (blendState.blend?.name || "Blend");
+  const name = blendState.missing ? summary.name : (blendState.blend?.name || tr("common.blend"));
   const matchLine = blendState.missing ? summary.details : formatBlendMatchLine(summary);
   const nameTitle = blendState.missing ? name : tr("blends.models", { name, count: modelCount });
   const editBlendButton = isFeatureEnabled(Features.BlendTools) && !blendState.missing

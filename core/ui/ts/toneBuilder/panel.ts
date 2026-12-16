@@ -481,8 +481,8 @@ function renderReview(proposal: ToneProposal): string {
       ${captures.map((ref) => `
         <li>
           <span>${escapeHtml(ref.title)}</span>
-          <span class="tone-builder-muted">${escapeHtml(ref.creator.name ?? "unknown creator")} · ${escapeHtml(ref.provider)} · ${escapeHtml(ref.licence.id ?? "licence unknown")}</span>
-          <span class="tone-builder-badge">${isCaptureInstalled(ref) ? "installed" : "to download"}</span>
+          <span class="tone-builder-muted">${escapeHtml(ref.creator.name ?? tr("toneBuilder.unknownCreator"))} · ${escapeHtml(ref.provider)} · ${escapeHtml(ref.licence.id ?? tr("toneBuilder.licenceUnknown"))}</span>
+          <span class="tone-builder-badge">${trHtml(isCaptureInstalled(ref) ? "toneBuilder.installed" : "toneBuilder.toDownload")}</span>
         </li>`).join("") || `<li class="tone-builder-muted">${trHtml("toneBuilder.noneEveryAmpAndCab")}</li>`}
     </ul>
     ${gaps.length ? `<details><summary>${trHtml("toneBuilder.whatTheResearchCouldNot", { count: gaps.length })}</summary><ul>${gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join("")}</ul></details>` : ""}

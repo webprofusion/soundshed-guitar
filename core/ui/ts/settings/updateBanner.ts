@@ -10,7 +10,7 @@ export function updateCurrentVersionDisplay(): void {
   const versionEl = document.getElementById("current-version-display");
   if (!versionEl) return;
 
-  const version = uiState.environment?.version ?? "Unknown";
+  const version = uiState.environment?.version ?? tr("common.unknown");
   versionEl.textContent = version;
 }
 

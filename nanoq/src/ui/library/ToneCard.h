@@ -2,6 +2,7 @@
 
 // One tone on the Tones page (TonesPage.cpp), as a card or a row.
 
+#include "ui/UiText.h"
 #include "ui/dialogs/DialogChrome.h"
 #include "ui/shell/Shell.h"
 
@@ -246,7 +247,7 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
             if (mTone.IsPack())
             {
-                cx += DrawChip(cnv, "pack", cx, y, mTheme.TextSecondary(), chipFill) + 4.0f;
+                cx += DrawChip(cnv, Tr("toneSharing.packLower"), cx, y, mTheme.TextSecondary(), chipFill) + 4.0f;
             }
             else if (!mTone.type.empty() && mTone.type != "preset")
             {
@@ -255,8 +256,8 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
             if (mTone.downloads >= 0 && !mTone.IsPack())
             {
-                DrawChip(cnv, tones::FormatCount(mTone.downloads) + (mTone.downloads == 1 ? " download" : " downloads"),
-                         cx, y, mTheme.TextSecondary(), chipFill);
+                DrawChip(cnv, Tr("common.downloads", {{"count", tones::FormatCount(mTone.downloads)}}), cx, y,
+                         mTheme.TextSecondary(), chipFill);
             }
 
             y += 21.0f;
@@ -388,12 +389,12 @@ class ToneCard final : public el::element, public Focusable, public TapTarget
 
         if (mTone.IsPack())
         {
-            DrawChip(cnv, "pack", chipX, cy - 8.0f, mTheme.TextSecondary(), chipFill);
+            DrawChip(cnv, Tr("toneSharing.packLower"), chipX, cy - 8.0f, mTheme.TextSecondary(), chipFill);
         }
         else if (mTone.downloads >= 0 && chipX + 90.0f < creatorLeft)
         {
-            DrawChip(cnv, tones::FormatCount(mTone.downloads) + (mTone.downloads == 1 ? " download" : " downloads"),
-                     chipX, cy - 8.0f, mTheme.TextSecondary(), chipFill);
+            DrawChip(cnv, Tr("common.downloads", {{"count", tones::FormatCount(mTone.downloads)}}), chipX, cy - 8.0f,
+                     mTheme.TextSecondary(), chipFill);
         }
 
         DrawActions(cnv, b);

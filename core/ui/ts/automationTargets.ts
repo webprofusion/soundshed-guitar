@@ -14,10 +14,10 @@ export function buildTargetOptions(registry: AutomationRegistryEntry[]): Automat
   const opts: AutomationTargetOption[] = [];
 
   for (const e of registry) {
-    let group = "Other";
-    if (e.address.startsWith("global.")) group = "Global";
-    else if (e.address.startsWith("setlist.")) group = "Setlist";
-    else if (e.address.startsWith("preset.")) group = "Presets";
+    let group = tr("common.other");
+    if (e.address.startsWith("global.")) group = tr("midi.global");
+    else if (e.address.startsWith("setlist.")) group = tr("common.setlist");
+    else if (e.address.startsWith("preset.")) group = tr("common.presets");
     opts.push({ address: e.address, label: e.label, group });
   }
 
@@ -44,7 +44,7 @@ export function buildTargetOptions(registry: AutomationRegistryEntry[]): Automat
   });
 
   for (const eff of effects) {
-    const group = eff.category || "Effects";
+    const group = eff.category || tr("common.effects");
     const effLabel = eff.displayName || eff.type;
     // Both senses of on/off: "enabled" turns the effect on with 127, "bypassed" turns it off.
     opts.push({ address: `node.${eff.type}.enabled`, label: bypassTargetLabel(effLabel, "enabled"), group });

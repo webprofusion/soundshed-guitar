@@ -1425,12 +1425,9 @@ Ptr Shell::BuildResourceDropStrip(const std::string& resourceType)
 
     const bool hasTarget = !mDropStripHitMap->compatibleNodes.empty();
     const bool isIr = resourceType == "ir";
-    const std::string needed = isIr ? "an IR Cabinet or IR Reverb" : "a NAM Amp or NAM Pedal";
-    const std::string hintText =
-        hasTarget
-            ? (Tr("library.dropOnAHighlightedNode", {{"resourceType", std::string(isIr ? Tr("common.ir") : "model")}}))
-            : (Tr("library.nothingHereTakesAddFirst",
-                  {{"resourceType", std::string(isIr ? "an IR" : "a model")}, {"needed", needed}}));
+    const std::string hintText = hasTarget
+                                     ? Tr(isIr ? "library.dropToLoadThisIr" : "library.dropToLoadThisModel")
+                                     : Tr(isIr ? "library.nothingHereTakesAnIr" : "library.nothingHereTakesAModel");
     const el::color edgeColour = hasTarget ? mTheme.Accent() : mTheme.Warning();
 
     auto hint = std::make_shared<Text>(mTheme, Upper(hintText), 10.0f, Weight::SemiBold);

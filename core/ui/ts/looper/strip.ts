@@ -25,13 +25,13 @@ import { tr, trHtml } from "../i18n.js";
 
 const STATE_LABELS: Record<string, string> = {
   empty: tr("common.ready"),
-  countIn: "Count-in",
+  countIn: tr("common.countIn"),
   armed: tr("looper.playToStart"),
-  recording: "Recording",
-  playing: "Playing",
+  recording: tr("looper.recording"),
+  playing: tr("common.playing2"),
   overdubArmed: tr("looper.playToOverdub"),
-  overdubbing: "Overdubbing",
-  stopped: "Stopped",
+  overdubbing: tr("looper.overdubbing"),
+  stopped: tr("common.stopped"),
 };
 
 function formatTime(seconds: number): string {

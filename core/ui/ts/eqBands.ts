@@ -13,7 +13,7 @@ export const EQ_BAND_KEYS: ReadonlyArray<{ gain: string; freq: string; q: string
   { gain: "highGain", freq: "highFreq", q: "highQ", shape: "highShape" },
 ];
 
-export const EQ_BAND_LABELS: ReadonlyArray<string> = ["Low", tr("common.lowMid"), tr("common.highMid"), "High"];
+export const EQ_BAND_LABELS: ReadonlyArray<string> = [tr("common.low"), tr("common.lowMid"), tr("common.highMid"), tr("common.high")];
 
 /** Each band's limits as ParametricEQEffect clamps them: the curve draws what the engine plays. */
 export const EQ_BAND_RANGES: ReadonlyArray<{

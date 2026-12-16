@@ -38,7 +38,7 @@ function renderPad(setlist: Setlist, padIndex: number, options: SetlistBankViewO
   const empty = !presetId;
   const builder = options.variant === "builder";
   const sub = active && !empty
-    ? "Current"
+    ? tr("common.current")
     : empty
       ? (builder ? tr("setlist.dropAPreset") : tr("setlist.assignInSetlist"))
       : (builder ? tr("setlist.dragToMove") : tr("setlist.tapToLoad"));

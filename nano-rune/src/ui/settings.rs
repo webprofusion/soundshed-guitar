@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use crate::i18n::{tr, tr_args, tr_upper};
+use crate::i18n::{tr, tr_args, tr_upper, tr_text};
 use crate::app_config;
 use crate::app_state::{AppState, DropdownItem};
 use crate::model::{DensityMode, Page};
@@ -1392,9 +1392,39 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
             DensityMode::Compact => 2,
         };
 
-        let layout_inner = col()
-            .w_full()
-            .gap(10.0)
+        let languages = &s.client.ext.environment.languages;
+        let mut layout_inner = col().w_full().gap(10.0);
+        if languages.len() > 1 {
+            let chosen = s.client.ext.setting_str(app_config::UI_LANGUAGE, app_config::UI_LANGUAGE_DEFAULT).to_string();
+            let current = languages.iter().position(|(code, _)| *code == chosen).unwrap_or(0);
+            let codes: Vec<String> = languages.iter().map(|(code, _)| code.clone()).collect();
+            layout_inner = layout_inner.child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(8.0)
+                    .child(
+                        col().grow(1.0).min_w(0.0).gap(2.0)
+                            .child(text(tr("settings.language")).font(theme.ui_font(12.0, 600.0)).color(theme.text()))
+                            .child(text(tr("settings.languageTakesEffect")).font(theme.ui_font(10.0, 400.0)).color(theme.text_muted())),
+                    )
+                    .child(dropdown(
+                        "set/ui-language",
+                        s,
+                        theme,
+                        &languages[current].1,
+                        Some(140.0),
+                        28.0,
+                        languages.iter().enumerate().map(|(i, (_, name))| DropdownItem::new(name.clone(), i == current)).collect(),
+                        move |s, i| {
+                            if let Some(code) = codes.get(i) {
+                                s.proto.set_app_setting(&mut s.client, app_config::UI_LANGUAGE, json!(code));
+                            }
+                        },
+                    )),
+            );
+        }
+        let layout_inner = layout_inner
             .child(
                 col()
                     .w_full()
@@ -1556,7 +1586,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         let mut core_col = col().w_full().gap(10.0);
         let blends_on = s.client.ext.feature_enabled("blendTools");
         for f in app_config::FEATURES.iter().filter(|f| f.core) {
-            let (k, fid, lbl, hint) = (f.key, f.id, f.label, f.description);
+            let (k, fid, lbl, hint) = (f.key, f.id, tr_text(f.label), tr_text(f.description));
             // What the app actually does with the flag, including the Advanced Options fallback.
             let on = s.client.ext.feature_enabled(fid);
             let eff_hint = if fid == "resourceLibrary" && blends_on {
@@ -1577,7 +1607,7 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
         }
         let mut power_col = col().w_full().gap(10.0);
         for f in app_config::FEATURES.iter().filter(|f| !f.core) {
-            let (k, lbl, hint) = (f.key, f.label, f.description);
+            let (k, lbl, hint) = (f.key, tr_text(f.label), tr_text(f.description));
             // What the app actually does with the flag, including the Advanced Options fallback.
             let on = s.client.ext.feature_enabled(f.id);
             power_col = power_col.child(setting_toggle_row(&format!("set/flag/{k}"), lbl, hint, on, theme, move |s| {
@@ -2136,7 +2166,7 @@ fn build_help_tab(s: &AppState, theme: &Theme) -> El {
             for pair in ui_shared::HELP_TOPICS.chunks(2) {
                 let mut r = row().w_full().gap(8.0);
                 for topic in pair {
-                    let mut card = guide_card(topic.title, topic.body);
+                    let mut card = guide_card(tr_text(topic.title), tr_text(topic.body));
                     if !topic.link_url.is_empty() {
                         let url = topic.link_url;
                         let lbl = tr_args("common.open2", &[("folderPath", &topic.link_label)]);

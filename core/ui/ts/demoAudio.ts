@@ -11,7 +11,7 @@ import { escapeHtml } from "./utils.js";
 import { SHARED_RENDER_SAMPLE_RATES } from "./generated/uiShared.js";
 import { uiIcon } from "./uiIcon.js";
 import { AppSetting } from "./generated/appConfig.js";
-import { tr, trHtml } from "./i18n.js";
+import { tr, trHtml, trText } from "./i18n.js";
 
 // Track whether demo audio is currently playing
 let demoAudioPlaying = false;
@@ -113,13 +113,13 @@ function getDemoRenderSampleRate(): number {
 
 function formatDemoRenderSampleRate(sampleRate: number): string {
   const normalized = normalizeDemoRenderSampleRate(sampleRate);
-  return SHARED_RENDER_SAMPLE_RATES.find((option) => option.value === normalized)?.label ?? SHARED_RENDER_SAMPLE_RATES[0].label;
+  return trText((SHARED_RENDER_SAMPLE_RATES.find((option) => option.value === normalized) ?? SHARED_RENDER_SAMPLE_RATES[0]).label);
 }
 
 function renderDemoRenderSampleRateOptions(): string {
   const selectedRate = getDemoRenderSampleRate();
   return SHARED_RENDER_SAMPLE_RATES
-    .map((option) => `<option value="${option.value}"${option.value === selectedRate ? " selected" : ""}>${option.label}</option>`)
+    .map((option) => `<option value="${option.value}"${option.value === selectedRate ? " selected" : ""}>${trText(option.label)}</option>`)
     .join("");
 }
 

@@ -19,6 +19,7 @@
 #include "controller/internal/PresetArchiveSupport.h"
 #include "dsp/EffectGuids.h"
 #include "dsp/EffectRegistry.h"
+#include "i18n/Strings.h"
 #include "presets/PresetStorage.h"
 #include "resources/ResourceLibrary.h"
 #include "util/PathEncoding.h"
@@ -26,12 +27,38 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <unordered_map>
 
 using namespace guitarfx::controller_detail;
 
 namespace guitarfx
 {
+namespace
+{
+/// The languages to choose from in Settings: the test language only in a Debug build, or where
+/// SOUNDSHED_TEST_LANGUAGE is set.
+nlohmann::json LanguagesToOffer()
+{
+#if defined(NDEBUG)
+    const bool offerTest = std::getenv("SOUNDSHED_TEST_LANGUAGE") != nullptr;
+#else
+    const bool offerTest = true;
+#endif
+    auto languages = nlohmann::json::array();
+
+    for (const auto& language : Languages())
+    {
+        if (!language.test || offerTest)
+        {
+            languages.push_back({{"code", language.code}, {"name", language.name}});
+        }
+    }
+
+    return languages;
+}
+} // namespace
+
 void PluginController::SendCompositePresetListToUI()
 {
     const auto presets = CompositePresetStorage::ListAllFromStore(Store());
@@ -396,6 +423,8 @@ void PluginController::BroadcastState(StateScope scope)
             {"nativeEditor", mHost.SupportsNativeEditor()},
             {"nativeEditorOnly", mHost.NativeEditorOnly()},
             {"runeNativeEditor", mHost.SupportsRuneNativeEditor()},
+            {"language", CurrentLanguage()},
+            {"languages", LanguagesToOffer()},
             {"version", GUITARFX_APP_VERSION},
 #if defined(_WIN32)
             {"os", "Windows"},

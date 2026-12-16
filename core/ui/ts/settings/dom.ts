@@ -57,6 +57,8 @@ export const equipmentLibraryTabButton = document.querySelector('.equipment-tab-
 
 export const zoomLevelSelect = document.getElementById("zoom-level-select") as HTMLSelectElement | null;
 
+export const languageSection = document.getElementById("language-section") as HTMLDivElement | null;
+export const languageSelect = document.getElementById("language-select") as HTMLSelectElement | null;
 export const densityLevelSelect = document.getElementById("density-level-select") as HTMLSelectElement | null;
 
 /** The same choice in the compact footer's OPTIONS sheet. */

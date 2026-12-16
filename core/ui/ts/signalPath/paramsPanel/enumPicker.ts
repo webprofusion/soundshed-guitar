@@ -20,7 +20,7 @@ import { escapeHtml } from "../../utils.js";
 import { sendSignalPathNodeParamUpdate } from "../commands.js";
 import { refreshNodeParamVisibility } from "./paramVisibility.js";
 import { refreshNodeVisualizations } from "./visualizations.js";
-import { trHtml } from "../../i18n.js";
+import { tr, trHtml } from "../../i18n.js";
 
 const VIEWPORT_MARGIN = 8;
 const FLYOUT_GAP = 6;
@@ -226,7 +226,7 @@ export function openEnumPicker(
         <span class="enum-picker-group-count">${count}</span>
       </button>`;
     groupBar.innerHTML =
-      tile(ALL_GROUPS, "All", renderIcon("sliders", "enum-picker-all-icon"), visible.length) +
+      tile(ALL_GROUPS, tr("common.all"), renderIcon("sliders", "enum-picker-all-icon"), visible.length) +
       groups
         .map((entry) =>
           tile(entry.name, entry.name, pickerIcon(entry.icon), visible.filter((c) => c.info.group === entry.name).length))

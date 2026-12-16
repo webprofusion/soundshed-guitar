@@ -68,8 +68,8 @@ function renderFolders(activeFolderId: string): void {
   }
 
   const rows = [
-    { id: PRESET_FOLDER_RECENTS_ID, name: "Recents", depth: 0 },
-    { id: PRESET_FOLDER_FAVORITES_ID, name: "Favourites", depth: 0 },
+    { id: PRESET_FOLDER_RECENTS_ID, name: tr("common.recents"), depth: 0 },
+    { id: PRESET_FOLDER_FAVORITES_ID, name: tr("common.favourites"), depth: 0 },
     { id: PRESET_FOLDER_ALL_ID, name: tr("common.allPresets"), depth: 0 },
     ...flattenPresetFolders(sortPresetFoldersAlphabetically(uiState.presetFolders ?? [])),
   ];
