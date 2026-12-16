@@ -616,7 +616,7 @@ fn build_eq_response_card(
 
             if let Some(qk) = qk_wheel {
                 handle = handle.on_wheel(move |s: &mut AppState, wheel, _tx| {
-                    let step: f64 = if wheel.dy < 0.0 { 1.12 } else if wheel.dy > 0.0 { 1.0 / 1.12 } else { 1.0 };
+                    let step: f64 = if wheel.dy > 0.0 { 1.12 } else if wheel.dy < 0.0 { 1.0 / 1.12 } else { 1.0 };
                     if (step - 1.0).abs() > 0.001 {
                         let cur = s
                             .client

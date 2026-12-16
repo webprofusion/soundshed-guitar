@@ -982,11 +982,12 @@ impl ProtocolClient {
             .map(|n| n.node_type.clone())
             .unwrap_or_default();
         if node_type.starts_with("composite:") {
-            let slot_index = resource_index.max(0);
-            if let Some(er) = state
-                .find_effect_type(&node_type)
-                .and_then(|info| info.exposed_resources.iter().find(|er| er.resource_index == slot_index))
-            {
+            let slot_index = resource_index.max(0) as usize;
+            if let Some(er) = state.find_effect_type(&node_type).and_then(|info| {
+                info.exposed_resources
+                    .get(slot_index)
+                    .or_else(|| info.exposed_resources.iter().find(|er| er.resource_index == slot_index as i32))
+            }) {
                 if !er.resource_id.is_empty() {
                     payload["exposedResourceId"] = json!(er.resource_id);
                 }

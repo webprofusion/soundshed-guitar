@@ -735,6 +735,9 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
         if !progs.iter().any(|(id, _)| id.is_empty()) {
             progs.insert(0, (String::new(), "None".to_string()));
         }
+        for (uid, uname, _) in &sg.user_progressions {
+            progs.push((format!("u:{uid}"), format!("★ {uname}")));
+        }
         bar = bar
             .child(label("Play"))
             .child(catalog_dd("sg/progression", progs, &sg.progression, 220.0, |s, id| {
@@ -1405,20 +1408,44 @@ fn build_scale_guide_section(s: &AppState, theme: &Theme) -> El {
                         .map(|t| t.trim().to_string())
                         .filter(|t| !t.is_empty())
                         .collect();
-                    s.proto.scale_guide_progression_action(json!({
-                        "action": "save",
-                        "name": name,
-                        "chords": chords,
-                    }));
+                    if !name.is_empty() && !chords.is_empty() {
+                        let existing_ids: std::collections::HashSet<&str> = s
+                            .client
+                            .ext
+                            .scale_guide
+                            .user_progressions
+                            .iter()
+                            .map(|(id, _, _)| id.as_str())
+                            .collect();
+                        let mut n = existing_ids.len() + 1;
+                        let mut new_id = format!("p{n}");
+                        while existing_ids.contains(new_id.as_str()) {
+                            n += 1;
+                            new_id = format!("p{n}");
+                        }
+                        s.proto.scale_guide_progression_action(json!({
+                            "action": "save",
+                            "progression": {
+                                "id": new_id,
+                                "name": name,
+                                "chords": chords,
+                            }
+                        }));
+                        s.client.ext.scale_guide.user_progressions.push((new_id.clone(), name, chords));
+                        s.client.ext.scale_guide.progression = format!("u:{new_id}");
+                        s.client.ext.scale_guide.progression_step = 0;
+                        sg_commit(s);
+                    }
                     s.sg_custom_prog_name = rune::TextEdit::new("");
                     s.sg_custom_prog_chords = rune::TextEdit::new("");
                     s.sg_custom_prog_open = false;
                 },
             ))
-            .child(if sg.progression.starts_with("custom:") {
-                let del_id = sg.progression.clone();
+            .child(if let Some(uid) = sg.progression.strip_prefix("u:") {
+                let del_id = uid.to_string();
                 skinned_button("sg/custom-prog-del", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), Some("Delete Current"), None, 28.0, 10.5, false, move |s| {
                     s.proto.scale_guide_progression_action(json!({ "action": "delete", "id": del_id }));
+                    s.client.ext.scale_guide.user_progressions.retain(|(id, _, _)| id != &del_id);
                     s.client.ext.scale_guide.progression.clear();
                     sg_commit(s);
                 })
@@ -1507,6 +1534,7 @@ pub fn build_scale_setup_overlay(s: &AppState, theme: &Theme) -> El {
         .cursor(Cursor::Pointer)
         .on_press(|s: &mut AppState| {
             s.client.ext.scale_guide.listen_all_positions = !s.client.ext.scale_guide.listen_all_positions;
+            sg_commit(s);
         })
         .child(
             el().size(16.0, 16.0)
@@ -3182,6 +3210,7 @@ pub fn build_practice_eq_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     s.client.ext.practice.eq_qs = [0.707, 1.0, 1.0, 0.707];
                     s.client.ext.practice.eq_low_shape = 0;
                     s.client.ext.practice.eq_high_shape = 0;
+                    s.proto.send_practice_eq(&s.client.ext.practice);
                     s.proto.practice_project_action(json!({ "action": "resetEq" }));
                 }))
                 .child(skinned_button("pteq/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {

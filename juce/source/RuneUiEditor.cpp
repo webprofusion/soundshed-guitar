@@ -3,6 +3,7 @@
 #include "PluginProcessorAdapter.h"
 #include "net/Http.h"
 #include "util/Base64.h"
+#include "util/FileSystem.h"
 #include "util/PathEncoding.h"
 
 #include <nlohmann/json.hpp>
@@ -532,7 +533,29 @@ struct RuneUiEditor::Impl
             return 0;
         }
 
-        const auto resolved = self->processor->getController().ResolveLayoutImageFile(imageId);
+        std::optional<std::filesystem::path> resolved;
+        const std::string idStr(imageId);
+
+        if (idStr.rfind("ui-backgrounds/", 0) == 0)
+        {
+            const std::string fileName = idStr.substr(std::strlen("ui-backgrounds/"));
+
+            if (!fileName.empty() && fileName.find('/') == std::string::npos && fileName.find('\\') == std::string::npos
+                && fileName.find("..") == std::string::npos)
+            {
+                const auto p = guitarfx::FileSystem{}.ResolveDataV1Directory() / "ui-backgrounds" / fileName;
+                std::error_code ec;
+
+                if (std::filesystem::is_regular_file(p, ec))
+                {
+                    resolved = p;
+                }
+            }
+        }
+        else
+        {
+            resolved = self->processor->getController().ResolveLayoutImageFile(imageId);
+        }
 
         if (!resolved)
         {

@@ -531,7 +531,7 @@ where
                 return false;
             }
             let step = if wheel.mods.shift { 0.005 } else { 0.03 };
-            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+            let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
                 on_wheel_cb(s, (n + delta).clamp(0.0, 1.0));
                 true
@@ -715,7 +715,7 @@ where
                 return false;
             }
             let step = if wheel.mods.shift { 0.005 } else { 0.03 };
-            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+            let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
             if delta != 0.0 {
                 s.knob_nudge = true;
                 on_wheel_cb(s, (norm + delta).clamp(0.0, 1.0));

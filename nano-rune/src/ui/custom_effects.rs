@@ -662,7 +662,7 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                 .fill(theme.input())
                 .cursor(Cursor::ResizeEw)
                 .on_drag(move |s: &mut AppState, drag: &mut Drag, _tx: &mut Tx| {
-                    let sw = s.dynamic_widths.get("ir_align_wave").copied().unwrap_or(520.0).max(200.0);
+                    let sw = s.dynamic_widths.get("ir_align").copied().unwrap_or(520.0).max(200.0);
                     let px = match drag.phase {
                         Phase::Down => {
                             drag.data = drag.x;
@@ -2068,6 +2068,8 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
     let nid_br = node.id.clone();
     let q = s.hosted_plugin_search.text.trim().to_lowercase();
     let favs_only = s.hosted_plugin_favs_only;
+    let is_loading = s.client.ext.hosted_plugin_loading_node == node.id;
+    let load_err = s.client.ext.hosted_plugin_errors.get(&node.id).cloned();
     let plugins: Vec<LibraryResource> = s
         .client
         .resources
@@ -2076,7 +2078,8 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
         .unwrap_or_default()
         .into_iter()
         .filter(|p| {
-            (!favs_only || p.favorite)
+            let is_fav = p.favorite || s.client.ext.hosted_plugin_favorites.contains(&p.id);
+            (!favs_only || is_fav)
                 && (q.is_empty()
                     || p.name.to_lowercase().contains(&q)
                     || p.category.to_lowercase().contains(&q)
@@ -2101,7 +2104,21 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
             let nid = node.id.clone();
             let pid = p.id.clone();
             let pid_fav = p.id.clone();
-            let is_fav = p.favorite;
+            let pid_del = p.id.clone();
+            let pname_chk = p.name.clone();
+            let is_fav = p.favorite || s.client.ext.hosted_plugin_favorites.contains(&p.id);
+            let fmt_badge = {
+                let lower = p.file_path.to_lowercase();
+                if lower.ends_with(".vst3") || p.category.eq_ignore_ascii_case("vst3") {
+                    "VST3"
+                } else if lower.ends_with(".component") || p.category.eq_ignore_ascii_case("au") {
+                    "AU"
+                } else if lower.ends_with(".clap") || p.category.eq_ignore_ascii_case("clap") {
+                    "CLAP"
+                } else {
+                    ""
+                }
+            };
             let meta = if !p.creator.is_empty() && !p.category.is_empty() {
                 format!("{} · {}", p.creator, p.category)
             } else if !p.category.is_empty() {
@@ -2109,39 +2126,70 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
             } else {
                 p.creator.clone()
             };
-            list = list.child(
-                row()
-                    .key(format!("hp/{}/{}", node.id, p.id))
-                    .w_full()
-                    .px(10.0)
-                    .py(6.0)
-                    .gap(8.0)
-                    .center_y()
-                    .radius(6.0)
-                    .fill(if active { theme.accent_tint() } else { theme.input() })
-                    .border(1.0, if active { theme.accent() } else { theme.border() })
-                    .cursor(Cursor::Pointer)
-                    .on_press(move |s: &mut AppState| {
-                        s.proto.set_node_resource(&mut s.client, &nid, "plugin", &pid, 0);
-                    })
-                    .child(skinned_button(
-                        &format!("hp/fav/{}", p.id),
-                        theme,
-                        &s.assets,
-                        if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
-                        None,
-                        Some(if is_fav { "★" } else { "☆" }),
-                        Some(22.0),
-                        20.0,
-                        10.0,
-                        false,
-                        move |s| {
-                            s.proto.toggle_hosted_plugin_favorite(&mut s.client, &pid_fav);
-                        },
-                    ))
-                    .child(text(p.name).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0))
-                    .child(text(meta).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted())),
-            );
+            let mut item_row = row()
+                .key(format!("hp/{}/{}", node.id, p.id))
+                .w_full()
+                .px(10.0)
+                .py(6.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if active { theme.accent_tint() } else { theme.input() })
+                .border(1.0, if active { theme.accent() } else { theme.border() })
+                .cursor(Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    if pname_chk.to_lowercase().contains("soundshed") {
+                        s.client.set_toast("Cannot host Soundshed Guitar inside itself");
+                        return;
+                    }
+                    s.client.ext.hosted_plugin_errors.remove(&nid);
+                    s.client.ext.hosted_plugin_loading_node = nid.clone();
+                    s.proto.set_node_resource(&mut s.client, &nid, "plugin", &pid, 0);
+                })
+                .child(skinned_button(
+                    &format!("hp/fav/{}", p.id),
+                    theme,
+                    &s.assets,
+                    if is_fav { ButtonLook::Active } else { ButtonLook::Tool },
+                    None,
+                    Some(if is_fav { "★" } else { "☆" }),
+                    Some(22.0),
+                    20.0,
+                    10.0,
+                    false,
+                    move |s| {
+                        s.proto.toggle_hosted_plugin_favorite(&mut s.client, &pid_fav);
+                    },
+                ))
+                .child(text(p.name).font(theme.ui_font(11.5, 600.0)).color(theme.text()).truncate().grow(1.0).min_w(0.0));
+            if !fmt_badge.is_empty() {
+                item_row = item_row.child(
+                    el().px(5.0)
+                        .py(1.0)
+                        .radius(4.0)
+                        .fill(set_alpha(theme.accent(), 0.14))
+                        .border(1.0, set_alpha(theme.accent(), 0.4))
+                        .child(text(fmt_badge).font(theme.ui_font(8.5, 700.0)).color(theme.accent())),
+                );
+            }
+            item_row = item_row
+                .child(text(meta).font(theme.ui_font(9.5, 500.0)).color(theme.text_muted()))
+                .child(skinned_button(
+                    &format!("hp/del/{}", p.id),
+                    theme,
+                    &s.assets,
+                    ButtonLook::Tool,
+                    Some("ui-close"),
+                    None,
+                    Some(20.0),
+                    20.0,
+                    9.0,
+                    false,
+                    move |s| {
+                        s.proto.delete_library_resource("plugin", &pid_del);
+                    },
+                ));
+            list = list.child(item_row);
         }
     }
 
@@ -2156,17 +2204,33 @@ fn build_hosted_plugin_panel(s: &AppState, node: &GraphNode, theme: &Theme) -> E
                 .gap(6.0)
                 .wrap()
                 .child(text("HOSTED PLUGIN").font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
-                .child(text(cur_name).font(theme.ui_font(11.5, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
-                .child(skinned_button("hp/browse", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Browse…"), None, 26.0, 10.5, false, move |s| {
+                .child(text(if is_loading { format!("{cur_name} (Loading…)") } else { cur_name }).font(theme.ui_font(11.5, 600.0)).color(theme.accent()).truncate().grow(1.0).min_w(0.0))
+                .child(skinned_button("hp/browse", theme, &s.assets, ButtonLook::Edged, Some("ui-folder"), Some("Browse…"), None, 26.0, 10.5, is_loading, move |s| {
+                    s.client.ext.hosted_plugin_errors.remove(&nid_br);
+                    s.client.ext.hosted_plugin_loading_node = nid_br.clone();
                     s.proto.browse_node_resource(&nid_br, "plugin", 0);
                 }))
-                .child(skinned_button("hp/open", theme, &s.assets, ButtonLook::Primary, None, Some("Open Plugin Editor"), None, 26.0, 10.5, cur_id.is_empty(), move |s| {
+                .child(skinned_button("hp/open", theme, &s.assets, ButtonLook::Primary, None, Some("Open Plugin Editor"), None, 26.0, 10.5, cur_id.is_empty() || is_loading, move |s| {
                     s.proto.open_hosted_plugin_editor(&nid_open);
                 }))
                 .child(skinned_button("hp/clr", theme, &s.assets, ButtonLook::Edged, Some("ui-close"), None, Some(26.0), 26.0, 11.0, cur_id.is_empty(), move |s| {
+                    s.client.ext.hosted_plugin_errors.remove(&nid_clr);
                     s.proto.set_node_resource(&mut s.client, &nid_clr, "plugin", "", 0);
                 })),
-        )
+        );
+    if let Some(err_msg) = load_err {
+        card = card.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .py(5.0)
+                .radius(5.0)
+                .fill(set_alpha(theme.error(), 0.14))
+                .border(1.0, set_alpha(theme.error(), 0.5))
+                .child(text(err_msg).font(theme.ui_font(10.5, 600.0)).color(theme.error()).wrap().grow(1.0).min_w(0.0)),
+        );
+    }
+    card = card
         .child(
             row()
                 .w_full()

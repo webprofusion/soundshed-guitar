@@ -298,11 +298,15 @@ void UiBackendService::HandlePracticeProjectAction(const nlohmann::json& msg)
             }
 
             pt->SetEqParam("lowFreq", 100.0);
+            pt->SetEqParam("lowQ", 0.707);
+            pt->SetEqParam("lowShape", 0.0);
             pt->SetEqParam("lowMidFreq", 400.0);
             pt->SetEqParam("lowMidQ", 1.0);
             pt->SetEqParam("highMidFreq", 2000.0);
             pt->SetEqParam("highMidQ", 1.0);
             pt->SetEqParam("highFreq", 8000.0);
+            pt->SetEqParam("highQ", 0.707);
+            pt->SetEqParam("highShape", 0.0);
         }
 
         return;
@@ -528,8 +532,18 @@ void UiBackendService::HandleScaleGuideProgressionAction(const nlohmann::json& m
         nlohmann::json prog = msg.contains("progression") && msg["progression"].is_object() ? msg["progression"]
                                                                                             : nlohmann::json::object();
         const std::string name = controller_detail::TrimWhitespace(prog.value("name", ""));
+        const nlohmann::json* chordList = nullptr;
 
-        if (name.empty() || !prog.contains("bars") || !prog["bars"].is_array() || prog["bars"].empty())
+        if (prog.contains("chords") && prog["chords"].is_array() && !prog["chords"].empty())
+        {
+            chordList = &prog["chords"];
+        }
+        else if (prog.contains("bars") && prog["bars"].is_array() && !prog["bars"].empty())
+        {
+            chordList = &prog["bars"];
+        }
+
+        if (name.empty() || chordList == nullptr)
         {
             return;
         }
@@ -543,6 +557,8 @@ void UiBackendService::HandleScaleGuideProgressionAction(const nlohmann::json& m
 
         prog["id"] = id;
         prog["name"] = name;
+        prog["chords"] = *chordList;
+        prog.erase("bars");
         bool replaced = false;
 
         for (auto& existing : list)

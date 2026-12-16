@@ -233,9 +233,15 @@ fn build_general_tab(s: &AppState, theme: &Theme) -> El {
                                     .child(text(if !oauth.error.is_empty() { oauth.error.as_str() } else { "Sign in to sync your TONE3000 favourites and download directly into your library." }).font(theme.ui_font(10.0, 400.0)).color(if !oauth.error.is_empty() { theme.error() } else { theme.text_muted() })),
                             )
                             .child(if oauth.status == "connected" {
-                                skinned_button("set/t3k-out", theme, &s.assets, ButtonLook::Edged, None, Some("Disconnect"), None, 28.0, 11.0, false, |s| {
-                                    s.proto.send("disconnectTone3000OAuth", json!({}));
-                                })
+                                row()
+                                    .gap(6.0)
+                                    .center_y()
+                                    .child(skinned_button("set/t3k-ref", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some("Refresh"), None, 28.0, 10.5, false, |s| {
+                                        s.proto.refresh_tone3000_oauth();
+                                    }))
+                                    .child(skinned_button("set/t3k-out", theme, &s.assets, ButtonLook::Edged, None, Some("Disconnect"), None, 28.0, 11.0, false, |s| {
+                                        s.proto.send("disconnectTone3000OAuth", json!({}));
+                                    }))
                             } else if oauth.status == "pending" {
                                 skinned_button("set/t3k-cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
                                     s.proto.send("cancelTone3000OAuth", json!({}));
@@ -1349,7 +1355,12 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                             .gap(8.0)
                             .child(text("Effect Panel Background").font(theme.ui_font(12.0, 600.0)).color(theme.text()))
                             .child(if !bg_img.is_empty() {
-                                if let Some(px) = s.assets.image_sized(&bg_img, 48.0, 1.0) {
+                                if let Some(px) = s.assets.ui_background_image(
+                                    &bg_img,
+                                    &s.client.ext.app_info.data_folder,
+                                    &s.proto,
+                                    96.0,
+                                ) {
                                     el().size(48.0, 26.0).radius(4.0).border(1.0, theme.border()).clip_rounded(4.0).pixels_fit(&px, SurfaceFit::Fill)
                                 } else {
                                     text("Custom image set").font(theme.ui_font(10.0, 500.0)).color(theme.accent())
@@ -1372,12 +1383,17 @@ fn build_ui_tab(s: &AppState, theme: &Theme) -> El {
                             .gap(10.0)
                             .child(text("Background Fade").font(theme.ui_font(11.0, 500.0)).color(theme.text_secondary()))
                             .child(spacer())
-                            .child(h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.30 / 0.9, |s, n| {
-                                // Whole percent 0-90, the scale the WebView and Nano Q share.
-                                let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
-                                s.client.ext.visualizer_bg_fade = pct / 100.0;
-                                s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(pct as i64));
-                            }))
+                            .child(if bg_img.is_empty() {
+                                h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.30 / 0.9, |_, _| {})
+                                    .opacity(0.4)
+                            } else {
+                                h_slider("set/bg-fade", theme, 160.0, (bg_fade / 0.9).clamp(0.0, 1.0) as f32, 0.30 / 0.9, |s, n| {
+                                    // Whole percent 0-90, the scale the WebView and Nano Q share.
+                                    let pct = (n as f64 * 90.0).round().clamp(0.0, 90.0);
+                                    s.client.ext.visualizer_bg_fade = pct / 100.0;
+                                    s.proto.set_app_setting(&mut s.client, "ui.visualizerBackground.fade", json!(pct as i64));
+                                })
+                            })
                             .child(text(format!("{:.0}%", bg_fade * 100.0)).font(theme.ui_font(10.5, 600.0)).color(theme.text()).w(36.0)),
                     ),
             );

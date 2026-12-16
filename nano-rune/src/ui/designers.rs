@@ -683,11 +683,23 @@ pub fn build_composite_editor_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .justify_end()
                 .gap(8.0)
-                .child(skinned_button("ce/cancel-edit", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.0, false, |s| {
-                    s.composite_editor_open = false;
+                .child(skinned_button("ce/cancel-edit", theme, &s.assets, ButtonLook::Edged, None, Some("Close"), None, 28.0, 11.0, false, |s| {
+                    // Sync draft edits back to the active composite editing session without discarding the session.
                     if s.client.ext.composite_edit.active {
-                        s.proto.cancel_composite_edit();
+                        let name = s.composite_editor_name.text.trim().to_string();
+                        if !name.is_empty() {
+                            s.client.ext.composite_edit.name = name.clone();
+                            s.proto.update_active_composite_spec(
+                                &name,
+                                &s.composite_editor_category,
+                                s.composite_editor_desc.text.trim(),
+                                &[],
+                                &s.composite_editor_params,
+                                &s.composite_editor_resources,
+                            );
+                        }
                     }
+                    s.composite_editor_open = false;
                 }))
                 .child(skinned_button("ce/save-new", theme, &s.assets, ButtonLook::Edged, Some("ui-save"), Some("Save as New"), None, 28.0, 11.0, s.composite_editor_name.text.trim().is_empty(), |s| {
                     let name = s.composite_editor_name.text.trim().to_string();

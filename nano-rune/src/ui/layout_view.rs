@@ -794,7 +794,7 @@ fn build_layout_control(
                                 return false;
                             }
                             let step = if wheel.mods.shift { 0.005 } else { 0.03 };
-                            let delta = if wheel.dy < 0.0 { step } else if wheel.dy > 0.0 { -step } else { 0.0 };
+                            let delta = if wheel.dy > 0.0 { step } else if wheel.dy < 0.0 { -step } else { 0.0 };
                             if delta != 0.0 {
                                 let v = value_from_norm(&p_wheel, (norm + delta).clamp(0.0, 1.0) as f64);
                                 s.proto.set_node_param(&mut s.client, &nid_w, &p_wheel.key, v);

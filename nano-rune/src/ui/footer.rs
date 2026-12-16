@@ -458,35 +458,41 @@ pub fn build_compact_footer(s: &AppState, theme: &Theme) -> El {
             el()
         })
         .child(spacer())
-        .child(skinned_button(
-            "cft/bpm",
-            theme,
-            &s.assets,
-            ButtonLook::Tool,
-            None,
-            Some(&format!("{:.0} BPM", s.client.ext.metronome.bpm)),
-            None,
-            24.0,
-            10.5,
-            false,
-            |s| {
-                s.close_all_popovers();
-                s.metronome_modal_open = true;
-            },
-        ))
-        .child(skinned_button(
-            "cft/metronome",
-            theme,
-            &s.assets,
-            if s.client.metronome_enabled { ButtonLook::Active } else { ButtonLook::Tool },
-            Some("ui-metronome"),
-            None,
-            Some(24.0),
-            24.0,
-            12.0,
-            false,
-            |s| s.proto.toggle_metronome(&mut s.client),
-        ))
+        .child({
+            let metro_editable = s.client.ext.metronome.editable;
+            skinned_button(
+                "cft/bpm",
+                theme,
+                &s.assets,
+                ButtonLook::Tool,
+                None,
+                Some(&format!("{:.0} BPM", s.client.ext.metronome.bpm)),
+                None,
+                24.0,
+                10.5,
+                !metro_editable,
+                |s| {
+                    s.close_all_popovers();
+                    s.metronome_modal_open = true;
+                },
+            )
+        })
+        .child({
+            let metro_editable = s.client.ext.metronome.editable;
+            skinned_button(
+                "cft/metronome",
+                theme,
+                &s.assets,
+                if s.client.metronome_enabled { ButtonLook::Active } else { ButtonLook::Tool },
+                Some("ui-metronome"),
+                None,
+                Some(24.0),
+                24.0,
+                12.0,
+                !metro_editable,
+                |s| s.proto.toggle_metronome(&mut s.client),
+            )
+        })
         .child(record_anchor(
             skinned_button(
                 "cft/options",
@@ -875,11 +881,17 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("opt/tuner", theme, &s.assets, ButtonLook::Edged, Some("ui-tuner"), Some("Tuner"), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.tuner_modal_open = true;
-                    s.proto.tuner_action("start", json!({}));
+                    s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
+                    s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
                 }))
                 .child(skinned_button("opt/midi", theme, &s.assets, ButtonLook::Edged, None, Some("MIDI"), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
                     s.midi_modal_open = true;
+                    s.proto.send("getAutomation", json!({}));
+                    if s.midi_modal_tab == 2 {
+                        s.client.ext.automation.midi_log_enabled = true;
+                        s.proto.send("setMidiLogEnabled", json!({ "enabled": true }));
+                    }
                 }))
                 // Gated as the full footer's Loop button: the feature on and the host able to loop.
                 .child(if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {

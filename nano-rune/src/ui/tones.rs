@@ -3107,7 +3107,9 @@ fn build_models_library_tab(s: &AppState, theme: &Theme) -> El {
         .padding(14.0)
         .gap(8.0)
         .child(toolbar);
-    let _ = &lib_tag_bar;
+    if !s.client.ext.resource_tag_facets.is_empty() {
+        lib_center = lib_center.child(lib_tag_bar);
+    }
     if sel_cnt > 0 {
         lib_center = lib_center.child(bulk_bar);
     }

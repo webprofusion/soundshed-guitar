@@ -75,12 +75,17 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
             13.0,
             !can_modify,
             |s| {
+                if s.client.ext.composite_edit.active {
+                    let cid = s.client.ext.composite_edit.composite_id.clone();
+                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                    return;
+                }
                 let is_factory = s
                     .client
                     .find_preset_summary(&s.client.active_preset_id)
                     .is_some_and(|p| p.source == "factory");
-                if is_factory {
-                    open_save_modal(s, true);
+                if is_factory || s.client.active_preset_created {
+                    open_save_modal(s, is_factory);
                 } else {
                     s.proto.save_preset(&s.client);
                 }
@@ -328,7 +333,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                             },
                         )
                         .opacity(if gc.gate_enabled { 1.0 } else { 0.48 }),
-                        "global.gateThreshold".to_string(),
+                        "global.noiseGate.threshold".to_string(),
                         "Global · Gate Threshold".to_string(),
                     ),
                 )
@@ -411,7 +416,14 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             "anchor/tb-new",
         ))
         .child(
-            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, TbLook::Boxed(false), save_disabled, |s| open_save_modal(s, false))
+            tb_btn("tb/edit", s, theme, Some("ui-edit"), None, false, TbLook::Boxed(false), save_disabled && !s.client.ext.composite_edit.active, |s| {
+                if s.client.ext.composite_edit.active {
+                    let cid = s.client.ext.composite_edit.composite_id.clone();
+                    crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                } else {
+                    open_save_modal(s, false);
+                }
+            })
                 .help("Edit preset details"),
         )
         .child(
@@ -422,10 +434,29 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 Some("ui-save"),
                 Some("SAVE"),
                 false,
-                if s.client.active_preset_dirty && !save_disabled { TbLook::Unsaved } else { TbLook::Flat },
-                save_disabled,
+                if (s.client.active_preset_dirty && !save_disabled) || (s.client.ext.composite_edit.active && s.client.ext.composite_edit.dirty) { TbLook::Unsaved } else { TbLook::Flat },
+                save_disabled && !s.client.ext.composite_edit.active,
                 |s| {
-                    if s.client.active_preset_created {
+                    if s.client.ext.composite_edit.active {
+                        let cid = s.client.ext.composite_edit.composite_id.clone();
+                        let name = s.client.ext.composite_edit.name.trim().to_string();
+                        if !cid.is_empty() && !name.is_empty() {
+                            let cat = s.composite_editor_category.clone();
+                            let desc = s.composite_editor_desc.text.trim().to_string();
+                            s.proto.save_active_as_composite(
+                                false,
+                                &cid,
+                                &name,
+                                &cat,
+                                &desc,
+                                &[],
+                                &s.composite_editor_params,
+                                &s.composite_editor_resources,
+                            );
+                        } else {
+                            crate::ui::designers::open_composite_editor_for_active(s, &cid);
+                        }
+                    } else if s.client.active_preset_created {
                         open_save_modal(s, false);
                     } else {
                         s.proto.save_preset(&s.client);
@@ -586,8 +617,7 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                 })),
         )
         .child(
-            with_midi_learn(
-                rotary_knob_editable(
+            rotary_knob_editable(
                     s,
                     "ctrl/doubler-delay",
                     theme,
@@ -610,9 +640,6 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
                     },
                 )
                 .opacity(if gc.doubler_enabled { 1.0 } else { 0.48 }),
-                "global.doublerDelay".to_string(),
-                "Global · Doubler Delay".to_string(),
-            ),
         );
 
     let out_knob = with_midi_learn(
@@ -1589,7 +1616,8 @@ fn commit_save_preset_modal(s: &mut AppState) {
     let pid = s.client.active_preset_id.clone();
     let fid = s.save_preset_folder_id.clone();
     let peak = s.save_preset_designed_peak;
-    s.proto.save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak);
+    let cleaned = s.client.ext.preset_cleanup_cleaned.take();
+    s.proto.save_preset_detailed(&pid, &name, &cat, &desc, &tags, &fid, mode, peak, cleaned.as_ref());
     s.client.active_preset_dirty = false;
     s.save_preset_modal_open = false;
     s.save_preset_folder_open = false;
@@ -3649,9 +3677,9 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let mut add_items: Vec<DropdownItem> = Vec::new();
         let mut add_keys: Vec<Option<String>> = Vec::new();
         let groups: [(&str, &[&str]); 3] = [
-            ("Level", &["peak", "rms", "headroom", "crest"]),
-            ("Loudness", &["momentary", "shortTerm", "integrated", "truePeak"]),
-            ("Engine & Latency", &["dspLoad", "latency", "sampleRate", "blockSize", "channels"]),
+            ("Level", &["peak", "rms", "headroom"]),
+            ("Loudness", &["momentary", "shortTerm", "integrated"]),
+            ("Engine & Latency", &["dspLoad", "dspPeak", "processing", "latency"]),
         ];
         let mut placed: Vec<&str> = Vec::new();
         for (gname, gkeys) in groups {

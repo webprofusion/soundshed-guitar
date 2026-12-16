@@ -40,6 +40,15 @@ pub struct PresetDrag {
     pub name: String,
 }
 
+/// Payload for dragging an assigned setlist pad onto another pad to move/swap it.
+#[derive(Clone, Debug)]
+pub struct SetlistPadDrag {
+    pub bank_id: String,
+    pub from_index: usize,
+    pub preset_id: String,
+    pub name: String,
+}
+
 /// Models & IRs audition (WebView signalPath/resourceAudition.ts): ▶ loads a row into its node,
 /// and a bar keeps it, puts back what was there, or steps to the list's neighbours.
 #[derive(Clone, Debug)]
@@ -71,6 +80,7 @@ pub enum ConfirmAction {
     CleanupUnusedResources(Vec<(String, String)>),
     DeleteSetlistBank(String),
     ClearSetlistPad(String, usize),
+    OverwriteSetlistPad(String, usize, String, String), // (bank_id, index, preset_id, preset_name)
     ClearLooper,
     LoadLooperProject(String),
     DeleteLooperProject(String),
@@ -316,6 +326,8 @@ pub struct AppState {
     pub looper_projects_open: bool,
     pub looper_options_open: bool,
     pub looper_title_edit: TextEdit,
+    pub last_looper_project_sig: String,
+    pub watching_audio_levels: bool,
     pub effect_presets_menu_open: bool,
     pub effect_preset_save_name: TextEdit,
     pub effect_dsp_drawer_open: bool,
@@ -727,6 +739,8 @@ impl AppState {
             looper_projects_open: false,
             looper_options_open: false,
             looper_title_edit: TextEdit::new("Untitled Loop"),
+            last_looper_project_sig: String::new(),
+            watching_audio_levels: false,
             effect_presets_menu_open: false,
             effect_preset_save_name: TextEdit::new(""),
             effect_dsp_drawer_open: false,
@@ -1042,7 +1056,28 @@ impl AppState {
             || self.preset_details_id.is_some()
             || self.looper_projects_open
             || self.confirm_modal.as_ref().is_some_and(|c| c.prompt.is_some())
-            || matches!(self.page, Page::Tones | Page::Jam | Page::Settings)
+            || self.looper_title_edit.focused
+            || self.tones_community_search.focused
+            || self.tones_local_search.focused
+            || self.tones_local_new_folder.focused
+            || self.tones_t3k_search.focused
+            || self.tones_lib_search.focused
+            || self.tones_lib_bulk_tag.focused
+            || self.jam_backing_search.focused
+            || self.jam_practice_link_title.focused
+            || self.jam_practice_link_url.focused
+            || self.jam_riff_search.focused
+            || self.youtube_api_key_edit.focused
+            || self.hosted_plugin_search.focused
+            || self.sg_custom_prog_name.focused
+            || self.sg_custom_prog_chords.focused
+            || self.practice_loop_name.focused
+            || self.pt_project_name.focused
+            || self.riff_library_path_edit.focused
+            || self.settings_col_search.focused
+            || self.effect_preset_save_name.focused
+            || self.layout_picker_keyword.focused
+            || self.multi_rig_save_name.focused
     }
 
     /// Tells the user about models and IRs the active preset needs and the library lacks, once each,
@@ -1285,6 +1320,16 @@ impl AppState {
             }
             ConfirmAction::ClearSetlistPad(sl_id, slot_idx) => {
                 self.proto.set_setlist_slot(&sl_id, slot_idx, "");
+            }
+            ConfirmAction::OverwriteSetlistPad(sl_id, slot_idx, preset_id, preset_name) => {
+                self.proto.set_setlist_slot(&sl_id, slot_idx, &preset_id);
+                if let Some(bank) = self.client.ext.setlists.banks.iter_mut().find(|b| b.id == sl_id) {
+                    if bank.slots.len() <= slot_idx {
+                        bank.slots.resize(slot_idx + 1, String::new());
+                    }
+                    bank.slots[slot_idx] = preset_id;
+                }
+                self.client.set_toast(format!("{preset_name} on Pad {}", slot_idx + 1));
             }
             ConfirmAction::ClearLooper => {
                 self.proto.looper_cmd("clear");
@@ -1562,6 +1607,8 @@ impl AppState {
             || self.effect_picker.is_some()
             || self.resource_picker.is_some()
             || self.theme_flyout_open
+            || self.tuner_modal_open
+            || self.global_eq_open
             || self.midi_modal_open
             || self.metronome_modal_open
             || self.layout_picker_open
@@ -1569,6 +1616,10 @@ impl AppState {
             || self.update_modal_open
             || self.ts_auth_modal_open
             || self.ts_publish_modal_open
+            || self.jam_riff_capture_open
+            || self.input_levelling_modal_open
+            || self.controls_sheet_open
+            || self.options_sheet_open
             || self.blend_editor_open
             || self.composite_editor_open
             || self.layout_designer_open
@@ -1849,7 +1900,34 @@ impl AppState {
         if self.update_preset_rows_ahead(Instant::now()) {
             should_repaint = true;
         }
+        if let Some(url) = self.client.ext.pending_open_url.take() {
+            self.proto.open_url(&url);
+        }
         self.sync_scale_guide_listen();
+        // Keep the looper title field in sync whenever a saved loop project loads or resets.
+        let lp_sig = format!(
+            "{}|{}",
+            self.client.ext.looper.project_id,
+            self.client.ext.looper.project_title
+        );
+        if lp_sig != self.last_looper_project_sig {
+            self.last_looper_project_sig = lp_sig;
+            if !self.looper_title_edit.focused {
+                let title = if self.client.ext.looper.project_title.trim().is_empty() {
+                    "Untitled Loop"
+                } else {
+                    self.client.ext.looper.project_title.as_str()
+                };
+                self.looper_title_edit = TextEdit::new(title);
+            }
+        }
+        let want_audio_levels = self.page == Page::Settings
+            && self.settings_tab == 1
+            && self.client.ext.environment.audio_device_settings;
+        if !want_audio_levels && self.watching_audio_levels {
+            self.watching_audio_levels = false;
+            self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": false }));
+        }
         self.autoload_community_feed();
         self.autoload_tone3000_discover();
         self.autoload_backing_tracks();
@@ -2094,6 +2172,7 @@ impl AppState {
                 }
             }
             if self.page == Page::Settings && self.settings_tab == 1 && self.client.ext.environment.audio_device_settings {
+                self.watching_audio_levels = true;
                 self.proto.audio_device_action("watchLevels", serde_json::json!({ "enabled": true }));
             }
         }

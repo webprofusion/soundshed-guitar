@@ -135,6 +135,7 @@ pub struct MultiRigMixerState {
     pub slots: HashMap<String, MixerSlotState>,
     pub mix_gain_db: f64,
     pub composite_presets: Vec<(String, String)>, // (id, name)
+    pub active_composite_preset_id: String,
 }
 
 impl Default for MultiRigMixerState {
@@ -144,6 +145,7 @@ impl Default for MultiRigMixerState {
             slots: HashMap::new(),
             mix_gain_db: 0.0,
             composite_presets: Vec::new(),
+            active_composite_preset_id: String::new(),
         }
     }
 }
@@ -693,6 +695,7 @@ pub struct LooperState {
     pub recorded_sec: f64,
     pub live_peaks: Vec<f32>,
     pub tempo_locked: bool,
+    pub tempo_bpm: f64,
     pub click: bool,
     pub bars: i32,
     pub bar_index: i32,
@@ -711,6 +714,7 @@ pub struct LooperState {
     pub dirty: bool,
     pub recoverable: bool,
     pub notice: String,
+    pub notice_detail: String,
     pub layers: Vec<LooperLayer>,
     pub projects: Vec<LooperProjectSummary>,
 }
@@ -733,6 +737,7 @@ impl Default for LooperState {
             recorded_sec: 0.0,
             live_peaks: Vec::new(),
             tempo_locked: false,
+            tempo_bpm: 0.0,
             click: false,
             bars: 4,
             bar_index: 0,
@@ -751,6 +756,7 @@ impl Default for LooperState {
             dirty: false,
             recoverable: false,
             notice: String::new(),
+            notice_detail: String::new(),
             layers: Vec::new(),
             projects: Vec::new(),
         }
@@ -1075,6 +1081,7 @@ pub struct ScaleGuideState {
     pub scales: Vec<(String, String)>,       // (id, name)
     pub chords: Vec<(String, String)>,       // (id, name)
     pub progressions: Vec<(String, String)>, // (id, name)
+    pub user_progressions: Vec<(String, String, Vec<String>)>, // (id, name, chords)
     pub tunings: Vec<(String, String)>,      // (id, name)
     pub string_labels: Vec<String>,
     pub dots: Vec<ScaleGuideDot>,
@@ -1198,6 +1205,7 @@ impl Default for ScaleGuideState {
                 ("12bar-blues".into(), "12-Bar Blues".into()),
                 ("ii-V-I".into(), "ii - V - I".into()),
             ],
+            user_progressions: Vec::new(),
             tunings: vec![
                 ("standard".into(), "E Standard".into()),
                 ("drop_d".into(), "Drop D".into()),
@@ -1856,6 +1864,7 @@ pub struct AppInfoState {
     pub version: String,
     pub os: String,
     pub cpu: String,
+    pub data_folder: String,
     pub update_available_version: String,
     pub update_notes: String,
     pub update_url: String,
@@ -1870,6 +1879,7 @@ impl Default for AppInfoState {
             version: "dev".to_string(),
             os: std::env::consts::OS.to_string(),
             cpu: std::env::consts::ARCH.to_string(),
+            data_folder: String::new(),
             update_available_version: String::new(),
             update_notes: String::new(),
             update_url: String::new(),
@@ -1939,6 +1949,8 @@ pub struct ExtendedState {
     pub raw_input_peak_hold: Option<(f64, Instant)>,
     pub preset_validation: Option<(bool, Vec<String>, String)>,
     pub preset_cleanup_report: Vec<String>,
+    pub preset_cleanup_cleaned: Option<serde_json::Value>,
+    pub pending_open_url: Option<String>,
     pub resource_tag_facets: Vec<(String, i64)>,
     pub resource_tag_merges: Vec<(String, Vec<(String, i64)>)>,
     pub collection_usage: HashMap<String, (bool, i64, Vec<String>)>,
@@ -2096,6 +2108,8 @@ impl Default for ExtendedState {
             raw_input_peak_hold: None,
             preset_validation: None,
             preset_cleanup_report: Vec::new(),
+            preset_cleanup_cleaned: None,
+            pending_open_url: None,
             resource_tag_facets: Vec::new(),
             resource_tag_merges: Vec::new(),
             collection_usage: HashMap::new(),

@@ -555,7 +555,12 @@ fn build_compact_rail(s: &AppState, theme: &Theme, split: bool) -> El {
             let open = !s.tuner_modal_open;
             s.close_all_popovers();
             s.tuner_modal_open = open;
-            s.proto.tuner_action(if open { "start" } else { "stop" }, json!({}));
+            if open {
+                s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
+                s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
+            } else {
+                s.proto.tuner_action("stop", json!({}));
+            }
         }));
     if s.client.ext.feature_enabled("looper") && s.client.ext.looper.available {
         bottom_items = bottom_items.child(tool_btn("rail/looper", "ui-loop", s.looper_strip_open, |s| {
@@ -872,6 +877,7 @@ fn build_command_palette_overlay(s: &AppState, theme: &Theme) -> El {
         ("TOOL", "Open Chromatic Tuner", "Tuner & Intonation", |s| {
             s.tuner_modal_open = true;
             s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
+            s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
         }),
         ("TOOL", "Open Metronome", "BPM & Beat Grid", |s| s.metronome_modal_open = true),
         ("TOOL", "Toggle Looper Strip", "Multi-layer Looper", |s| {

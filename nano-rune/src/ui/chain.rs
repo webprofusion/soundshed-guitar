@@ -439,7 +439,23 @@ fn build_composite_edit_banner(s: &AppState, theme: &Theme) -> El {
         }))
         .child(skinned_button("comp-edit/save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save"), None, 24.0, 10.0, false, |s| {
             let cid = s.client.ext.composite_edit.composite_id.clone();
-            crate::ui::designers::open_composite_editor_for_active(s, &cid);
+            let name = s.client.ext.composite_edit.name.trim().to_string();
+            if !cid.is_empty() && !name.is_empty() {
+                let cat = s.composite_editor_category.clone();
+                let desc = s.composite_editor_desc.text.trim().to_string();
+                s.proto.save_active_as_composite(
+                    false,
+                    &cid,
+                    &name,
+                    &cat,
+                    &desc,
+                    &[],
+                    &s.composite_editor_params,
+                    &s.composite_editor_resources,
+                );
+            } else {
+                crate::ui::designers::open_composite_editor_for_active(s, &cid);
+            }
         }))
         .child(skinned_button("comp-edit/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Exit Edit"), None, 24.0, 10.0, false, |s| {
             s.proto.cancel_composite_edit();
@@ -2524,9 +2540,39 @@ fn build_multi_rig_mixer_view(s: &AppState, theme: &Theme) -> El {
                 },
             ))
             .child(skinned_button("mr/save-mix", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Mix"), None, 22.0, 9.5, false, |s| {
+                let cur_id = s.client.ext.mixer.active_composite_preset_id.clone();
+                if !cur_id.is_empty() {
+                    if let Some((_, cname)) = s.client.ext.mixer.composite_presets.iter().find(|(id, _)| id == &cur_id) {
+                        let name = cname.clone();
+                        s.proto.save_composite_preset(&name, "");
+                        return;
+                    }
+                }
                 s.preset_chooser_open = true;
                 s.preset_chooser_tab = 1;
-            })),
+            }))
+            .child(if !s.client.ext.mixer.active_composite_preset_id.is_empty() {
+                let del_id = s.client.ext.mixer.active_composite_preset_id.clone();
+                let del_name = s
+                    .client
+                    .ext
+                    .mixer
+                    .composite_presets
+                    .iter()
+                    .find(|(id, _)| id == &del_id)
+                    .map(|(_, name)| name.clone())
+                    .unwrap_or_else(|| "this Multi-Rig mix".to_string());
+                skinned_button("mr/del-mix", theme, &s.assets, ButtonLook::Danger, Some("ui-trash"), None, Some(22.0), 22.0, 10.0, false, move |s| {
+                    s.ask_confirm(
+                        "Delete Multi-Rig Mix?",
+                        format!("Delete '{del_name}' from Multi-Rig mixes?"),
+                        "Delete",
+                        crate::app_state::ConfirmAction::DeleteMultiRigPreset(del_id.clone()),
+                    );
+                })
+            } else {
+                el()
+            }),
     );
 
     strips

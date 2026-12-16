@@ -34,7 +34,43 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
         .py(8.0)
         .child(stage_inner);
 
-    let mut stage = dressed(
+    // Custom Effect Panel Background image + theme-aware veil (`ui.visualizerBackground.image` & `.fade`)
+    if !s.client.ext.visualizer_bg_image.is_empty() {
+        let img_path = &s.client.ext.visualizer_bg_image;
+        if let Some(px) = s.assets.ui_background_image(
+            img_path,
+            &s.client.ext.app_info.data_folder,
+            &s.proto,
+            1200.0,
+        ) {
+            let fade = s.client.ext.visualizer_bg_fade.clamp(0.0, 0.90) as f32;
+            let veil = if theme.id() == "light" {
+                set_alpha(Color::WHITE, fade)
+            } else {
+                set_alpha(Color::BLACK, fade)
+            };
+            let bg_layer = el()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&px, SurfaceFit::Fill);
+            let veil_layer = el()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(veil);
+            return el()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(theme.bg())
+                .child(bg_layer)
+                .child(veil_layer)
+                .child(scroll);
+        }
+    }
+
+    dressed(
         theme,
         &s.assets,
         theme.bg(),
@@ -44,38 +80,7 @@ pub fn build_effect_stage(s: &AppState, theme: &Theme, wide: bool) -> El {
     )
     .w_full()
     .grow(1.0)
-    .min_h(0.0);
-
-    // Custom Effect Panel Background image + fade (`ui.visualizerBackground.image` & `.fade`)
-    if !s.client.ext.visualizer_bg_image.is_empty() {
-        let img_path = s.client.ext.visualizer_bg_image.clone();
-        if let Some(px) = s.assets.image(&img_path) {
-            let opacity = (1.0 - s.client.ext.visualizer_bg_fade).clamp(0.1, 1.0) as f32;
-            let bg_layer = el()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .pixels_fit(&px, SurfaceFit::Fill)
-                .opacity(opacity * 0.45);
-            let inner = col()
-                .w_full()
-                .h_full()
-                .min_h(0.0)
-                .scroll(ScrollSpec::default())
-                .items_center()
-                .px(12.0)
-                .py(8.0)
-                .child(build_effect_shell(s, theme, wide));
-            stage = el()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .fill(theme.bg())
-                .child(bg_layer)
-                .child(inner);
-        }
-    }
-    stage
+    .min_h(0.0)
 }
 
 fn build_effect_shell(s: &AppState, theme: &Theme, wide: bool) -> El {
@@ -533,6 +538,8 @@ fn build_effect_header(
             s.effect_dsp_drawer_open = !s.effect_dsp_drawer_open;
             if s.effect_dsp_drawer_open {
                 s.proto.watch_loudness("preset", &nid_watch);
+            } else {
+                s.proto.stop_loudness_watch(0);
             }
         })
         .child(canvas_live(&rail).size(88.0, 7.0));
@@ -694,17 +701,18 @@ fn build_resource_slots(
     info: &EffectTypeInfo,
     theme: &Theme,
 ) -> Option<El> {
-    // Collect slots to render (IR Cabinet shows IR A & IR B; NAM Amp/Pedal shows MODEL; etc.)
-    let mut slots: Vec<(String, String, i32)> = Vec::new();
+    // Collect slots to render: (label, resource_type, slot_index, optional exposedResourceId).
+    let mut slots: Vec<(String, String, i32, Option<String>)> = Vec::new();
     if node.node_type.eq_ignore_ascii_case(GUID_IR_CAB) {
-        slots.push(("IR A".to_string(), "ir".to_string(), 0));
-        slots.push(("IR B".to_string(), "ir".to_string(), 1));
+        slots.push(("IR A".to_string(), "ir".to_string(), 0, None));
+        slots.push(("IR B".to_string(), "ir".to_string(), 1, None));
     } else if !info.exposed_resources.is_empty() {
-        for er in &info.exposed_resources {
+        for (decl_idx, er) in info.exposed_resources.iter().enumerate() {
             slots.push((
                 er.display_name.to_uppercase(),
                 er.resource_type.clone(),
-                er.resource_index,
+                decl_idx as i32,
+                (!er.resource_id.is_empty()).then(|| er.resource_id.clone()),
             ));
         }
     } else if info.requires_resource || !info.resource_type.is_empty() {
@@ -718,7 +726,7 @@ fn build_resource_slots(
             "ir" => "IMPULSE RESPONSE",
             _ => "RESOURCE",
         };
-        slots.push((label.to_string(), rtype, 0));
+        slots.push((label.to_string(), rtype, 0, None));
     }
 
     if slots.is_empty() {
@@ -726,7 +734,7 @@ fn build_resource_slots(
     }
 
     let mut container = col().w_full().gap(8.0);
-    for (label, rtype, idx) in slots {
+    for (label, rtype, idx, exposed_res_id) in slots {
         let cur_ref = node.resource_at(idx.max(0) as usize);
         let cur_id = cur_ref.map(|r| r.resource_id.clone()).unwrap_or_default();
         let display_name = cur_ref
@@ -875,7 +883,12 @@ fn build_resource_slots(
                         13.0,
                         false,
                         move |s| {
-                            s.proto.browse_node_resource(&nid_browse, &rt_browse, idx);
+                            s.proto.browse_node_resource_with_exposed(
+                                &nid_browse,
+                                &rt_browse,
+                                idx,
+                                exposed_res_id.as_deref(),
+                            );
                         },
                     ))
                     .child(skinned_button(

@@ -411,6 +411,21 @@ struct SsgRuneBridge final : public guitarfx::IPluginHost
 
     std::string ResolveLayoutImage(const std::string& imageId)
     {
+        if (imageId.rfind("ui-backgrounds/", 0) == 0)
+        {
+            const std::string fileName = imageId.substr(std::strlen("ui-backgrounds/"));
+            if (!fileName.empty() && fileName.find('/') == std::string::npos && fileName.find('\\') == std::string::npos
+                && fileName.find("..") == std::string::npos)
+            {
+                const auto p = guitarfx::FileSystem{}.ResolveDataV1Directory() / "ui-backgrounds" / fileName;
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(p, ec))
+                {
+                    return guitarfx::util::PathToUtf8(p);
+                }
+            }
+            return {};
+        }
         if (!mController)
         {
             return {};

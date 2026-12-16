@@ -503,6 +503,39 @@ impl Assets {
         px
     }
 
+    /// Loads a custom effect-panel background (`ui-backgrounds/<16-hex>.<ext>`) stored in the
+    /// user's profile data directory (`<profile>/data/v1/ui-backgrounds/`), resolving via the host
+    /// bridge first, then `<data_folder>`, then `core/ui/`.
+    pub fn ui_background_image(
+        &self,
+        rel: &str,
+        data_folder: &str,
+        proto: &crate::protocol::ProtocolClient,
+        max_pt: f32,
+    ) -> Option<Pixels> {
+        if rel.is_empty() || !crate::protocol_ext::is_valid_ui_background_url(rel) {
+            return None;
+        }
+        if let Some(abs) = proto.resolve_layout_image(rel) {
+            if let Some(px) = self.image_abs_sized(&abs, max_pt) {
+                return Some(px);
+            }
+        }
+        if !data_folder.is_empty() {
+            let base = Path::new(data_folder);
+            for candidate in [base.join("data").join("v1").join(rel), base.join(rel)] {
+                if candidate.exists() {
+                    if let Some(s) = candidate.to_str() {
+                        if let Some(px) = self.image_abs_sized(s, max_pt) {
+                            return Some(px);
+                        }
+                    }
+                }
+            }
+        }
+        self.image_sized(rel, max_pt, 1.5)
+    }
+
     /// Decodes a `data:image/...;base64,...` URI (used by custom layout thumbnails) downscaled to `max_pt`.
     pub fn image_data_url(&self, cache_key: &str, data_url: &str, max_pt: f32) -> Option<Pixels> {
         if cache_key.is_empty() || data_url.is_empty() {

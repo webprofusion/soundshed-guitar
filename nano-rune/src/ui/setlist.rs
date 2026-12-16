@@ -89,7 +89,10 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
             .on_press(|s: &mut AppState| {
                 let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
                 let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                s.proto.send("createSetlist", json!({ "name": format!("Bank {n}"), "bank": n }));
+                let name = format!("Bank {n}");
+                s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
+                s.setlist_bank_name_edit = rune::TextEdit::new(&name);
+                s.setlist_editing_bank = true;
             })
             .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()));
             col()
@@ -159,7 +162,10 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                     .on_press(|s: &mut AppState| {
                         let used: std::collections::HashSet<i32> = s.client.ext.setlists.banks.iter().map(|b| b.bank_number).collect();
                         let n = (1..).find(|k| !used.contains(k)).unwrap_or(1);
-                        s.proto.send("createSetlist", json!({ "name": format!("Bank {n}"), "bank": n }));
+                        let name = format!("Bank {n}");
+                        s.proto.send("createSetlist", json!({ "name": name, "bank": n }));
+                        s.setlist_bank_name_edit = rune::TextEdit::new(&name);
+                        s.setlist_editing_bank = true;
                     })
                     .child(text("Add bank").font(theme.ui_font(10.5, 700.0)).color(theme.text()))
             } else {
@@ -657,8 +663,13 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                 let bid_set = active_bank.map(|b| b.id.clone()).unwrap_or_default();
                 let bid_clr = bid_set.clone();
                 let bid_drop = bid_set.clone();
-                let drop_ready = s.dragging_preset.is_some();
+                let bid_pad_drop = bid_set.clone();
+                let bid_pad_drag = bid_set.clone();
+                let drop_ready = s.dragging_preset.is_some() || s.setlist_dragging_pad.is_some();
                 let assigned_name_clr = assigned_name.clone();
+                let assigned_name_drag = assigned_name.clone();
+                let assigned_id_drag = assigned_id.clone();
+                let assigned_name_ow = assigned_name.clone();
                 let ring = if is_active { theme.success() } else if drop_ready { theme.accent() } else if has_assigned { theme.border_medium() } else { set_alpha(theme.text(), 0.55) };
 
                 let mut tile = col()
@@ -679,11 +690,23 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             s.request_preset_action(PendingPresetAction::SelectSetlistCursor(idx));
                         }
                     })
-                    // A preset card dropped here goes on this pad (WebView setlistPadDrop).
-                    .accepts_payload(move |_s: &AppState, payload| payload.is::<crate::app_state::PresetDrag>())
+                    // Accept both preset cards from the browser and pad-to-pad drag moves.
+                    .accepts_payload(move |_s: &AppState, payload| {
+                        payload.is::<crate::app_state::PresetDrag>()
+                            || payload.is::<crate::app_state::SetlistPadDrag>()
+                    })
                     .on_payload_drop_as::<AppState, crate::app_state::PresetDrag>(move |s, drag, _pt, _tx| {
                         s.dragging_preset = None;
                         if bid_drop.is_empty() {
+                            return;
+                        }
+                        if has_assigned && assigned_id != drag.preset_id {
+                            s.ask_confirm(
+                                "Replace Pad Preset?",
+                                format!("Replace '{}' on Pad {} with '{}'?", assigned_name_ow, idx + 1, drag.name),
+                                "Replace",
+                                ConfirmAction::OverwriteSetlistPad(bid_drop.clone(), idx, drag.preset_id.clone(), drag.name.clone()),
+                            );
                             return;
                         }
                         s.proto.send("setSetlistSlot", json!({ "setlistId": bid_drop, "index": idx, "presetId": drag.preset_id }));
@@ -695,7 +718,42 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             bank.slots[idx] = drag.preset_id.clone();
                         }
                         s.client.set_toast(format!("{} on Pad {}", drag.name, idx + 1));
+                    })
+                    .on_payload_drop_as::<AppState, crate::app_state::SetlistPadDrag>(move |s, drag, _pt, _tx| {
+                        s.setlist_dragging_pad = None;
+                        if bid_pad_drop.is_empty() || drag.bank_id != bid_pad_drop || drag.from_index == idx {
+                            return;
+                        }
+                        s.proto.move_setlist_slot(&bid_pad_drop, drag.from_index, idx);
+                        if let Some(bank) = s.client.ext.setlists.banks.iter_mut().find(|b| b.id == bid_pad_drop) {
+                            let need = drag.from_index.max(idx) + 1;
+                            if bank.slots.len() < need {
+                                bank.slots.resize(need, String::new());
+                            }
+                            let item = bank.slots.remove(drag.from_index);
+                            let dest = idx.min(bank.slots.len());
+                            bank.slots.insert(dest, item);
+                        }
+                        s.client.set_toast(format!("Moved '{}' to Pad {}", drag.name, idx + 1));
                     });
+                if builder && has_assigned && !bid_pad_drag.is_empty() {
+                    let drag_payload = crate::app_state::SetlistPadDrag {
+                        bank_id: bid_pad_drag,
+                        from_index: idx,
+                        preset_id: assigned_id_drag,
+                        name: assigned_name_drag,
+                    };
+                    tile = tile.drag_payload(drag_payload).on_drag(move |s: &mut AppState, d, _tx| {
+                        match d.phase {
+                            rune::Phase::Down | rune::Phase::Move => s.setlist_dragging_pad = Some(idx),
+                            rune::Phase::Up => {
+                                if s.setlist_dragging_pad == Some(idx) {
+                                    s.setlist_dragging_pad = None;
+                                }
+                            }
+                        }
+                    });
+                }
                 if !has_assigned || drop_ready {
                     tile = tile.border_dash(5.0, 4.0);
                 }
@@ -708,9 +766,25 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                         el()
                     }
                 } else {
+                    let cur_assigned_for_save = assigned_name.clone();
                     skinned_button(&format!("sl/assign/{builder}/{idx}"), theme, &s.assets, ButtonLook::Soft, Some("ui-save"), None, Some(26.0), 26.0, 12.0, s.client.active_preset_id.is_empty(), move |s| {
                         let pid = s.client.active_preset_id.clone();
-                        s.proto.send("setSetlistSlot", json!({ "setlistId": bid_set, "index": idx, "presetId": pid }));
+                        let pname = s
+                            .client
+                            .active_preset
+                            .as_ref()
+                            .map(|p| p.name.clone())
+                            .unwrap_or_else(|| "Current Preset".to_string());
+                        if has_assigned {
+                            s.ask_confirm(
+                                "Replace Pad Preset?",
+                                format!("Replace '{}' on Pad {} with '{}'?", cur_assigned_for_save, idx + 1, pname),
+                                "Replace",
+                                ConfirmAction::OverwriteSetlistPad(bid_set.clone(), idx, pid, pname),
+                            );
+                        } else {
+                            s.proto.send("setSetlistSlot", json!({ "setlistId": bid_set, "index": idx, "presetId": pid }));
+                        }
                     })
                     .help("Save current preset")
                 };
