@@ -226,20 +226,24 @@ pub fn build_wide_footer(s: &AppState, theme: &Theme) -> El {
             .help("Setlists"),
         )
         .child(
-            ft_icon_btn("ft/tuner", s, theme, "ui-tuner", s.tuner_modal_open, false, None, |s| {
-                let open = !s.tuner_modal_open;
-                s.close_all_popovers();
-                s.tuner_modal_open = open;
-                if open {
-                    let rf = s.client.ext.tuner.reference_hz;
-                    let lm = s.client.ext.tuner.live_mode;
-                    s.proto.tuner_action("start", json!({ "referenceFrequency": rf }));
-                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
-                } else {
-                    s.proto.tuner_action("stop", json!({}));
-                }
-            })
-            .help("Tuner"),
+            crate::ui::widgets::with_midi_learn(
+                ft_icon_btn("ft/tuner", s, theme, "ui-tuner", s.tuner_modal_open, false, None, |s| {
+                    let open = !s.tuner_modal_open;
+                    s.close_all_popovers();
+                    s.tuner_modal_open = open;
+                    if open {
+                        let rf = s.client.ext.tuner.reference_hz;
+                        let lm = s.client.ext.tuner.live_mode;
+                        s.proto.tuner_action("start", json!({ "referenceFrequency": rf }));
+                        s.proto.tuner_action("setLiveMode", json!({ "liveMode": lm }));
+                    } else {
+                        s.proto.tuner_action("stop", json!({}));
+                    }
+                })
+                .help("Tuner"),
+                "global.tuner".to_string(),
+                "Tuner".to_string(),
+            ),
         )
         .child(
             ft_icon_btn("ft/midi", s, theme, "ui-midi", s.midi_modal_open, false, None, |s| {
@@ -901,7 +905,7 @@ pub fn build_options_sheet_overlay(s: &AppState, theme: &Theme) -> El {
                     s.options_sheet_open = false;
                     s.tuner_modal_open = true;
                     s.proto.tuner_action("start", json!({ "referenceFrequency": s.client.ext.tuner.reference_hz }));
-                    s.proto.tuner_action("setLiveMode", json!({ "enabled": s.client.ext.tuner.live_mode }));
+                    s.proto.tuner_action("setLiveMode", json!({ "liveMode": s.client.ext.tuner.live_mode }));
                 }))
                 .child(skinned_button("opt/midi", theme, &s.assets, ButtonLook::Edged, None, Some("MIDI"), None, 28.0, 11.0, false, |s| {
                     s.options_sheet_open = false;
@@ -1138,28 +1142,60 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             .child(text(format!("{count}")).font(theme.ui_font(9.5, 600.0)).color(theme.modal_text_muted()))
     };
 
+    // Filtered folder counts respecting active source filter (WebView presets/filter.ts parity)
+    let visible_ids: std::collections::HashSet<&str> = s
+        .client
+        .preset_list
+        .iter()
+        .filter(|p| s.client.preset_passes_source(p))
+        .filter(|p| match effective {
+            PresetFilter::All => true,
+            PresetFilter::Favorites => s.client.favorite_preset_ids.contains(&p.id),
+            PresetFilter::Factory => p.source == "factory",
+            PresetFilter::User => p.source != "factory",
+        })
+        .map(|p| p.id.as_str())
+        .collect();
+    let recents_cnt = s
+        .client
+        .ext
+        .preset_recents
+        .iter()
+        .filter(|id| visible_ids.contains(id.as_str()))
+        .count();
+    let favs_cnt = s
+        .client
+        .favorite_preset_ids
+        .iter()
+        .filter(|id| visible_ids.contains(id.as_str()))
+        .count();
+
     folder_tree = folder_tree
-        .child(make_folder_row("__recents__".into(), "Recents".into(), s.client.ext.preset_recents.len(), 0))
-        .child(make_folder_row("__favorites__".into(), "Favourites".into(), s.client.favorite_preset_ids.len(), 0))
-        .child(make_folder_row("".into(), "All Presets".into(), s.client.preset_list.len(), 0));
+        .child(make_folder_row("__recents__".into(), "Recents".into(), recents_cnt, 0))
+        .child(make_folder_row("__favorites__".into(), "Favourites".into(), favs_cnt, 0))
+        .child(make_folder_row("".into(), "All Presets".into(), visible_ids.len(), 0));
 
     fn append_folder_tree_rows(
         folders: &[crate::model_ext::PresetFolder],
+        visible_ids: &std::collections::HashSet<&str>,
         depth: usize,
         out: &mut Vec<(String, String, usize, usize)>,
     ) {
         let mut sorted: Vec<&crate::model_ext::PresetFolder> = folders.iter().collect();
         sorted.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         for f in sorted {
-            out.push((f.id.clone(), f.name.clone(), f.total_preset_count(), depth));
-            append_folder_tree_rows(&f.children, depth + 1, out);
+            let mut ids = std::collections::HashSet::new();
+            f.collect_all_preset_ids(&mut ids);
+            let cnt = ids.iter().filter(|id| visible_ids.contains(id.as_str())).count();
+            out.push((f.id.clone(), f.name.clone(), cnt, depth));
+            append_folder_tree_rows(&f.children, visible_ids, depth + 1, out);
         }
     }
 
     if !s.client.ext.preset_folders.is_empty() {
         folder_tree = folder_tree.child(el().w_full().h(1.0).my(3.0).fill(theme.modal_border()));
         let mut flat = Vec::new();
-        append_folder_tree_rows(&s.client.ext.preset_folders, 0, &mut flat);
+        append_folder_tree_rows(&s.client.ext.preset_folders, &visible_ids, 0, &mut flat);
         for (fid, fname, fcount, fdepth) in flat {
             let is_user_fld = !fid.starts_with("factory::") && !fid.starts_with("__");
             let mut r = make_folder_row(fid.clone(), fname.clone(), fcount, fdepth);
@@ -1273,36 +1309,93 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
         let mut mr_list = col().w_full().gap(6.0);
         if s.client.ext.mixer.active_preset_ids.len() >= 2 {
             mr_list = mr_list.child(
-                row()
+                col()
                     .w_full()
-                    .gap(6.0)
-                    .center_y()
-                    .pb(4.0)
+                    .gap(5.0)
+                    .pb(6.0)
                     .child(
                         row()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .h(28.0)
-                            .px(8.0)
+                            .w_full()
+                            .gap(6.0)
                             .center_y()
-                            .radius(6.0)
-                            .fill(theme.input())
-                            .border(1.0, theme.modal_border())
                             .child(
-                                text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
-                                    .placeholder("Multi-Rig mix name…", theme.modal_text_muted())
-                                    .color(theme.modal_text())
+                                row()
                                     .grow(1.0)
-                                    .on_edit(|s: &mut AppState| &mut s.multi_rig_save_name),
-                            ),
+                                    .min_w(0.0)
+                                    .h(28.0)
+                                    .px(8.0)
+                                    .center_y()
+                                    .radius(6.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text_input(&s.multi_rig_save_name, theme.ui_font(11.5, 500.0))
+                                            .placeholder("Multi-Rig mix name…", theme.modal_text_muted())
+                                            .color(theme.modal_text())
+                                            .grow(1.0)
+                                            .on_edit(|s: &mut AppState| &mut s.multi_rig_save_name),
+                                    ),
+                            )
+                            .child(skinned_button("pc/mr-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Current Mix"), None, 28.0, 10.5, s.multi_rig_save_name.text.trim().is_empty(), |s| {
+                                let name = s.multi_rig_save_name.text.trim().to_string();
+                                let desc = s.multi_rig_save_desc.text.trim().to_string();
+                                let tags: Vec<String> = s
+                                    .multi_rig_save_tags
+                                    .text
+                                    .split(',')
+                                    .map(|x| x.trim().to_string())
+                                    .filter(|x| !x.is_empty())
+                                    .collect();
+                                if !name.is_empty() {
+                                    s.proto.save_composite_preset_with_tags(&name, &desc, &tags);
+                                    s.client.set_toast(format!("Saved Multi-Rig mix '{name}'"));
+                                }
+                            })),
                     )
-                    .child(skinned_button("pc/mr-save", theme, &s.assets, ButtonLook::Primary, Some("ui-save"), Some("Save Current Mix"), None, 28.0, 10.5, s.multi_rig_save_name.text.trim().is_empty(), |s| {
-                        let name = s.multi_rig_save_name.text.trim().to_string();
-                        if !name.is_empty() {
-                            s.proto.save_composite_preset(&name, "");
-                            s.client.set_toast(format!("Saved Multi-Rig mix '{name}'"));
-                        }
-                    })),
+                    .child(
+                        row()
+                            .w_full()
+                            .gap(6.0)
+                            .child(
+                                row()
+                                    .grow(1.0)
+                                    .min_w(0.0)
+                                    .h(26.0)
+                                    .px(8.0)
+                                    .center_y()
+                                    .radius(6.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text_input(&s.multi_rig_save_desc, theme.ui_font(10.5, 400.0))
+                                            .label("Multi-Rig description")
+                                            .placeholder("Description (optional)…", theme.modal_text_muted())
+                                            .color(theme.modal_text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.multi_rig_save_desc),
+                                    ),
+                            )
+                            .child(
+                                row()
+                                    .w(180.0)
+                                    .h(26.0)
+                                    .px(8.0)
+                                    .center_y()
+                                    .radius(6.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.modal_border())
+                                    .child(
+                                        text_input(&s.multi_rig_save_tags, theme.ui_font(10.5, 400.0))
+                                            .label("Multi-Rig tags")
+                                            .placeholder("Tags (comma sep)…", theme.modal_text_muted())
+                                            .color(theme.modal_text())
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .on_edit(|s: &mut AppState| &mut s.multi_rig_save_tags),
+                                    ),
+                            ),
+                    ),
             );
         }
         let mr_q = s.preset_search.text.trim().to_ascii_lowercase();
@@ -1494,6 +1587,53 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
             );
         }
 
+        let export_folder_ids: Vec<String> = filtered.iter().map(|p| p.id.clone()).collect();
+        let export_folder_name = if !folder.is_empty() && !folder.starts_with("__") {
+            find_folder_recursive(&s.client.ext.preset_folders, folder)
+                .map(|f| f.name.clone())
+                .unwrap_or_else(|| "Folder".to_string())
+        } else {
+            String::new()
+        };
+        let all_user_ids: Vec<String> = s
+            .client
+            .preset_list
+            .iter()
+            .filter(|p| p.source != "factory")
+            .map(|p| p.id.clone())
+            .collect();
+        let mut export_row = row().w_full().gap(5.0).center_y();
+        if !export_folder_name.is_empty() && !export_folder_ids.is_empty() {
+            let ids = export_folder_ids.clone();
+            let nm = export_folder_name.clone();
+            export_row = export_row.child(skinned_button(
+                "pc/exp-fld",
+                theme,
+                &s.assets,
+                ButtonLook::Edged,
+                Some("ui-share"),
+                Some("Export Folder"),
+                None,
+                22.0,
+                9.5,
+                false,
+                move |s| s.proto.export_preset_archive(&ids, &nm),
+            ));
+        }
+        export_row = export_row.child(skinned_button(
+            "pc/exp-all",
+            theme,
+            &s.assets,
+            ButtonLook::Edged,
+            Some("ui-share"),
+            Some("Export All"),
+            None,
+            22.0,
+            9.5,
+            all_user_ids.is_empty(),
+            move |s| s.proto.export_preset_archive(&all_user_ids, "All User Presets"),
+        ));
+
         row()
             .w_full()
             .grow(1.0)
@@ -1505,7 +1645,8 @@ pub fn build_preset_chooser_overlay(s: &AppState, theme: &Theme) -> El {
                     .h_full()
                     .min_h(0.0)
                     .gap(6.0)
-                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(folder_tree)),
+                    .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(folder_tree))
+                    .child(export_row),
             )
             .child(
                 col()

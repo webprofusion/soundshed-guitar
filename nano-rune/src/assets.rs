@@ -45,8 +45,10 @@ pub struct EffectEntry {
 pub struct EffectPresentation {
     pub default_icon: String,
     pub default_node_class: String,
+    pub default_blend_category: String,
     pub category_order: Vec<String>,
     pub node_category_aliases: HashMap<String, String>,
+    pub blend_categories: HashMap<String, String>,
     pub node_classes: HashMap<String, String>,
     pub categories: HashMap<String, CategoryPresentation>,
     pub effects_by_guid: HashMap<String, EffectEntry>,
@@ -57,8 +59,10 @@ impl Default for EffectPresentation {
         Self {
             default_icon: "gear".to_string(),
             default_node_class: "utility".to_string(),
+            default_blend_category: "blend".to_string(),
             category_order: Vec::new(),
             node_category_aliases: HashMap::new(),
+            blend_categories: HashMap::new(),
             node_classes: HashMap::new(),
             categories: HashMap::new(),
             effects_by_guid: HashMap::new(),
@@ -92,6 +96,9 @@ impl EffectPresentation {
         if let Some(s) = val.get("defaultNodeClass").and_then(|v| v.as_str()) {
             p.default_node_class = s.to_string();
         }
+        if let Some(s) = val.get("defaultBlendCategory").and_then(|v| v.as_str()) {
+            p.default_blend_category = s.to_lowercase();
+        }
         if let Some(arr) = val.get("categoryOrder").and_then(|v| v.as_array()) {
             for item in arr {
                 if let Some(s) = item.as_str() {
@@ -103,6 +110,13 @@ impl EffectPresentation {
             for (k, v) in obj {
                 if let Some(s) = v.as_str() {
                     p.node_category_aliases.insert(k.to_lowercase(), s.to_lowercase());
+                }
+            }
+        }
+        if let Some(obj) = val.get("blendCategories").and_then(|v| v.as_object()) {
+            for (k, v) in obj {
+                if let Some(s) = v.as_str() {
+                    p.blend_categories.insert(k.to_lowercase(), s.to_lowercase());
                 }
             }
         }
@@ -159,6 +173,14 @@ impl EffectPresentation {
             .get(&lower)
             .cloned()
             .unwrap_or(lower)
+    }
+
+    pub fn blend_category(&self, cat: &str) -> String {
+        let lower = cat.trim().to_lowercase();
+        self.blend_categories
+            .get(&lower)
+            .cloned()
+            .unwrap_or_else(|| self.default_blend_category.clone())
     }
 
     pub fn node_class(&self, category: &str) -> &str {

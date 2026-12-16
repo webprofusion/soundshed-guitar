@@ -90,6 +90,7 @@ pub enum ConfirmAction {
     DeleteLayout(String, String, String), // (effect_type, layout_id, blend_id)
     DeleteCustomEffect(String),
     DeleteEffectPreset(String, String), // (effect_type, preset_id)
+    OverwriteEffectPreset(String, String, String), // (effect_type, name, node_id)
     DeleteInputLevellingProfile(String),
     Noop,
     RenamePresetFolder(String),
@@ -312,6 +313,15 @@ pub struct AppState {
     pub input_levelling_tab: usize, // 0=Levelling, 1=Pickup Match
     pub input_levelling_modal_open: bool,
     pub input_levelling_name: TextEdit,
+    pub input_levelling_desc: TextEdit,
+    pub pickup_guitar_name: TextEdit,
+    pub pickup_custom_open: bool,
+    pub preset_details_scene_idx: usize,
+    pub multi_rig_save_desc: TextEdit,
+    pub multi_rig_save_tags: TextEdit,
+    pub midi_edit_slot_id: Option<String>,
+    pub midi_edit_label: TextEdit,
+    pub midi_edit_address: TextEdit,
     pub input_mode_flyout_open: bool,
     pub gate_settings_flyout_open: bool,
     pub output_status_flyout_open: bool,
@@ -396,6 +406,16 @@ pub struct AppState {
     pub preset_chooser_tags: std::collections::HashSet<String>,
     pub resource_picker_tab: usize, // 0=Library, 1=Folders/Index, 2=TONE3000
     pub resource_picker_index_sig: String,
+    pub ir_drawer_search: TextEdit,
+    pub rp_favorites_only: bool,
+    pub rp_tag_filter: String,
+    pub rp_sort: String,
+    pub rp_arch_filter: String,
+    pub rp_index_limit: usize,
+    pub rp_folder_filter: String,
+    pub rp_editing_meta_id: Option<String>,
+    pub rp_edit_name: TextEdit,
+    pub rp_edit_tags: TextEdit,
     pub rp_t3k_mode: usize, // 0=Search, 1=Favourites
     pub rp_t3k_category: String,
     pub rp_t3k_sort: String,
@@ -728,6 +748,15 @@ impl AppState {
             input_levelling_tab: 0,
             input_levelling_modal_open: false,
             input_levelling_name: TextEdit::new(""),
+            input_levelling_desc: TextEdit::new(""),
+            pickup_guitar_name: TextEdit::new(""),
+            pickup_custom_open: false,
+            preset_details_scene_idx: 0,
+            multi_rig_save_desc: TextEdit::new(""),
+            multi_rig_save_tags: TextEdit::new(""),
+            midi_edit_slot_id: None,
+            midi_edit_label: TextEdit::new(""),
+            midi_edit_address: TextEdit::new(""),
             input_mode_flyout_open: false,
             gate_settings_flyout_open: false,
             output_status_flyout_open: false,
@@ -805,6 +834,16 @@ impl AppState {
             preset_chooser_tags: std::collections::HashSet::new(),
             resource_picker_tab: 0,
             resource_picker_index_sig: String::new(),
+            ir_drawer_search: TextEdit::new(""),
+            rp_favorites_only: false,
+            rp_tag_filter: String::new(),
+            rp_sort: "name".to_string(),
+            rp_arch_filter: "any".to_string(),
+            rp_index_limit: 120,
+            rp_folder_filter: String::new(),
+            rp_editing_meta_id: None,
+            rp_edit_name: TextEdit::new(""),
+            rp_edit_tags: TextEdit::new(""),
             rp_t3k_mode: 0,
             rp_t3k_category: "all".to_string(),
             rp_t3k_sort: "popular".to_string(),
@@ -1072,10 +1111,16 @@ impl AppState {
             || self.looper_layer_rename_id.is_some()
             || self.tones_local_renaming_folder.is_some()
             || self.tones_lib_editing_id.is_some()
+            || self.rp_editing_meta_id.is_some()
+            || self.ir_drawer_search.focused
             || self.tuner_ref_editing
             || self.metronome_bpm_editing
             || self.bpm_popover_open
             || self.midi_add_target_open
+            || self.midi_edit_slot_id.is_some()
+            || self.pickup_guitar_name.focused
+            || self.multi_rig_save_desc.focused
+            || self.multi_rig_save_tags.focused
             || self.preset_details_id.is_some()
             || self.looper_projects_open
             || self.confirm_modal.as_ref().is_some_and(|c| c.prompt.is_some())
@@ -1387,6 +1432,10 @@ impl AppState {
             ConfirmAction::DeleteEffectPreset(et, pid) => {
                 self.proto.delete_effect_preset(&et, &pid);
             }
+            ConfirmAction::OverwriteEffectPreset(et, name, nid) => {
+                self.proto.save_effect_preset(&et, &name, &nid);
+                self.effect_preset_save_name = TextEdit::new("");
+            }
             ConfirmAction::DeleteInputLevellingProfile(id) => {
                 self.proto.send("deleteInputLevellingProfile", serde_json::json!({ "id": id }));
             }
@@ -1695,7 +1744,8 @@ impl AppState {
                 self.proto.step_preset(&self.client, delta as isize);
             }
             PendingPresetAction::RandomPreset => {
-                self.proto.load_random_preset(&self.client);
+                let fld = self.preset_chooser_folder.clone();
+                self.proto.load_random_preset(&self.client, &fld);
             }
             PendingPresetAction::NewPreset(cfg) => {
                 if cfg.is_empty() {
@@ -1723,10 +1773,32 @@ impl AppState {
 
     pub fn handle_dropped_file(&mut self, path: &str) {
         let lower = path.to_lowercase();
-        if lower.ends_with(".soundshed.preset") || lower.ends_with(".presets") || lower.ends_with(".zip") {
-            self.proto.send("importPresetArchiveFile", serde_json::json!({ "filePath": path }));
+        let file_name = std::path::Path::new(path)
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if lower.ends_with(".soundshed.preset")
+            || lower.ends_with(".soundshed.presets")
+            || lower.ends_with(".presets")
+            || lower.ends_with(".zip")
+        {
+            self.proto.send("importPresetArchiveFile", serde_json::json!({ "path": path }));
             self.client.set_toast("Importing preset archive...");
-        } else if lower.ends_with(".gp") || lower.ends_with(".gp3") || lower.ends_with(".gp4") || lower.ends_with(".gp5") || lower.ends_with(".gpx") || lower.ends_with(".musicxml") {
+        } else if lower.ends_with(".namz") {
+            self.import_blend_archive_path(path);
+        } else if lower.ends_with(".gp")
+            || lower.ends_with(".gp3")
+            || lower.ends_with(".gp4")
+            || lower.ends_with(".gp5")
+            || lower.ends_with(".gp7")
+            || lower.ends_with(".gpx")
+            || lower.ends_with(".musicxml")
+            || lower.ends_with(".mxl")
+            || lower.ends_with(".xml")
+            || lower.ends_with(".capx")
+            || lower.ends_with(".atex")
+            || lower.ends_with(".alphatex")
+        {
             // The engine stores a tab from its bytes (importPracticeToolTabData), as Nano Q and
             // the WebView send a dropped score; requestPracticeToolTab only reopens a stored id.
             match std::fs::read(path) {
@@ -1734,13 +1806,12 @@ impl AppState {
                     self.page = Page::Jam;
                     self.jam_section = 4;
                     self.jam_practice_tab = 1;
-                    let file_name = std::path::Path::new(path)
-                        .file_name()
-                        .map(|f| f.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     self.proto.send(
                         "importPracticeToolTabData",
-                        serde_json::json!({ "fileName": file_name, "data": crate::protocol_ext::encode_base64(&bytes) }),
+                        serde_json::json!({
+                            "fileName": file_name,
+                            "data": crate::protocol_ext::encode_base64(&bytes)
+                        }),
                     );
                     self.client.set_toast("Loading tablature...");
                 }
@@ -1766,34 +1837,43 @@ impl AppState {
                 self.proto.save_local_library_resource(path, "nam", "", false);
                 self.client.set_toast("Imported NAM model into Library");
             }
-        } else if lower.ends_with(".wav") || lower.ends_with(".aif") || lower.ends_with(".aiff") || lower.ends_with(".mp3") || lower.ends_with(".flac") {
+        } else if lower.ends_with(".ir") {
+            let target_nid = self.client.active_preset.as_ref().and_then(|p| {
+                p.graph
+                    .find_node(&self.selected_node_id)
+                    .filter(|n| self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir"))
+                    .or_else(|| {
+                        p.graph.nodes.iter().find(|n| {
+                            self.client.find_effect_type(&n.node_type).is_some_and(|e| e.resource_type == "ir")
+                        })
+                    })
+                    .map(|n| n.id.clone())
+            });
+            if let Some(nid) = target_nid {
+                self.proto.set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
+                self.client.set_toast("Loaded dropped IR");
+            } else {
+                self.proto.save_local_library_resource(path, "ir", "", false);
+                self.client.set_toast("Imported IR into Library");
+            }
+        } else if lower.ends_with(".wav")
+            || lower.ends_with(".aif")
+            || lower.ends_with(".aiff")
+            || lower.ends_with(".mp3")
+            || lower.ends_with(".flac")
+            || lower.ends_with(".ogg")
+            || lower.ends_with(".m4a")
+        {
             if self.page == Page::Jam && self.jam_section == 4 {
                 self.proto.send("loadPracticeToolFile", serde_json::json!({ "path": path }));
                 self.client.set_toast("Loading audio into Practice Tool...");
             } else if self.page == Page::Jam && self.jam_section == 3 {
-                // importRiffWav takes the file's bytes, with the tempo and meter to file it under
-                // (UiCommands::ImportRiffWav).
-                match std::fs::read(path) {
-                    Ok(bytes) => {
-                        let met = &self.client.ext.metronome;
-                        let file_name = std::path::Path::new(path)
-                            .file_name()
-                            .map(|f| f.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        let payload = serde_json::json!({
-                            "data": crate::protocol_ext::encode_base64(&bytes),
-                            "fileName": file_name,
-                            "tempoBpm": met.bpm.clamp(30.0, 300.0),
-                            "timeSigNum": met.time_sig_num.max(1),
-                            "timeSigDen": met.time_sig_den.max(1),
-                            "patternType": "click",
-                        });
-                        self.proto.send("importRiffWav", payload);
-                        self.client.set_toast("Importing riff audio...");
-                    }
-                    Err(e) => self.client.set_toast(format!("The audio file could not be read: {e}")),
-                }
-            } else if lower.ends_with(".wav") {
+                self.import_dropped_riff_audio(path, &file_name);
+            } else if lower.ends_with(".wav")
+                || lower.ends_with(".aif")
+                || lower.ends_with(".aiff")
+                || lower.ends_with(".flac")
+            {
                 let target_nid = self.client.active_preset.as_ref().and_then(|p| {
                     p.graph
                         .find_node(&self.selected_node_id)
@@ -1808,11 +1888,146 @@ impl AppState {
                 if let Some(nid) = target_nid {
                     self.proto.set_node_resource_with_path(&mut self.client, &nid, "ir", "", path, 0);
                     self.client.set_toast("Loaded dropped IR");
-                } else {
+                } else if self.page == Page::Tones && self.tones_tab == 3 {
                     self.proto.save_local_library_resource(path, "ir", "", false);
                     self.client.set_toast("Imported IR into Library");
+                } else {
+                    self.import_dropped_riff_audio(path, &file_name);
+                }
+            } else {
+                // Global audio drop (.mp3/.ogg/.m4a) outside Practice/Riff -> import as riff audio
+                self.import_dropped_riff_audio(path, &file_name);
+            }
+        } else {
+            let ext = std::path::Path::new(path)
+                .extension()
+                .map(|e| format!(".{}", e.to_string_lossy()))
+                .unwrap_or_else(|| file_name.clone());
+            self.client.set_toast(format!("Unsupported file type: {ext}"));
+        }
+    }
+
+    fn import_dropped_riff_audio(&mut self, path: &str, file_name: &str) {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                let met = &self.client.ext.metronome;
+                let payload = serde_json::json!({
+                    "data": crate::protocol_ext::encode_base64(&bytes),
+                    "fileName": file_name,
+                    "tempoBpm": met.bpm.clamp(30.0, 300.0),
+                    "timeSigNum": met.time_sig_num.max(1),
+                    "timeSigDen": met.time_sig_den.max(1),
+                    "patternType": "click",
+                });
+                self.proto.send("importRiffWav", payload);
+                self.client.set_toast(format!("Importing '{file_name}' into Riff Library..."));
+            }
+            Err(e) => self.client.set_toast(format!("The audio file could not be read: {e}")),
+        }
+    }
+
+    pub fn import_blend_archive_path(&mut self, path: &str) {
+        let Ok(bytes) = std::fs::read(path) else {
+            self.client.set_toast("Could not read .namz blend archive");
+            return;
+        };
+        let Some((blend_json, resources)) = crate::protocol_ext::read_namz_archive(&bytes) else {
+            self.client.set_toast("Invalid or unsupported .namz blend archive");
+            return;
+        };
+        let Some(mut blend_val) = blend_json.get("blend").cloned() else {
+            self.client.set_toast("Blend archive is missing blend.json");
+            return;
+        };
+        let mut id_map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        if let Some(res_arr) = blend_json.get("resources").and_then(|v| v.as_array()) {
+            for r in res_arr {
+                let file_name = r.get("fileName").and_then(|v| v.as_str()).unwrap_or("");
+                let old_id = r.get("id").and_then(|v| v.as_str()).unwrap_or(file_name);
+                let hash = r.get("hash").and_then(|v| v.as_str()).unwrap_or("");
+                if !hash.is_empty() {
+                    if let Some(existing) = self
+                        .client
+                        .resources
+                        .get("nam")
+                        .and_then(|list| {
+                            list.iter()
+                                .find(|x| !x.content_hash.is_empty() && x.content_hash.eq_ignore_ascii_case(hash))
+                        })
+                    {
+                        id_map.insert(old_id.to_string(), existing.id.clone());
+                        continue;
+                    }
+                }
+                if let Some(data) = resources.get(file_name) {
+                    let stem: String = file_name
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                        .collect();
+                    let new_id = format!(
+                        "blend-import-{}-{}",
+                        stem.trim_matches('-'),
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_millis())
+                            .unwrap_or(0)
+                            % 1_000_000
+                    );
+                    id_map.insert(old_id.to_string(), new_id.clone());
+                    self.proto.send(
+                        "importRemoteResource",
+                        serde_json::json!({
+                            "provider": "blendArchive",
+                            "resourceType": "nam",
+                            "resourceId": new_id,
+                            "name": r.get("name").and_then(|v| v.as_str()).unwrap_or(file_name),
+                            "description": "",
+                            "category": r.get("category").and_then(|v| v.as_str()).unwrap_or(""),
+                            "subfolder": "blend-imports",
+                            "fileName": file_name,
+                            "hash": hash,
+                            "metadata": { "provider": "blendArchive", "sourceFile": file_name },
+                            "data": crate::protocol_ext::encode_base64(data),
+                        }),
+                    );
                 }
             }
+        }
+        // Remap model resource IDs inside the blend definition and assign a fresh blend ID.
+        if let Some(obj) = blend_val.as_object_mut() {
+            let bname = obj
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Imported Blend")
+                .to_string();
+            let new_blend_id = format!(
+                "blend-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0)
+            );
+            obj.insert("id".to_string(), serde_json::json!(new_blend_id));
+            if let Some(models) = obj.get_mut("models").and_then(|v| v.as_array_mut()) {
+                for m in models.iter_mut() {
+                    if let Some(old) = m.as_str() {
+                        if let Some(mapped) = id_map.get(old) {
+                            *m = serde_json::json!(mapped);
+                        }
+                    }
+                }
+            }
+            if let Some(maps) = obj.get_mut("modelMappings").and_then(|v| v.as_array_mut()) {
+                for m in maps.iter_mut() {
+                    if let Some(old) = m.get("modelId").and_then(|v| v.as_str()).map(str::to_string) {
+                        if let Some(mapped) = id_map.get(&old) {
+                            m["modelId"] = serde_json::json!(mapped);
+                        }
+                    }
+                }
+            }
+            self.proto.send("saveBlendDefinition", serde_json::json!({ "blend": blend_val }));
+            self.client.set_toast(format!("Imported blend '{bname}'"));
         }
     }
 
@@ -1925,6 +2140,34 @@ impl AppState {
         }
         if let Some(url) = self.client.ext.pending_open_url.take() {
             self.proto.open_url(&url);
+        }
+        // Output Status 500 ms display smoothing (matching WebView DspStatusAverager)
+        if self.output_status_flyout_open {
+            let need_refresh = self
+                .client
+                .ext
+                .output_status_smoothed
+                .updated_at
+                .is_none_or(|t| t.elapsed().as_millis() >= 500);
+            if need_refresh {
+                let o = self.client.telemetry.output;
+                let dp = &self.client.ext.dsp_perf;
+                let l = &dp.output_loudness;
+                self.client.ext.output_status_smoothed = crate::model_ext::OutputStatusSmoothed {
+                    peak_db: o.peak_db,
+                    rms_db: o.rms_db,
+                    dsp_load_percent: dp.dsp_load_percent,
+                    peak_dsp_load_percent: dp.peak_dsp_load_percent,
+                    total_processing_us: dp.total_processing_us,
+                    total_latency_samples: dp.total_latency_samples,
+                    sample_rate: dp.sample_rate,
+                    momentary: l.momentary,
+                    short_term: l.short_term,
+                    integrated: l.integrated,
+                    updated_at: Some(Instant::now()),
+                };
+                should_repaint = true;
+            }
         }
         if let Some(deep_link) = self.client.ext.pending_deep_link.take() {
             self.close_all_popovers();
@@ -2269,22 +2512,42 @@ impl AppState {
         // 2. Resource Picker modal (All Folders / Index tab & TONE3000 tab)
         if let Some(rp) = self.resource_picker.clone() {
             if self.resource_picker_tab == 1 {
-                let sig = format!("rp|{}|{}", rp.resource_type, self.resource_search.text.trim());
+                let lim = self.rp_index_limit.max(120);
+                let src = if self.rp_folder_filter.is_empty() { "all" } else { "folder" };
+                let sort = match self.rp_sort.as_str() {
+                    "newest" => "modified",
+                    _ => "name",
+                };
+                let sig = format!(
+                    "rp|{}|{}|{}|{}|{}|{}|{}",
+                    rp.resource_type,
+                    self.resource_search.text.trim(),
+                    self.rp_folder_filter,
+                    self.rp_favorites_only,
+                    sort,
+                    self.rp_tag_filter,
+                    lim
+                );
                 if sig != self.resource_picker_index_sig {
                     self.resource_picker_index_sig = sig;
                     self.client.ext.local_index.last_query_sig.clear();
+                    let tags: Vec<String> = if self.rp_tag_filter.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![self.rp_tag_filter.clone()]
+                    };
                     self.proto.query_local_index(
                         &mut self.client,
-                        "all",
-                        "",
+                        src,
+                        &self.rp_folder_filter,
                         self.resource_search.text.trim(),
                         &rp.resource_type,
                         "",
-                        false,
-                        "name",
-                        &[],
+                        self.rp_favorites_only,
+                        sort,
+                        &tags,
                         0,
-                        200,
+                        lim,
                     );
                 }
             } else if self.resource_picker_tab == 2 {

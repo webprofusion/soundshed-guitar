@@ -7,6 +7,8 @@ use std::time::Instant;
 pub const GUID_AMP_NAM_BLEND: &str = "8a22c0f8-413b-42c1-b9ba-d543cf011d9e";
 pub const GUID_PICKUP_MATCH: &str = "df1f4ed4-5d84-4a21-9474-ad6ab014fca5";
 pub const GUID_EQ_PITCH_TRACKING: &str = "b8b9922c-72d0-4a5b-a387-4ebd13789e37";
+pub const GUID_TRANSPOSE_STFT: &str = "66b3a43a-72eb-4c7a-9c47-50e9ab24b718";
+pub const GUID_TRANSPOSE_HYBRID: &str = "1e14d6b1-16b3-49fe-9a43-60dbd7f8cc0f";
 pub const GUID_DYNAMICS_GATE: &str = "e8388de1-d262-4123-a123-8dbc56f657bc";
 pub const GUID_MULTIBAND_GATE: &str = "51e2f89c-c174-4c1b-aa40-2e5a08dc745c";
 pub const GUID_MULTIBAND_COMP: &str = "2bdf5236-8d4a-485c-9302-3a0479c3614d";
@@ -580,6 +582,7 @@ pub struct MetronomeState {
     pub time_sig_den: i32,
     pub grouping: String,
     pub subdivision: String,
+    pub subdivisions: Vec<(String, i32)>, // engine-provided (id, ticksPerBeat)
     pub beat_pattern: Vec<String>, // UI tokens "accent"|"medium"|"normal"|"silent" (encoded to "H"/"M"/"L"/"S" string on wire!)
     pub current_beat: i32,
     pub tempo_locked: bool,
@@ -606,6 +609,7 @@ impl Default for MetronomeState {
             time_sig_den: 4,
             grouping: String::new(),
             subdivision: "1/4".to_string(),
+            subdivisions: Vec::new(),
             beat_pattern: vec![
                 "accent".to_string(),
                 "normal".to_string(),
@@ -1357,6 +1361,7 @@ pub struct InputLevellingProfile {
     pub name: String,
     pub description: String,
     pub trim_db: f64,
+    pub peak_dbfs: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -1678,6 +1683,7 @@ pub struct CompositeDefinition {
     pub exposed_params: Vec<CompositeExposedParam>,
     pub exposed_resources: Vec<CompositeExposedResource>,
     pub node_count: usize,
+    pub child_composite_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1898,6 +1904,42 @@ pub struct Tone3000OAuthState {
     pub error: String,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct PresetLevelMeasurement {
+    pub request_id: String,
+    pub preset_id: String,
+    pub scene_id: String,
+    pub loading: bool,
+    pub integrated_lufs: Option<f64>,
+    pub peak_dbfs: Option<f64>,
+    pub rms_dbfs: Option<f64>,
+    pub duration_seconds: f64,
+    pub error: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PresetArchiveSessionState {
+    pub active: bool,
+    pub archive_name: String,
+    pub archive_key: String,
+    pub preset_count: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct OutputStatusSmoothed {
+    pub peak_db: f64,
+    pub rms_db: f64,
+    pub dsp_load_percent: f64,
+    pub peak_dsp_load_percent: f64,
+    pub total_processing_us: f64,
+    pub total_latency_samples: i32,
+    pub sample_rate: f64,
+    pub momentary: Option<f64>,
+    pub short_term: Option<f64>,
+    pub integrated: Option<f64>,
+    pub updated_at: Option<Instant>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ExtendedState {
     pub preset_folders: Vec<PresetFolder>,
@@ -2057,6 +2099,9 @@ pub struct ExtendedState {
     pub signal_test_passed: bool,
     pub audio_device_available: bool,
     pub audio_device_error: String,
+    pub preset_level: PresetLevelMeasurement,
+    pub preset_archive_session: PresetArchiveSessionState,
+    pub output_status_smoothed: OutputStatusSmoothed,
 }
 
 impl Default for ExtendedState {
@@ -2209,6 +2254,9 @@ impl Default for ExtendedState {
             signal_test_passed: false,
             audio_device_available: false,
             audio_device_error: String::new(),
+            preset_level: PresetLevelMeasurement::default(),
+            preset_archive_session: PresetArchiveSessionState::default(),
+            output_status_smoothed: OutputStatusSmoothed::default(),
         }
     }
 }

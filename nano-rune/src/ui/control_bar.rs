@@ -9,7 +9,7 @@ use crate::ui::widgets::{
     mini_toggle_switch, record_anchor, rotary_knob_editable, segmented, skinned_button,
     toggle_switch, with_midi_learn,
 };
-use rune::{Align, Color, Cursor, El, ScrollSpec, col, el, row, spacer, text, text_input};
+use rune::{Align, Color, Cursor, El, LineCap, Path, ScrollSpec, Shape, canvas, col, el, row, spacer, text, text_input};
 use serde_json::json;
 
 /// Compact 40 px top bar (identical to `nq-ref-dark.png`: `<`, preset pill + heart + Factory badge, `>`, New, Edit, Save, Random, Share, More, CONTROLS).
@@ -19,7 +19,8 @@ pub fn build_compact_top_bar(s: &AppState, theme: &Theme) -> El {
     let is_factory = s
         .client
         .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory");
+        .is_some_and(|p| p.source == "factory")
+        && !s.client.ext.feature_enabled("factoryPresetArchives");
 
     let bar = row()
         .w_full()
@@ -245,23 +246,56 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
             record_anchor(
                 row()
                     .key("ctrl/in-cal-btn")
-                    .size(18.0, 18.0)
+                    .h(18.0)
+                    .px(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled { 5.0 } else { 0.0 })
+                    .min_w(18.0)
+                    .gap(3.0)
                     .center()
                     .radius(9.0)
-                    .fill(set_alpha(theme.text(), 0.07))
+                    .fill(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                        set_alpha(theme.accent(), 0.22)
+                    } else {
+                        set_alpha(theme.text(), 0.07)
+                    })
+                    .border(
+                        1.0,
+                        if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                            set_alpha(theme.accent(), 0.65)
+                        } else {
+                            Color::TRANSPARENT
+                        },
+                    )
                     .hover_fill(set_alpha(theme.text(), 0.14))
                     .cursor(Cursor::Pointer)
                     .on_press(|s: &mut AppState| {
                         let open = !s.input_levelling_flyout_open;
                         s.close_all_popovers();
+                        if open && s.client.ext.feature_enabled("pickupMatch") && s.client.global_chain.pickup_enabled {
+                            s.input_levelling_tab = 1;
+                        }
                         s.input_levelling_flyout_open = open;
                     })
-                    .help("Input levelling")
+                    .help(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                        "Input levelling & Pickup Match (active)"
+                    } else {
+                        "Input levelling"
+                    })
+                    .child(if s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled {
+                        text("PU").font(theme.ui_font(8.0, 800.0)).color(theme.accent())
+                    } else {
+                        el()
+                    })
                     .child(icon_el(
                         &s.assets,
                         "ui-chevron-down",
                         9.0,
-                        if !s.client.ext.input_levelling.active_id.is_empty() { theme.accent() } else { theme.text_secondary() },
+                        if !s.client.ext.input_levelling.active_id.is_empty()
+                            || (s.client.ext.feature_enabled("pickupMatch") && gc.pickup_enabled)
+                        {
+                            theme.accent()
+                        } else {
+                            theme.text_secondary()
+                        },
                     )),
                 "anchor/in-levelling",
             ),
@@ -460,7 +494,8 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
     let is_factory = s
         .client
         .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory");
+        .is_some_and(|p| p.source == "factory")
+        && !s.client.ext.feature_enabled("factoryPresetArchives");
 
     let save_disabled = s.client.active_preset.is_none() || is_factory;
     let toolbar = row()
@@ -580,42 +615,127 @@ pub fn build_wide_control_bar(s: &AppState, theme: &Theme) -> El {
         .w_full()
         .center_y()
         .gap(6.0)
-        .child(skinned_button(
-            "sel/prev",
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-prev"),
-            None,
-            Some(28.0),
-            28.0,
-            16.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
+        .child(with_midi_learn(
+            skinned_button(
+                "sel/prev",
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-prev"),
+                None,
+                Some(28.0),
+                28.0,
+                16.0,
+                false,
+                |s| s.request_preset_action(PendingPresetAction::StepPreset(-1)),
+            ),
+            "preset.previous".to_string(),
+            "Previous Preset".to_string(),
         ))
         .child(build_preset_pill(s, theme, 36.0).grow(1.0).min_w(180.0))
-        .child(skinned_button(
-            "sel/next",
-            theme,
-            &s.assets,
-            ButtonLook::Soft,
-            Some("ui-next"),
-            None,
-            Some(28.0),
-            28.0,
-            16.0,
-            false,
-            |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
+        .child(with_midi_learn(
+            skinned_button(
+                "sel/next",
+                theme,
+                &s.assets,
+                ButtonLook::Soft,
+                Some("ui-next"),
+                None,
+                Some(28.0),
+                28.0,
+                16.0,
+                false,
+                |s| s.request_preset_action(PendingPresetAction::StepPreset(1)),
+            ),
+            "preset.next".to_string(),
+            "Next Preset".to_string(),
         ));
 
-    let centre = col()
+    let mut centre = col()
         .grow(1.0)
         .min_w(320.0)
         .max_w(620.0)
         .items_center()
-        .gap(8.0)
+        .gap(6.0)
         .child(toolbar)
         .child(selector_row);
+    if !s.client.ext.previewing_community_title.is_empty() {
+        let ptitle = s.client.ext.previewing_community_title.clone();
+        centre = centre.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .py(3.0)
+                .gap(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(set_alpha(theme.accent(), 0.16))
+                .border(1.0, set_alpha(theme.accent(), 0.45))
+                .child(
+                    text(format!("Previewing Tone Sharing preset: {ptitle}"))
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(theme.accent())
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(skinned_button(
+                    "ctrl/stop-ts-prev",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some("Stop Preview"),
+                    None,
+                    20.0,
+                    9.0,
+                    false,
+                    |s| {
+                        let prior = std::mem::take(&mut s.client.ext.prior_preset_before_preview);
+                        s.client.ext.previewing_community_title.clear();
+                        if !prior.is_empty() {
+                            s.proto.load_preset(&prior);
+                        }
+                    },
+                )),
+        );
+    } else if s.client.ext.preset_archive_session.active {
+        let pas = &s.client.ext.preset_archive_session;
+        centre = centre.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .py(3.0)
+                .gap(8.0)
+                .center_y()
+                .radius(5.0)
+                .fill(set_alpha(theme.warning(), 0.15))
+                .border(1.0, set_alpha(theme.warning(), 0.45))
+                .child(
+                    text(format!("Archive Session: {} ({} presets)", pas.archive_name, pas.preset_count))
+                        .font(theme.ui_font(10.0, 600.0))
+                        .color(theme.warning())
+                        .truncate()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(skinned_button(
+                    "ctrl/end-arch",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    None,
+                    Some("Exit Archive"),
+                    None,
+                    20.0,
+                    9.0,
+                    false,
+                    |s| {
+                        s.proto.end_preset_archive_session();
+                    },
+                )),
+        );
+    }
 
     // Right global group: EQ + DOUBLER + OUT + Output meter & mute
     let eq_cell = col()
@@ -1588,7 +1708,8 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
     let is_factory = s
         .client
         .find_preset_summary(&s.client.active_preset_id)
-        .is_some_and(|p| p.source == "factory");
+        .is_some_and(|p| p.source == "factory")
+        && !s.client.ext.feature_enabled("factoryPresetArchives");
 
     let item = |key: &str, icon: &str, label: &str, danger: bool, disabled: bool, on_click: Box<dyn Fn(&mut AppState)>| {
         let ink = if disabled {
@@ -1631,8 +1752,16 @@ pub fn build_preset_extra_menu_overlay(s: &AppState, theme: &Theme) -> El {
         .shadow(10.0, 26.0, argb(0x88000000))
         .on_press(|_: &mut AppState| {})
         .child(item("px/save-as", "ui-save", "Save As…", false, s.client.active_preset.is_none(), Box::new(|s| open_save_modal(s, true))))
+        .child(item("px/duplicate", "ui-copy", "Duplicate Preset", false, s.client.active_preset_id.is_empty(), Box::new(|s| {
+            let pid = s.client.active_preset_id.clone();
+            let dup_name = format!("{} (Copy)", s.client.preset_title());
+            let fld = find_folder_for_preset(&s.client.ext.preset_folders, &pid);
+            let fld_opt = if fld.is_empty() { None } else { Some(fld.as_str()) };
+            s.proto.duplicate_preset(&pid, Some(&dup_name), fld_opt);
+        })))
         .child(item("px/details", "ui-chain", "Preset Details…", false, s.client.active_preset.is_none(), Box::new(|s| {
             let pid = s.client.active_preset_id.clone();
+            s.preset_details_scene_idx = 0;
             s.open_preset_details(&pid);
         })));
     if s.client.ext.feature_enabled("multiRig") {
@@ -2142,8 +2271,54 @@ pub fn build_save_preset_modal_overlay(s: &AppState, theme: &Theme) -> El {
                     }))
                     .child(skinned_button("sp/cleanup", theme, &s.assets, ButtonLook::Edged, Some("ui-refresh"), Some("Clean Up"), None, 24.0, 10.0, false, |s| {
                         s.proto.cleanup_preset(None);
-                    })),
+                    }))
+                    .child(skinned_button(
+                        "sp/measure-lvl",
+                        theme,
+                        &s.assets,
+                        ButtonLook::Edged,
+                        Some("ui-gauge"),
+                        Some(if s.client.ext.preset_level.loading { "Measuring…" } else { "Measure Level" }),
+                        None,
+                        24.0,
+                        10.0,
+                        s.client.ext.preset_level.loading || s.client.active_preset_id.is_empty(),
+                        |s| {
+                            let pid = s.client.active_preset_id.clone();
+                            let sid = s.client.active_scene_id.clone();
+                            s.proto.measure_preset_level(&mut s.client, &pid, &sid);
+                        },
+                    )),
             );
+        let pl = &s.client.ext.preset_level;
+        if !pl.error.is_empty() {
+            adv = adv.child(
+                el().w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .radius(6.0)
+                    .fill(set_alpha(theme.warning(), 0.14))
+                    .border(1.0, set_alpha(theme.warning(), 0.45))
+                    .child(text(format!("Level measurement: {}", pl.error)).font(theme.ui_font(10.0, 600.0)).color(theme.warning()).wrap()),
+            );
+        } else if pl.integrated_lufs.is_some() || pl.peak_dbfs.is_some() {
+            let lufs = pl.integrated_lufs.map(|v| format!("{v:.1} LUFS")).unwrap_or_else(|| "—".into());
+            let pk = pl.peak_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
+            let rms = pl.rms_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
+            adv = adv.child(
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(5.0)
+                    .gap(10.0)
+                    .center_y()
+                    .radius(6.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(text("MEASURED LEVEL").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                    .child(text(format!("Integrated {lufs} · Peak {pk} · RMS {rms}")).font(theme.ui_font(10.5, 600.0)).color(theme.accent())),
+            );
+        }
         if let Some(ok) = val_ok {
             if ok {
                 adv = adv.child(
@@ -2353,25 +2528,46 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .or_else(|| summary.map(|p| p.category.as_str()))
         .unwrap_or("General");
     let source = summary.map(|p| p.source.as_str()).unwrap_or("user");
-    let is_factory = source == "factory";
+    let is_factory = source == "factory" && !s.client.ext.feature_enabled("factoryPresetArchives");
     let description = hydrated.map(|p| p.description.as_str()).unwrap_or("");
     let tags: Vec<String> = hydrated.map(|p| p.tags.clone()).unwrap_or_default();
 
     let mut nodes_col = col().w_full().gap(4.0);
     let mut scenes_row = row().w_full().gap(6.0).wrap();
     let mut missing_res: Vec<String> = Vec::new();
+    let mut ref_resources: Vec<(String, String, bool)> = Vec::new(); // (type, name, missing)
+    let mut active_scene_id_for_lvl = String::new();
     if let Some(p) = hydrated {
-        for sc in &p.scenes {
-            scenes_row = scenes_row.child(
-                el().px(8.0)
-                    .py(3.0)
-                    .radius(4.0)
-                    .fill(theme.modal_bg_raised())
-                    .border(1.0, theme.modal_border())
-                    .child(text(sc.title.as_str()).font(theme.ui_font(10.0, 600.0)).color(theme.modal_text())),
-            );
+        let sel_sc_idx = if p.scenes.is_empty() {
+            0
+        } else {
+            s.preset_details_scene_idx.min(p.scenes.len() - 1)
+        };
+        for (si, sc) in p.scenes.iter().enumerate() {
+            let active_sc = si == sel_sc_idx;
+            if active_sc {
+                active_scene_id_for_lvl = sc.id.clone();
+            }
+            scenes_row = scenes_row.child(skinned_button(
+                &format!("pdet/sc/{si}"),
+                theme,
+                &s.assets,
+                if active_sc { ButtonLook::Active } else { ButtonLook::Edged },
+                None,
+                Some(sc.title.as_str()),
+                None,
+                24.0,
+                10.0,
+                false,
+                move |s| s.preset_details_scene_idx = si,
+            ));
         }
-        for n in &p.graph.nodes {
+        let inspect_graph = p
+            .scenes
+            .get(sel_sc_idx)
+            .map(|sc| &sc.graph)
+            .unwrap_or(&p.graph);
+        for n in &inspect_graph.nodes {
             if n.node_type == "input" || n.node_type == "output" {
                 continue;
             }
@@ -2381,15 +2577,19 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 if !r.resource_id.is_empty() {
                     if let Some(lr) = s.client.find_library_resource(&r.resource_type, &r.resource_id) {
                         res_label = lr.name.clone();
+                        ref_resources.push((r.resource_type.to_uppercase(), lr.name.clone(), lr.file_missing));
                     } else if !r.file_path.is_empty() {
-                        res_label = std::path::Path::new(&r.file_path)
+                        let nm = std::path::Path::new(&r.file_path)
                             .file_stem()
                             .and_then(|st| st.to_str())
                             .unwrap_or(&r.resource_id)
                             .to_string();
+                        res_label = nm.clone();
+                        ref_resources.push((r.resource_type.to_uppercase(), nm, false));
                     } else {
                         missing_res.push(format!("{}: {}", r.resource_type.to_uppercase(), r.resource_id));
                         res_label = format!("Missing ({})", r.resource_id);
+                        ref_resources.push((r.resource_type.to_uppercase(), r.resource_id.clone(), true));
                     }
                 }
             }
@@ -2516,7 +2716,102 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
             col().w_full().gap(5.0)
                 .child(text("SIGNAL CHAIN").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
                 .child(nodes_col),
-        )
+        );
+    if !ref_resources.is_empty() {
+        let mut rtable = col().w_full().gap(3.0);
+        for (rtype, rname, is_missing) in &ref_resources {
+            rtable = rtable.child(
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, if *is_missing { theme.warning() } else { theme.modal_border() })
+                    .child(
+                        el().px(5.0)
+                            .py(1.0)
+                            .radius(3.0)
+                            .fill(set_alpha(theme.accent(), 0.14))
+                            .child(text(rtype.as_str()).font(theme.ui_font(8.5, 700.0)).color(theme.accent())),
+                    )
+                    .child(
+                        text(rname.as_str())
+                            .font(theme.ui_font(10.5, 500.0))
+                            .color(theme.modal_text())
+                            .truncate()
+                            .grow(1.0)
+                            .min_w(0.0),
+                    )
+                    .child(
+                        text(if *is_missing { "MISSING" } else { "OK" })
+                            .font(theme.ui_font(8.5, 700.0))
+                            .color(if *is_missing { theme.warning() } else { theme.success() }),
+                    ),
+            );
+        }
+        details_body = details_body.child(
+            col().w_full().gap(5.0)
+                .child(text(format!("REFERENCED RESOURCES ({})", ref_resources.len())).font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
+                .child(rtable),
+        );
+    }
+    // Preset Level measurement row (wired to measurePresetLevel)
+    {
+        let pl = &s.client.ext.preset_level;
+        let matching = pl.preset_id == *pid;
+        let pid_meas = pid.clone();
+        let sc_meas = active_scene_id_for_lvl.clone();
+        let status_txt = if matching && pl.loading {
+            "Measuring offline render…".to_string()
+        } else if matching && !pl.error.is_empty() {
+            pl.error.clone()
+        } else if matching && (pl.integrated_lufs.is_some() || pl.peak_dbfs.is_some()) {
+            let lufs = pl.integrated_lufs.map(|v| format!("{v:.1} LUFS")).unwrap_or_else(|| "—".into());
+            let pk = pl.peak_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
+            let rms = pl.rms_dbfs.map(|v| format!("{v:.1} dBFS")).unwrap_or_else(|| "—".into());
+            format!("Integrated {lufs} · Peak {pk} · RMS {rms}")
+        } else {
+            "Not measured yet".to_string()
+        };
+        details_body = details_body.child(
+            row()
+                .w_full()
+                .px(8.0)
+                .py(6.0)
+                .gap(8.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.modal_bg_raised())
+                .border(1.0, theme.modal_border())
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(2.0)
+                        .child(text("PRESET LEVEL (DEMO DI)").font(theme.ui_font(8.5, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                        .child(text(status_txt).font(theme.ui_font(10.5, 500.0)).color(theme.modal_text()).truncate()),
+                )
+                .child(skinned_button(
+                    "pdet/measure",
+                    theme,
+                    &s.assets,
+                    ButtonLook::Edged,
+                    Some("ui-gauge"),
+                    Some(if matching && pl.loading { "Measuring…" } else { "Measure" }),
+                    None,
+                    24.0,
+                    10.0,
+                    matching && pl.loading,
+                    move |s| {
+                        s.proto.measure_preset_level(&mut s.client, &pid_meas, &sc_meas);
+                    },
+                )),
+        );
+    }
+    details_body = details_body
         .child(
             col().w_full().gap(5.0)
                 .child(text("MOVE TO FOLDER").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()))
@@ -2577,6 +2872,101 @@ pub fn build_preset_details_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(card)
 }
 
+fn is_safe_http_url(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    u.starts_with("https://") || u.starts_with("http://")
+}
+
+fn parse_semver_tuple(v: &str) -> Option<(u64, u64, u64)> {
+    let clean = v.trim().trim_start_matches('v').trim_start_matches('V');
+    let core = clean.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let maj = parts.next()?.parse::<u64>().ok()?;
+    let min = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    let pat = parts.next().unwrap_or("0").parse::<u64>().ok()?;
+    Some((maj, min, pat))
+}
+
+fn is_newer_semver(current: &str, candidate: &str) -> bool {
+    match (parse_semver_tuple(current), parse_semver_tuple(candidate)) {
+        (Some(c), Some(n)) => n > c,
+        _ => !candidate.trim().is_empty() && candidate.trim() != current.trim(),
+    }
+}
+
+/// Renders a single markdown inline line supporting `**bold**`, `*italic*`, and `[label](url)`.
+fn render_markdown_inline_row(line: &str, theme: &Theme, base_col: Color) -> El {
+    let mut out = row().w_full().gap(0.0).center_y().wrap();
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    let mut plain = String::new();
+    let flush_plain = |out: El, buf: &mut String| -> El {
+        if buf.is_empty() {
+            return out;
+        }
+        let s = std::mem::take(buf);
+        out.child(text(s).font(theme.ui_font(11.0, 400.0)).color(base_col))
+    };
+    while i < bytes.len() {
+        if line[i..].starts_with("**") {
+            if let Some(end) = line[i + 2..].find("**") {
+                out = flush_plain(out, &mut plain);
+                let bold_txt = &line[i + 2..i + 2 + end];
+                out = out.child(text(bold_txt.to_string()).font(theme.ui_font(11.0, 700.0)).color(theme.modal_text()));
+                i += 2 + end + 2;
+                continue;
+            }
+        }
+        if bytes[i] == b'*' && !line[i..].starts_with("**") {
+            if let Some(end) = line[i + 1..].find('*') {
+                if end > 0 {
+                    out = flush_plain(out, &mut plain);
+                    let it_txt = &line[i + 1..i + 1 + end];
+                    out = out.child(
+                        text(it_txt.to_string())
+                            .font(theme.ui_font(11.0, 500.0))
+                            .color(theme.modal_text_secondary()),
+                    );
+                    i += 1 + end + 1;
+                    continue;
+                }
+            }
+        }
+        if bytes[i] == b'[' {
+            if let Some(mid) = line[i + 1..].find("](") {
+                let after = i + 1 + mid + 2;
+                if let Some(close) = line[after..].find(')') {
+                    let lbl = &line[i + 1..i + 1 + mid];
+                    let href = line[after..after + close].trim().to_string();
+                    out = flush_plain(out, &mut plain);
+                    if is_safe_http_url(&href) {
+                        let href_click = href.clone();
+                        out = out.child(
+                            el().px(2.0)
+                                .radius(3.0)
+                                .hover_fill(set_alpha(theme.accent(), 0.14))
+                                .cursor(Cursor::Pointer)
+                                .help(href)
+                                .on_press(move |s: &mut AppState| {
+                                    s.proto.open_url(&href_click);
+                                })
+                                .child(text(lbl.to_string()).font(theme.ui_font(11.0, 600.0)).color(theme.accent())),
+                        );
+                    } else {
+                        out = out.child(text(lbl.to_string()).font(theme.ui_font(11.0, 600.0)).color(base_col));
+                    }
+                    i = after + close + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = line[i..].chars().next().unwrap();
+        plain.push(ch);
+        i += ch.len_utf8();
+    }
+    flush_plain(out, &mut plain)
+}
+
 /// Update Available Modal (`update-modal.html`).
 pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !s.update_modal_open {
@@ -2584,9 +2974,11 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
     }
     let ai = &s.client.ext.app_info;
     let url = ai.update_url.clone();
+    let url_safe = is_safe_http_url(&url);
+    let is_newer = is_newer_semver(&ai.version, &ai.update_available_version);
     let card = col()
         .key("upd-modal/card")
-        .w(460.0)
+        .w(480.0)
         .max_h((s.viewport[1] - 64.0).max(300.0))
         .padding(18.0)
         .gap(12.0)
@@ -2600,7 +2992,15 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .w_full()
                 .center_y()
                 .gap(8.0)
-                .child(text(format!("Soundshed Guitar v{} Available", ai.update_available_version)).font(theme.title_font(15.0)).color(theme.modal_text()))
+                .child(
+                    text(if is_newer {
+                        format!("Soundshed Guitar v{} Available", ai.update_available_version)
+                    } else {
+                        format!("Soundshed Guitar v{} (Up to Date)", ai.version)
+                    })
+                    .font(theme.title_font(15.0))
+                    .color(theme.modal_text()),
+                )
                 .child(spacer())
                 .child(skinned_button("upd/x", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 12.0, false, |s| {
                     s.update_modal_open = false;
@@ -2624,26 +3024,26 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             .font(theme.ui_font(12.0, 700.0))
                             .color(theme.modal_text()),
                     );
+                } else if let Some(q) = trimmed.strip_prefix("> ") {
+                    notes_col = notes_col.child(
+                        row()
+                            .w_full()
+                            .pl(8.0)
+                            .py(3.0)
+                            .gap(8.0)
+                            .child(el().w(2.5).h(16.0).radius(1.0).fill(theme.accent()))
+                            .child(render_markdown_inline_row(q.trim(), theme, theme.modal_text_muted()).grow(1.0).min_w(0.0)),
+                    );
                 } else if let Some(b) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
                     notes_col = notes_col.child(
                         row()
                             .w_full()
                             .gap(6.0)
                             .child(text("•").font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
-                            .child(
-                                text(b.trim())
-                                    .font(theme.ui_font(11.0, 400.0))
-                                    .color(theme.modal_text_secondary())
-                                    .grow(1.0)
-                                    .min_w(0.0),
-                            ),
+                            .child(render_markdown_inline_row(b.trim(), theme, theme.modal_text_secondary()).grow(1.0).min_w(0.0)),
                     );
                 } else {
-                    notes_col = notes_col.child(
-                        text(trimmed)
-                            .font(theme.ui_font(11.5, 400.0))
-                            .color(theme.modal_text_secondary()),
-                    );
+                    notes_col = notes_col.child(render_markdown_inline_row(trimmed, theme, theme.modal_text_secondary()));
                 }
             }
             col()
@@ -2666,7 +3066,7 @@ pub fn build_update_modal_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(skinned_button("upd/later", theme, &s.assets, ButtonLook::Edged, None, Some("Later"), None, 28.0, 11.0, false, |s| {
                     s.update_modal_open = false;
                 }))
-                .child(if !url.is_empty() {
+                .child(if url_safe && is_newer {
                     skinned_button("upd/dl", theme, &s.assets, ButtonLook::Primary, Some("ui-share"), Some("Download Update"), None, 28.0, 11.0, false, move |s| {
                         s.proto.open_url(&url);
                         s.update_modal_open = false;
@@ -2994,6 +3394,7 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
             .on_press(|s: &mut AppState| {
                 s.client.ext.input_levelling.active_id.clear();
                 s.proto.send("selectInputLevellingProfile", json!({ "id": "" }));
+                s.input_levelling_flyout_open = false;
             })
             .child(text("No levelling (0.0 dB)").font(theme.ui_font(12.0, 600.0)).color(if none_active { theme.accent() } else { theme.modal_text() })),
     );
@@ -3002,6 +3403,14 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
         let pid1 = prof.id.clone();
         let pid2 = prof.id.clone();
         let pname = prof.name.clone();
+        let sub_parts: Vec<String> = [
+            if !prof.description.is_empty() { Some(prof.description.clone()) } else { None },
+            prof.peak_dbfs.map(|pk| format!("Peak {pk:.1} dBFS")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let subtitle = sub_parts.join(" · ");
         rows = rows.child(
             row()
                 .key(format!("il/p/{}", prof.id))
@@ -3018,8 +3427,20 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .on_press(move |s: &mut AppState| {
                     s.client.ext.input_levelling.active_id = pid1.clone();
                     s.proto.send("selectInputLevellingProfile", json!({ "id": pid1 }));
+                    s.input_levelling_flyout_open = false;
                 })
-                .child(text(prof.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).grow(1.0))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(1.0)
+                        .child(text(prof.name.as_str()).font(theme.ui_font(12.0, 600.0)).color(theme.modal_text()).truncate())
+                        .child(if !subtitle.is_empty() {
+                            text(subtitle).font(theme.ui_font(9.5, 400.0)).color(theme.modal_text_muted()).truncate()
+                        } else {
+                            el()
+                        }),
+                )
                 .child(text(format!("{:+.1} dB", prof.trim_db)).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
                 .child(skinned_button(&format!("il/del/{}", prof.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(22.0), 22.0, 11.0, false, move |s| {
                     s.ask_confirm(
@@ -3141,12 +3562,223 @@ pub fn build_input_levelling_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                         s.proto.set_global_chain_param("pickup.outputGain", json!(db));
                     })),
             );
+
+        // Conversion response curve preview (RLC resonant peak shift between source & target)
+        {
+            let cw = 316.0_f32;
+            let ch = 54.0_f32;
+            let mut sh = Shape::new().view_box(cw, ch);
+            sh = sh.line([0.0, ch * 0.5], [cw, ch * 0.5], 1.0, LineCap::Butt, theme.plot_grid());
+            let f_src = gc.pickup_params.get("sourceResonance").copied().unwrap_or(3200.0).clamp(1000.0, 9000.0);
+            let f_tgt = gc.pickup_params.get("targetResonance").copied().unwrap_or(4600.0).clamp(1000.0, 9000.0);
+            let q_src = gc.pickup_params.get("sourceQ").copied().unwrap_or(2.2).clamp(0.5, 8.0);
+            let q_tgt = gc.pickup_params.get("targetQ").copied().unwrap_or(2.6).clamp(0.5, 8.0);
+            let rlc_db = |f: f64, fc: f64, q: f64| -> f64 {
+                let r = f / fc;
+                let denom = ((1.0 - r * r).powi(2) + (r / q).powi(2)).sqrt().max(1e-4);
+                20.0 * (1.0 / denom).log10()
+            };
+            let mut p = Path::new();
+            for i in 0..=48 {
+                let t = i as f64 / 48.0;
+                let f = (80.0_f64.ln() + t * (12000.0_f64.ln() - 80.0_f64.ln())).exp();
+                let diff = (rlc_db(f, f_tgt, q_tgt) - rlc_db(f, f_src, q_src)) * pm_mix + pm_out * 0.25;
+                let x = (t as f32) * cw;
+                let y = (((18.0 - diff.clamp(-18.0, 18.0)) / 36.0) as f32) * ch;
+                if i == 0 { p = p.move_to([x, y]); } else { p = p.line_to([x, y]); }
+            }
+            sh = sh.stroke_path(&p, 1.8, LineCap::Round, theme.accent());
+            card = card.child(
+                col()
+                    .w_full()
+                    .gap(2.0)
+                    .child(text("CONVERSION CURVE (80 Hz – 12 kHz)").font(theme.ui_font(8.0, 700.0).tracking(0.6)).color(theme.modal_text_muted()))
+                    .child(el().w_full().h(ch).radius(5.0).fill(theme.input()).border(1.0, theme.modal_border()).child(canvas(sh).w_full().h(ch))),
+            );
+        }
+
+        // Custom pickup design controls (source/target resonance & Q)
+        card = card.child(skinned_button(
+            "il/pm/custom-tog",
+            theme,
+            &s.assets,
+            if s.pickup_custom_open { ButtonLook::Active } else { ButtonLook::Tool },
+            Some("ui-sliders"),
+            Some("Custom Pickup Design"),
+            None,
+            22.0,
+            9.5,
+            false,
+            |s| s.pickup_custom_open = !s.pickup_custom_open,
+        ));
+        if s.pickup_custom_open {
+            let f_src = gc.pickup_params.get("sourceResonance").copied().unwrap_or(3200.0);
+            let f_tgt = gc.pickup_params.get("targetResonance").copied().unwrap_or(4600.0);
+            let q_src = gc.pickup_params.get("sourceQ").copied().unwrap_or(2.2);
+            let q_tgt = gc.pickup_params.get("targetQ").copied().unwrap_or(2.6);
+            card = card.child(
+                row()
+                    .w_full()
+                    .justify_around()
+                    .padding(6.0)
+                    .radius(6.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .child(rotary_knob_editable(s, "il/pm/srcf", theme, 26.0, ((f_src - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32, 0.275, "SRC Hz", &format!("{f_src:.0}"), format!("{f_src:.0}"), None, |s, n| {
+                        let v = 1000.0 + (n as f64) * 8000.0;
+                        s.client.global_chain.pickup_params.insert("sourceResonance".into(), v);
+                        s.proto.set_global_chain_param("pickup.sourceResonance", json!(v));
+                    }, |s, v| {
+                        let c = v.clamp(1000.0, 9000.0);
+                        s.client.global_chain.pickup_params.insert("sourceResonance".into(), c);
+                        s.proto.set_global_chain_param("pickup.sourceResonance", json!(c));
+                    }))
+                    .child(rotary_knob_editable(s, "il/pm/srcq", theme, 26.0, ((q_src - 0.5) / 7.5).clamp(0.0, 1.0) as f32, 0.22, "SRC Q", &format!("{q_src:.1}"), format!("{q_src:.2}"), None, |s, n| {
+                        let v = 0.5 + (n as f64) * 7.5;
+                        s.client.global_chain.pickup_params.insert("sourceQ".into(), v);
+                        s.proto.set_global_chain_param("pickup.sourceQ", json!(v));
+                    }, |s, v| {
+                        let c = v.clamp(0.5, 8.0);
+                        s.client.global_chain.pickup_params.insert("sourceQ".into(), c);
+                        s.proto.set_global_chain_param("pickup.sourceQ", json!(c));
+                    }))
+                    .child(rotary_knob_editable(s, "il/pm/tgtf", theme, 26.0, ((f_tgt - 1000.0) / 8000.0).clamp(0.0, 1.0) as f32, 0.45, "TGT Hz", &format!("{f_tgt:.0}"), format!("{f_tgt:.0}"), None, |s, n| {
+                        let v = 1000.0 + (n as f64) * 8000.0;
+                        s.client.global_chain.pickup_params.insert("targetResonance".into(), v);
+                        s.proto.set_global_chain_param("pickup.targetResonance", json!(v));
+                    }, |s, v| {
+                        let c = v.clamp(1000.0, 9000.0);
+                        s.client.global_chain.pickup_params.insert("targetResonance".into(), c);
+                        s.proto.set_global_chain_param("pickup.targetResonance", json!(c));
+                    }))
+                    .child(rotary_knob_editable(s, "il/pm/tgtq", theme, 26.0, ((q_tgt - 0.5) / 7.5).clamp(0.0, 1.0) as f32, 0.28, "TGT Q", &format!("{q_tgt:.1}"), format!("{q_tgt:.2}"), None, |s, n| {
+                        let v = 0.5 + (n as f64) * 7.5;
+                        s.client.global_chain.pickup_params.insert("targetQ".into(), v);
+                        s.proto.set_global_chain_param("pickup.targetQ", json!(v));
+                    }, |s, v| {
+                        let c = v.clamp(0.5, 8.0);
+                        s.client.global_chain.pickup_params.insert("targetQ".into(), c);
+                        s.proto.set_global_chain_param("pickup.targetQ", json!(c));
+                    })),
+            );
+        }
+
+        // My Guitars (saved Pickup Match user effect presets — matches pickupMatchGlobal.ts)
+        let saved_guitars: Vec<crate::model::EffectPresetInfo> = pm_info
+            .map(|e| {
+                e.presets
+                    .iter()
+                    .filter(|p| p.source == "user" || p.source == "custom")
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut guitar_sec = col()
+            .w_full()
+            .gap(5.0)
+            .pt(4.0)
+            .child(el().w_full().h(1.0).fill(theme.modal_border()))
+            .child(text("MY GUITARS").font(theme.ui_font(9.0, 700.0).tracking(0.8)).color(theme.modal_text_muted()));
+        for g in &saved_guitars {
+            let g_params = g.parameters.clone();
+            let g_id = g.id.clone();
+            let g_name = g.name.clone();
+            let g_name_del = g.name.clone();
+            guitar_sec = guitar_sec.child(
+                row()
+                    .key(format!("il/pm/g/{}", g.id))
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .gap(6.0)
+                    .center_y()
+                    .radius(5.0)
+                    .fill(theme.modal_bg_raised())
+                    .border(1.0, theme.modal_border())
+                    .hover_border(theme.accent())
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |s: &mut AppState| {
+                        for (k, v) in &g_params {
+                            s.client.global_chain.pickup_params.insert(k.clone(), *v);
+                            s.proto.set_global_chain_param(&format!("pickup.{k}"), json!(*v));
+                        }
+                        s.client.set_toast(format!("Loaded guitar '{g_name}'"));
+                    })
+                    .child(text(g.name.as_str()).font(theme.ui_font(11.0, 600.0)).color(theme.modal_text()).truncate().grow(1.0).min_w(0.0))
+                    .child(skinned_button(&format!("il/pm/gdel/{}", g.id), theme, &s.assets, ButtonLook::Tool, Some("ui-trash"), None, Some(20.0), 20.0, 10.0, false, move |s| {
+                        s.ask_confirm(
+                            "Delete Saved Guitar?",
+                            format!("Delete saved settings for \"{g_name_del}\"?"),
+                            "Delete",
+                            crate::app_state::ConfirmAction::DeleteEffectPreset(
+                                crate::model_ext::GUID_PICKUP_MATCH.to_string(),
+                                g_id.clone(),
+                            ),
+                        );
+                    })),
+            );
+        }
+        guitar_sec = guitar_sec.child(
+            row()
+                .w_full()
+                .gap(5.0)
+                .center_y()
+                .child(
+                    row()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h(26.0)
+                        .px(7.0)
+                        .center_y()
+                        .radius(5.0)
+                        .fill(theme.input())
+                        .border(1.0, theme.modal_border())
+                        .child(
+                            text_input(&s.pickup_guitar_name, theme.ui_font(10.5, 400.0))
+                                .label("Guitar name")
+                                .placeholder("Guitar name, e.g. My Strat…", theme.modal_text_muted())
+                                .color(theme.modal_text())
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .on_edit(|s: &mut AppState| &mut s.pickup_guitar_name),
+                        ),
+                )
+                .child(skinned_button("il/pm/gsave", theme, &s.assets, ButtonLook::Primary, None, Some("Save"), None, 26.0, 10.0, s.pickup_guitar_name.text.trim().is_empty(), |s| {
+                    let name = s.pickup_guitar_name.text.trim().to_string();
+                    if !name.is_empty() {
+                        s.proto.send(
+                            "saveEffectPreset",
+                            json!({
+                                "effectType": crate::model_ext::GUID_PICKUP_MATCH,
+                                "name": name,
+                                "parameters": s.client.global_chain.pickup_params,
+                            }),
+                        );
+                        s.pickup_guitar_name = rune::TextEdit::new("");
+                        s.client.set_toast(format!("Saved guitar '{name}'"));
+                    }
+                })),
+        );
+        card = card.child(guitar_sec);
     } else {
+        if il.training_active {
+            card = card.child(
+                row()
+                    .w_full()
+                    .px(8.0)
+                    .py(4.0)
+                    .radius(5.0)
+                    .fill(set_alpha(theme.warning(), 0.16))
+                    .border(1.0, set_alpha(theme.warning(), 0.45))
+                    .child(text("Training bypass active").font(theme.ui_font(10.0, 700.0)).color(theme.warning())),
+            );
+        }
         card = card
             .child(rows)
             .child(skinned_button("il/train", theme, &s.assets, ButtonLook::Primary, None, Some("Train Input Level…"), None, 28.0, 11.5, false, |s| {
                 s.input_levelling_flyout_open = false;
                 s.input_levelling_name = rune::TextEdit::new("");
+                s.input_levelling_desc = rune::TextEdit::new("");
                 s.input_levelling_modal_open = true;
                 s.proto.send("startInputLevellingTraining", json!({}));
             }));
@@ -3222,6 +3854,25 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
         .child(
             row()
                 .w_full()
+                .h(30.0)
+                .px(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(theme.input())
+                .border(1.0, theme.modal_border())
+                .child(
+                    text_input(&s.input_levelling_desc, theme.ui_font(11.5, 400.0))
+                        .label("Profile description")
+                        .placeholder("Optional notes (e.g. Interface gain at 10 o'clock)…", theme.modal_text_muted())
+                        .color(theme.modal_text())
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .on_edit(|s: &mut AppState| &mut s.input_levelling_desc),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
                 .justify_end()
                 .gap(8.0)
                 .child(skinned_button("ilm/cancel", theme, &s.assets, ButtonLook::Edged, None, Some("Cancel"), None, 28.0, 11.5, false, |s| {
@@ -3247,7 +3898,8 @@ pub fn build_input_levelling_modal_overlay(s: &AppState, theme: &Theme) -> El {
                         || il.captured_peak_dbfs <= -90.0,
                     |s| {
                         let name = s.input_levelling_name.text.trim().to_string();
-                        s.proto.send("saveInputLevellingProfile", json!({ "name": name, "description": "" }));
+                        let desc = s.input_levelling_desc.text.trim().to_string();
+                        s.proto.send("saveInputLevellingProfile", json!({ "name": name, "description": desc }));
                         s.proto.send("stopInputLevellingTraining", json!({}));
                         s.input_levelling_modal_open = false;
                     },
@@ -3677,13 +4329,24 @@ fn output_status_shows_loudness(items: &[String]) -> bool {
     items.iter().any(|id| matches!(id.as_str(), "momentary" | "shortTerm" | "integrated"))
 }
 
-/// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts` — customisable tiles).
+/// Output DSP Status flyout (`outputStatus.ts` + `dspStatusReadout.ts` — customisable tiles with 500 ms display smoothing).
 pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
-    let o = &s.levels().output;
-    let dp = s.dsp_perf();
-    let l = &dp.output_loudness;
-    let lat_ms = if dp.sample_rate > 0.0 {
-        (dp.total_latency_samples as f64 / dp.sample_rate) * 1000.0
+    let sm = &s.client.ext.output_status_smoothed;
+    let use_sm = sm.updated_at.is_some();
+    let o_live = &s.levels().output;
+    let dp_live = s.dsp_perf();
+    let peak_db = if use_sm { sm.peak_db } else { o_live.peak_db };
+    let rms_db = if use_sm { sm.rms_db } else { o_live.rms_db };
+    let dsp_load = if use_sm { sm.dsp_load_percent } else { dp_live.dsp_load_percent };
+    let dsp_peak = if use_sm { sm.peak_dsp_load_percent } else { dp_live.peak_dsp_load_percent };
+    let proc_us = if use_sm { sm.total_processing_us } else { dp_live.total_processing_us };
+    let lat_samp = if use_sm { sm.total_latency_samples } else { dp_live.total_latency_samples };
+    let sr = if use_sm { sm.sample_rate } else { dp_live.sample_rate };
+    let mom = if use_sm { sm.momentary } else { dp_live.output_loudness.momentary };
+    let st = if use_sm { sm.short_term } else { dp_live.output_loudness.short_term };
+    let integ = if use_sm { sm.integrated } else { dp_live.output_loudness.integrated };
+    let lat_ms = if sr > 0.0 {
+        (lat_samp as f64 / sr) * 1000.0
     } else {
         0.0
     };
@@ -3691,17 +4354,17 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
     let shown = output_status_shown_items(s);
     let format_val = |id: &str| -> String {
         match id {
-            "peak" => if o.peak_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.peak_db) },
-            "rms" => if o.rms_db <= -119.5 { "-∞ dB".into() } else { format!("{:.1} dBFS", o.rms_db) },
-            "headroom" => format!("{:.1} dB", -o.peak_db),
-            "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(l.momentary),
-            "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(l.short_term),
-            "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(l.integrated),
-            "dspLoad" => format!("{:.1}%", dp.dsp_load_percent),
-            "dspPeak" => format!("{:.1}%", dp.peak_dsp_load_percent),
-            "processing" => format!("{:.0} µs", dp.total_processing_us),
-            "latency" => if dp.total_latency_samples > 0 {
-                format!("{lat_ms:.1} ms ({} smp)", dp.total_latency_samples)
+            "peak" => if peak_db <= -119.5 { "-∞ dB".into() } else { format!("{peak_db:.1} dBFS") },
+            "rms" => if rms_db <= -119.5 { "-∞ dB".into() } else { format!("{rms_db:.1} dBFS") },
+            "headroom" => format!("{:.1} dB", -peak_db),
+            "momentary" => crate::model_ext::LoudnessReading::fmt_lufs(mom),
+            "shortTerm" => crate::model_ext::LoudnessReading::fmt_lufs(st),
+            "integrated" => crate::model_ext::LoudnessReading::fmt_lufs(integ),
+            "dspLoad" => format!("{dsp_load:.1}%"),
+            "dspPeak" => format!("{dsp_peak:.1}%"),
+            "processing" => format!("{proc_us:.0} µs"),
+            "latency" => if lat_samp > 0 {
+                format!("{lat_ms:.1} ms ({lat_samp} smp)")
             } else {
                 format!("{lat_ms:.1} ms")
             },
@@ -3878,9 +4541,9 @@ pub fn build_output_status_flyout_overlay(s: &AppState, theme: &Theme) -> El {
                 .child(text("Output").font(theme.title_font(13.5)).color(theme.modal_text()))
                 .child(spacer())
                 .child(
-                    text(if o.clipped { "CLIP" } else { "OK" })
+                    text(if o_live.clipped { "CLIP" } else { "OK" })
                         .font(theme.ui_font(10.0, 700.0))
-                        .color(if o.clipped { theme.error() } else { theme.success() }),
+                        .color(if o_live.clipped { theme.error() } else { theme.success() }),
                 ),
         )
         .child(tiles_grid);

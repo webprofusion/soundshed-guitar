@@ -1392,16 +1392,60 @@ impl ProtocolClient {
         self.send("newPreset", json!({}));
     }
 
-    pub fn load_random_preset(&self, state: &ClientState) {
-        if state.preset_list.is_empty() {
+    pub fn load_random_preset(&self, state: &ClientState, folder_filter: &str) {
+        fn find_folder<'a>(
+            folders: &'a [crate::model_ext::PresetFolder],
+            id: &str,
+        ) -> Option<&'a crate::model_ext::PresetFolder> {
+            for f in folders {
+                if f.id == id {
+                    return Some(f);
+                }
+                if let Some(c) = find_folder(&f.children, id) {
+                    return Some(c);
+                }
+            }
+            None
+        }
+        let folder_ids: Option<std::collections::HashSet<String>> = if folder_filter == "__recents__" {
+            Some(state.ext.preset_recents.iter().cloned().collect())
+        } else if folder_filter == "__favorites__" {
+            Some(state.favorite_preset_ids.iter().cloned().collect())
+        } else if !folder_filter.is_empty() {
+            find_folder(&state.ext.preset_folders, folder_filter).map(|f| {
+                let mut set = std::collections::HashSet::new();
+                f.collect_all_preset_ids(&mut set);
+                set
+            })
+        } else {
+            None
+        };
+        let mut pool: Vec<&PresetSummary> = state
+            .preset_list
+            .iter()
+            .filter(|p| state.preset_passes_source(p))
+            .filter(|p| folder_ids.as_ref().is_none_or(|s| s.contains(&p.id)))
+            .filter(|p| p.id != state.active_preset_id)
+            .collect();
+        if pool.is_empty() {
+            pool = state
+                .preset_list
+                .iter()
+                .filter(|p| state.preset_passes_source(p) && p.id != state.active_preset_id)
+                .collect();
+        }
+        if pool.is_empty() {
+            pool = state.preset_list.iter().collect();
+        }
+        if pool.is_empty() {
             return;
         }
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos() as usize)
             .unwrap_or(7);
-        let idx = seed % state.preset_list.len();
-        self.load_preset(&state.preset_list[idx].id);
+        let idx = seed % pool.len();
+        self.load_preset(&pool[idx].id);
     }
 }
 
@@ -1724,6 +1768,7 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
         .unwrap_or_default();
 
     let catalog_hidden = obj.get("catalogHidden").and_then(|x| x.as_bool()).unwrap_or(false);
+    let description = obj.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string();
 
     Some(EffectTypeInfo {
         effect_type,
@@ -1735,6 +1780,7 @@ fn parse_effect_type(v: &Value) -> Option<EffectTypeInfo> {
         presets,
         exposed_resources,
         catalog_hidden,
+        description,
     })
 }
 

@@ -177,6 +177,7 @@ pub struct EffectTypeInfo {
     pub presets: Vec<EffectPresetInfo>,
     pub exposed_resources: Vec<ExposedResourceInfo>,
     pub catalog_hidden: bool,
+    pub description: String,
 }
 
 impl EffectTypeInfo {

@@ -115,6 +115,9 @@ pub fn start_extended(proto: &ProtocolClient) {
 
 /// Parses extended fields embedded in the main `"state"` message.
 pub fn apply_extended_state(m: &Value, state: &mut ClientState) {
+    if let Some(pas) = m.get("presetArchiveSession") {
+        apply_preset_archive_session(pas, state);
+    }
     if let Some(env) = m.get("environment").and_then(|v| v.as_object()) {
         let e = &mut state.ext.environment;
         if let Some(b) = env.get("standalone").and_then(|x| x.as_bool()) { e.standalone = b; }
@@ -905,6 +908,10 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
                                 .or_else(|| p.get("trimDb"))
                                 .and_then(|x| x.as_f64())
                                 .unwrap_or(0.0),
+                            peak_dbfs: p
+                                .get("measuredPeakDbfs")
+                                .or_else(|| p.get("peakDbfs"))
+                                .and_then(|x| x.as_f64()),
                         })
                     })
                     .collect();
@@ -2512,6 +2519,43 @@ pub fn apply_extended_message(msg_type: &str, m: &Value, state: &mut ClientState
             }
             true
         }
+        "presetArchiveSessionStarted" | "presetArchiveSessionState" => {
+            apply_preset_archive_session(m, state);
+            if msg_type == "presetArchiveSessionStarted" && state.ext.preset_archive_session.active {
+                let name = state.ext.preset_archive_session.archive_name.clone();
+                state.set_toast(format!("Previewing preset archive: {name}"));
+            }
+            true
+        }
+        "presetArchiveSessionEnded" => {
+            state.ext.preset_archive_session = PresetArchiveSessionState::default();
+            state.set_toast("Exited preset archive session".to_string());
+            true
+        }
+        "presetArchiveSessionFailed" => {
+            let msg = m.get("message").and_then(|v| v.as_str()).unwrap_or("Archive session failed");
+            state.set_toast(msg.to_string());
+            true
+        }
+        "presetLevelMeasured" => {
+            let pl = &mut state.ext.preset_level;
+            pl.loading = false;
+            pl.error.clear();
+            pl.request_id = m.get("requestId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            pl.preset_id = m.get("presetId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            pl.scene_id = m.get("sceneId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            pl.integrated_lufs = m.get("integratedLufs").and_then(|v| v.as_f64());
+            pl.peak_dbfs = m.get("peakDbfs").and_then(|v| v.as_f64());
+            pl.rms_dbfs = m.get("rmsDbfs").and_then(|v| v.as_f64());
+            pl.duration_seconds = m.get("durationSeconds").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            true
+        }
+        "presetLevelMeasureFailed" => {
+            let pl = &mut state.ext.preset_level;
+            pl.loading = false;
+            pl.error = m.get("message").and_then(|v| v.as_str()).unwrap_or("Level measurement failed").to_string();
+            true
+        }
         "presetExportSaved" | "libraryExportSaved" => {
             let path = m.get("path").and_then(|v| v.as_str()).unwrap_or("Archive");
             state.set_toast(format!("Exported: {path}"));
@@ -2699,6 +2743,19 @@ fn apply_metronome_obj(metro: &serde_json::Map<String, Value>, state: &mut Clien
     if let Some(v) = metro.get("tempoLocked").and_then(|v| v.as_bool()) { mt.tempo_locked = v; }
     if let Some(v) = metro.get("editable").and_then(|v| v.as_bool()) { mt.editable = v; }
     if let Some(v) = metro.get("source").and_then(|v| v.as_str()) { mt.source = v.to_string(); }
+    if let Some(subs) = metro.get("subdivisions").and_then(|v| v.as_array()) {
+        let parsed: Vec<(String, i32)> = subs
+            .iter()
+            .filter_map(|s| {
+                let id = s.get("id").and_then(|x| x.as_str())?.to_string();
+                let ticks = s.get("ticksPerBeat").and_then(|x| x.as_i64()).unwrap_or(1).max(1) as i32;
+                Some((id, ticks))
+            })
+            .collect();
+        if !parsed.is_empty() {
+            mt.subdivisions = parsed;
+        }
+    }
     if let Some(cts) = metro.get("clickTypes").and_then(|v| v.as_array()) {
         let parsed: Vec<(String, String)> = cts
             .iter()
@@ -4032,6 +4089,42 @@ impl ProtocolClient {
 
     pub fn save_composite_preset(&self, name: &str, description: &str) {
         self.send("saveCompositePreset", json!({ "name": name, "description": description }));
+    }
+
+    pub fn save_composite_preset_with_tags(&self, name: &str, description: &str, tags: &[String]) {
+        self.send(
+            "saveCompositePreset",
+            json!({ "name": name, "description": description, "tags": tags }),
+        );
+    }
+
+    pub fn measure_preset_level(&self, state: &mut ClientState, preset_id: &str, scene_id: &str) {
+        let req_id = format!(
+            "pl-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(1)
+        );
+        state.ext.preset_level = PresetLevelMeasurement {
+            request_id: req_id.clone(),
+            preset_id: preset_id.to_string(),
+            scene_id: scene_id.to_string(),
+            loading: true,
+            ..Default::default()
+        };
+        let mut payload = json!({
+            "requestId": req_id,
+            "presetId": preset_id,
+        });
+        if !scene_id.is_empty() {
+            payload["sceneId"] = json!(scene_id);
+        }
+        self.send("measurePresetLevel", payload);
+    }
+
+    pub fn end_preset_archive_session(&self) {
+        self.send("endPresetArchiveSession", json!({}));
     }
 
     pub fn set_practice_tool_gain(&self, gain: f64) {
@@ -5750,12 +5843,21 @@ fn parse_composite_library(arr: &[Value]) -> Vec<CompositeDefinition> {
                         .collect()
                 })
                 .unwrap_or_default();
-            let node_count = cv
+            let inner_nodes = cv
                 .get("innerGraph")
                 .and_then(|g| g.get("nodes"))
-                .and_then(|n| n.as_array())
-                .map(|a| a.len())
-                .unwrap_or(0);
+                .and_then(|n| n.as_array());
+            let node_count = inner_nodes.map(|a| a.len()).unwrap_or(0);
+            let child_composite_ids = inner_nodes
+                .map(|nodes| {
+                    nodes
+                        .iter()
+                        .filter_map(|n| n.get("type").and_then(|t| t.as_str()))
+                        .filter_map(|t| t.strip_prefix("composite:"))
+                        .map(|cid| cid.to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
             Some(CompositeDefinition {
                 id,
                 name: cv.get("name").and_then(|x| x.as_str()).unwrap_or("Composite").to_string(),
@@ -5766,6 +5868,7 @@ fn parse_composite_library(arr: &[Value]) -> Vec<CompositeDefinition> {
                 exposed_params,
                 exposed_resources,
                 node_count,
+                child_composite_ids,
             })
         })
         .collect()
@@ -5825,6 +5928,204 @@ fn url_encode(s: &str) -> String {
             out.push_str(&format!("%{:02X}", b));
         }
     }
+    out
+}
+
+fn apply_preset_archive_session(v: &Value, state: &mut ClientState) {
+    let active = v.get("active").and_then(|x| x.as_bool()).unwrap_or(false);
+    if !active {
+        state.ext.preset_archive_session = PresetArchiveSessionState::default();
+        return;
+    }
+    state.ext.preset_archive_session = PresetArchiveSessionState {
+        active: true,
+        archive_name: v
+            .get("archiveName")
+            .and_then(|x| x.as_str())
+            .unwrap_or("Archive Session")
+            .to_string(),
+        archive_key: v
+            .get("archiveKey")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string(),
+        preset_count: v
+            .get("presetCount")
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0) as usize,
+    };
+}
+
+fn crc32_ieee(data: &[u8]) -> u32 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for &b in data {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+        }
+    }
+    !crc
+}
+
+/// Reads a `.namz` ZIP archive (`blend.json` + `resources/<fileName>`) supporting Stored (0) and Deflate (8).
+pub fn read_namz_archive(bytes: &[u8]) -> Option<(Value, std::collections::HashMap<String, Vec<u8>>)> {
+    use std::io::Read;
+    if bytes.len() < 22 {
+        return None;
+    }
+    // Find End of Central Directory record (PK\x05\x06) scanning backwards from the end.
+    let min_eocd = bytes.len().saturating_sub(65_557);
+    let mut eocd_pos = None;
+    let mut i = bytes.len() - 22;
+    loop {
+        if &bytes[i..i + 4] == b"PK\x05\x06" {
+            eocd_pos = Some(i);
+            break;
+        }
+        if i == min_eocd {
+            break;
+        }
+        i -= 1;
+    }
+    let eocd = eocd_pos?;
+    let cd_entries = u16::from_le_bytes([bytes[eocd + 10], bytes[eocd + 11]]) as usize;
+    let cd_offset = u32::from_le_bytes([
+        bytes[eocd + 16],
+        bytes[eocd + 17],
+        bytes[eocd + 18],
+        bytes[eocd + 19],
+    ]) as usize;
+
+    let mut blend_json: Option<Value> = None;
+    let mut resources: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
+    let mut pos = cd_offset;
+    for _ in 0..cd_entries {
+        if pos + 46 > bytes.len() || &bytes[pos..pos + 4] != b"PK\x01\x02" {
+            break;
+        }
+        let method = u16::from_le_bytes([bytes[pos + 10], bytes[pos + 11]]);
+        let comp_size = u32::from_le_bytes([
+            bytes[pos + 20],
+            bytes[pos + 21],
+            bytes[pos + 22],
+            bytes[pos + 23],
+        ]) as usize;
+        let name_len = u16::from_le_bytes([bytes[pos + 28], bytes[pos + 29]]) as usize;
+        let extra_len = u16::from_le_bytes([bytes[pos + 30], bytes[pos + 31]]) as usize;
+        let comment_len = u16::from_le_bytes([bytes[pos + 32], bytes[pos + 33]]) as usize;
+        let lfh_offset = u32::from_le_bytes([
+            bytes[pos + 42],
+            bytes[pos + 43],
+            bytes[pos + 44],
+            bytes[pos + 45],
+        ]) as usize;
+        if pos + 46 + name_len > bytes.len() {
+            break;
+        }
+        let name = String::from_utf8_lossy(&bytes[pos + 46..pos + 46 + name_len]).into_owned();
+        pos += 46 + name_len + extra_len + comment_len;
+        if name.ends_with('/') || lfh_offset + 30 > bytes.len() || &bytes[lfh_offset..lfh_offset + 4] != b"PK\x03\x04" {
+            continue;
+        }
+        let lfh_name_len = u16::from_le_bytes([bytes[lfh_offset + 26], bytes[lfh_offset + 27]]) as usize;
+        let lfh_extra_len = u16::from_le_bytes([bytes[lfh_offset + 28], bytes[lfh_offset + 29]]) as usize;
+        let data_start = lfh_offset + 30 + lfh_name_len + lfh_extra_len;
+        if data_start + comp_size > bytes.len() {
+            continue;
+        }
+        let raw = &bytes[data_start..data_start + comp_size];
+        let decoded = match method {
+            0 => raw.to_vec(),
+            8 => {
+                let mut dec = flate2::read::DeflateDecoder::new(raw);
+                let mut out = Vec::new();
+                if dec.read_to_end(&mut out).is_err() {
+                    continue;
+                }
+                out
+            }
+            _ => continue,
+        };
+        if name == "blend.json" {
+            if let Ok(v) = serde_json::from_slice::<Value>(&decoded) {
+                blend_json = Some(v);
+            }
+        } else {
+            let key = name.strip_prefix("resources/").unwrap_or(&name).to_string();
+            resources.insert(key, decoded);
+        }
+    }
+    Some((blend_json?, resources))
+}
+
+/// Writes a `.namz` ZIP archive from `(entry_name, uncompressed_bytes)` entries (Deflate method 8).
+pub fn write_namz_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut out = Vec::new();
+    let mut cd = Vec::new();
+    for (name, data) in entries {
+        let lfh_offset = out.len() as u32;
+        let crc = crc32_ieee(data);
+        let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        let comp = if enc.write_all(data).is_ok() {
+            enc.finish().unwrap_or_else(|_| data.to_vec())
+        } else {
+            data.to_vec()
+        };
+        let (method, payload): (u16, &[u8]) = if comp.len() < data.len() {
+            (8, &comp)
+        } else {
+            (0, data)
+        };
+        let name_b = name.as_bytes();
+        // Local File Header
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        out.extend_from_slice(&0u16.to_le_bytes()); // flags
+        out.extend_from_slice(&method.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod date
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name_b.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        out.extend_from_slice(name_b);
+        out.extend_from_slice(payload);
+
+        // Central Directory Header
+        cd.extend_from_slice(b"PK\x01\x02");
+        cd.extend_from_slice(&20u16.to_le_bytes()); // version made by
+        cd.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        cd.extend_from_slice(&0u16.to_le_bytes()); // flags
+        cd.extend_from_slice(&method.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&crc.to_le_bytes());
+        cd.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        cd.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        cd.extend_from_slice(&(name_b.len() as u16).to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes()); // extra
+        cd.extend_from_slice(&0u16.to_le_bytes()); // comment
+        cd.extend_from_slice(&0u16.to_le_bytes()); // disk
+        cd.extend_from_slice(&0u16.to_le_bytes()); // int attrs
+        cd.extend_from_slice(&0u32.to_le_bytes()); // ext attrs
+        cd.extend_from_slice(&lfh_offset.to_le_bytes());
+        cd.extend_from_slice(name_b);
+    }
+    let cd_offset = out.len() as u32;
+    let cd_size = cd.len() as u32;
+    out.extend_from_slice(&cd);
+    // End of Central Directory
+    out.extend_from_slice(b"PK\x05\x06");
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
     out
 }
 
@@ -5947,5 +6248,56 @@ mod phase1_wire_tests {
         assert_eq!(req["progressionName"], json!("Pop"));
         assert_eq!(req["progressionChords"], json!(["I", "V", "vi", "IV"]));
         assert!(req.get("progression").is_none());
+    }
+
+    #[test]
+    fn namz_archive_round_trips_blend_and_resources() {
+        let blend_doc = json!({
+            "formatVersion": 1,
+            "blend": { "id": "b1", "name": "Dual Recto Sweep", "models": ["m1"] },
+            "resources": [{ "id": "m1", "fileName": "amp.nam", "name": "Amp" }]
+        });
+        let blend_bytes = serde_json::to_vec(&blend_doc).unwrap();
+        let model_bytes = b"{\"version\":\"0.5.4\",\"weights\":[1,2,3]}".repeat(8);
+        let zip_bytes = write_namz_archive(&[
+            ("blend.json", &blend_bytes),
+            ("resources/amp.nam", &model_bytes),
+        ]);
+        let (parsed_doc, resources) = read_namz_archive(&zip_bytes).expect("valid namz");
+        assert_eq!(parsed_doc["blend"]["name"], json!("Dual Recto Sweep"));
+        assert_eq!(resources.get("amp.nam").map(|v| v.as_slice()), Some(model_bytes.as_slice()));
+    }
+
+    #[test]
+    fn preset_level_and_archive_session_messages_update_state() {
+        let mut st = ClientState::default();
+        apply_extended_message(
+            "presetLevelMeasured",
+            &json!({
+                "requestId": "req-1",
+                "presetId": "p1",
+                "sceneId": "s1",
+                "integratedLufs": -17.8,
+                "peakDbfs": -1.2,
+                "rmsDbfs": -19.4,
+                "durationSeconds": 12.5
+            }),
+            &mut st,
+        );
+        assert!(!st.ext.preset_level.loading);
+        assert_eq!(st.ext.preset_level.integrated_lufs, Some(-17.8));
+        assert_eq!(st.ext.preset_level.peak_dbfs, Some(-1.2));
+
+        apply_extended_message(
+            "presetArchiveSessionStarted",
+            &json!({ "active": true, "archiveName": "Metal Pack", "presetCount": 14 }),
+            &mut st,
+        );
+        assert!(st.ext.preset_archive_session.active);
+        assert_eq!(st.ext.preset_archive_session.archive_name, "Metal Pack");
+        assert_eq!(st.ext.preset_archive_session.preset_count, 14);
+
+        apply_extended_message("presetArchiveSessionEnded", &json!({}), &mut st);
+        assert!(!st.ext.preset_archive_session.active);
     }
 }

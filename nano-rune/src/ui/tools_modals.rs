@@ -712,7 +712,10 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         ("7/4", 7, 4, ""),
         ("8/4", 8, 4, ""),
         ("9/4", 9, 4, ""),
+        ("10/4", 10, 4, ""),
+        ("11/4", 11, 4, ""),
         ("12/4", 12, 4, ""),
+        ("13/4", 13, 4, ""),
         ("2/2", 2, 2, ""),
         ("3/2", 3, 2, ""),
         ("3/8", 3, 8, ""),
@@ -737,7 +740,23 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
             ("drum".into(), "Drum Kit".into()),
         ]
     };
-    let subdivs: &[&str] = &["1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
+    let subdivs: Vec<(String, i32)> = if !mt.subdivisions.is_empty() {
+        mt.subdivisions.clone()
+    } else {
+        vec![
+            ("1/4".into(), 1),
+            ("1/8".into(), 2),
+            ("1/8T".into(), 3),
+            ("1/16".into(), 4),
+            ("1/16T".into(), 6),
+            ("1/32".into(), 8),
+        ]
+    };
+    let ticks_per_beat = subdivs
+        .iter()
+        .find(|(id, _)| id == &mt.subdivision)
+        .map(|(_, t)| (*t).max(1))
+        .unwrap_or(1);
 
     // Time signature, sound and rhythm as dropdowns, as the WebView's metronome selects.
     let label = |t: &str| text(t).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.modal_text_muted());
@@ -784,6 +803,7 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
     if !editable {
         sound_dd = sound_dd.opacity(0.45).disabled(true);
     }
+    let subdiv_ids: Vec<String> = subdivs.iter().map(|(id, _)| id.clone()).collect();
     let mut sub_dd = dropdown(
         "metro/sub",
         s,
@@ -791,10 +811,12 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         &mt.subdivision,
         Some(130.0),
         32.0,
-        subdivs.iter().map(|&d| DropdownItem::new(d, mt.subdivision == d)).collect(),
+        subdivs.iter().map(|(d, _)| DropdownItem::new(d.as_str(), mt.subdivision == *d)).collect(),
         move |s, i| {
-            s.client.ext.metronome.subdivision = subdivs[i].to_string();
-            s.proto.send_metronome(&s.client.ext.metronome);
+            if let Some(id) = subdiv_ids.get(i) {
+                s.client.ext.metronome.subdivision = id.clone();
+                s.proto.send_metronome(&s.client.ext.metronome);
+            }
         },
     );
     if !editable {
@@ -846,7 +868,25 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
         } else {
             dot = dot.opacity(0.45);
         }
-        beat_dots = beat_dots.child(dot);
+        if ticks_per_beat > 1 {
+            let mut ticks_row = row().gap(2.0).center();
+            for t in 0..ticks_per_beat.min(8) {
+                ticks_row = ticks_row.child(
+                    el().size(if t == 0 { 4.0 } else { 3.0 }, if t == 0 { 4.0 } else { 3.0 })
+                        .radius(2.0)
+                        .fill(if is_now {
+                            set_alpha(theme.accent(), 0.85)
+                        } else if t == 0 {
+                            set_alpha(theme.modal_text_secondary(), 0.65)
+                        } else {
+                            set_alpha(theme.modal_text_muted(), 0.45)
+                        }),
+                );
+            }
+            beat_dots = beat_dots.child(col().items_center().gap(3.0).child(dot).child(ticks_row));
+        } else {
+            beat_dots = beat_dots.child(dot);
+        }
     }
 
     let mut vol_knob = rotary_knob(
@@ -1049,8 +1089,19 @@ pub fn build_metronome_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             col().gap(6.0).child(label("BPM")).child(
                                 row()
                                     .center_y()
-                                    .gap(10.0)
+                                    .gap(8.0)
                                     .child(col().gap(4.0).child(step("metro/bpm+1", "ui-caret-up", 1.0)).child(step("metro/bpm-1", "ui-caret", -1.0)))
+                                    .child(
+                                        col().gap(4.0)
+                                            .child(skinned_button("metro/bpm+01", theme, &s.assets, ButtonLook::Tool, None, Some("+0.1"), Some(32.0), 24.0, 9.0, !editable, |s| {
+                                                let b = ((s.client.ext.metronome.bpm + 0.1) * 10.0).round() / 10.0;
+                                                s.proto.set_metronome_bpm(&mut s.client, b);
+                                            }))
+                                            .child(skinned_button("metro/bpm-01", theme, &s.assets, ButtonLook::Tool, None, Some("-0.1"), Some(32.0), 24.0, 9.0, !editable, |s| {
+                                                let b = ((s.client.ext.metronome.bpm - 0.1) * 10.0).round() / 10.0;
+                                                s.proto.set_metronome_bpm(&mut s.client, b);
+                                            })),
+                                    )
                                     .child(bpm_display),
                             ),
                         )
@@ -1377,21 +1428,135 @@ pub fn build_midi_modal_overlay(s: &AppState, theme: &Theme) -> El {
                             ));
 
                         if !slot.is_default {
-                            srow = srow.child(skinned_button(
-                                &format!("midi/rm/{}", slot.slot_id),
-                                theme,
-                                &s.assets,
-                                ButtonLook::Tool,
-                                Some("ui-trash"),
-                                None,
-                                Some(24.0),
-                                24.0,
-                                12.0,
-                                false,
-                                move |s| s.proto.send("removeAutomationSlot", json!({ "slotId": sid2 })),
-                            ).help("Delete automation slot"));
+                            let sid_ed = slot.slot_id.clone();
+                            let lbl_ed = slot.label.clone();
+                            let addr_ed = slot.address.clone();
+                            let is_editing = s.midi_edit_slot_id.as_deref() == Some(slot.slot_id.as_str());
+                            srow = srow
+                                .child(skinned_button(
+                                    &format!("midi/ed/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    if is_editing { ButtonLook::Active } else { ButtonLook::Tool },
+                                    Some("ui-pencil"),
+                                    None,
+                                    Some(24.0),
+                                    24.0,
+                                    11.0,
+                                    false,
+                                    move |s| {
+                                        if s.midi_edit_slot_id.as_deref() == Some(sid_ed.as_str()) {
+                                            s.midi_edit_slot_id = None;
+                                        } else {
+                                            s.midi_edit_slot_id = Some(sid_ed.clone());
+                                            s.midi_edit_label = rune::TextEdit::new(&lbl_ed);
+                                            s.midi_edit_address = rune::TextEdit::new(&addr_ed);
+                                        }
+                                    },
+                                ).help("Edit target address & label"))
+                                .child(skinned_button(
+                                    &format!("midi/rm/{}", slot.slot_id),
+                                    theme,
+                                    &s.assets,
+                                    ButtonLook::Tool,
+                                    Some("ui-trash"),
+                                    None,
+                                    Some(24.0),
+                                    24.0,
+                                    12.0,
+                                    false,
+                                    move |s| s.proto.send("removeAutomationSlot", json!({ "slotId": sid2 })),
+                                ).help("Delete automation slot"));
                         }
                         list = list.child(srow);
+                        if !slot.is_default && s.midi_edit_slot_id.as_deref() == Some(slot.slot_id.as_str()) {
+                            let sid_sv = slot.slot_id.clone();
+                            let sel_sv = slot.node_selector.clone();
+                            let pid_sv = slot.preset_id.clone();
+                            let has_m_sv = has_midi;
+                            list = list.child(
+                                row()
+                                    .key(format!("midi/ed-row/{}", slot.slot_id))
+                                    .w_full()
+                                    .px(10.0)
+                                    .py(6.0)
+                                    .gap(6.0)
+                                    .center_y()
+                                    .radius(6.0)
+                                    .fill(theme.input())
+                                    .border(1.0, theme.accent())
+                                    .child(
+                                        row()
+                                            .grow(1.0)
+                                            .min_w(0.0)
+                                            .h(24.0)
+                                            .px(6.0)
+                                            .center_y()
+                                            .radius(4.0)
+                                            .fill(theme.modal_bg_raised())
+                                            .border(1.0, theme.modal_border())
+                                            .child(
+                                                text_input(&s.midi_edit_label, theme.ui_font(10.5, 500.0))
+                                                    .label("Slot label")
+                                                    .placeholder("Label…", theme.modal_text_muted())
+                                                    .color(theme.modal_text())
+                                                    .grow(1.0)
+                                                    .min_w(0.0)
+                                                    .on_edit(|s: &mut AppState| &mut s.midi_edit_label),
+                                            ),
+                                    )
+                                    .child(
+                                        row()
+                                            .grow(1.3)
+                                            .min_w(0.0)
+                                            .h(24.0)
+                                            .px(6.0)
+                                            .center_y()
+                                            .radius(4.0)
+                                            .fill(theme.modal_bg_raised())
+                                            .border(1.0, theme.modal_border())
+                                            .child(
+                                                text_input(&s.midi_edit_address, theme.ui_font(10.5, 500.0))
+                                                    .label("Target address")
+                                                    .placeholder("e.g. global.inputTrim or node.<type>.<param>", theme.modal_text_muted())
+                                                    .color(theme.modal_text())
+                                                    .grow(1.0)
+                                                    .min_w(0.0)
+                                                    .on_edit(|s: &mut AppState| &mut s.midi_edit_address),
+                                            ),
+                                    )
+                                    .child(skinned_button("midi/ed-save", theme, &s.assets, ButtonLook::Primary, None, Some("Apply"), None, 24.0, 10.0, s.midi_edit_address.text.trim().is_empty(), move |s| {
+                                        let lbl = s.midi_edit_label.text.trim().to_string();
+                                        let addr = s.midi_edit_address.text.trim().to_string();
+                                        if !addr.is_empty() {
+                                            let mut payload = json!({
+                                                "slotId": sid_sv,
+                                                "label": if lbl.is_empty() { addr.clone() } else { lbl },
+                                                "address": addr,
+                                            });
+                                            if has_m_sv {
+                                                payload["midiMap"] = json!({
+                                                    "eventType": ev_type,
+                                                    "channel": ev_ch,
+                                                    "controller": ev_cc,
+                                                    "mode": cur_mode,
+                                                });
+                                            }
+                                            if !sel_sv.is_empty() {
+                                                payload["nodeSelector"] = json!(sel_sv);
+                                            }
+                                            if !pid_sv.is_empty() {
+                                                payload["presetId"] = json!(pid_sv);
+                                            }
+                                            s.proto.send("setAutomationSlot", payload);
+                                            s.midi_edit_slot_id = None;
+                                        }
+                                    }))
+                                    .child(skinned_button("midi/ed-cancel", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(24.0), 24.0, 10.0, false, |s| {
+                                        s.midi_edit_slot_id = None;
+                                    })),
+                            );
+                        }
                     }
                 }
             }

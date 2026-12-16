@@ -203,6 +203,13 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
         }
     }
 
+    // FX Library Enter picks first matching effect
+    if s.effect_picker.is_some() && ev.key == Key::Enter {
+        if ui::chain::pick_first_effect_picker_item(s) {
+            return true;
+        }
+    }
+
     match &ev.key {
         Key::Escape => {
             // An open dropdown list or the Scale Guide setup closes first, leaving the modal under it.
@@ -449,11 +456,58 @@ pub fn on_key_app(s: &mut AppState, ev: &KeyEvent, _tx: &mut Tx) -> bool {
             }
             false
         }
+        // Alt+Left / Alt+Right reorders the active scene left/right (matching WebView scene strip)
+        Key::Left | Key::Right
+            if !in_text
+                && ev.mods.alt
+                && !ev.mods.ctrl
+                && !ev.mods.cmd
+                && matches!(s.page, model::Page::Chain | model::Page::Effect)
+                && !s.is_heavy_modal_open() =>
+        {
+            let target = s.client.active_preset.as_ref().and_then(|p| {
+                if p.scenes.len() < 2 {
+                    return None;
+                }
+                let cur_idx = p
+                    .scenes
+                    .iter()
+                    .position(|sc| sc.id == s.client.active_scene_id)
+                    .unwrap_or(0);
+                let next_idx = if ev.key == Key::Left {
+                    cur_idx.checked_sub(1)?
+                } else {
+                    let n = cur_idx + 1;
+                    if n < p.scenes.len() { n } else { return None; }
+                };
+                Some((p.scenes[cur_idx].id.clone(), next_idx))
+            });
+            if let Some((sid, next_idx)) = target {
+                s.proto.move_scene(&sid, next_idx);
+                s.client.active_preset_dirty = true;
+                return true;
+            }
+            false
+        }
+        // Shift+F2 renames the active scene; F2 renames the selected effect node
         _ if !in_text
                 && is_function_key(ev, 2)
                 && matches!(s.page, model::Page::Chain | model::Page::Effect)
                 && !s.is_heavy_modal_open() =>
         {
+            if ev.mods.shift {
+                if let Some((sid, title)) = s.client.active_preset.as_ref().and_then(|p| {
+                    p.scenes
+                        .iter()
+                        .find(|sc| sc.id == s.client.active_scene_id)
+                        .or_else(|| p.scenes.first())
+                        .map(|sc| (sc.id.clone(), sc.title.clone()))
+                }) {
+                    s.scene_rename_id = Some(sid);
+                    s.scene_rename_edit = rune::TextEdit::new(&title);
+                    return true;
+                }
+            }
             let nid = s.selected_node_id.clone();
             if !nid.is_empty() && nid != model::INPUT_NODE_ID && nid != model::OUTPUT_NODE_ID {
                 let cur = s

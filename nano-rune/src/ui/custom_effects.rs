@@ -10,7 +10,7 @@ use crate::ui::widgets::{
 };
 use rune::{
     Color, Cursor, Drag, El, LineCap, Path, Phase, Shape, SurfaceFit, Tx, canvas, col, el, row,
-    spacer, text,
+    spacer, text, text_input,
 };
 use serde_json::json;
 
@@ -172,7 +172,20 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         } else {
             None
         };
-        let cab_px = s.assets.image("images/equipment/cabs/cab-01.png");
+        let cab_px = s
+            .client
+            .find_library_resource("ir", &res_id)
+            .and_then(|lr| {
+                let u = lr.image_url.trim();
+                if u.is_empty() {
+                    None
+                } else if u.starts_with("http://") || u.starts_with("https://") {
+                    s.assets.remote_image(u, 128.0)
+                } else {
+                    s.assets.image(u)
+                }
+            })
+            .or_else(|| s.assets.image("images/equipment/cabs/cab-01.png"));
 
         let mut card = col()
             .grow(1.0)
@@ -446,10 +459,20 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
     }
     out = out.child(ab_row);
 
-    // Quick IR Slot List Drawer (assign any library IR directly to Slot A or Slot B)
+    // Quick IR Slot List Drawer (assign any library IR directly to Slot A or Slot B, with search)
     if s.ir_slot_drawer_open && !ir_list.is_empty() {
+        let ir_q = s.ir_drawer_search.text.trim().to_lowercase();
+        let filtered_irs: Vec<_> = ir_list
+            .iter()
+            .filter(|ir| {
+                ir_q.is_empty()
+                    || ir.name.to_lowercase().contains(&ir_q)
+                    || ir.category.to_lowercase().contains(&ir_q)
+                    || ir.creator.to_lowercase().contains(&ir_q)
+            })
+            .collect();
         let mut rows = col().w_full().max_h(180.0).scroll(rune::ScrollSpec::default()).gap(3.0);
-        for ir in ir_list {
+        for ir in &filtered_irs {
             let is_a = ir.id == ir_a;
             let is_b = ir.id == ir_b;
             let nid_a = node.id.clone();
@@ -477,6 +500,15 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     })),
             );
         }
+        if filtered_irs.is_empty() {
+            rows = rows.child(
+                el().w_full().py(14.0).center().child(
+                    text("No matching IRs")
+                        .font(theme.ui_font(10.5, 500.0))
+                        .color(theme.text_muted()),
+                ),
+            );
+        }
         out = out.child(
             col()
                 .w_full()
@@ -489,7 +521,31 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                     row()
                         .w_full()
                         .center_y()
-                        .child(text(format!("QUICK IR ASSIGN ({})", ir_list.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
+                        .gap(8.0)
+                        .child(text(format!("QUICK IR ASSIGN ({}/{})", filtered_irs.len(), ir_list.len())).font(theme.ui_font(9.5, 700.0).tracking(0.8)).color(theme.text_secondary()))
+                        .child(
+                            row()
+                                .grow(1.0)
+                                .min_w(120.0)
+                                .max_w(260.0)
+                                .h(24.0)
+                                .px(7.0)
+                                .gap(5.0)
+                                .center_y()
+                                .radius(5.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.border())
+                                .child(icon_el(&s.assets, "ui-search", 11.0, theme.text_muted()))
+                                .child(
+                                    text_input(&s.ir_drawer_search, theme.ui_font(10.5, 400.0))
+                                        .label("Filter IRs")
+                                        .placeholder("Filter IRs…", theme.text_muted())
+                                        .color(theme.text())
+                                        .grow(1.0)
+                                        .min_w(0.0)
+                                        .on_edit(|s: &mut AppState| &mut s.ir_drawer_search),
+                                ),
+                        )
                         .child(spacer())
                         .child(skinned_button("ir-dl/close", theme, &s.assets, ButtonLook::Tool, Some("ui-close"), None, Some(20.0), 20.0, 10.0, false, |s| {
                             s.ir_slot_drawer_open = false;
@@ -609,7 +665,69 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
                         s.proto.set_node_param(&mut s.client, &nid_n2, "slotBOffset", (offset_ms - 0.01).clamp(-10.0, 10.0));
                         s.request_response_if_needed();
                     }))
-                    .child(text(format!("{offset_ms:+.2} ms")).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
+                    .child({
+                        let off_key = format!("ira/off/{}", node.id);
+                        let is_ed = s.editing_knob.as_ref().is_some_and(|e| e.key == off_key);
+                        if is_ed {
+                            let ed = &s.editing_knob.as_ref().unwrap().edit;
+                            let nid_sub = node.id.clone();
+                            let nid_blur = node.id.clone();
+                            el().key(format!("{off_key}/ed"))
+                                .w(68.0)
+                                .h(22.0)
+                                .px(5.0)
+                                .center_y()
+                                .radius(4.0)
+                                .fill(theme.input())
+                                .border(1.0, theme.accent())
+                                .child(
+                                    text_input(ed, theme.ui_font(10.5, 700.0))
+                                        .label("Slot B offset ms")
+                                        .color(theme.accent())
+                                        .w(58.0)
+                                        .autofocus()
+                                        .on_edit(|s: &mut AppState| {
+                                            if let Some(k) = &mut s.editing_knob {
+                                                &mut k.edit
+                                            } else {
+                                                &mut s.knob_edit_dummy
+                                            }
+                                        })
+                                        .on_submit(move |s: &mut AppState, _tx| {
+                                            if let Some(k) = s.editing_knob.take() {
+                                                if let Ok(v) = k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>() {
+                                                    s.proto.set_node_param(&mut s.client, &nid_sub, "slotBOffset", v.clamp(-10.0, 10.0));
+                                                    s.request_response_if_needed();
+                                                }
+                                            }
+                                        })
+                                        .on_focus_lost(move |s: &mut AppState, _tx| {
+                                            if let Some(k) = s.editing_knob.take() {
+                                                if let Ok(v) = k.edit.text.trim().trim_end_matches("ms").trim().parse::<f64>() {
+                                                    s.proto.set_node_param(&mut s.client, &nid_blur, "slotBOffset", v.clamp(-10.0, 10.0));
+                                                    s.request_response_if_needed();
+                                                }
+                                            }
+                                        }),
+                                )
+                        } else {
+                            let raw = format!("{offset_ms:.2}");
+                            el().key(off_key.clone())
+                                .px(6.0)
+                                .py(2.0)
+                                .radius(4.0)
+                                .hover_fill(set_alpha(theme.text(), 0.08))
+                                .cursor(Cursor::Text)
+                                .help("Click to type delay offset in ms (-10..+10)")
+                                .on_press(move |s: &mut AppState| {
+                                    s.editing_knob = Some(crate::app_state::KnobValueEdit {
+                                        key: off_key.clone(),
+                                        edit: rune::TextEdit::new(&raw),
+                                    });
+                                })
+                                .child(text(format!("{offset_ms:+.2} ms")).font(theme.ui_font(11.0, 700.0)).color(theme.accent()))
+                        }
+                    })
                     .child(skinned_button("ira/n+01", theme, &s.assets, ButtonLook::Tool, None, Some("+.01"), None, 22.0, 9.5, false, move |s| {
                         s.proto.set_node_param(&mut s.client, &nid_n3, "slotBOffset", (offset_ms + 0.01).clamp(-10.0, 10.0));
                         s.request_response_if_needed();
@@ -730,6 +848,99 @@ fn build_ir_cab_panel(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, the
         }
 
         out = out.child(align_card);
+    } else if has_a || has_b {
+        // Single-IR Frequency Response curve when only Slot A or Slot B is loaded (WebView irCab.ts parity)
+        if let Some(rc) = s
+            .client
+            .response_curve
+            .as_ref()
+            .filter(|rc| rc.node_id == node.id && rc.freqs_hz.len() >= 8)
+        {
+            let w = s.dynamic_widths.get("ir_align").copied().unwrap_or(680.0).max(260.0);
+            let rh = 76.0_f32;
+            let mut rsh = Shape::new().view_box(w, rh);
+            let f2x = |f: f64| -> f32 {
+                let t = (f.clamp(40.0, 16000.0).ln() - 40.0_f64.ln())
+                    / (16000.0_f64.ln() - 40.0_f64.ln());
+                (t as f32) * w
+            };
+            let db2y = |db: f64| -> f32 {
+                let t = ((18.0 - db.clamp(-30.0, 18.0)) / 48.0).clamp(0.0, 1.0);
+                (t as f32) * rh
+            };
+            for db in [-18.0, -6.0, 0.0, 6.0] {
+                let y = db2y(db);
+                rsh = rsh.line(
+                    [0.0, y],
+                    [w, y],
+                    1.0,
+                    LineCap::Butt,
+                    if db == 0.0 {
+                        set_alpha(theme.text_muted(), 0.35)
+                    } else {
+                        theme.plot_grid()
+                    },
+                );
+            }
+            let mut sp = Path::new();
+            let mut first = true;
+            for (&f, &db) in rc.freqs_hz.iter().zip(rc.mags_db.iter()) {
+                if !(40.0..=16000.0).contains(&f) {
+                    continue;
+                }
+                let pt = [f2x(f), db2y(db)];
+                if first {
+                    sp = sp.move_to(pt);
+                    first = false;
+                } else {
+                    sp = sp.line_to(pt);
+                }
+            }
+            let curve_col = if has_a { theme.info_col() } else { theme.accent() };
+            rsh = rsh.stroke_path(&sp, 1.8, LineCap::Round, curve_col);
+            out = out.child(
+                col()
+                    .w_full()
+                    .padding(12.0)
+                    .gap(6.0)
+                    .radius(10.0)
+                    .fill(theme.surface())
+                    .border(1.0, theme.border())
+                    .on_layout(|s: &mut AppState, r| {
+                        let mw = r[2].max(260.0);
+                        if (s.dynamic_widths.get("ir_align").copied().unwrap_or(0.0) - mw).abs() > 1.0 {
+                            s.dynamic_widths.insert("ir_align".to_string(), mw);
+                        }
+                    })
+                    .child(
+                        row()
+                            .w_full()
+                            .center_y()
+                            .child(
+                                text(if has_a {
+                                    "IR A FREQUENCY RESPONSE (40 Hz – 16 kHz)"
+                                } else {
+                                    "IR B FREQUENCY RESPONSE (40 Hz – 16 kHz)"
+                                })
+                                .font(theme.ui_font(9.0, 700.0).tracking(0.7))
+                                .color(theme.text_secondary()),
+                            )
+                            .child(spacer())
+                            .child(
+                                text("Load a second IR for dual phase alignment")
+                                    .font(theme.ui_font(9.5, 400.0))
+                                    .color(theme.text_muted()),
+                            ),
+                    )
+                    .child(
+                        el().w_full()
+                            .h(rh)
+                            .radius(6.0)
+                            .fill(theme.input())
+                            .child(canvas(rsh).w_full().h(rh)),
+                    ),
+            );
+        }
     }
 
     out
@@ -929,7 +1140,7 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
     }
 
     let mut sliders = row().w_full().gap(6.0);
-    for (_num, p, freq, val) in active_bands {
+    for (num, p, freq, val) in active_bands {
         let norm = norm_from_value(&p, val) as f32;
         let track_h = 132.0_f32;
         let fill_y = (1.0 - norm) * track_h;
@@ -939,6 +1150,8 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
         let p_drag = p.clone();
         let pk_dbl = p.key.clone();
         let def_dbl = p.default_value;
+        let freq_key = format!("band{num}Freq");
+        let freq_param_opt = info.find_param(&freq_key).cloned();
 
         let freq_lbl = if freq >= 1000.0 {
             let khz = freq / 1000.0;
@@ -1005,23 +1218,162 @@ fn build_graphic_eq_rack(s: &AppState, node: &GraphNode, info: &EffectTypeInfo, 
             format!("Graphic EQ {freq:.0} Hz"),
         );
 
+        let gain_edit_key = format!("geq/g/{}/{}", node.id, p.key);
+        let gain_el = if s.editing_knob.as_ref().is_some_and(|e| e.key == gain_edit_key) {
+            let ed = &s.editing_knob.as_ref().unwrap().edit;
+            let nid_s = node.id.clone();
+            let nid_b = node.id.clone();
+            let pk_s = p.key.clone();
+            let pk_b = p.key.clone();
+            let (lo, hi) = (p.min_value, p.max_value);
+            el().key(format!("{gain_edit_key}/ed"))
+                .w(46.0)
+                .h(18.0)
+                .px(3.0)
+                .center()
+                .radius(3.0)
+                .fill(theme.input())
+                .border(1.0, theme.accent())
+                .child(
+                    text_input(ed, theme.ui_font(9.5, 700.0))
+                        .label("Band gain dB")
+                        .color(theme.text())
+                        .w(40.0)
+                        .autofocus()
+                        .on_edit(|s: &mut AppState| {
+                            if let Some(k) = &mut s.editing_knob {
+                                &mut k.edit
+                            } else {
+                                &mut s.knob_edit_dummy
+                            }
+                        })
+                        .on_submit(move |s: &mut AppState, _tx| {
+                            if let Some(k) = s.editing_knob.take() {
+                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>() {
+                                    s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
+                                    s.request_response_if_needed();
+                                }
+                            }
+                        })
+                        .on_focus_lost(move |s: &mut AppState, _tx| {
+                            if let Some(k) = s.editing_knob.take() {
+                                if let Ok(v) = k.edit.text.trim().trim_end_matches("dB").trim().parse::<f64>() {
+                                    s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
+                                    s.request_response_if_needed();
+                                }
+                            }
+                        }),
+                )
+        } else {
+            let raw_g = format!("{val:.1}");
+            el().key(gain_edit_key.clone())
+                .w(44.0)
+                .h(16.0)
+                .center()
+                .radius(3.0)
+                .hover_fill(set_alpha(theme.text(), 0.08))
+                .cursor(Cursor::Text)
+                .help("Click to type gain (dB)")
+                .on_press(move |s: &mut AppState| {
+                    s.editing_knob = Some(crate::app_state::KnobValueEdit {
+                        key: gain_edit_key.clone(),
+                        edit: rune::TextEdit::new(&raw_g),
+                    });
+                })
+                .child(text(format!("{val:+.1}")).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary()))
+        };
+
+        let freq_el = if let Some(fp) = freq_param_opt {
+            let fk = format!("geq/f/{}/{}", node.id, fp.key);
+            if s.editing_knob.as_ref().is_some_and(|e| e.key == fk) {
+                let ed = &s.editing_knob.as_ref().unwrap().edit;
+                let nid_s = node.id.clone();
+                let nid_b = node.id.clone();
+                let pk_s = fp.key.clone();
+                let pk_b = fp.key.clone();
+                let (lo, hi) = (fp.min_value, fp.max_value);
+                let parse_hz = |txt: &str| -> Option<f64> {
+                    let t = txt.trim().to_lowercase();
+                    let t = t.trim_end_matches("hz").trim();
+                    if let Some(k) = t.strip_suffix('k') {
+                        k.trim().parse::<f64>().ok().map(|v| v * 1000.0)
+                    } else {
+                        t.parse::<f64>().ok()
+                    }
+                };
+                el().key(format!("{fk}/ed"))
+                    .w(48.0)
+                    .h(18.0)
+                    .px(3.0)
+                    .center()
+                    .radius(3.0)
+                    .fill(theme.input())
+                    .border(1.0, theme.accent())
+                    .child(
+                        text_input(ed, theme.ui_font(9.5, 600.0))
+                            .label("Band frequency Hz")
+                            .color(theme.text())
+                            .w(42.0)
+                            .autofocus()
+                            .on_edit(|s: &mut AppState| {
+                                if let Some(k) = &mut s.editing_knob {
+                                    &mut k.edit
+                                } else {
+                                    &mut s.knob_edit_dummy
+                                }
+                            })
+                            .on_submit(move |s: &mut AppState, _tx| {
+                                if let Some(k) = s.editing_knob.take() {
+                                    if let Some(v) = parse_hz(&k.edit.text) {
+                                        s.proto.set_node_param(&mut s.client, &nid_s, &pk_s, v.clamp(lo, hi));
+                                        s.request_response_if_needed();
+                                    }
+                                }
+                            })
+                            .on_focus_lost(move |s: &mut AppState, _tx| {
+                                if let Some(k) = s.editing_knob.take() {
+                                    if let Some(v) = parse_hz(&k.edit.text) {
+                                        s.proto.set_node_param(&mut s.client, &nid_b, &pk_b, v.clamp(lo, hi));
+                                        s.request_response_if_needed();
+                                    }
+                                }
+                            }),
+                    )
+            } else {
+                let raw_f = format!("{:.0}", freq.round());
+                el().key(fk.clone())
+                    .px(3.0)
+                    .py(1.0)
+                    .radius(3.0)
+                    .hover_fill(set_alpha(theme.text(), 0.08))
+                    .cursor(Cursor::Text)
+                    .help("Click to type band frequency (Hz or k)")
+                    .on_press(move |s: &mut AppState| {
+                        s.editing_knob = Some(crate::app_state::KnobValueEdit {
+                            key: fk.clone(),
+                            edit: rune::TextEdit::new(&raw_f),
+                        });
+                    })
+                    .child(
+                        text(format!("{freq_lbl} Hz"))
+                            .font(theme.ui_font(9.5, 600.0))
+                            .color(theme.text_secondary()),
+                    )
+            }
+        } else {
+            text(format!("{freq_lbl} Hz"))
+                .font(theme.ui_font(9.5, 600.0))
+                .color(theme.text_secondary())
+        };
+
         let band_col = col()
             .grow(1.0)
             .min_w(0.0)
             .items_center()
             .gap(6.0)
-            .child(
-                el().w(44.0)
-                    .h(14.0)
-                    .center()
-                    .child(text(format!("{val:+.1}")).font(theme.ui_font(9.5, 700.0)).color(theme.text_secondary())),
-            )
+            .child(gain_el)
             .child(fader)
-            .child(
-                text(format!("{freq_lbl} Hz"))
-                    .font(theme.ui_font(9.5, 600.0))
-                    .color(theme.text_secondary()),
-            );
+            .child(freq_el);
         sliders = sliders.child(band_col);
     }
 

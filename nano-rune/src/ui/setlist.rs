@@ -625,9 +625,21 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
         .w_full()
         .gap(10.0)
         .center_y()
-        .child(nav_btn(format!("sl/prev/{builder}"), true, prev_name, prev_id))
-        .child(current_card)
-        .child(nav_btn(format!("sl/next/{builder}"), false, next_name, next_id));
+        .child(crate::ui::widgets::with_midi_learn(
+            nav_btn(format!("sl/prev/{builder}"), true, prev_name, prev_id),
+            "setlist.bankDown".to_string(),
+            "Setlist · Bank Down".to_string(),
+        ))
+        .child(crate::ui::widgets::with_midi_learn(
+            current_card,
+            "setlist.bankSelect".to_string(),
+            "Setlist · Select Bank".to_string(),
+        ))
+        .child(crate::ui::widgets::with_midi_learn(
+            nav_btn(format!("sl/next/{builder}"), false, next_name, next_id),
+            "setlist.bankUp".to_string(),
+            "Setlist · Bank Up".to_string(),
+        ));
 
     // Pad grid (4 / 6 / 8 pads, filling the stage height).
     let cols = if builder { 2 } else if pad_count <= 4 { 2 } else if pad_count == 6 { 3 } else { 4 };
@@ -812,6 +824,13 @@ pub fn build_setlist_bank_view(s: &AppState, theme: &Theme, builder: bool) -> El
                             )
                             .child(side),
                     );
+                if idx < 8 {
+                    tile = crate::ui::widgets::with_midi_learn(
+                        tile,
+                        format!("setlist.preset{}", idx + 1),
+                        format!("Setlist · Pad {}", idx + 1),
+                    );
+                }
                 r = r.child(tile);
             }
             grid = grid.child(r);
